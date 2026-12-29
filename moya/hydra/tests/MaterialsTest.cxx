@@ -589,6 +589,47 @@ def Material "Glow" {
     }
 }
 
+/** The picture of a wall that fills the view, of RI's constant surface in a colour. **/
+std::vector<float> constantWall(const std::string & colour, const std::string & primvars) {
+    const PXR_NS::UsdStageRefPtr stage = stageOf(R"(def Camera "camera" {
+}
+def Mesh "wall" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+) {
+    uniform token subdivisionScheme = "none"
+    point3f[] points = [(-100, -100, -10), (100, -100, -10), (100, 100, -10), (-100, 100, -10)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+    rel material:binding = </Constant>
+    )" + primvars + R"(
+}
+def Material "Constant" {
+    token outputs:mtlx:surface.connect = </Constant/Surface.outputs:out>
+    def Shader "Surface" {
+        uniform token info:id = "ND_ri_constant_surfaceshader"
+        color3f inputs:Cs = )" + colour + R"(
+        token outputs:out
+    }
+}
+)");
+    Host host(stage, 4, 3);
+    host.choose("", "/camera");
+    host.fill(0.5F);
+    BOOST_REQUIRE(host.converge());
+    return host.floats();
+}
+
+// a mesh's displayColor is the colour its RI constant surface emits, in place of the material's Cs
+BOOST_AUTO_TEST_CASE(hydra_a_constant_surface_emits_the_meshs_display_colour_test) {
+    const std::vector<float> given = constantWall("(0.9, 0.1, 0.1)", "color3f[] primvars:displayColor = [(0.2, 0.6, 0.4)]");
+    const std::vector<float> coloured = constantWall("(0.2, 0.6, 0.4)", "");
+    BOOST_TEST_REQUIRE(given.size() == coloured.size());
+    for (std::size_t i = 0; i < given.size(); i++) {
+        BOOST_TEST(given[i] == coloured[i], boost::test_tools::tolerance(0.01F));
+    }
+    BOOST_TEST(given[1] > 2.0F * given[0]);
+}
+
 /**
  * A stage takes a material from a MaterialX document it references, with the node graph that feeds
  * its surface. An input the stage sets on the material replaces the surface's.

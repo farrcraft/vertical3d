@@ -34,8 +34,7 @@ namespace v3d::moya::material::internal::ri {
  *   and its specular layer weighed by Kr. It is opaque, as the shader makes it.
  * - `paintedplastic` multiplies its colour by its texturename's image at s and one less t, since
  *   RI's t runs down an image and MaterialX's v up it.
- * - `constant` emits its node's `Cs` and reflects nothing. Its colour is the node's alone, and the
- *   geometry's `Cs` does not change it.
+ * - `constant` emits the colour at a luminance of one and reflects nothing.
  **/
 std::string riSurfaces();
 

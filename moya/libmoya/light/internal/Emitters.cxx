@@ -21,6 +21,8 @@
 #include <moya/libmoya/kernel/surface/Geometry.h>
 #include <moya/libmoya/kernel/surface/Instance.h>
 #include <moya/libmoya/kernel/surface/Material.h>
+#include <moya/libmoya/kernel/surface/Primvar.h>
+#include <moya/libmoya/kernel/surface/Surfaces.h>
 #include <moya/libmoya/light/Shading.h>
 #include <moya/libmoya/osl/Group.h>
 #include <moya/libmoya/scene/Handle.h>
@@ -130,6 +132,31 @@ bool putMaterial(std::vector<std::uint8_t> & out, const geometry::Prototypes & p
         put(out, shading.surfaces.materials[worn.material].medium.emission);
     }
     return encloses || !glowing.lightless;
+}
+
+/** Whether a material some of a geometry's faces take has its emission shaded where it is met. **/
+bool shades(const kernel::surface::Surfaces & surfaces, const std::vector<geometry::slot::Worn> & worn) {
+    return std::ranges::any_of(worn, [&surfaces](const geometry::slot::Worn & each) {
+        return each.material < surfaces.materials.size && surfaces.materials[each.material].emissive != 0U;
+    });
+}
+
+/** Appends a geometry's primvars, with their values as shading reads them. **/
+void putPrimvars(std::vector<std::uint8_t> & out, const kernel::surface::Surfaces & surfaces, std::uint32_t placed) {
+    const kernel::surface::Geometry & shape = surfaces.geometries[placed];
+    put(out, shape.primvarCount);
+    for (std::uint32_t i = shape.primvars; i < shape.primvars + shape.primvarCount; ++i) {
+        const kernel::surface::Primvar & primvar = surfaces.primvars[i];
+        // a primvar's values run up to the next one's first
+        const std::uint32_t end = i + 1U < surfaces.primvars.size ? surfaces.primvars[i + 1U].first : surfaces.values.size;
+        put(out, primvar.name);
+        put(out, primvar.components);
+        put(out, primvar.perPrimitive);
+        put(out, end - primvar.first);
+        for (std::uint32_t at = primvar.first; at < end; ++at) {
+            put(out, surfaces.values[at]);
+        }
+    }
 }
 
 /**
@@ -243,8 +270,9 @@ std::vector<std::uint8_t> emitting(const geometry::Prototypes & prototypes, cons
         const auto naming = named.find(shape.id);
         std::vector<std::uint8_t> shining;
         bool drawn = naming != named.end();
-        for (const geometry::slot::Worn & worn : slots.worn(at, namingOf(prototypes, placed))) {
-            drawn = putMaterial(shining, prototypes, shading, worn, placed) || drawn;
+        const std::vector<geometry::slot::Worn> worn = slots.worn(at, namingOf(prototypes, placed));
+        for (const geometry::slot::Worn & each : worn) {
+            drawn = putMaterial(shining, prototypes, shading, each, placed) || drawn;
         }
         if (naming == named.end() && shining.empty()) {
             return;
@@ -263,6 +291,9 @@ std::vector<std::uint8_t> emitting(const geometry::Prototypes & prototypes, cons
             return;
         }
         putPlaced(out, prototypes, shape, placed, !shining.empty());
+        if (shades(shading.surfaces, worn)) {
+            putPrimvars(out, shading.surfaces, at);
+        }
     });
     return out;
 }

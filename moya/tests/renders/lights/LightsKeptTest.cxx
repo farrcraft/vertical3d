@@ -386,6 +386,31 @@ BOOST_AUTO_TEST_CASE(moya_lights_kept_an_emitting_material_changed_builds_the_tr
     agrees(kept, lit.scene);
 }
 
+// a colour of the geometry's that its material emits builds the tree again when it changes, since
+// each triangle is drawn by what it emits. RI's constant surface emits its geometry's Cs
+BOOST_AUTO_TEST_CASE(moya_lights_kept_an_emitted_colour_of_a_geometry_builds_the_tree_test) {
+    Lit lit;
+    Kept kept;
+    const scene::Handle surface = lit.scene.create("shader", "constant");
+    lit.scene.set(surface, "shader", scene::Value::string("constant"));
+    lit.scene.set(surface, "language", scene::Value::string("ri"));
+    const scene::Handle constant = lit.scene.create("material", "constant");
+    lit.scene.set(constant, "surface", scene::Value::handle(surface));
+    lit.scene.set(lit.lamp, "material", scene::Value::handle(constant));
+    const scene::Handle mesh = Lit::named(lit.scene, lit.lamp, "prototype");
+    lit.scene.declare(mesh, scene::Declaration { .name = "Cs",
+        .type = scene::Type::Colour,
+        .count = scene::Declaration::kAny,
+        .fallback = scene::Value::colours({}),
+        .interpolation = scene::Interpolation::Uniform });
+    lit.scene.set(mesh, "Cs", scene::Value::colours({ glm::vec3 { 1.0F }, glm::vec3 { 0.5F } }));
+    lit.committed();
+    edited(lit, kept, [&] { lit.scene.set(mesh, "Cs", scene::Value::colours({ glm::vec3 { 0.25F }, glm::vec3 { 0.75F } })); });
+    BOOST_TEST(kept.lights.madeLights().empty());
+    BOOST_TEST(kept.lights.builtTree());
+    agrees(kept, lit.scene);
+}
+
 // a material that comes to emit builds the tree again, though it emitted nothing before
 BOOST_AUTO_TEST_CASE(moya_lights_kept_a_material_that_comes_to_emit_builds_the_tree_test) {
     Lit lit;

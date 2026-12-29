@@ -637,6 +637,33 @@ BOOST_AUTO_TEST_CASE(moya_sceneclient_an_ambient_light_lights_without_shadows_te
     BOOST_TEST(picture.at(30, 2, 3) == 0.0F);
 }
 
+/**
+ * A card of RI's constant surface over a matte wall it lights, under a colour, with the card's
+ * parameters past its points.
+ **/
+std::string constantCard(const std::string & colour, const std::string & parameters) {
+    return "Format 32 32 1\nPixelSamples 8 8\nProjection \"perspective\" \"fov\" [60]\nTranslate 0 0 3\nWorldBegin\n"
+           "Surface \"matte\"\nColor 0.8 0.8 0.8\nPolygon \"P\" [-4 -4 1  4 -4 1  4 4 1  -4 4 1]\n"
+           "Surface \"constant\"\nColor " + colour + "\nPolygon \"P\" [-1 -1 0  1 -1 0  1 1 0  -1 1 0]" + parameters + "\nWorldEnd\n";
+}
+
+// a constant surface emits the Cs its geometry gives in place of its Color, as RI's does. The
+// picture is that of a card whose Color is the same, both on the card and on the wall it lights
+BOOST_AUTO_TEST_CASE(moya_sceneclient_a_constant_surface_emits_its_geometrys_colour_test) {
+    v3d::moya::device::CpuDevice device;
+    const auto rendered = [&device](const Read & read) { return v3d::moya::integrate::render(device, read.scene(), {}, v3d::colour::Config()).value(); };
+    const v3d::moya::film::Snapshot given = rendered(Read(constantCard("0.9 0.1 0.1", " \"Cs\" [0.2 0.6 0.4  0.2 0.6 0.4  0.2 0.6 0.4  0.2 0.6 0.4]")));
+    const v3d::moya::film::Snapshot coloured = rendered(Read(constantCard("0.2 0.6 0.4", "")));
+    BOOST_TEST(v3d::moya::film::furthest(given, coloured).sigmas < 5.0F);
+    BOOST_TEST(given.at(16, 16, 1) > 2.0F * given.at(16, 16, 0));
+    BOOST_TEST(given.at(1, 16, 1) > 0.0F);
+
+    // black along its left edge and white along its right
+    const v3d::moya::film::Snapshot faded = rendered(Read(constantCard("0.9 0.1 0.1", " \"Cs\" [0 0 0  1 1 1  1 1 1  0 0 0]")));
+    BOOST_TEST(faded.at(21, 16, 0) > 2.0F * faded.at(10, 16, 0));
+    BOOST_TEST(faded.at(21, 16, 1) > 2.0F * faded.at(10, 16, 1));
+}
+
 // RI's background imager and RenderMan's background display filter each set the options'
 // background, black unless they give a colour. Another imager or display filter changes nothing
 BOOST_AUTO_TEST_CASE(moya_sceneclient_a_background_is_the_options_test) {

@@ -261,8 +261,9 @@ equal to it.
 - **`glass`** reflects and refracts sharply, as its traced rays do. Its specular layer has the
   weight `Kr`, its index is `eta`, and it transmits `Kt` in the colour. It is opaque, as the shader
   makes it, and its `roughness` and `Ks`, which shaped a highlight, are not used.
-- **`constant`** emits its node's `Cs` at a luminance of one and reflects nothing. Its colour is
-  the node's alone, and the geometry's `Cs` does not change it.
+- **`constant`** emits the colour at a luminance of one and reflects nothing. The geometry may give
+  its colour, so its emission is shaded where it is met, as
+  [Lights.md](Lights.md#mesh-lights) says of an emission that varies.
 - **A displacement of language `ri` is the node of `ND_ri_<shader>_displacementshader`**, read
   from `<shader>.mtlx` on the shader search path before moya's own, as a surface's definition
   is. moya defines no RI displacement of its own. A name no document defines is reported once,

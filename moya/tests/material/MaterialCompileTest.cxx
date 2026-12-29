@@ -469,9 +469,10 @@ BOOST_AUTO_TEST_CASE(moya_material_compile_ris_built_in_surfaces_compile_onto_op
     BOOST_TEST(glassy.specularRoughness == 0.0F);
     BOOST_TEST(glassy.specularWeight == 1.0F);
 
+    // the geometry may give the colour, so the emission is shaded where it is met
+    BOOST_TEST(compileOf(scene, constant).material.emissive == 1U);
     const OpenPbr emitting = layersOf(constant);
     BOOST_TEST(emitting.emissionLuminance == 1.0F);
-    BOOST_TEST((emitting.emissionColour == glm::vec3 { 1.0F, 0.5F, 0.0F }));
     BOOST_TEST(emitting.baseWeight == 0.0F);
     BOOST_TEST(emitting.specularWeight == 0.0F);
 }

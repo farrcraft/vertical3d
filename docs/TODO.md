@@ -125,10 +125,6 @@ between them, so from behind they are drawn in the wrong order, and every blend 
 normal. Read the marks from the stage's file, or say in `docs/manual/moya/Blender.md` what is not
 shown.
 
-[] **RI's `constant` ignores the geometry's `Cs`.** moya's other built-in surfaces take the
-geometry's `Cs` before the node's, as RI does, and `constant` takes the node's alone. Have it read
-the geometry's `Cs`, and check the reference pictures that use it.
-
 [] **A render cannot choose its display view.** `moya` writes a picture through the default view,
 which shows white paint as 180 of 255. The colour configuration has a view named "Un-tone-mapped"
 that shows paint as it is, which a flat 2D film needs.

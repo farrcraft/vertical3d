@@ -31,8 +31,7 @@ Surface "plastic" "Ks" [0.6] "roughness" [0.05]
 | `glass` | `Ka` 0, `Ks` 0.5, `Kr` 1, `Kt` 1, `roughness` 0.05, `eta` 1.5 | Smooth glass. It reflects with weight `Kr`, transmits `Kt` in the colour, and bends light by the index `eta` |
 | `constant` | None | Emits the colour, and reflects nothing |
 
-- **The colour is `Color`**, or a `"Cs"` the geometry gives at each vertex. `constant` takes
-  `Color` alone.
+- **The colour is `Color`**, or a `"Cs"` the geometry gives at each vertex.
 - **`roughness` is RI's**, where a small value gives a small, sharp highlight. 0.1 is a broad
   highlight, and 0.01 a tight one. `glass` is always sharp, and reads neither `roughness` nor `Ks`.
 - **`Ka` is read and not used.** The ambient light lights a surface as every other light does.

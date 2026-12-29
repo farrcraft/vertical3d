@@ -162,8 +162,10 @@ threads do not meet.
     gives the same bytes twice, and a pool of texture pages too small for the scene gives the bytes
     a pool that holds every page gives. A scene of many materials gives the same bytes sorted by
     material and unsorted. A sample that reads more pages than the pool holds is refused with that
-    reason. The bodies of all but the first are in `moya/tests/support/gpu/GpuPaths.h`, which every
-    GPU suite runs.
+    reason. The bodies of all these but the first are in `moya/tests/support/gpu/GpuPaths.h`, which
+    every GPU suite runs. RI's `constant` surface emits the colour its geometry gives, and renders
+    as on the CPU. The bodies of that case are in `moya/tests/support/cases/ConstantColours.h`,
+    and moya's own suite runs the first of them.
   - **The record cases** render the compositing scenes on the GPU, and hold each to its committed
     EXR as the moya suite does: every channel, each Cryptomatte ID and manifest, and each pixel's
     deep samples. A GPU render gives the same bytes twice, each pixel's trail holds the CPU's

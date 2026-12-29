@@ -429,11 +429,11 @@ only what the changes touch. The constructor that takes a scene makes the lights
   geometry a mesh light names, whose material emits, or whose material encloses a medium. It
   holds the instances' transformations and the geometry's points or dimensions. It holds what the
   material emits or encloses, its place among the materials and the faces that take it. For a
-  material whose emission is shaded it holds the program and the OSL group's text. When any of it
-  differs, the lights are placed again and the tree built again. A material that emits nothing
-  before the edit or after it changes nothing. A chain that emits and
-  [lights nothing](#surfaces-that-light-nothing) is compared by what it emits and its instances, and
-  not by where it stands.
+  material whose emission is shaded it holds the program, the OSL group's text and the geometry's
+  primvars, which either may read. When any of it differs, the lights are placed again and the
+  tree built again. A material that emits nothing before the edit or after it changes nothing. A
+  chain that emits and [lights nothing](#surfaces-that-light-nothing) is compared by what it emits
+  and its instances, and not by where it stands.
 - **A volume or a linked light makes every edit count.** This holds while the scene has a volume,
   or a light whose `includeRoot` is 0, before the edit or after it. An edit of any object but a
   camera, the options, an output or a channel then places the lights again.

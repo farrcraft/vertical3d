@@ -24,6 +24,7 @@
 #include <moya/libmoya/scene/Value.h>
 #include <moya/libmoya/volume/Volumes.h>
 #include <moya/tests/renders/lights/Lighting.h>
+#include <moya/tests/support/cases/ConstantColours.h>
 #include <moya/tests/support/Tracing.h>
 
 #include <array>
@@ -354,6 +355,12 @@ film::Snapshot underFannedSquare(const char * strategy, bool twin) {
     scene.set(material, "surface", scene::Value::handle(surface));
     scene.set(twice, "material", scene::Value::handle(material));
     return rendered(scene);
+}
+
+// RI's constant surface emits the colour its geometry gives each face, and lights the scene by it
+BOOST_AUTO_TEST_CASE(moya_lights_a_constant_surface_emits_its_geometrys_colour_test) {
+    CpuDevice device;
+    cases::constant::renderAsMaterialsOfTheirOwn(device);
 }
 
 // a square whose emission varies over its triangles lights the plane as its twin does, whose

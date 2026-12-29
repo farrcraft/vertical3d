@@ -246,8 +246,8 @@ Attributes belong to the objects that follow, until a block ends or the attribut
 - **`"P"`** holds three numbers for each vertex. A polygon's number of vertices is the length of
   `"P"` divided by three. `"Pw"` gives four numbers for each vertex, and is used when there is no
   `"P"`.
-- **`"Cs"`** gives a colour at each vertex, blended across the polygon. RI's surfaces other than
-  `constant` read it. Without it, the polygon takes the current `Color`.
+- **`"Cs"`** gives a colour at each vertex, blended across the polygon. RI's surfaces read it.
+  Without it, the polygon takes the current `Color`.
 - **`"N"`** gives a shading normal at each vertex, blended across the polygon, which makes a
   faceted surface look smooth. Without it, the normal is the polygon's own.
 - **`"st"`** gives two texture coordinates at each vertex. See

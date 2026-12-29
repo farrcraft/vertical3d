@@ -211,6 +211,9 @@ that section to its version, and the section becomes the release's notes.
 
 ### Fixed
 
+- RI's `constant` surface emits the colour its geometry gives as `Cs`, or as `displayColor` in USD,
+  in place of `Color`, as moya's other built-in surfaces take it. An edit to a colour that a glowing
+  geometry gives now updates the light it casts.
 - An app starts when Vulkan's validation layer is installed but its library cannot be loaded, as
   with Homebrew's on macOS. It logs a warning and runs without validation. It stopped with "layer
   not present".

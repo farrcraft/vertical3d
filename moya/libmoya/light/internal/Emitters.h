@@ -62,10 +62,11 @@ std::map<std::uint32_t, scene::Handle> meshEmitters(const scene::Scene & scene);
  * material that emits or that encloses a medium. It holds the instances' transformations, the
  * place of each such material and what it emits, the slots of the geometry's faces where they take
  * more than one, and the geometry's points or dimensions. What a shaded light's material emits is
- * its program's instructions and values, and the description of its group. A chain that makes
- * lightless lights alone gives what they emit and its instances, and not where it stands. Two
- * prototypes give the same bytes when they give their geometries the same lights. Their volumes are
- * left out. The materials are the shading's surfaces'.
+ * its program's instructions and values, the description of its group, and the geometry's primvars,
+ * which either may read. A chain that makes lightless lights alone gives what they emit and its
+ * instances, and not where it stands. Two prototypes give the same bytes when they give their
+ * geometries the same lights. Their volumes are left out. The materials are the shading's
+ * surfaces'.
  **/
 std::vector<std::uint8_t> emitting(const geometry::Prototypes & prototypes, const std::map<std::uint32_t, scene::Handle> & named, const Shading & shading);
 
