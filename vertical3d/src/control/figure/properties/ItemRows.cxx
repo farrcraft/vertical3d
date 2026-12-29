@@ -11,6 +11,7 @@
 #include <vertical3d/src/command/figure/Change.h>
 #include <vertical3d/src/command/figure/Regions.h>
 #include <vertical3d/src/command/figure/Skins.h>
+#include <vertical3d/src/control/figure/LiveChange.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/scene/image/File.h>
 #include <vertical3d/src/scene/item/Bone.h>
@@ -31,7 +32,6 @@
 #include <string>
 #include <vector>
 
-#include "LiveChange.h"
 #include "Parts.h"
 #include "Widgets.h"
 

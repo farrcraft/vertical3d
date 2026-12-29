@@ -10,6 +10,9 @@
 #include <vertical3d/src/app/Places.h>
 #include <vertical3d/src/app/rig/FigureParts.h>
 #include <vertical3d/src/control/ConsoleEditor.h>
+#include <vertical3d/src/control/figure/Edits.h>
+#include <vertical3d/src/control/figure/order/OrderPanel.h>
+#include <vertical3d/src/control/figure/order/SetupOrder.h>
 #include <vertical3d/src/control/GraphEditor.h>
 #include <vertical3d/src/control/Outliner.h>
 #include <vertical3d/src/control/Panels.h>
@@ -47,7 +50,7 @@ void PanelSet::build(const Parts& parts, const v3d::log::Logger& logger) {
     outliner->eye([document = parts.document, report = parts.report](const boost::shared_ptr<scene::item::Item>& item) {
         report(item->shown().views ? document->hide({ item }) : document->show({ item }));
     });
-    outliner->edits(parts.document, parts.report);
+    const boost::shared_ptr<control::figure::Edits> edits = outliner->edits(parts.document, parts.report);
     outliner->slots(parts.slots);
     outliner->source(parts.document->scene(), parts.adding);
     const boost::shared_ptr<control::TimelineEditor> timeline =
@@ -63,6 +66,9 @@ void PanelSet::build(const Parts& parts, const v3d::log::Logger& logger) {
     properties->slots(parts.slots);
     properties->commands(parts.run);
     panels_.add(control::PropertiesEditor::KIND, properties);
+    panels_.add(control::figure::order::OrderPanel::KIND, boost::make_shared<control::figure::order::OrderPanel>(control::figure::order::OrderPanel::Parts{
+        .document = parts.document, .order = boost::make_shared<control::figure::order::SetupOrder>(parts.document), .slots = parts.slots,
+        .edits = edits, .figures = parts.figures, .icons = parts.icons, .adding = parts.adding, .report = parts.report }));
     panels_.add(control::TimelineEditor::KIND, timeline);
     panels_.add(control::GraphEditor::KIND, graph);
     panels_.add(control::ConsoleEditor::KIND, console_);

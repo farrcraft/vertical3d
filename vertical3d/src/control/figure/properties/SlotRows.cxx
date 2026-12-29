@@ -7,6 +7,7 @@
 
 #include <api/ui/Immediate.h>
 #include <vertical3d/src/command/figure/Slots.h>
+#include <vertical3d/src/control/figure/LiveChange.h>
 #include <vertical3d/src/control/figure/Record.h>
 #include <vertical3d/src/control/figure/Records.h>
 #include <vertical3d/src/document/Document.h>
@@ -21,7 +22,6 @@
 #include <string>
 #include <vector>
 
-#include "LiveChange.h"
 #include "Parts.h"
 #include "Widgets.h"
 

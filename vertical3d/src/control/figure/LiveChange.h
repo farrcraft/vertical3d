@@ -19,11 +19,7 @@
 
 #include <boost/shared_ptr.hpp>
 
-/**
- * The rows the properties editor shows of a cut-out figure: of the figure, of a 2D joint, of a slot
- * and of what a slot shows.
- **/
-namespace v3d::editor::control::figure::properties {
+namespace v3d::editor::control::figure {
 
 /**
  * A change a widget makes as it is dragged or typed into, which is one entry of the history when it
@@ -120,4 +116,4 @@ class LiveChange final {
     std::size_t editor_ = 0;
 };
 
-};  // namespace v3d::editor::control::figure::properties
+};  // namespace v3d::editor::control::figure

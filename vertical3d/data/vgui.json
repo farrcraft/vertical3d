@@ -196,7 +196,12 @@
                   "items": [
                     { "label": "Add", "type": "action", "context": "slot", "command": "add" },
                     { "label": "Duplicate", "type": "action", "context": "slot", "command": "duplicate" },
-                    { "label": "Remove", "type": "action", "context": "slot", "command": "remove" }
+                    { "label": "Remove", "type": "action", "context": "slot", "command": "remove" },
+                    { "type": "separator" },
+                    { "label": "Bring to Front", "type": "action", "context": "slot", "command": "to_front" },
+                    { "label": "Bring Forward", "type": "action", "context": "slot", "command": "forward" },
+                    { "label": "Send Backward", "type": "action", "context": "slot", "command": "backward" },
+                    { "label": "Send to Back", "type": "action", "context": "slot", "command": "to_back" }
                   ]
                 },
                 {

@@ -28,6 +28,8 @@ The Alt, Ctrl and Shift bindings that are held are the left-hand keys only.
 | B | Modify > Paint Weights > Brush | Turns on the brush that paints weights |
 | [, ] | Modify > Paint Weights > Smaller, Larger | Makes the brush smaller or larger |
 | Shift+[, Shift+] | Modify > Paint Weights > Weaker, Stronger | Makes the brush weaker or stronger |
+| Ctrl+], Ctrl+[ | Modify > Figure Slot > Bring Forward, Send Backward | Moves the chosen slots of a figure one place in the draw order |
+| Ctrl+Shift+], Ctrl+Shift+[ | Modify > Figure Slot > Bring to Front, Send to Back | Moves the chosen slots of a figure to the front or the back |
 | I | Modify > Inset Face | Insets the selected faces |
 | J | Modify > Merge Vertices | Merges the selected vertices |
 | G | View > Show > Grid | Shows or hides the grid in the view |
@@ -96,6 +98,7 @@ cursor is over a view.
 | Left click | The eye at the end of an outliner row | Hides or shows its item |
 | Double click | A row of the outliner | Opens a field for its name |
 | Left drag | The row of a figure's slot in the outliner | Puts the slot on the joint you drop it on |
+| Left drag | A row of the draw order | Moves the slot, or every chosen slot, in the draw order |
 | Left drag | A divider between areas | Resizes the areas either side |
 | Double click | A divider | Gives the areas either side the same room |
 | Right click | While dragging a divider | Puts the divider back |

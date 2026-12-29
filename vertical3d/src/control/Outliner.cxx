@@ -12,6 +12,7 @@
 #include <vertical3d/src/control/figure/Edits.h>
 #include <vertical3d/src/control/figure/Record.h>
 #include <vertical3d/src/control/figure/Records.h>
+#include <vertical3d/src/control/figure/RowPress.h>
 #include <vertical3d/src/control/Text.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/scene/Figures.h>
@@ -33,8 +34,8 @@
 #include <string>
 #include <vector>
 
+#include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
-#include <glm/common.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec4.hpp>
 
@@ -106,10 +107,11 @@ void Outliner::eye(const Eye& clicked) {
 
 /**
  **/
-void Outliner::edits(const boost::shared_ptr<document::Document>& document, const figure::Edits::Report& report) {
+boost::shared_ptr<figure::Edits> Outliner::edits(const boost::shared_ptr<document::Document>& document, const figure::Edits::Report& report) {
     document_ = document;
     report_ = report;
-    edits_.emplace(document, report);
+    edits_ = boost::make_shared<figure::Edits>(document, report);
+    return edits_;
 }
 
 /**
@@ -292,17 +294,12 @@ void Outliner::follow(v3d::ui::Immediate* ui, const Row& row, const glm::vec4& r
     if (!slot && !joint) {
         return;
     }
-    // a surface with the row's label is the row to the cursor, so it tells of the press the row
-    // holds. The row leaves it no width, and it takes no place of its own
-    ui->sameLine();
-    const v3d::ui::Immediate::Surface held = ui->surface(text(row), ui->dressing().lineHeight);
-    if (slot && held.held) {
-        const glm::vec2 moved = glm::abs(held.cursor - held.pressAt);
-        if (moved.x > SLACK || moved.y > SLACK) {
-            drag->slot = row;
-            drag->released = held.released;
-            drag->cursor = held.cursor;
-        }
+    const figure::RowPress press = figure::RowPress::of(ui, text(row));
+    const v3d::ui::Immediate::Surface& held = press.row;
+    if (slot && press.dragged) {
+        drag->slot = row;
+        drag->released = held.released;
+        drag->cursor = held.cursor;
     }
     const bool inside = held.cursor.x >= region.x && held.cursor.x < region.x + region.z && held.cursor.y >= region.y && held.cursor.y < region.y + region.w;
     if (joint && inside && held.cursor.y >= held.min.y && held.cursor.y < held.max.y) {

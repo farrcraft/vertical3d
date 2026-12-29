@@ -10,6 +10,7 @@
 #include <vertical3d/src/command/figure/Change.h>
 #include <vertical3d/src/command/figure/Outlines.h>
 #include <vertical3d/src/command/figure/Regions.h>
+#include <vertical3d/src/control/figure/LiveChange.h>
 #include <vertical3d/src/control/figure/Record.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/scene/image/File.h>
@@ -35,7 +36,6 @@
 #include <variant>
 #include <vector>
 
-#include "LiveChange.h"
 #include "Parts.h"
 #include "Widgets.h"
 

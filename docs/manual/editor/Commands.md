@@ -168,6 +168,8 @@ is the only one on the selected joint.
 | `slot.rename()` | Gives the `slot` a new `name` |
 | `slot.move()` | Puts the `slot` on another `joint`. With `keep_place: true` its image stays where it is |
 | `slot.reorder()` | Moves the `slot` to a `place` in the draw order, 0 for the back |
+| `slot.forward()`, `slot.backward()` | Moves the chosen slots, or the `slots` named as `"Puppet/arm"`, one place toward the front or the back |
+| `slot.to_front()`, `slot.to_back()` | Moves them all the way to the front or the back |
 | `slot.color()`, `slot.dark_color()` | Tints the `slot` with a `color`, or sets what its darkest pixels become |
 | `slot.blend()` | Sets how the `slot` blends: `"normal"`, `"additive"`, `"multiply"` or `"screen"` |
 | `slot.show()` | Shows another `region` in the `slot`, or nothing |

@@ -28,7 +28,7 @@ tabs the menu is at the left of the strip of tabs instead. It holds:
 
 | Item | What it does |
 |---|---|
-| Editor > Viewport, Outliner, Properties, Timeline, Graph Editor, Console, Render View, Render Settings, Materials, Material Editor, Pattern Graph | Shows that editor in place of the one shown |
+| Editor > Viewport, Outliner, Properties, Draw Order, Timeline, Graph Editor, Console, Render View, Render Settings, Materials, Material Editor, Pattern Graph | Shows that editor in place of the one shown |
 | Split > Left, Right, Top, Bottom | Divides the area in two. The new half is on that side, and shows a copy of the editor |
 | Join > Left, Right, Above, Below | Gives the area's room to the area on that side. The area's editors close |
 | Swap > Left, Right, Above, Below | Exchanges what the area holds with the area on that side |

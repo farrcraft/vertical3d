@@ -192,7 +192,7 @@ All seven are accepted. Each record's step holds what its research found.
 | [8](#step-8--skins) | Skins | `src/scene`, `src/store`, `src/command`, `src/app` | 0338 | done |
 | [9a](#step-9--a-figure-in-the-panels) | A figure in the outliner | `src/control` | — | done |
 | [9b](#step-9--a-figure-in-the-panels) | A figure in the properties editor | `src/control` | — | done |
-| [10](#step-10--the-draw-order-view) | The draw order view | `src/control`, `src/command` | — | open |
+| [10](#step-10--the-draw-order-view) | The draw order view | `src/control`, `src/command` | — | done |
 | [11](#step-11--the-record-rigs-in-files) | The record: rigs in files | `docs/adr` | **0341** | done |
 | [12](#step-12--rigs-read-from-gltf) | Rigs read from glTF | `api/interchange`, `api/asset/media` | 0341, 0313 | done |
 | [13](#step-13--rigs-read-into-the-editor) | Rigs read into the editor | `src/scene/exchange`, `src/command` | 0341, 0332 | open |
@@ -1094,6 +1094,24 @@ tab. A 2D joint has the heading Rest, and a figure the heading Figure. The cases
 
 Cases drag one slot and several, run each command from a script, and check undo and the parts'
 order after each.
+
+**State, 2026-12-28: done.** The panel is `figure::order::OrderPanel` in
+`src/control/figure/order/`, of the kind `draw-order`. Its rules are under [The draw order
+view](../editor/Scene.md#the-draw-order-view) in Scene.md. The functions that order slots are in
+`src/command/figure/order/Order.h`, and the commands in `src/app/rig/OrderCommands`. The cases are
+in `tests/control/figure/OrderPanelTest.cxx`, `tests/app/rig/OrderCommandsTest.cxx` and
+`tests/command/figure/OrderTest.cxx`.
+
+* **Commands added**: `slot::forward`, `slot::backward`, `slot::to_front` and `slot::to_back`. They
+  take `slots`, or act on every chosen slot, of several figures too. They are on Modify > Figure
+  Slot and on Ctrl+], Ctrl+[, Ctrl+Shift+] and Ctrl+Shift+[.
+* **`figure::LiveChange` moved** from `properties/` to `src/control/figure/`, since the panel uses
+  it as well. `figure::RowPress` tells a drag of a tree row from a click, for the outliner and the
+  panel.
+* **Where a clip starts and ends** is read from the parts of `view::figure::Figures`, so the engine
+  decides it.
+* **For CO5.** The panel reads and changes an order only through `order::Source`. A keyed order is
+  another `Source`, whose `change()` gives the command that sets a key.
 
 ### Step 11 — The record: rigs in files
 

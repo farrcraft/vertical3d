@@ -93,13 +93,19 @@ std::vector<Record> attachmentsOf(const flat::Setup& setup, const flat::Slot& sl
 
 /**
  **/
+Record slotRecord(const flat::Setup& setup, const flat::Slot& slot) {
+    const std::vector<Record> attachments = attachmentsOf(setup, slot);
+    return { .kind = Record::Kind::Slot, .id = slot.id, .name = slot.name, .icon = "icon:figure-slot", .toggles = !attachments.empty(),
+        .shown = std::ranges::any_of(attachments, &Record::shown), .slot = slot.id, .joint = slot.joint };
+}
+
+/**
+ **/
 std::vector<Record> slotsOf(const flat::Setup& setup, std::int64_t joint) {
     std::vector<Record> made;
     for (const flat::Slot& slot : setup.slots) {
         if (slot.joint == joint) {
-            const std::vector<Record> attachments = attachmentsOf(setup, slot);
-            made.push_back({ .kind = Record::Kind::Slot, .id = slot.id, .name = slot.name, .icon = "icon:figure-slot", .toggles = !attachments.empty(),
-                .shown = std::ranges::any_of(attachments, &Record::shown), .slot = slot.id, .joint = slot.joint });
+            made.push_back(slotRecord(setup, slot));
         }
     }
     std::ranges::reverse(made);

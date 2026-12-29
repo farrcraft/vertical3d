@@ -99,6 +99,10 @@ that section to its version, and the section becomes the release's notes.
   wears, a 2D joint's rest, length and inheritance, and the chosen slot. What the slot shows has its
   image, place, size and colour. A drag is one change. `joint.length()` and
   `figure.pixels_per_unit()` set two of the values from a script.
+- The editor has a draw order view, which lists a cut-out figure's slots from the front to the back.
+  A drag moves a slot or every chosen one, and the views follow it. Bring Forward, Send Backward,
+  Bring to Front and Send to Back do the same from Modify > Figure Slot, from keys, and from a
+  script with `slot.forward()`, `slot.backward()`, `slot.to_front()` and `slot.to_back()`.
 - The editor's View > Show > Skins as in a Game shows skinned meshes with four joints to a point,
   blended linearly, and says how far that is from the editor's shape.
 - The editor exports skins to glTF and USD, with their joints, keys and weights. What does not move

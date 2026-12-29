@@ -26,6 +26,7 @@
 #include <vertical3d/src/app/rig/FigureSkinCommands.h>
 #include <vertical3d/src/app/rig/JointCommands.h>
 #include <vertical3d/src/app/rig/MeshCommands.h>
+#include <vertical3d/src/app/rig/OrderCommands.h>
 #include <vertical3d/src/app/rig/OutlineCommands.h>
 #include <vertical3d/src/app/rig/WeightCommands.h>
 #include <vertical3d/src/app/ToolCommands.h>
@@ -137,6 +138,7 @@ class CommandSet final {
     rig::MeshCommands meshes_;
     rig::OutlineCommands outlines_;
     rig::FigureSkinCommands figureSkins_;
+    rig::OrderCommands orders_;
     project::WorkspaceSwitcher workspaces_;
     project::Files files_;
     PlaybackCommands playback_;

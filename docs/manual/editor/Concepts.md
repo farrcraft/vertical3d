@@ -80,6 +80,7 @@ are the editors:
 | Viewport | The scene, through a camera of its own |
 | Outliner | The scene's items as a tree |
 | Properties | The selected item's name and values |
+| Draw Order | The slots of a cut-out figure, from the front to the back |
 | Timeline | The frames, and the keys of the selected items |
 | Graph Editor | The animation curves of the selected items |
 | Console | A line for typing scripts, and a list of what has run |

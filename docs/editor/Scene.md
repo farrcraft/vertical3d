@@ -1030,7 +1030,8 @@ select tool and the commands share. It is not saved, and it is no part of the hi
   chosen slot stands on it.
 - An attachment can be chosen with its slot, by a click on its row.
 - A command left without a `slot` acts on the chosen one, and one left without a `region` on the
-  attachment chosen with it. With several slots chosen, such a command is refused.
+  attachment chosen with it. With several slots chosen, such a command is refused. The commands
+  that [move slots in the draw order](#the-draw-order-view) take every chosen slot.
 - Edit > Delete and Edit > Duplicate act on the chosen slots, and not on their joints, as
   [Copying and deleting](#copying-and-deleting) says. Every other command of items acts on the
   joint. Edit > Hide and Edit > Isolate set what the views show and change no figure. A slot is
@@ -2273,10 +2274,37 @@ shows of a [cut-out figure](#figures).
 - With several slots of one joint chosen, the editor says how many and shows none of them.
 - **Each change is the one a script's command makes**, with the same name in the history. A number,
   a colour or an alpha is written as it is dragged, and is one change when the drag ends.
-  `properties::LiveChange` takes each step back before it makes the next, so the command it records
+  `figure::LiveChange` takes each step back before it makes the next, so the command it records
   goes from the start of the drag to its end. A value the command refuses is not written. A drag
   ends too when its widget stops being shown or its editor closes. It is dropped when the figure is
   changed by anything else.
+
+#### The draw order view
+
+**The draw order view** (`draw-order`) lists the slots of one [figure](#figures) in their setup draw
+order, the front at the top. `figure::order::OrderPanel` in `src/control/figure/order/` draws it.
+
+- **Which figure.** It lists the figure that is selected or has a selected joint. With several, and
+  with none, it stays with the one it listed last. It starts with the first figure of the scene.
+- **A row** has the slot's name, its blend mode, and an eye that hides and shows what the slot shows
+  as the outliner's does. The row is dimmed while the views do not show it. A row too narrow for all
+  of this leaves out the clip first and then the blend mode, and cuts its name.
+- **Clips.** A slot says where a clip starts and where it ends, and the slots it clips are indented.
+  The panel reads this from the parts the views draw, so it follows the engine's rules: of two clips
+  that overlap, only the first counts. A figure that is hidden from the views tells of none.
+- **A click** chooses the slot, as a click on its row in the outliner does.
+- **A drag** takes the row's slot along, or every chosen slot of the figure when the row's is one
+  of them. Those come together around the row that is held, in the order they had. The views follow
+  each step. The drag is one change, named `draw order`, which `figure::LiveChange` records when the
+  row is let go or the editor closes. A row brought back to where it was pressed leaves every slot
+  where it was. The row that is let go is not clicked.
+- **`slot::forward`, `slot::backward`, `slot::to_front` and `slot::to_back`** move the chosen slots
+  the same way, of several figures too, in one change of the same name. Forward and backward are by
+  one place, and no slot passes another that moves with it.
+- **The order comes from a `figure::order::Source`**, which reads it and makes the change.
+  `SetupOrder` is the setup order's. Nothing else in the panel depends on where the order is held.
+  `command/figure/order/Order.h` has the functions that move slots in a list and give a figure the
+  list.
 
 **The timeline** (`timeline`) plays the frames and shows the selected items' keys along them.
 `TimelineEditor` in `src/control/` draws it, and [Animation.md](Animation.md#the-timeline-editor)

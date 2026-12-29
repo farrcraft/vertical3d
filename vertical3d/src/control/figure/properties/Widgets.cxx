@@ -6,6 +6,7 @@
 #include "Widgets.h"
 
 #include <api/ui/Immediate.h>
+#include <vertical3d/src/control/figure/LiveChange.h>
 #include <vertical3d/src/view/OverlayLook.h>
 
 #include <algorithm>
@@ -15,8 +16,6 @@
 #include <string>
 #include <string_view>
 #include <vector>
-
-#include "LiveChange.h"
 
 #include <boost/shared_ptr.hpp>
 #include <glm/vec2.hpp>

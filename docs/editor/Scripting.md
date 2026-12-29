@@ -126,6 +126,7 @@ whole event, such as a held camera move or an area's command, is not one, nor is
 | `slot::duplicate`, `slot::rename` | `figure`, `slot`, `name` | [Figures](#figures) |
 | `slot::move` | `figure`, `slot`, `joint`, `keep_place` | [Figures](#figures) |
 | `slot::reorder` | `figure`, `slot`, `place` | [Figures](#figures) |
+| `slot::forward`, `slot::backward`, `slot::to_front`, `slot::to_back` | `slots` | [Figures](#figures) |
 | `slot::color`, `slot::dark_color` | `figure`, `slot`, `color` | [Figures](#figures) |
 | `slot::blend` | `figure`, `slot`, `blend` | [Figures](#figures) |
 | `slot::show` | `figure`, `slot`, `region` | [Figures](#figures) |
@@ -508,6 +509,10 @@ file, however many regions show it.
   where they are at the current frame. A region holds no shear, so where one would be needed the
   region keeps its x axis and its area, and the message says so.
 - **`slot::reorder`** moves a slot to a `place` in the setup draw order, 0 for the back.
+- **`slot::forward`** and **`slot::backward`** move `slots` one place in the setup draw order, and
+  **`slot::to_front`** and **`slot::to_back`** all the way. Each slot is named by its figure's name,
+  a slash and its own, such as `"Puppet/arm"`, so they can be of several figures. Left out, they are
+  every chosen slot, or else the one a `slot` left out is. They keep their order among themselves.
 - **`slot::color`** takes red, green and blue, or those and an alpha. **`slot::dark_color`** takes
   three, and left out takes the dark color away.
 - **`slot::blend`** takes `normal`, `additive`, `multiply` or `screen`. Left out, it is `normal`.

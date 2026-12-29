@@ -129,6 +129,10 @@ changes to the Vertex mask, and selects the points of the selected mesh that are
 | Figure Slot > Add | | Adds an empty slot to the selected 2D joint, in front of the figure's others |
 | Figure Slot > Duplicate | | Copies the chosen slot and its parts, directly in front of it |
 | Figure Slot > Remove | | Removes the chosen slot and its parts |
+| Figure Slot > Bring to Front | Ctrl+Shift+] | Draws the chosen slots in front of the figure's others |
+| Figure Slot > Bring Forward | Ctrl+] | Moves the chosen slots one place toward the front |
+| Figure Slot > Send Backward | Ctrl+[ | Moves the chosen slots one place toward the back |
+| Figure Slot > Send to Back | Ctrl+Shift+[ | Draws the chosen slots behind the figure's others |
 | Figure Skin > Add | | Adds an empty skin to the selected figure |
 | Figure Skin > Duplicate | | Copies the skin the figure wears |
 | Figure Skin > Remove | | Removes the skin the figure wears, and the parts no other skin has |
@@ -143,8 +147,9 @@ selected, Bind to Joints binds the mesh again to the joints it has, in the pose 
 its weights stay.
 
 The Figure Slot and Figure Mesh items act on the chosen slot, or on the only one on the selected
-joint. Click a part in a view, or a slot in the outliner, to choose it. The Figure Skin items act on
-the figure the selection is in.
+joint. Click a part in a view, or a slot in the outliner, to choose it. With several slots chosen,
+the items that change the draw order move all of them. The Figure Skin items act on the figure the
+selection is in.
 
 Normalize, Smooth and Automatic change the selected points of one mesh, or all of them when none is
 selected.

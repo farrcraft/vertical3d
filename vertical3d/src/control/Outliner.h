@@ -85,11 +85,6 @@ class Outliner final : public Panel {
     static constexpr double TWICE = 0.4;
 
     /**
-     * How far a press on a slot has to go before it drags the slot, in pixels along either axis.
-     **/
-    static constexpr float SLACK = 4.0F;
-
-    /**
      * One row the outliner shows: an item's, or that of a record of a figure.
      **/
     struct Row final {
@@ -161,8 +156,10 @@ class Outliner final : public Panel {
     /**
      * What makes the changes the rows ask for but an item's eye. With none, no row can be renamed,
      * no slot dragged, and no eye of a figure's record clicked.
+     * @return what changes the figures' records, which another panel can share. It remembers what
+     *         each hidden slot showed
      **/
-    void edits(const boost::shared_ptr<document::Document>& document, const figure::Edits::Report& report);
+    boost::shared_ptr<figure::Edits> edits(const boost::shared_ptr<document::Document>& document, const figure::Edits::Report& report);
 
     /**
      * Choose slots in these, which the commands and the select tool share.
@@ -348,7 +345,7 @@ class Outliner final : public Panel {
     Eye eye_;
     boost::shared_ptr<document::Document> document_;
     figure::Edits::Report report_;
-    std::optional<figure::Edits> edits_;
+    boost::shared_ptr<figure::Edits> edits_;
     boost::shared_ptr<selection::ChosenSlots> slots_ = boost::make_shared<selection::ChosenSlots>();
     Now now_;
     // the scene an outliner drawn into its area lists

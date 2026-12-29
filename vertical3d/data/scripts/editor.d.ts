@@ -177,15 +177,19 @@ declare namespace slot {
     function add_clip(args?: { figure?: string; slot?: string; points?: [number, number][]; end?: string; outside?: boolean; name?: string; skin?: string }): void;
     function add_path(args?: { figure?: string; slot?: string; points?: [number, number][]; handles?: [number, number][]; closed?: boolean; constant_speed?: boolean; name?: string; skin?: string }): void;
     function add_point(args?: { figure?: string; slot?: string; translation?: [number, number]; rotation?: number; name?: string; skin?: string }): void;
+    function backward(args?: { slots?: string[] }): void;
     function blend(args?: { figure?: string; slot?: string; blend?: string }): void;
     function color(args?: { figure?: string; slot?: string; color?: [number, number] | [number, number, number] | [number, number, number, number] }): void;
     function dark_color(args?: { figure?: string; slot?: string; color?: [number, number, number] }): void;
     function duplicate(args?: { figure?: string; slot?: string; name?: string }): void;
+    function forward(args?: { slots?: string[] }): void;
     function move(args?: { figure?: string; slot?: string; joint?: string; keep_place?: boolean }): void;
     function remove(args?: { figure?: string; slot?: string }): void;
     function rename(args?: { figure?: string; slot?: string; name?: string }): void;
     function reorder(args?: { figure?: string; slot?: string; place?: number }): void;
     function show(args?: { figure?: string; slot?: string; region?: string }): void;
+    function to_back(args?: { slots?: string[] }): void;
+    function to_front(args?: { slots?: string[] }): void;
 }
 
 declare namespace timeline {

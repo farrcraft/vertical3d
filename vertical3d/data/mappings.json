@@ -581,6 +581,50 @@
     {
       "source": {
         "context": "keyboard",
+        "name": "ctrl+]",
+        "state": "pressed"
+      },
+      "destination": {
+        "context": "slot",
+        "name": "forward"
+      }
+    },
+    {
+      "source": {
+        "context": "keyboard",
+        "name": "ctrl+[",
+        "state": "pressed"
+      },
+      "destination": {
+        "context": "slot",
+        "name": "backward"
+      }
+    },
+    {
+      "source": {
+        "context": "keyboard",
+        "name": "ctrl+shift+]",
+        "state": "pressed"
+      },
+      "destination": {
+        "context": "slot",
+        "name": "to_front"
+      }
+    },
+    {
+      "source": {
+        "context": "keyboard",
+        "name": "ctrl+shift+[",
+        "state": "pressed"
+      },
+      "destination": {
+        "context": "slot",
+        "name": "to_back"
+      }
+    },
+    {
+      "source": {
+        "context": "keyboard",
         "name": "ctrl+d",
         "state": "pressed"
       },

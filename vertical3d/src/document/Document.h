@@ -16,6 +16,7 @@
 #include <vertical3d/src/command/Deform.h>
 #include <vertical3d/src/command/figure/Change.h>
 #include <vertical3d/src/command/figure/Meshes.h>
+#include <vertical3d/src/command/figure/order/Order.h>
 #include <vertical3d/src/command/figure/Picture.h>
 #include <vertical3d/src/command/Look.h>
 #include <vertical3d/src/command/Material.h>
@@ -209,6 +210,11 @@ class Document final {
      **/
     Outcome duplicate(const scene::Items& items, const std::vector<scene::item::flat::SlotSet>& slots = {});
     Outcome remove(const scene::Items& items, const std::vector<scene::item::flat::SlotSet>& slots = {});
+
+    /**
+     * Move slots in the setup draw order of their figures, as one change.
+     **/
+    Outcome drawOrder(const std::vector<scene::item::flat::SlotSet>& slots, command::figure::order::Toward toward);
 
     /**
      * Gather items beneath a new group. A joint that slots stand on cannot be one of them.

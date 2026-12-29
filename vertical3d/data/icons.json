@@ -5,6 +5,7 @@
     "drop", "overlays",
     "editor-viewport", "editor-outliner", "editor-properties", "editor-timeline", "editor-graph", "editor-console",
     "editor-render-view", "editor-render-settings", "editor-materials", "editor-material", "editor-patterns",
+    "editor-draw-order",
     "item-scene", "item-camera", "item-light", "item-mesh", "item-curve", "item-group",
     "item-joint", "item-joint-2d", "item-figure", "figure-slot", "figure-region", "figure-mesh", "figure-linked-mesh", "figure-clip",
     "figure-box", "figure-point", "figure-path", "figure-skin",

@@ -16,7 +16,7 @@
 
 #include <boost/shared_ptr.hpp>
 
-namespace v3d::editor::control::figure::properties {
+namespace v3d::editor::control::figure {
 
 /**
  **/
@@ -106,4 +106,4 @@ void LiveChange::forget(std::size_t editor) {
     }
 }
 
-};  // namespace v3d::editor::control::figure::properties
+};  // namespace v3d::editor::control::figure

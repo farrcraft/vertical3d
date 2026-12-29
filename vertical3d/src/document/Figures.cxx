@@ -16,6 +16,7 @@
 #include <vertical3d/src/command/figure/Change.h>
 #include <vertical3d/src/command/figure/Linking.h>
 #include <vertical3d/src/command/figure/Meshes.h>
+#include <vertical3d/src/command/figure/order/Order.h>
 #include <vertical3d/src/command/figure/Picture.h>
 #include <vertical3d/src/command/figure/Regions.h>
 #include <vertical3d/src/command/figure/Showing.h>
@@ -237,6 +238,29 @@ Outcome Document::remove(const scene::Items& items, const std::vector<scene::ite
             const std::string stood = command->slots() == 0 ? "" : " and " + counted(command->slots(), "slot", "slots") + " that stood on them";
             return "deleted " + Document::items(command->size()) + stood + command->lost();
         });
+}
+
+Outcome Document::drawOrder(const std::vector<scene::item::flat::SlotSet>& slots, command::figure::order::Toward toward) {
+    const auto change = [toward](const command::figure::Change::Subject& subject, const std::set<std::int64_t>& moving) {
+        return command::figure::order::moveSlots(subject, moving, toward);
+    };
+    if (slots.empty()) {
+        return v3d::type::fail("draw order: slots are given, and there were none");
+    }
+    std::vector<scene::item::flat::SlotSet> moving;
+    for (const scene::item::flat::SlotSet& each : slots) {
+        const command::figure::Change::Made made = change({ .scene = scene_, .figure = each.figure }, each.slots);
+        if (!made) {
+            return std::unexpected(made.error());
+        }
+        if (!(*made)->empty()) {
+            moving.push_back(each);
+        }
+    }
+    if (moving.empty()) {
+        return Done{ .message = "draw order: the slots are there already", .undoable = false };
+    }
+    return together("draw order", {}, moving, change, []() { return nullptr; }, []() { return std::string(); });
 }
 
 std::expected<void, v3d::type::Failure> Document::saveAs(const boost::filesystem::path& directory) {

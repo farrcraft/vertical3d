@@ -180,6 +180,23 @@ one first, and under each slot what it can show. The figure's skins are under it
   still selected, so a second **Edit > Delete** deletes the joint. The Delete key does not.
 - **Modify > Figure Skin** adds a skin, and copies or removes the one the figure wears.
 
+### Change the draw order
+
+The slot at the front of the draw order hides what is behind it. To change the order, show the draw
+order view: on an area's header, choose **Editor > Draw Order**. It lists the slots of the selected
+figure, the front one at the top.
+
+- **Drag a row** up to bring its slot forward, or down to send it back. The views follow the drag.
+- **To move several slots**, hold Left Shift and click each one, then drag one of them. They come
+  together where you drop them.
+- **Modify > Figure Slot** has **Bring Forward** (Ctrl+]), **Send Backward** (Ctrl+[),
+  **Bring to Front** (Ctrl+Shift+]) and **Send to Back** (Ctrl+Shift+[). They move the chosen slots
+  whatever editor is shown.
+- **Click the eye** of a row to hide what the slot shows, or show it again.
+
+Each row names how its slot blends. The slots a clip cuts are indented, between **clip starts** and
+**clip ends**.
+
 ### Change a figure in the properties editor
 
 Click a part in a view, or a slot in the outliner. The properties editor shows the slot at the top

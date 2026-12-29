@@ -16,6 +16,11 @@
 namespace v3d::editor::control::figure {
 
 /**
+ * A slot of the setup.
+ **/
+Record slotRecord(const scene::item::flat::Setup& setup, const scene::item::flat::Slot& slot);
+
+/**
  * The slots that stand on a joint, the front of the draw order first.
  *
  * @param joint the joint's document id
