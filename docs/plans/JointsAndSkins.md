@@ -143,7 +143,7 @@ tools make the choice, and the owner chooses before the record is drafted.
 | [14](#step-14--the-skin-as-a-game-plays-it) | The skin as a game plays it | `src/scene`, `src/view`, `src/app` | 0332 | done |
 | [15](#step-15--hdmoya-reads-usdskel) | hdMoya reads UsdSkel | `moya/hydra` | — | done |
 | [16](#step-16--joints-and-skins-in-the-panels) | Joints and skins in the panels | `src/control` | — | done |
-| [17a](#step-17--a-demo-poses-the-cat) | The cat, made by a script | `data/scripts/examples` | — | open |
+| [17a](#step-17--a-demo-poses-the-cat) | The cat, made by a script | `data/scripts/examples` | — | done |
 | [17b](#step-17--a-demo-poses-the-cat) | A demo poses the cat | `demos/diorama` | — | open |
 | [18](#step-18--the-milestones-checks) | The milestone's checks | `tests` | — | open |
 | [19](#step-19--the-documents) | The documents | `docs` | — | open |
@@ -1303,6 +1303,21 @@ Cases drive each control and check the command it runs.
 **17a. The cat.** An example script makes it in the headless editor: a mesh modelled from
 primitives, its joints, its automatic weights and a keyed pose or two, as `robot.ts` makes the
 robot. It writes the scene, a `.glb` and a USD file. The example scripts' own test runs it.
+
+**State of 17a, 2026-12-29: done.**
+
+- **The cat** is one mesh in six materials, bound to 24 joints under `Hips`. It stands on y = 0,
+  faces +z and is 0.43 m high.
+- **Its clip** runs from frame 1 to 97 at 24 frames a second. It stretches, sits and lifts a paw,
+  and ends as it began, so it loops. A pose halfway between two others is keyed as well, which
+  keeps the feet on the ground.
+- **No point has more than four influences**, so the engine's palette leaves none out.
+- **A script file may run for ten minutes.** A console line still has one second. The one second
+  held for files too, and stopped a file that models a scene.
+- **For 17b.** The base colours are the whole of the coat, since the model has no texture.
+  `cat.glb` holds a camera, `Shot`, and a light, `Sun`, as the robot's file does.
+- **Files.** `data/scripts/examples/cat.ts`, `src/app/Scripting` and `docs/editor/Scripting.md`.
+  The cases are in `tests/document/CatFilesTest` and `tests/app/ScriptingTest`.
 
 **17b. The demo.** Diorama draws the cat through the lit pass's skinned meshes, and plays its clip
 through `ecs::component::Mixer`. Its shadow is skinned as well. The demo's table of assets names

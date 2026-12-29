@@ -836,6 +836,9 @@ and binds it once every command is registered.
   script did not finish. The command line is read as
   [api/engine/Lifecycle.md](../api/engine/Lifecycle.md#the-command-line) describes, and the
   editor reads `--script` from what the engine leaves.
+- **How long each may run.** A console line is stopped after a second, since the editor waits for
+  it. A script file may run for 10 minutes, `Scripting::FILE_LIMIT`, because it may model and key a
+  whole scene. The time its commands take counts.
 
 **The declarations.** `data/scripts/editor.d.ts` declares every command a script can run, for `tsc`
 or an author's editor to check a script against. `script::declarations()` writes it from the command
@@ -860,13 +863,34 @@ and its tip. It keys the groups and the camera's field of view over two seconds.
 the blend shape's weight and the lattice's points on the head's key frames. It then saves, and
 exports `robot.glb` and `robot.usda`.
 
+`cat.ts` makes a character. It models a striped cat as one mesh. The front of a cube is extruded
+from the end of the tail to the nose. The legs, the ears and the eyes are then extruded from its
+sides. The script keeps the number and the place of each vertex, and so lays each on an ellipse
+where the shape needs it. Its colours are materials on faces, so every format holds them. It then
+does the following:
+
+- **It makes 24 joints.** They are the spine, the tail and the legs of the left side, which
+  `joint.mirror` gives to the right. `joint.orient` turns each so that a turn about its x bends it
+  forward or back.
+- **It binds the mesh** to them with automatic weights. It takes most of the legs' weight off the
+  trunk, smooths what is left, and keeps four joints to a point, so a game shows the cat as the
+  editor does.
+- **It keys seven poses** over four seconds at 24 frames a second. The cat stands, stretches,
+  stands, sits, lifts a paw, sits, and stands as it began. The script works out how each leg bends
+  to put its foot in its place. It keys the pose halfway between each two as well, which keeps the
+  feet on the ground.
+- **It saves**, and exports `cat.glb` and `cat.usda`.
+
 The examples ship with the editor. CI checks each against `editor.d.ts`. The editor suite runs each
 headless, in its own process. The project it runs on holds a cube, a timeline of three frames
 and renders of 32 by 24 pixels at one sample, and every file and folder beside the examples is
 copied into it. An example fails there when the run fails or runs no command, so an example that no
 longer works does not ship. The suite also reads back the project `pillars.ts` saved, and checks
 that its batch wrote every frame, and the project
-`robot.ts` saved, with its parts, attributes, UVs, materials, keys, deformers and both exports.
+`robot.ts` saved, with its parts, attributes, UVs, materials, keys, deformers and both exports. It
+checks that the cat of `cat.ts` is one closed mesh on one skeleton, that no frame tears it or folds
+it flat, and that its feet keep to the ground. The engine's model loader then has to load its glTF
+export, and play it as the editor shows it.
 
 **The robot's texture set** is baked by Blender onto the robot's UVs, by
 `tests/fixtures/make_robot_textures.py`, which reads the UVs from the diorama's `robot.glb`. Its

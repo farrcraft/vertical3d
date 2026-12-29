@@ -179,6 +179,8 @@ that section to its version, and the section becomes the release's notes.
   the selected points' weights as numbers, and has the weight brush's settings. A click on a
   joint's icon in the outliner, or Select > Whole Skeleton (`select::skeleton`), selects a whole
   skeleton.
+- The example script `cat.ts` models a striped cat, gives it joints and automatic weights, keys it
+  stretching, sitting and lifting a paw, and exports `cat.glb` and `cat.usda`.
 
 ### Changed
 
@@ -214,6 +216,8 @@ that section to its version, and the section becomes the release's notes.
 - RI's `constant` surface emits the colour its geometry gives as `Cs`, or as `displayColor` in USD,
   in place of `Color`, as moya's other built-in surfaces take it. An edit to a colour that a glowing
   geometry gives now updates the light it casts.
+- A script file given with `--script` may run for 10 minutes. It was stopped after one second, which
+  cut off a script that models a whole scene. A line in the console is still stopped after a second.
 - An app starts when Vulkan's validation layer is installed but its library cannot be loaded, as
   with Homebrew's on macOS. It logs a warning and runs without validation. It stopped with "layer
   not present".

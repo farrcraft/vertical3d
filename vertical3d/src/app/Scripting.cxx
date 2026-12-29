@@ -97,7 +97,9 @@ std::expected<void, v3d::type::Failure> Scripting::startup(const v3d::engine::La
         return v3d::type::fail("the script " + *file + " cannot be read");
     }
     const std::string source{ std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>() };
+    runtime_.limit(FILE_LIMIT);
     const std::expected<std::string, v3d::type::Failure> result = runtime_.run(source, *file);
+    runtime_.limit(v3d::script::Runtime::LIMIT);
     if (!result) {
         return v3d::type::fail("the script " + *file + " stopped: " + result.error().describe());
     }

@@ -472,6 +472,7 @@ and copy from:
 | `refusals.ts` | Keys a list of items, and catches the refusal for each item the scene lacks |
 | `pillars.ts` | Imports `pillars.glb`, one mesh that two pillars share, places them, turns one on linear keys in an order of its own, adds a camera and a light, saves, and renders the timeline |
 | `robot.ts` | Models a hovering robot from cubes and a cylinder, with extrudes, insets and a split, gives its body hard, creased edges and its antenna a coloured tip, lays out its UVs, dresses it in a texture set and four materials of its own, keys it rising and falling, its head turning, its antenna bending by a lattice, its visor narrowing by a blend shape and its camera closing in, then saves and exports `robot.glb` and `robot.usda` |
+| `cat.ts` | Models a striped cat as one mesh, gives it joints and automatic weights, keys it stretching, sitting and lifting a paw, then saves and exports `cat.glb` and `cat.usda` |
 
 The console runs one line at a time. To run an example there, type its statements into the
 console's line. A statement such as a loop has to fit on one line.
@@ -494,7 +495,8 @@ vertical3d.exe --script C:\scenes\primitives.ts
 
 The editor starts, then runs the whole file once, in the scope the console's lines share. The
 console lists the commands it ran. A file that cannot be read, or a script that stops on a
-problem, is written to the log with the line it stopped at, and the editor closes.
+problem, is written to the log with the line it stopped at, and the editor closes. A file may run
+for 10 minutes, and is stopped after that.
 
 ## Run a script with no window
 

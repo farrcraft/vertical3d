@@ -111,6 +111,7 @@ v3d_add_test(vertical3d
 	"command/AttributeTest.cxx"
 	"command/ModellingTest.cxx"
 
+	"document/CatFilesTest.cxx"
 	"document/DocumentTest.cxx"
 	"document/ExportFiguresTest.cxx"
 	"document/FiguresTest.cxx"

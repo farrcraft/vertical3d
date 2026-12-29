@@ -11,6 +11,7 @@
 #include <api/type/Failure.h>
 #include <vertical3d/src/app/CommandTable.h>
 
+#include <chrono>
 #include <expected>
 #include <string>
 
@@ -28,6 +29,13 @@ class Scripting final {
  public:
     /** The option that names a script file to run at startup. **/
     static constexpr const char* SCRIPT = "--script";
+
+    /**
+     * How long a script file may run before it is stopped. A file may model and key a whole
+     * scene, and each command it runs counts. A console line has the runtime's own limit, since
+     * the editor waits for it.
+     **/
+    static constexpr std::chrono::minutes FILE_LIMIT{ 10 };
 
     /**
      * @param table the commands, which every command a script can run is registered in before
@@ -48,7 +56,8 @@ class Scripting final {
 
     /**
      * Run the script file the command line names after `--script`, once, in the scope the
-     * console's lines share. A command line with no `--script` runs nothing.
+     * console's lines share. It is stopped when it runs past FILE_LIMIT. A command line with no
+     * `--script` runs nothing.
      *
      * @param launch what the command line asked for
      * @param logger where a script that ran is noted

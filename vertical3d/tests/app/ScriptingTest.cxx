@@ -199,6 +199,28 @@ BOOST_FIXTURE_TEST_CASE(a_startup_script_that_stops_says_why, Console) {
 }
 
 /**
+ * A script file may run for longer than a console line, since it may make a whole scene. A line
+ * after it is still stopped, so one that never ends does not hold the editor.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_script_file_runs_for_longer_than_a_line, Console) {
+    const std::string waits = "const from = Date.now(); while (Date.now() - from < 1200) { } edit.hide({ items: ['Cube'] });";
+    const boost::filesystem::path file = project.parent_path() / "v3d_scripting_long.ts";
+    std::ofstream(file.string()) << "{ " << waits << " }";
+    v3d::engine::Launch launch;
+    launch.rest = { "--script", file.string() };
+    const std::expected<void, v3d::type::Failure> ran = scripting.startup(launch, *logger);
+    boost::system::error_code error;
+    boost::filesystem::remove(file, error);
+    BOOST_CHECK_MESSAGE(ran, (ran ? std::string() : ran.error().describe()));
+    BOOST_CHECK(!cube->shown().views);
+
+    const Added stopped = typed("{ " + waits + " }");
+    BOOST_REQUIRE(!stopped.empty());
+    BOOST_CHECK(stopped.back().first == Journal::Kind::Failed);
+    BOOST_CHECK(stopped.back().second.find("ran past its time") != std::string::npos);
+}
+
+/**
  * A script's change of a key's interpolation, and of the interpolation of new keys, and the
  * command table's runs of them give the same scene and history.
  **/
