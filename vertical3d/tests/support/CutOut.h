@@ -40,17 +40,17 @@ namespace v3d::editor::test {
 
 /**
  * A scene of one figure called Figure with a joint called root, whose images are written as files
- * to a project directory of its own. The directory is removed before and after the case.
+ * to a project directory of its own. Its name has a random part, since two suites can run at once
+ * and use one name. The directory is removed after the case.
  **/
 struct CutOut {
     using Paint = std::function<glm::u8vec4(const glm::uvec2& pixel)>;
 
     explicit CutOut(const std::string& name) :
-        project(boost::filesystem::temp_directory_path() / ("v3d_cut_out_" + name)),
+        project(boost::filesystem::temp_directory_path() / boost::filesystem::unique_path("v3d_cut_out_" + name + "_%%%%-%%%%-%%%%")),
         figure(boost::make_shared<v3d::editor::scene::item::flat::Figure>()),
         figures(boost::make_shared<v3d::editor::view::figure::Figures>([this](const std::string& path) { return project / path; },
             [this](const std::string& message) { reports.push_back(message); })) {
-        boost::filesystem::remove_all(project);
         boost::filesystem::create_directories(project);
         figure->name("Figure");
         scene.add(figure);

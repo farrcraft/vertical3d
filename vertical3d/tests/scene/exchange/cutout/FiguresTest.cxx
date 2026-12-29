@@ -122,6 +122,11 @@ struct Bench {
     scene::exchange::Import made;
 };
 
+/** An image no file stands for, by a whole path as an import has it. **/
+std::string patch() {
+    return boost::filesystem::absolute("pictures/patch.png").generic_string();
+}
+
 std::string pathOf(const std::string& name) {
     return (boost::filesystem::path(V3D_RIG_DATA) / name).string();
 }
@@ -202,7 +207,7 @@ interchange::Scene small() {
     figure.rig.name = "doll";
     figure.rig.joints = { { .name = "root" } };
     figure.rig.slots = { { .name = "skin", .joint = 0, .names = { "patch" }, .attachment = 0 } };
-    figure.rig.images = { { .texture = "C:/pictures/patch.png" } };
+    figure.rig.images = { { .texture = patch() } };
     figure.rig.attachments = { rig::attachment::Mesh{ .vertices = { .positions = { { 0.0F, 0.0F }, { 1.0F, 0.0F }, { 1.0F, 1.0F }, { 0.0F, 1.0F } } },
         .uvs = { { 0.0F, 1.0F }, { 1.0F, 1.0F }, { 1.0F, 0.0F }, { 0.0F, 0.0F } }, .triangles = { 0, 1, 2, 0, 2, 3 }, .images = { .images = { 0 } } } };
     figure.rig.skins = { { .name = "default", .attachments = { { { 0, 0 }, 0 } }, .joints = {} } };
@@ -424,8 +429,8 @@ BOOST_AUTO_TEST_CASE(a_mesh_keeps_its_targets) {
 BOOST_AUTO_TEST_CASE(a_mesh_shows_the_same_on_whole_pixels) {
     interchange::Scene file = small();
     rig::Rig& source = file.figures.front().rig;
-    source.images = { { .texture = "C:/pictures/patch.png", .min = glm::vec2(0.11F, 0.27F), .max = glm::vec2(0.43F, 0.81F) },
-        { .texture = "C:/pictures/patch.png", .min = glm::vec2(0.0F), .max = glm::vec2(0.5F) } };
+    source.images = { { .texture = patch(), .min = glm::vec2(0.11F, 0.27F), .max = glm::vec2(0.43F, 0.81F) },
+        { .texture = patch(), .min = glm::vec2(0.0F), .max = glm::vec2(0.5F) } };
     source.slots.push_back({ .name = "copy", .joint = 0, .names = { "copy" }, .attachment = 0 });
     source.attachments.push_back(rig::attachment::LinkedMesh{ .source = 0, .images = { .images = { 0 } } });
     source.skins.front().attachments[{ 1, 0 }] = 1;
