@@ -555,7 +555,9 @@ written in OSL. A material of neither is logged, and has no terminal.
   parameter takes the types a geometry's primvar takes. A vector of three takes its type from the
   parameter's role, so a `color3f` is a colour and keeps the colour space it names. A colour that
   names none is in the space `moya:materialSpace` names, or else in moya's working space. A
-  parameter of another type is logged and left out.
+  parameter of another type is logged and left out. One with no value is left out without a log.
+  OpenUSD names a UsdUVTexture's `sourceColorSpace` with no value, once it has given it to the
+  file.
 - **`bool inputs:moya:blend = 1` on the surface terminal's node makes the material blended**, as
   [Materials.md](Materials.md#a-blended-material) says. An integer other than 0 does too. It is no
   input of the node, whose definition does not have it. On any other node it is left out and marks

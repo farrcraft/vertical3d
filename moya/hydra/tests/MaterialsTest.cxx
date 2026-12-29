@@ -22,9 +22,11 @@
 #include <pxr/usd/usd/relationship.h>
 #include <pxr/usd/usd/stage.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <fstream>
 #include <ios>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -262,6 +264,58 @@ BOOST_AUTO_TEST_CASE(hydra_a_preview_surface_reads_its_textures_test) {
 
     boost::system::error_code ignored;
     boost::filesystem::remove_all(directory, ignored);
+}
+
+/** The nodes' inputs a host's delegate logged that it left out, by name, sorted. **/
+std::vector<std::string> inputsLeftOut(const Host & host) {
+    const std::string lead = ", whose input ";
+    std::vector<std::string> names;
+    std::istringstream lines(host.logged());
+    for (std::string line; std::getline(lines, line);) {
+        if (const std::size_t at = line.find(lead); at != std::string::npos) {
+            const std::size_t start = at + lead.size();
+            names.push_back(line.substr(start, line.find(' ', start) - start));
+        }
+    }
+    std::ranges::sort(names);
+    return names;
+}
+
+// a node's input of no value is left out unlogged, whether it is declared with none or its value
+// is blocked. OpenUSD names a texture's sourceColorSpace with no value once it has given it to the
+// file, and that is left out unlogged too. An authored input moya cannot hold is logged
+BOOST_AUTO_TEST_CASE(hydra_a_nodes_input_of_no_value_is_left_out_unlogged_test) {
+    Host host(stageOf(R"(def Scope "Looks" {
+    def Material "Preview" {
+        token outputs:surface.connect = </Looks/Preview/Surface.outputs:surface>
+        def Shader "Surface" {
+            uniform token info:id = "UsdPreviewSurface"
+            color3f inputs:diffuseColor.connect = </Looks/Preview/Wood.outputs:rgb>
+            float inputs:roughness = 0.3
+            float inputs:metallic
+            float inputs:clearcoat = None
+            quatf inputs:turned = (1, 0, 0, 0)
+            quatf inputs:unturned
+            token outputs:surface
+        }
+        def Shader "Wood" {
+            uniform token info:id = "UsdUVTexture"
+            asset inputs:file = @wood.png@
+            token inputs:sourceColorSpace = "raw"
+            float3 outputs:rgb
+        }
+    }
+}
+)"),
+        4, 2);
+    const std::string described = host.describe();
+    const std::string surface = "shader \"/Looks/Preview/Surface\"";
+    holds(described, surface, "roughness float = 0.3");
+    for (const char * const left : { "metallic", "clearcoat", "turned" }) {
+        BOOST_TEST(objectIn(described, surface).find(left) == std::string::npos, left << " is in: " << described);
+    }
+    BOOST_TEST(objectIn(described, "shader \"/Looks/Preview/Wood\"").find("wood.png\" in \"Raw\"\n") != std::string::npos, described);
+    BOOST_TEST(inputsLeftOut(host) == std::vector<std::string> { "turned" }, boost::test_tools::per_element());
 }
 
 /** The text of a string parameter of an object of a description, or empty when it has none. **/

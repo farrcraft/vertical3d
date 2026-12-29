@@ -192,17 +192,13 @@ scene::Declaration inputOf(const std::string & name, const scene::Value & value,
 }
 
 /**
- * A parameter's value as an input of a node, or why moya cannot hold it. Its value type is the
- * schema's, or the one given when the schema has none. A colour that names no space takes the
- * unnamed space.
+ * A parameter's value as an input of a node, or why moya cannot hold it, for a parameter that has
+ * a value. Its value type is the schema's, or the one given when the schema has none. A colour
+ * that names no space takes the unnamed space.
  **/
 std::expected<scene::Declaration, v3d::type::Failure> inputOf(const std::string & name, const PXR_NS::HdMaterialNodeParameterSchema & parameter, const PXR_NS::TfToken & given,
     const std::string & unnamed) {
-    const PXR_NS::HdSampledDataSourceHandle source = parameter.GetValue();
-    if (!source) {
-        return v3d::type::fail("has no value");
-    }
-    const PXR_NS::VtValue value = source->GetValue(0.0F);
+    const PXR_NS::VtValue value = parameter.GetValue()->GetValue(0.0F);
     const PXR_NS::HdTokenDataSourceHandle spaceSource = parameter.GetColorSpace();
     const std::string space = spaceSource ? spaceSource->GetTypedValue(0.0F).GetString() : std::string();
     if (value.IsHolding<PXR_NS::SdfAssetPath>()) {
@@ -286,9 +282,14 @@ void readNode(const PXR_NS::SdfPath & path, Material & material, const Identifie
         if (parameter.GetString().starts_with(kTyped)) {
             continue;
         }
+        // a texture's node names its sourceColorSpace with no value once its file holds it
+        const PXR_NS::HdMaterialNodeParameterSchema read = parameters.Get(parameter);
+        if (!read.GetValue()) {
+            continue;
+        }
         const auto type = types.find(parameter.GetString());
         std::expected<scene::Declaration, v3d::type::Failure> input =
-            inputOf(parameter.GetString(), parameters.Get(parameter), type != types.end() ? type->second : PXR_NS::TfToken(), unnamed);
+            inputOf(parameter.GetString(), read, type != types.end() ? type->second : PXR_NS::TfToken(), unnamed);
         if (!input) {
             material.notes.push_back("has the node " + name + ", whose input " + parameter.GetString() + " " + input.error().describe() + ", so it is left out");
             continue;

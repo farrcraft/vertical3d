@@ -458,18 +458,12 @@ void reportWalk(Network & network, const std::string & name, const Folded & fold
     }
 }
 
-/** Whether an input of open_pbr_surface sets its emission, which a light gives as a constant. **/
-bool emits(const std::string & name) {
-    return name.rfind("emission_", 0) == 0;
-}
-
 /**
  * Compiles the inputs of a terminal's node into the registers of its parameters. An input a node
  * feeds is compiled from that node while compiling, and otherwise gives the default of the output
- * that feeds it. An emission input a node feeds gives that default too unless emitting.
+ * that feeds it.
  **/
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - whether compiling, then whether emitting
-void fill(internal::Emitter & emitter, Network & network, bool compiling, bool emitting, std::span<const TerminalInput> inputs) {
+void fill(internal::Emitter & emitter, Network & network, bool compiling, std::span<const TerminalInput> inputs) {
     const mx::NodePtr & surface = network.terminal;
     const mx::NodeDefPtr def = surface->getNodeDef();
     for (const TerminalInput & parameter : inputs) {
@@ -478,8 +472,7 @@ void fill(internal::Emitter & emitter, Network & network, bool compiling, bool e
         const mx::NodePtr from = input ? input->getConnectedNode() : nullptr;
         if (from) {
             const std::string & output = input->getOutputString();
-            const bool compiled = compiling && (emitting || !emits(parameter.name));
-            emitter.copyValue(compiled ? emitter.output(from, output) : emitter.uncompiled(from, output), parameter.at, width);
+            emitter.copyValue(compiling ? emitter.output(from, output) : emitter.uncompiled(from, output), parameter.at, width);
             continue;
         }
         const mx::InputPtr declared = def->getActiveInput(parameter.name);
@@ -490,21 +483,20 @@ void fill(internal::Emitter & emitter, Network & network, bool compiling, bool e
 
 /**
  * A program of a terminal's inputs, in the registers given. An input a node feeds is compiled
- * from that node, and an emission input only when emitting. A program that needs more registers
- * than it holds is reported as the material's, with what it feeds, and each node feeding the
- * terminal then gives its default.
+ * from that node. A program that needs more registers than it holds is reported as the material's,
+ * with what it feeds, and each node feeding the terminal then gives its default.
  **/
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the material, then what its terminal feeds
 internal::Emitter programOf(Network & held, std::vector<std::string> & primvars, std::uint32_t registers, std::span<const TerminalInput> inputs,
-    bool emitting, const std::string & material, const std::string & feeds) {
+    const std::string & material, const std::string & feeds) {
     internal::Emitter compiled(held, primvars, registers);
-    fill(compiled, held, true, emitting, inputs);
+    fill(compiled, held, true, inputs);
     if (!compiled.overflowed()) {
         return compiled;
     }
     held.report("material " + material + " needs more registers than a program holds, so each node feeding its " + feeds + " gives its default");
     internal::Emitter constants(held, primvars, registers);
-    fill(constants, held, false, false, inputs);
+    fill(constants, held, false, inputs);
     return constants;
 }
 
@@ -529,7 +521,7 @@ void programInto(Compiled & out, const internal::Emitter & emitter) {
  **/
 void compileOpenPbr(Network & held, const scene::Scene & scene, const scene::Handle & material, std::vector<std::string> & primvars, Compiled & out) {
     const std::string & name = scene.name(material);
-    programInto(out, programOf(held, primvars, kernel::program::kParameterRegisters, internal::kOpenPbrInputs, true, name, "surface"));
+    programInto(out, programOf(held, primvars, kernel::program::kParameterRegisters, internal::kOpenPbrInputs, name, "surface"));
     const Folded folded = fold(out.instructions, out.values);
     const bool varies = !(folded.constantFrom(kernel::program::kEmissionLuminance, 1U) && folded.constantFrom(kernel::program::kEmissionColour, 3U));
     out.material.emissive = varies ? 1U : 0U;
@@ -708,7 +700,7 @@ void compileSurface(Network & held, const scene::Scene & scene, const scene::Han
     }
     reportHair(held, scene.name(material), surface, over);
     held.terminal = over;
-    programInto(out, programOf(held, primvars, kernel::program::kHairRegisters, internal::kHairInputs, true, scene.name(material), "hair"));
+    programInto(out, programOf(held, primvars, kernel::program::kHairRegisters, internal::kHairInputs, scene.name(material), "hair"));
     out.material.hair = kernel::program::hairOf(fold(out.instructions, out.values).values.data());
     out.material.haired = 1;
 }
@@ -858,7 +850,7 @@ Compiled compileDisplacement(const Library & library, const scene::Scene & scene
         } else {
             const std::span<const TerminalInput> inputs = vector ? std::span<const TerminalInput>(internal::kDisplacementVectorInputs)
                                                                  : std::span<const TerminalInput>(internal::kDisplacementFloatInputs);
-            programInto(out, programOf(held, primvars, kernel::program::kDisplacementRegisters, inputs, true, scene.name(material), "displacement"));
+            programInto(out, programOf(held, primvars, kernel::program::kDisplacementRegisters, inputs, scene.name(material), "displacement"));
         }
     }
     out.reports = std::move(held.reports);
@@ -874,7 +866,7 @@ Compiled compileVolume(const Library & library, const scene::Scene & scene, cons
             held.report("material " + scene.name(material) + "'s volume is " + definition + ", which moya does not render, so it holds no medium");
         } else {
             held.terminal = internal::rewrittenMedium(held);
-            programInto(out, programOf(held, primvars, kernel::program::kMediumRegisters, internal::kMediumInputs, true, scene.name(material), "volume"));
+            programInto(out, programOf(held, primvars, kernel::program::kMediumRegisters, internal::kMediumInputs, scene.name(material), "volume"));
             out.medium = kernel::program::mediumOf(fold(out.instructions, out.values).values.data());
         }
     }

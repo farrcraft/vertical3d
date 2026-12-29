@@ -262,7 +262,7 @@ equal to it.
   weight `Kr`, its index is `eta`, and it transmits `Kt` in the colour. It is opaque, as the shader
   makes it, and its `roughness` and `Ks`, which shaped a highlight, are not used.
 - **`constant`** emits its node's `Cs` at a luminance of one and reflects nothing. Its colour is
-  the node's alone, because a material's emission has to be the same at every point.
+  the node's alone, and the geometry's `Cs` does not change it.
 - **A displacement of language `ri` is the node of `ND_ri_<shader>_displacementshader`**, read
   from `<shader>.mtlx` on the shader search path before moya's own, as a surface's definition
   is. moya defines no RI displacement of its own. A name no document defines is reported once,
@@ -621,9 +621,10 @@ The gather appends each material's instructions and values after the one before.
   compiled again for it, apart from the same nodes read anywhere else.
 - **Any other node gives its output's default**, and is reported. An output with no default
   gives zero, and so does a node that reads its own output.
-- **An emission input that varies over the surface gives that default too**, because a
-  material's light is made on the host before rendering. It is reported. Emission that a chain of
-  constant nodes feeds, as a translation's does, holds its value.
+- **An emission input is compiled as any other input is.** Emission that a chain of constant nodes
+  feeds, as a translation's does, folds to a constant, which the material's light is made of. One
+  that varies over the surface is shaded where it is met, as [Lights.md](Lights.md#mesh-lights)
+  says.
 - **A subsurface colour, radius, radius scale or anisotropy that varies over the surface** gives
   OpenPBR's default to the medium below the surface, where the subsurface weight may be more than
   zero. That medium is made on the host before rendering. It is reported. The program

@@ -119,10 +119,9 @@ texture of it. On Windows the second cannot replace the file that the first has 
 then missing until the render starts again. Use the texture that is there when the replace fails,
 if it was made from the same image.
 
-[] **Two statements about varying emission are out of date.** `docs/offline/Materials.md` and the
-comment on the compiler in `moya/libmoya/material/Compile.h` say that an emission input that varies
-over a surface gives its default. `docs/offline/Lights.md` says it is shaded where it is met, and a
-test render with a ramp agrees. Check the code, and correct the two.
+[] **RI's `constant` ignores the geometry's `Cs`.** moya's other built-in surfaces take the
+geometry's `Cs` before the node's, as RI does, and `constant` takes the node's alone. Have it read
+the geometry's `Cs`, and check the reference pictures that use it.
 
 [] **A render cannot choose its display view.** `moya` writes a picture through the default view,
 which shows white paint as 180 of 255. The colour configuration has a view named "Un-tone-mapped"
@@ -297,10 +296,6 @@ a glass ball of radius 0.5 and index 1.5 over a floor a unit below it. A sphere 
 `mis` gives it 0.18 with an error of 0.007. Frame 64 gives it its light. The BSDF's draws for that
 pixel's paths are likely correlated across bounces on frame 0. Which dimensions are reused needs
 finding.
-
-[] **hdMoya warns of a preview material's input that has no value.** The hydra suite logs that the
-node `Bumps` of `/Looks/Preview` has an input `sourceColorSpace` with no value, so it is left out.
-Find out whether the stage authored it. If it did not, leave it out without a warning.
 
 [] **A hair is darker than its model.** One wide `ND_chiang_hair_bsdf` fibre with an absorption of
 0.5, under a uniform dome, returns about 0.17 of the light at its centre line when round and 0.24

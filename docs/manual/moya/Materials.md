@@ -184,8 +184,8 @@ The graph can use MaterialX's standard nodes: maths, mixing, comparisons, the te
 coordinates, a primvar by name, positions and normals, noises and other patterns, and images. A
 node moya cannot run gives its output's default, and the log names it.
 
-- **What a surface emits is one value over the surface.** An emission input that a pattern or an
-  image feeds gives its default, and the log says so.
+- **What a surface emits can vary over the surface.** A pattern or an image can feed an emission
+  input, and the surface lights the scene with it.
 - **A document MaterialX cannot read** is reported in the log.
 
 ## When moya cannot find a surface

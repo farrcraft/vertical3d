@@ -231,6 +231,8 @@ that section to its version, and the section becomes the release's notes.
   a USD point instancer never had.
 - The editor binds a cut-out figure's mesh to its joints at any angle of them. Some angles were
   refused, with a matrix that cannot be used.
+- moya no longer logs a warning that the `sourceColorSpace` of a USD texture has no value. The
+  colour space was read all along.
 
 ## [0.3.0] - 2026-12-23
 
