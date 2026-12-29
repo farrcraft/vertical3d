@@ -319,7 +319,7 @@ BOOST_AUTO_TEST_CASE(ribreader_archive_failure_names_the_archive_test) {
     archives.write({ .name = "binary.rib", .source = "\x1f\x8b" });
     const std::vector<std::pair<std::string, unsigned int>> cases = { { "bad.rib", 2U }, { "short.rib", 2U }, { "binary.rib", 0U } };
     for (const auto & [name, line] : cases) {
-        for (const std::string & after : { " 360\n", " -\n" }) {
+        for (const std::string after : { " 360\n", " -\n" }) {
             BOOST_TEST_CONTEXT(name << after) {
                 ArchiveHandler handler(archives.directory());
                 v3d::rib::Reader reader(boost::make_shared<v3d::log::Logger>());

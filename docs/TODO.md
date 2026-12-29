@@ -59,6 +59,25 @@ longer than about 0.2 s prints `0.00`, and the case fails. It failed for "large 
 Debug run of every suite at once, and passed when `moya_tools` ran alone. The case reads the
 rounded cell, so it cannot tell a slow trace from one that traced nothing.
 
+[] **Nothing checks the thread sanitizer's list of sources before a push.**
+`scripts/portable/threads/CMakeLists.txt` lists by hand the editor's sources that the evaluator's
+threaded cases need. A listed source that calls into a new file fails to link there, and no gate or
+Windows build shows it.
+
+[] **No quick check here finds what only GCC refuses.** MSVC, clang-tidy and Clang accept code that
+GCC's `-Werror` does not, such as a loop over string literals by reference to a `std::string`. A
+`-fsyntax-only` pass over the changed files in the portable image took under three minutes with its
+packages built. Make it a stage of `scripts/portable.cmd`.
+
+[] **`scripts/portable.cmd whole gcc` can use all of a computer's memory.** From an empty volume it
+builds OpenUSD from source on every core, and sets no limit of jobs or memory. It left under 2 GB
+of 64 free. Give the container both limits.
+
+[] **The `render` suite crashed once on macOS.** In `whole.yml`'s macOS job on `3dd69a773` it ended
+with SIGTRAP after 0.7 seconds and printed nothing, so the case is not known. It had passed on the
+commit before in CI, and nothing under `api/render` had changed. Run it many times on a Mac to find
+the case, and have the job keep a crash report.
+
 ## Known review findings
 
 Defects a review found that the change under review did not introduce.

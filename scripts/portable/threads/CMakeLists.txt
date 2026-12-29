@@ -46,6 +46,7 @@ add_executable(v3dtest_threads
 	"${scene}/deform/Skinning.cxx"
 	"${scene}/deform/Split.cxx"
 	"${scene}/deform/Stack.cxx"
+	"${scene}/deform/Targets.cxx"
 	"${scene}/evaluation/Evaluation.cxx"
 	"${scene}/evaluation/Evaluator.cxx"
 	"${scene}/evaluation/Placed.cxx"
