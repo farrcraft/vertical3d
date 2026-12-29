@@ -339,25 +339,44 @@ void Clips::attachment(const rig::Clip::AttachmentTrack& track, const Reading& r
     }
 }
 
+std::vector<Part> Clips::bentBy(const rig::Clip::DeformChannel& channel) const {
+    std::vector<Part> bent;
+    const auto known = std::ranges::find_if(source_.parts,
+        [&channel](const Part& each) { return each.attachment == channel.attachment && each.slot == channel.slot; });
+    if (known != source_.parts.end()) {
+        bent.push_back(*known);
+    }
+    for (const Part& part : source_.parts) {
+        if (!part.alone || part.slot != channel.slot) {
+            continue;
+        }
+        const auto* const linked = std::get_if<rig::attachment::LinkedMesh>(&source_.rig.attachments[part.attachment]);
+        if (linked != nullptr && linked->sourceDeform && linked->source == channel.attachment) {
+            bent.push_back(part);
+        }
+    }
+    return bent;
+}
+
 void Clips::deforms(const rig::Clip& clip, const Reading& reading) const {
     for (const rig::Clip::DeformChannel& channel : clip.deforms) {
-        const auto part = std::ranges::find_if(source_.parts,
-            [&channel](const Part& each) { return each.attachment == channel.attachment && each.slot == channel.slot; });
-        const std::string named = "a mesh of " + slotNamed(channel.slot);
-        if (part == source_.parts.end()) {
-            reading.leaveOut(named, "since no skin gives the slot the mesh");
+        const std::vector<Part> bent = bentBy(channel);
+        if (bent.empty()) {
+            reading.leaveOut("a mesh of " + slotNamed(channel.slot), "since no skin gives the slot the mesh");
             continue;
         }
         const std::size_t targets = targetsOf(source_.rig, channel.attachment);
-        if (targets == 0) {
-            reading.leaveOut("the mesh " + part->name, "since it has no targets of its own to weight");
-            continue;
+        for (const Part& part : bent) {
+            if (targets == 0) {
+                reading.leaveOut("the mesh " + part.name, "since it has no targets of its own to weight");
+                continue;
+            }
+            if (!rising(channel.times) || channel.weights.size() != channel.times.size() * perKey(channel.interpolation) * targets) {
+                reading.leaveOut("the mesh " + part.name, "since they do not weight each of its targets at times that rise from 0");
+                continue;
+            }
+            reading.add({ .target = { .node = part.node, .path = "weights" }, .interpolation = channel.interpolation, .times = channel.times, .values = channel.weights });
         }
-        if (!rising(channel.times) || channel.weights.size() != channel.times.size() * perKey(channel.interpolation) * targets) {
-            reading.leaveOut("the mesh " + part->name, "since they do not weight each of its targets at times that rise from 0");
-            continue;
-        }
-        reading.add({ .target = { .node = part->node, .path = "weights" }, .interpolation = channel.interpolation, .times = channel.times, .values = channel.weights });
     }
 }
 

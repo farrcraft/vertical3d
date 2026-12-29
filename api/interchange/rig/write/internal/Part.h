@@ -20,6 +20,13 @@ struct Part final {
     std::string name{};             /**< among the slot's names **/
     std::size_t node{ 0 };
     bool shown{ false };            /**< whether the figure shows it at rest **/
+
+    /**
+     * Whether some point of a mesh is weighted to the joint of this slot because no joint weighted
+     * it. A mesh linked to it from a slot on another joint would move with the wrong one.
+     **/
+    bool leans{ false };
+    bool alone{ false };            /**< whether it is a linked mesh written as a mesh of its own **/
 };
 
 };  // namespace v3d::interchange::rig::write::internal

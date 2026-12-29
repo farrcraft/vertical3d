@@ -31,13 +31,23 @@ namespace {
 using v3d::animation::rig::attachment::Vertices;
 
 /**
- * The points' influences, with every point of an unweighted attachment on the slot's joint.
+ * The points' influences, with every point that no joint weights on the slot's joint.
+ *
+ * @param leans set to whether there is such a point
  **/
-std::vector<std::vector<Vertices::Influence>> influencesOf(const Vertices& points, std::uint16_t joint) {
-    if (!points.influences.empty()) {
-        return points.influences;
+std::vector<std::vector<Vertices::Influence>> influencesOf(const Vertices& points, std::uint16_t joint, bool* leans) {
+    std::vector<std::vector<Vertices::Influence>> influences = points.influences;
+    if (influences.empty()) {
+        influences.resize(points.positions.size());
     }
-    return std::vector<std::vector<Vertices::Influence>>(points.positions.size(), { { .joint = joint, .weight = 1.0F } });
+    const auto nothing = [](const Vertices::Influence& influence) { return influence.weight == 0.0F; };
+    for (std::vector<Vertices::Influence>& point : influences) {
+        if (std::ranges::all_of(point, nothing)) {
+            point.push_back({ .joint = joint, .weight = 1.0F });
+            *leans = true;
+        }
+    }
+    return influences;
 }
 
 /**
@@ -73,7 +83,7 @@ std::expected<Bound, v3d::type::Failure> Bound::of(const Vertices& points, std::
         }
         return bound;
     }
-    const std::vector<std::vector<Vertices::Influence>> influences = influencesOf(points, joint);
+    const std::vector<std::vector<Vertices::Influence>> influences = influencesOf(points, joint, &bound.leans);
     if (influences.size() != count) {
         return v3d::type::fail("it does not hold influences for each of its points");
     }
@@ -97,7 +107,7 @@ std::expected<Bound, v3d::type::Failure> Bound::of(const Vertices& points, std::
         }
         const mesh::Influences kept = mesh::largest(all, Weighed::MOST);
         if (kept.empty()) {
-            return v3d::type::fail("a point of it follows no joint");
+            return v3d::type::fail("the weights of a point of it are not above 0");
         }
         bound.lost += all.size() > Weighed::MOST ? 1 : 0;
         weighed.add(kept);

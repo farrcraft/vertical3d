@@ -9,6 +9,8 @@
 #include <api/animation/rig/Clip.h>
 #include <api/animation/rig/Image.h>
 #include <api/animation/rig/Joint.h>
+#include <api/animation/rig/Part.h>
+#include <api/animation/rig/Pose.h>
 #include <api/animation/rig/Rig.h>
 #include <api/animation/rig/Slot.h>
 #include <api/animation/rig/attachment/BoundingBox.h>
@@ -116,6 +118,28 @@ void sameFigure(const Loaded::Figure& found, const Figure& expected) {
     BOOST_REQUIRE_EQUAL(found.clips.size(), expected.clips.size());
     for (std::size_t clip = 0; clip < found.clips.size(); clip++) {
         fixtures::sameClip(*found.rig, found.clips[clip], expected.rig, expected.clips[clip]);
+    }
+}
+
+/** Check that a figure read back draws its parts where the one written does, as a clip plays. **/
+void samePlaces(const Loaded::Figure& found, const Figure& expected) {
+    BOOST_REQUIRE(!found.clips.empty());
+    for (const float time : { 0.0F, 0.3F, 0.5F, 1.0F }) {
+        rig::Pose pose = rig::rest(*found.rig);
+        rig::Pose wanted = rig::rest(expected.rig);
+        rig::sample(*found.rig, found.clips[0], time, &pose);
+        rig::sample(expected.rig, expected.clips[0], time, &wanted);
+        std::vector<rig::Part> parts;
+        std::vector<rig::Part> others;
+        rig::parts(*found.rig, pose, 0, &parts);
+        rig::parts(expected.rig, wanted, 0, &others);
+        BOOST_REQUIRE_EQUAL(parts.size(), others.size());
+        for (std::size_t part = 0; part < parts.size(); part++) {
+            BOOST_TEST_CONTEXT("the part " << part << " at " << time) {
+                BOOST_TEST(parts[part].slot == others[part].slot);
+                fixtures::same(parts[part].positions, others[part].positions);
+            }
+        }
     }
 }
 
@@ -311,6 +335,17 @@ Scene puppet() {
     return staged(held, { dance, ownDeform(), everyConstraintKey() });
 }
 
+/** The puppet with no constraints, and one clip that turns its arm and grows its hand. **/
+Scene waving() {
+    rig::Clip wave{ .name = "wave", .duration = 1.0F };
+    for (const std::uint16_t joint : { ROOT, ARM, HAND }) {
+        const float turned = 0.5F + static_cast<float>(joint);
+        wave.joints.push_back({ .joint = joint, .path = JointPath::Rotation, .keys = { .times = { 0.0F, 1.0F }, .values = { { 0.0F, 0.0F }, { turned, 0.0F } } } });
+    }
+    wave.joints.push_back({ .joint = HAND, .path = JointPath::Scale, .keys = { .times = { 0.0F, 1.0F }, .values = { { 1.0F, 1.0F }, { 2.0F, 1.5F } } } });
+    return staged(everyAttachment(importedScene("figure.glb").images.at(0).name), { wave });
+}
+
 /** The node of a document that has a name. **/
 const json::object& nodeNamed(const json::object& document, std::string_view name) {
     const json::array& nodes = document.at("nodes").as_array();
@@ -483,6 +518,76 @@ BOOST_AUTO_TEST_CASE(a_joint_with_no_size_keeps_what_stands_on_it) {
     fixtures::same(muzzle.translation, { 1.0F, -1.0F });
 }
 
+/** A point that no joint weights moves with its slot's joint, in every kind that has points. **/
+BOOST_AUTO_TEST_CASE(a_point_with_no_weight_follows_its_slots_joint) {
+    for (const bool bound : { false, true }) {
+        BOOST_TEST_CONTEXT((bound ? "bound in a pose of its own" : "bound at the setup pose")) {
+            Scene scene = waving();
+            rig::Rig& held = scene.figures[0].rig;
+            Vertices& cloth = std::get<rig::attachment::Mesh>(held.attachments[2]).vertices;
+            cloth.influences[2].clear();
+            held.slots[3].joint = HAND;
+            Vertices& mask = std::get<rig::attachment::Clipping>(held.attachments[6]).vertices;
+            mask = weighted(corners());
+            mask.influences[0] = { { .joint = ARM, .weight = 0.0F } };
+            std::get<rig::attachment::Path>(held.attachments[9]).vertices.influences[1].clear();
+            if (bound) {
+                // the joint of the cloth's slot has no bind, and the mask's has one
+                cloth.binds = { { .joint = ROOT, .matrix = glm::mat3(1.0F) } };
+                mask.binds = { { .joint = HAND, .matrix = glm::mat3(2.0F) } };
+                mask.binds[0].matrix[2] = glm::vec3(1.0F, -1.0F, 1.0F);
+            }
+            const Wrote file = wrote(scene, bound ? "weightless_bound.glb" : "weightless.glb");
+            BOOST_TEST(file.notes.empty(), boost::test_tools::per_element());
+            BOOST_REQUIRE(file.game);
+            BOOST_REQUIRE_EQUAL(file.game->figures()[0].rig->attachments.size(), held.attachments.size());
+            samePlaces(file.game->figures()[0], scene.figures[0]);
+            const auto& rail = std::get<rig::attachment::Path>(file.game->figures()[0].rig->attachments[9]).vertices.influences.at(1);
+            BOOST_REQUIRE_EQUAL(rail.size(), 1U);
+            BOOST_TEST(rail[0].joint == ROOT);
+            BOOST_TEST(rail[0].weight == 1.0F);
+        }
+    }
+}
+
+/** A linked mesh's points with no weight move with its own slot, not with its source's. **/
+BOOST_AUTO_TEST_CASE(a_linked_mesh_on_another_joint_keeps_its_places) {
+    for (const bool weightless : { false, true }) {
+        BOOST_TEST_CONTEXT((weightless ? "with a point of no weight" : "with each point weighted")) {
+            Scene scene = waving();
+            Figure& figure = scene.figures[0];
+            const std::size_t linked = figure.rig.attachments.size();
+            addSlot(&figure.rig, "cuff", HAND, { { "cuff", rig::attachment::LinkedMesh{ .source = 2, .images = { .images = { 1 } } } } });
+            if (weightless) {
+                std::get<rig::attachment::Mesh>(figure.rig.attachments[2]).vertices.influences[2].clear();
+                // its source's keys bend it in its own slot
+                figure.clips[0].deforms = { { .slot = 7, .attachment = 2, .times = { 0.0F, 1.0F }, .weights = { 0.0F, 0.0F, 1.0F, 0.5F } } };
+            }
+            const Wrote file = wrote(scene, weightless ? "cuff_weightless.glb" : "cuff.glb");
+            BOOST_TEST(file.notes.size() == (weightless ? 1U : 0U));
+            BOOST_TEST(noted(file.notes, "the attachment cuff of the slot cuff is linked to a mesh that moves with another slot's joint") == weightless);
+            BOOST_REQUIRE(file.game);
+            BOOST_REQUIRE_EQUAL(file.game->figures()[0].rig->attachments.size(), figure.rig.attachments.size());
+            samePlaces(file.game->figures()[0], figure);
+            // the reader numbers the first skin's attachments before the second's
+            const rig::Attachment& cuff = file.game->figures()[0].rig->attachments[linked - 1];
+            BOOST_TEST(std::holds_alternative<rig::attachment::LinkedMesh>(cuff) != weightless);
+        }
+    }
+}
+
+/** A mesh linked to one that stands on a joint with no size moves with its own slot. **/
+BOOST_AUTO_TEST_CASE(a_mesh_linked_to_one_on_a_joint_with_no_size_keeps_its_places) {
+    Scene scene = waving();
+    Figure& figure = scene.figures[0];
+    figure.rig.joints[HAND].scale = glm::vec2(0.0F);
+    figure.rig.slots[2].attachment = 0;
+    addSlot(&figure.rig, "cuff", ARM, { { "cuff", rig::attachment::LinkedMesh{ .source = 5, .images = { .images = { 1 } } } } });
+    const Wrote file = wrote(scene, "cuff_grown.glb");
+    BOOST_REQUIRE(file.game);
+    samePlaces(file.game->figures()[0], figure);
+}
+
 /** Two figures in one file, one at the top of the scene, are each read with their own clips. **/
 BOOST_AUTO_TEST_CASE(figures_share_a_file) {
     Scene scene = puppet();
@@ -538,6 +643,7 @@ BOOST_AUTO_TEST_CASE(what_a_file_cannot_hold_is_left_out) {
     rig::Rig& held = scene.figures[0].rig;
     std::get<rig::attachment::Region>(held.attachments[1]).size.x = 0.0F;
     std::get<rig::attachment::Mesh>(held.attachments[5]).triangles.push_back(9);
+    std::get<rig::attachment::BoundingBox>(held.attachments[7]).vertices.influences[0] = { { .joint = ARM, .weight = -1.0F } };
     held.constraints.push_back(boost::make_shared<const rig::constraint::Ik>(rig::constraint::Ik::Settings{ .name = "loop", .first = ROOT, .target = HAND }));
     held.constraints.push_back(boost::make_shared<const rig::constraint::Slider>(rig::constraint::Slider::Settings{ .name = "still" }));
     rig::Clip broken{ .name = "broken", .duration = 1.0F };
@@ -546,6 +652,7 @@ BOOST_AUTO_TEST_CASE(what_a_file_cannot_hold_is_left_out) {
     const Wrote file = wrote(scene, "partial.glb");
     for (const char* const says : { "the attachment flame of the slot body is left out, since it has no size",
              "the attachment stiff of the slot glove is left out, since it has no whole triangles",
+             "the attachment hit of the slot hit is left out, since the weights of a point of it are not above 0",
              "the constraint loop at index 6 is left out, since its target moves with a joint it poses",
              "the constraint still at index 7 is left out, since it slides through no clip",
              "the clip broken's keys of the joint root are left out, since their times do not rise from 0", "the clip broken keys nothing a file holds, so it is left out" }) {
@@ -553,7 +660,7 @@ BOOST_AUTO_TEST_CASE(what_a_file_cannot_hold_is_left_out) {
     }
     BOOST_REQUIRE(file.game);
     const Loaded::Figure& found = file.game->figures()[0];
-    BOOST_TEST(found.rig->attachments.size() == held.attachments.size() - 2);
+    BOOST_TEST(found.rig->attachments.size() == held.attachments.size() - 3);
     BOOST_TEST(found.rig->constraints.size() == 6U);
     BOOST_TEST(found.clips.size() == 3U);
 }

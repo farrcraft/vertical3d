@@ -192,6 +192,9 @@ that section to its version, and the section becomes the release's notes.
 - A cut-out rig's clip can bend more than one mesh in a slot, such as one for each skin.
 - A point with no weight in a weighted mesh of a cut-out rig follows its slot's joint, and no longer
   lands at the rig's origin.
+- A glTF export keeps a cut-out rig's mesh that has a point no joint weights, and the point
+  follows its slot's joint. A mesh linked to such a one from a slot on another joint is written as
+  a mesh of its own, with its deform keys.
 
 ## [0.3.0] - 2026-12-23
 

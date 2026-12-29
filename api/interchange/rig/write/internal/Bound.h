@@ -37,6 +37,11 @@ struct Bound final {
      * space of their own.
      **/
     bool apart{ false };
+
+    /**
+     * Whether some point that no joint weights is written as weighted to the slot's joint.
+     **/
+    bool leans{ false };
     glm::mat3 place{ 1.0F };                  /**< what the points were moved by, which their offsets turn by **/
     std::size_t lost{ 0 };                    /**< how many points had more influences than are kept **/
 

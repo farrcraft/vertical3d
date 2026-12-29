@@ -111,10 +111,11 @@ the file again. The registry should keep the events beside the clips.
 `solve()` and `realtime::entity::poses()` sample the clips and solve in one call. A game that moves
 an IK target to the ground has to step and solve with `api/animation` itself.
 
-[] **A rig with a weightless point in a weighted mesh cannot be exported to glTF.** `Bound.cxx` in
-`api/interchange/rig/write/internal` refuses it, because the point follows no joint. The engine
-moves such a point with its slot's joint, so the writer should weight it to that joint. Found by
-reading the code, and no test shows it yet.
+[] **A linked mesh on another slot than its source loses its source's deform keys in a glTF
+export.** The engine bends such a mesh by keys of the source in the linked mesh's own slot.
+`V3D_rig` has no node for those keys, so `Clips.cxx` in `api/interchange/rig/write/internal`
+leaves them out with a note. A linked mesh that is written as a mesh of its own keeps them. Found
+by reading the code, and no test shows it yet.
 
 ## Offline rendering
 

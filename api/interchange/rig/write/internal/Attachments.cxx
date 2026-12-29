@@ -196,7 +196,7 @@ std::optional<std::size_t> Attachments::partFor(const Key& key, std::size_t skin
         note(" is left out, since " + holder.error().reason);
         return std::nullopt;
     }
-    Part part{ .attachment = attachment, .slot = slot, .name = name };
+    Part part{ .attachment = attachment, .slot = slot, .name = name, .leans = holder->leans };
     const std::int32_t rest = rig.slots[slot].attachment;
     part.shown = skin == 0 && rest >= 0 && static_cast<std::size_t>(rest) < rig.slots[slot].names.size() && rig.slots[slot].names[static_cast<std::size_t>(rest)] == name;
     holder->node["name"] = skin == 0 ? name : name + "." + rig.skins[skin].name;
@@ -374,7 +374,7 @@ Attachments::Made<Attachments::Holder> Attachments::mesh(const rig::attachment::
         return std::unexpected(bound.error());
     }
     noteLost(*bound);
-    Holder holder{ .fields = { { "type", linked != nullptr ? "linkedMesh" : "mesh" } } };
+    Holder holder{ .fields = { { "type", linked != nullptr ? "linkedMesh" : "mesh" } }, .leans = bound->leans };
     if (linked != nullptr) {
         holder.fields["source"] = nullptr;
         holder.fields["deform"] = linked->sourceDeform;
@@ -426,19 +426,24 @@ Attachments::Made<Attachments::Holder> Attachments::vertices(const rig::attachme
 }
 
 void Attachments::link() {
-    for (const Part& part : parts_) {
+    const auto jointOf = [this](const Part& part) { return source_.rig.slots[part.slot].joint; };
+    for (Part& part : parts_) {
         const auto* const linked = std::get_if<rig::attachment::LinkedMesh>(&source_.rig.attachments[part.attachment]);
         if (linked == nullptr) {
             continue;
         }
         boost::json::object& fields = document_->extensionOf(part.node, "V3D_rig");
-        const auto source = std::ranges::find(parts_, linked->source, &Part::attachment);
+        const auto isSource = [linked](const Part& each) { return each.attachment == linked->source; };
+        // a reader takes the source's weights, which can name the joint of the source's slot
+        const auto source = std::ranges::find_if(parts_, [&](const Part& each) { return isSource(each) && (!each.leans || jointOf(each) == jointOf(part)); });
         if (source != parts_.end()) {
             fields["source"] = source->node;
             continue;
         }
         what_ = "the attachment " + part.name + " of the slot " + source_.rig.slots[part.slot].name;
-        note(" is linked to a mesh no skin gives, so it is written as a mesh of its own");
+        note(std::ranges::any_of(parts_, isSource) ? " is linked to a mesh that moves with another slot's joint, so it is written as a mesh of its own" :
+            " is linked to a mesh no skin gives, so it is written as a mesh of its own");
+        part.alone = true;
         fields["type"] = "mesh";
         fields.erase("source");
         fields.erase("deform");

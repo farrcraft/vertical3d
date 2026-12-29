@@ -93,6 +93,7 @@ class Attachments final {
         boost::json::object node{};
         boost::json::object fields{};
         Under under{ Under::Joint };
+        bool leans{ false };  /**< as Part has it **/
     };
 
     /**
@@ -149,7 +150,8 @@ class Attachments final {
     Made<Holder> vertices(const v3d::animation::rig::attachment::Vertices& points, std::uint16_t slot);
 
     /**
-     * Give each linked mesh the node of its source, once every node is made.
+     * Give each linked mesh the node of its source, once every node is made. One with no source in
+     * the file that moves as it does is made a mesh of its own.
      **/
     void link();
 

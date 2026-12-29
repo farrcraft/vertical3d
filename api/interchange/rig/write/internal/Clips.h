@@ -89,6 +89,12 @@ class Clips final {
      * Which attachment a slot shows, as the visibility of a node for each name.
      **/
     void attachment(const v3d::animation::rig::Clip::AttachmentTrack& track, const Reading& reading) const;
+
+    /**
+     * The meshes a slot shows that deform keys bend: the one they key, and each that is linked to
+     * it and written as a mesh of its own.
+     **/
+    std::vector<Part> bentBy(const v3d::animation::rig::Clip::DeformChannel& channel) const;
     void deforms(const v3d::animation::rig::Clip& clip, const Reading& reading) const;
     void sequences(const v3d::animation::rig::Clip& clip, const Reading& reading) const;
     void order(const v3d::animation::rig::Clip& clip, const Reading& reading) const;

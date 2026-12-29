@@ -432,6 +432,13 @@ joints, slots, attachments, skins, events, constraints and clips, in the same or
   scene's skins, with the four largest influences of each point. A skinned mesh is at the top of the
   scene, since glTF places it by its joints alone. Its matrices make up for the shear and the
   inheritance the nodes lack, so a viewer stands it right at the setup pose.
+- **A point with no weight** in a weighted attachment is written as weighted to its slot's joint
+  alone, since a glTF skin has to weight each point. It moves as it did.
+- **Linked meshes.** Each names its source's node, and is read with the source's weights. One is
+  written as a mesh of its own instead, with a note, in two cases. The first is a source that no
+  skin gives. The second is a source with a point written as weighted to the joint of its slot, when
+  the linked mesh's slot is on another joint. The source's deform keys that bend the linked mesh are
+  then written on its own node.
 - **A joint with no size at rest.** Nothing can be measured from it, so points on it are written as
   weighted to it alone. They play as they did.
 - **Images.** Each image file is one image and one texture, which a scene's materials share. A mesh
