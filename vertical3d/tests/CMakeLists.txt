@@ -70,6 +70,7 @@ v3d_add_test(vertical3d
 	"scene/exchange/ExportWrapTest.cxx"
 	"scene/exchange/FitTest.cxx"
 	"scene/exchange/ImportSkinTest.cxx"
+	"scene/exchange/cutout/ExportedTest.cxx"
 	"scene/exchange/cutout/FiguresTest.cxx"
 	"scene/exchange/shape/BeneathTest.cxx"
 	"scene/exchange/shape/ShapesTest.cxx"
@@ -109,6 +110,7 @@ v3d_add_test(vertical3d
 	"command/ModellingTest.cxx"
 
 	"document/DocumentTest.cxx"
+	"document/ExportFiguresTest.cxx"
 	"document/FiguresTest.cxx"
 	"document/ImportFiguresTest.cxx"
 	"document/ImportMaterialsTest.cxx"

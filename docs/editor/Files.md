@@ -513,6 +513,7 @@ The file is read by `interchange::gltf::read()` or `interchange::usd::read()`, d
   - Each joint's node becomes a [2D joint](Scene.md#2d-joints) beneath the joint above it in the
     rig. Its rest is where the rig's setup has it. A scale of zero on an axis is no rest, so the
     joint rests at 1 there and is posed to zero. A node between two joints stays beneath the first.
+    The joints come into the scene in the rig's order, which need not be that of the nodes.
   - The slots, attachments and skins become the figure's, with the figure's light switch. A point
     that follows several joints keeps its weights, and each joint its bind. The points are moved
     into the space of the slot's joint, and the binds with them.
@@ -670,10 +671,53 @@ the document's items back, where they were at every frame.
   along its line. Otherwise the channel is the part's value on every frame from its first key to
   its last, as linear keys, and a rotation is always so, as a quaternion.
 - **Skins and other deformers.** What a mesh's deformers do is written as [below](#deformed-meshes).
+- **Figures.** A cut-out figure is written as [below](#figures-in-an-export).
 - **Units.** Every length is scaled into metres from the document's unit.
 
 Background: [ADR-0295](../adr/scene/0295-interchange-the-gltf-writer-is-the-reader-reversed.md),
 [ADR-0296](../adr/scene/0296-interchange-the-usd-writer-is-the-reader-reversed.md)
+
+### Figures in an export
+
+glTF holds a [figure](Scene.md#figures) as a rig of `V3D_rig`, by the rules of
+[api/Interchange.md](../api/Interchange.md#rigs-written-as-gltf). `cutout::Exported` in
+`src/scene/exchange/` makes each figure of the scene an `interchange::figure::Figure`. USD and RIB
+do not hold one yet.
+
+- **The rig is the one the views draw**, which `figure::Translation` makes. It has the figure's
+  joints, slots, attachments, skins, mesh targets and light switch. The order of each is the
+  figure's, so a file read and written again gives the same rig.
+- **A joint is a node at its rest**, beneath the node of the joint above it, with whatever else
+  hangs from it. The nodes of the roots are beneath the figure's.
+- **The joints' keys are one clip of the figure**, called `animation`, and no channels of the scene.
+  - A value is measured in the parent's space, so the rest is in it. The keys are the curves' own
+    where one channel can hold them, as for any item. A rotation is one angle, so its keys are kept
+    too, however far it turns.
+  - An engine that reads `V3D_rig` turns a joint as the curve does. Another tool turns its node by
+    quaternions, so it can stand a few degrees off between two keys of a steep curve.
+  - A translation, rotation, scale or shear that is posed away from the rest and has no curve gets
+    one key at frame 0. The clip then shows the pose.
+  - A file's time starts at 0. A part with keys before frame 0 is sampled on each frame from there.
+  - A figure with nothing keyed or posed has no clip.
+- **An image is named by its whole path**, which `store::fileOf()` finds from the project. A `.glb`
+  holds it, and a `.gltf` has it in the folder beside the file.
+- **A figure hidden in the views or in renders** is written with those flags on its node, as any
+  item is.
+- **What the file has no place for** is not written. That is the ids of records, the names of image
+  parts and an image's pixels to a unit. It is also each image nothing shows, and the edges an
+  artist set in a mesh.
+- **With a note:** the skin the figure wears, when it is not the default one. A figure with no
+  joints is written as a group.
+- **An import reads one clip and the joints' keys alone**, as [above](#importing), so constraints,
+  events and other clips of a file it came from are not in the export.
+- **USD** is given the joints as nodes, with their keys as channels. A note says that the slots,
+  images and skins are left out, and others name a joint whose shear or inheritance a node cannot
+  hold.
+- **RIB** is given a block for the figure and one for each joint. The outcome says how many figures
+  are left out, and the log names them.
+
+Background: [ADR-0341](../adr/scene/0341-interchange-an-imported-scene-holds-the-engines-rigs.md),
+[ADR-0332](../adr/editor/0332-editor-rigs-are-scene-items-translated-for-the-engine.md)
 
 ### Deformed meshes
 

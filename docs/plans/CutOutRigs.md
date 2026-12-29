@@ -197,7 +197,7 @@ All seven are accepted. Each record's step holds what its research found.
 | [12](#step-12--rigs-read-from-gltf) | Rigs read from glTF | `api/interchange`, `api/asset/media` | 0341, 0313 | done |
 | [13](#step-13--rigs-read-into-the-editor) | Rigs read into the editor | `src/scene/exchange`, `src/command` | 0341, 0332 | done |
 | [14](#step-14--rigs-written-as-gltf) | Rigs written as glTF | `api/interchange/gltf` | 0341, 0313 | done |
-| [15](#step-15--rigs-exported) | Rigs exported from the editor | `src/scene/exchange` | 0341, 0332 | open |
+| [15](#step-15--rigs-exported) | Rigs exported from the editor | `src/scene/exchange` | 0341, 0332 | done |
 | [16a](#step-16--the-records-a-figure-in-a-render) | The record: the draw order in a render | `docs/adr` | **0342** | done |
 | [16b](#step-16--the-records-a-figure-in-a-render) | The record: a figure's light | `docs/adr` | **0343** | done |
 | [16c](#step-16--the-records-a-figure-in-a-render) | The record: blend modes in a render | `docs/adr` | **0344** | done |
@@ -1340,6 +1340,24 @@ with a note.
 
 Cases round-trip a figure made in the editor and each fixture. Blender reads one of each back
 through `read_exports.py`, with its joints, planes and skinned meshes where the editor has them.
+
+**State: done 2026-12-29.** `cutout::Exported` in `src/scene/exchange/` makes the figures, and
+`Exporter` asks it when `Baking::figures()` says the format holds rigs. The keys code of `Exporter`
+moved to `src/scene/exchange/motion/`, since a joint's keys are made as any item's are.
+
+* **Joints keep the file's order.** `scene::flatJoints()` gave a figure's joints breadth first,
+  which is not how Blender's rigs list them. It gives them in the scene's order now, each after its
+  parent, and an import adds a rig's joints in the rig's order.
+* **The clip is called `animation`.** A joint posed off its rest with no curve has one key at frame
+  0. Keys before frame 0 are cut there.
+* **Not written:** the skin a figure wears, with a note, and what the editor's records hold beyond a
+  rig. [Files.md](../editor/Files.md#figures-in-an-export) lists it.
+* **The cases** are `ExportedTest`, `ExportFiguresTest` and one in `HeadlessTest`. Blender's reads
+  are `blender_puppet.json` and `blender_figure.json` in `vertical3d/tests/fixtures/`.
+* **For step 19.** `Document::exportRib()` counts the figures it leaves out and logs each. That note
+  goes when RIB writes them.
+* **For step 20.** A USD export still notes a figure as written as its joints alone.
+  `Baking::figures()` turns the rig on for a format. The joints then have no channels.
 
 ### Step 16 — The records: a figure in a render
 

@@ -147,16 +147,19 @@ or another. You are asked before a file already there is replaced. A name you ty
 format's extension is given one: `.glb` for glTF, `.usda` for USD and `.rib` for RIB. An export
 changes nothing in the project.
 
-- **glTF and USD** hold the whole scene: its items and their parents, meshes with their normals,
+- **glTF and USD** hold the scene: its items and their parents, meshes with their normals,
   UVs and colours, materials and their textures, cameras, lights and animation keys. USD also holds
   creases and every setting of a material, and glTF holds the ones it has a place for. A game
   engine or another 3D program reads them.
 - **A `.glb` and a `.usdz`** hold their textures. A `.gltf`, `.usda`, `.usdc` or `.usd` keeps them
   in a folder beside it, such as `robot_textures` for `robot.usda`, so move the two together.
-- **What is left out.** Anything the format cannot hold, such
-  as a curve or a crease in glTF, is left out. The notice says
-  how many things were left out, and the log lists them. A USD file keeps the scene's unit of
-  length, and a glTF file is in metres.
+- **What is left out.** Anything the format cannot hold, such as a curve or a crease in glTF, is
+  left out. USD leaves out the slots, images and skins of a cut-out figure, and RIB leaves out the
+  whole figure. The notice says how many things were left out, and the log lists them. A USD file
+  keeps the scene's unit of length, and a glTF file is in metres.
+- **Cut-out figures** go into a glTF file as rigs a game can play, with their 2D joints, slots,
+  images, meshes, skins and light switch. The keys of the joints are one clip, called `animation`.
+  The file does not say which skin a figure wears, so it opens in its default skin.
 - **Skins** stay skins, with their joints and keys, so a game can pose the mesh. The skin has to
   be the last of the mesh's deformers, or have only blend shapes after it. One with another
   deformer after it is baked, and in USD so is one with a keyed deformer before it. glTF has only

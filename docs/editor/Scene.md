@@ -941,7 +941,8 @@ A `flat::Joint` is a joint of a cut-out figure. It is placed as the engine place
   own numbers, and never the rest.
 - **What does not act on one.** A rotation order is refused, since it has one angle. A render draws
   nothing for one.
-- **Export.** A 2D joint is written to glTF and USD as a node in the plane z = 0, and to RIB as a
+- **Export.** A joint of a figure is part of [its rig](Files.md#figures-in-an-export) in glTF. Any
+  other 2D joint, and each one in USD, is written as a node in the plane z = 0, and to RIB as a
   block. A node holds no shear and inherits the whole of its parent, so a joint that is sheared or
   that inherits less is noted and can stand elsewhere in the file.
 
@@ -950,7 +951,8 @@ Background: [ADR-0332](../adr/editor/0332-editor-rigs-are-scene-items-translated
 ### Figures
 
 A `flat::Figure` is a cut-out figure. Its joints are the 2D joints beneath it with nothing but 2D
-joints between, and they lie in its plane. `scene::figureWith()` finds the figure an item is in. The
+joints between, and they lie in its plane. A rig has them in the scene's order, but each after its
+parent. `scene::figureWith()` finds the figure an item is in. The
 rest of it is a `flat::Setup`: its slots, their attachments and its skins. `Figure::setup()` gives
 it, and `Scene::setup()` puts another in its place.
 
@@ -984,9 +986,10 @@ it, and `Scene::setup()` puts another in its place.
 - **`scene/Slots.h` moves slots about.** `slotsOf()` takes some of a setup's slots with their
   attachments, and `slotsOn()` those on some joints with what the skins own of these. `renumbered()`
   gives them new ids, and `join()` puts them into another setup.
-- **Export.** A figure is written to glTF and USD as a node and to RIB as a block, with its joints
-  beneath it. An export to glTF or USD notes the slots it leaves out. A render draws none of what
-  its slots show. The views do, as [below](#figures-in-a-view).
+- **Export.** A figure is written to glTF as a cut-out rig, as
+  [Files.md](Files.md#figures-in-an-export) describes. USD has it as a node and RIB as a block, with
+  its joints beneath it, and the export says that its slots are left out. A render draws none of
+  what its slots show. The views do, as [below](#figures-in-a-view).
 
 #### Skins of a figure
 

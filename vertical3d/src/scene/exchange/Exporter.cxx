@@ -5,7 +5,6 @@
 
 #include "Exporter.h"
 
-#include <api/animation/Curve.h>
 #include <api/brep/Attributes.h>
 #include <api/brep/BRep.h>
 #include <api/brep/HalfEdge.h>
@@ -42,6 +41,7 @@
 #include <vertical3d/src/scene/item/flat/Inherit.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
+#include <vertical3d/src/scene/item/flat/Placement.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
@@ -51,11 +51,9 @@
 #include <vertical3d/src/scene/Units.h>
 
 #include <algorithm>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <format>
-#include <limits>
 #include <map>
 #include <optional>
 #include <string>
@@ -72,8 +70,9 @@
 #include "Deformation.h"
 #include "Deformed.h"
 #include "Export.h"
-#include "Keys.h"
 #include "Skinned.h"
+#include "cutout/Exported.h"
+#include "motion/Driven.h"
 #include "shape/Beneath.h"
 
 #include <boost/filesystem/operations.hpp>
@@ -217,19 +216,6 @@ bool turned(const item::Item& item) {
     return item.kind() == item::Item::Kind::Camera || item.kind() == item::Item::Kind::Light;
 }
 
-/**
- * The value every curve of an item gives at a frame, by path.
- **/
-std::map<std::string, float> sampleAll(const Curves& curves, float frame) {
-    std::map<std::string, float> found;
-    for (const auto& [path, curve] : curves) {
-        if (!curve.empty()) {
-            found[path] = curve.sample(frame);
-        }
-    }
-    return found;
-}
-
 glm::vec4 asVector(const glm::quat& rotation) {
     return { rotation.x, rotation.y, rotation.z, rotation.w };
 }
@@ -238,11 +224,14 @@ glm::vec4 asVector(const glm::quat& rotation) {
 
 /**
  **/
-Exporter::Exporter(const Scene& scene, const Baking& baking) :
+Exporter::Exporter(const Scene& scene, const Baking& baking, const Locate& locate) :
     scene_(scene),
     baking_(baking),
     rate_(scene.timeline().rate),
     aspect_(static_cast<float>(scene.renderSettings().size.x) / static_cast<float>(scene.renderSettings().size.y)) {
+    if (baking.figures()) {
+        figures_.emplace(scene, locate, &export_.notes);
+    }
 }
 
 /**
@@ -273,6 +262,9 @@ Export Exporter::run() {
     }
 
     addSkins();
+    if (figures_) {
+        export_.scene.figures = figures_->figures(nodes_);
+    }
 
     const double metres = scene::metres(scene_.length());
     if (metres != 1.0) {
@@ -351,7 +343,13 @@ std::size_t Exporter::addNode(const item::Item& item, std::optional<std::size_t>
     // the reverse of the importer's turn: the parent's node is turned by above against its item,
     // and this node by own against this item
     const glm::quat own = turned(item) ? halfTurn() : glm::identity<glm::quat>();
-    const v3d::type::Transform placement = pose(item).stands();
+    const bool rigged = figures_ && figures_->joint(item);
+    Pose stood = pose(item);
+    if (rigged && stood.flat) {
+        // a figure's joints are nodes at its setup pose, and its clip moves them from there
+        stood.flat->own = item::flat::Placement();
+    }
+    const v3d::type::Transform placement = stood.stands();
     node.placement.position = above * placement.position;
     node.placement.rotation = glm::normalize(above * placement.rotation * glm::inverse(own));
     node.placement.scale = placement.scale;
@@ -387,10 +385,12 @@ std::size_t Exporter::addNode(const item::Item& item, std::optional<std::size_t>
             export_.notes.push_back("lattice " + item.name() + " is written as a group, since the file holds no lattice");
             break;
         case item::Item::Kind::Joint2D:
-            noteFlat(static_cast<const item::flat::Joint&>(item));
+            if (!rigged) {
+                noteFlat(static_cast<const item::flat::Joint&>(item));
+            }
             break;
         case item::Item::Kind::Figure:
-            if (!static_cast<const item::flat::Figure&>(item).setup().slots.empty()) {
+            if (!figures_ && !static_cast<const item::flat::Figure&>(item).setup().slots.empty()) {
                 export_.notes.push_back("figure " + item.name() + " is written as its joints alone, so its slots, images and skins are left out");
             }
             break;
@@ -400,10 +400,12 @@ std::size_t Exporter::addNode(const item::Item& item, std::optional<std::size_t>
     nodes_.emplace(item.documentId(), index);
 
     const Curves curves = scene_.curves(item.id());
-    if (!curves.empty()) {
-        for (const Part& part : parts(item, above, own)) {
-            if (std::optional<interchange::Channel> channel = this->channel(item, curves, part)) {
+    if (!curves.empty() && !rigged) {
+        const motion::Driven driven(item, curves, rate_);
+        for (const auto& [path, part] : parts(item, above, own)) {
+            if (std::optional<interchange::Channel> channel = driven.channel(part)) {
                 channel->node = index;
+                channel->path = path;
                 made.channels.push_back(std::move(*channel));
             }
         }
@@ -645,147 +647,42 @@ interchange::Mesh Exporter::meshOf(const v3d::brep::BRep& geometry, const std::s
 
 /**
  **/
-std::vector<Exporter::Part> Exporter::parts(const item::Item& item, const glm::quat& above, const glm::quat& own) const {
+std::vector<Exporter::Keyed> Exporter::parts(const item::Item& item, const glm::quat& above, const glm::quat& own) const {
     using Path = interchange::Channel::Path;
-    std::vector<Part> made{
-        { .path = Path::Translation, .paths = { "translation.x", "translation.y", "translation.z" },
-            .of = [above](const Pose& pose) { return glm::vec4(above * pose.stands().position, 0.0F); }, .exact = true },
-        { .path = Path::Rotation, .paths = { "rotation.x", "rotation.y", "rotation.z" },
+    std::vector<Keyed> made{
+        { .path = Path::Translation, .part = { .paths = { "translation.x", "translation.y", "translation.z" },
+            .of = [above](const Pose& pose) { return glm::vec4(above * pose.stands().position, 0.0F); } } },
+        { .path = Path::Rotation, .part = { .paths = { "rotation.x", "rotation.y", "rotation.z" },
             .of = [above, own](const Pose& pose) { return asVector(glm::normalize(above * pose.stands().rotation * glm::inverse(own))); },
-            .exact = false },
-        { .path = Path::Scale, .paths = { "scale.x", "scale.y", "scale.z" },
-            .of = [](const Pose& pose) { return glm::vec4(pose.stands().scale, 0.0F); }, .exact = true },
+            .exact = false, .turns = true } },
+        { .path = Path::Scale, .part = { .paths = { "scale.x", "scale.y", "scale.z" },
+            .of = [](const Pose& pose) { return glm::vec4(pose.stands().scale, 0.0F); } } },
     };
     if (item.kind() == item::Item::Kind::Joint2D) {
-        made[0].paths = { "translation.x", "translation.y" };
-        made[1].paths = { "rotation" };
-        made[2].paths = { "scale.x", "scale.y" };
+        made[0].part.paths = { "translation.x", "translation.y" };
+        made[1].part.paths = { "rotation" };
+        made[2].part.paths = { "scale.x", "scale.y" };
     }
     const float aspect = aspect_;
     const bool tall = aspect > 0.0F && aspect < 1.0F;
     if (item.kind() == item::Item::Kind::Camera) {
         // the angle runs across the shorter side, which is the height but in a picture taller
         // than it is wide, where the angle from bottom to top is no sum of it
-        made.push_back({ .path = Path::Yfov, .paths = { "lens.fov" },
+        made.push_back({ .path = Path::Yfov, .part = { .paths = { "lens.fov" },
             .of = [aspect](const Pose& pose) { return glm::vec4(item::vertical(glm::radians(pose.lens.fov), aspect), 0.0F, 0.0F, 0.0F); },
-            .exact = !tall });
-        made.push_back({ .path = Path::Magnification, .paths = { "lens.extent" },
-            .of = [aspect](const Pose& pose) { return glm::vec4(pose.lens.extent * aspect, pose.lens.extent, 0.0F, 0.0F); }, .exact = true });
-        made.push_back({ .path = Path::Clipping, .paths = { "lens.near", "lens.far" },
-            .of = [](const Pose& pose) { return glm::vec4(pose.lens.clipping, 0.0F, 0.0F); }, .exact = true });
+            .exact = !tall } });
+        made.push_back({ .path = Path::Magnification, .part = { .paths = { "lens.extent" },
+            .of = [aspect](const Pose& pose) { return glm::vec4(pose.lens.extent * aspect, pose.lens.extent, 0.0F, 0.0F); } } });
+        made.push_back({ .path = Path::Clipping, .part = { .paths = { "lens.near", "lens.far" },
+            .of = [](const Pose& pose) { return glm::vec4(pose.lens.clipping, 0.0F, 0.0F); } } });
     } else if (item.kind() == item::Item::Kind::Light) {
-        made.push_back({ .path = Path::Colour, .paths = { "emission.red", "emission.green", "emission.blue" },
-            .of = [](const Pose& pose) { return glm::vec4(pose.emission.colour, 0.0F); }, .exact = true });
-        made.push_back({ .path = Path::Intensity, .paths = { "emission.intensity" },
-            .of = [](const Pose& pose) { return glm::vec4(pose.emission.intensity, 0.0F, 0.0F, 0.0F); }, .exact = true });
-        made.push_back({ .path = Path::Cone, .paths = { "emission.cone", "emission.delta" },
-            .of = [](const Pose& pose) { return glm::vec4(pose.emission.cone, pose.emission.cone - pose.emission.delta, 0.0F, 0.0F); },
-            .exact = true });
+        made.push_back({ .path = Path::Colour, .part = { .paths = { "emission.red", "emission.green", "emission.blue" },
+            .of = [](const Pose& pose) { return glm::vec4(pose.emission.colour, 0.0F); } } });
+        made.push_back({ .path = Path::Intensity, .part = { .paths = { "emission.intensity" },
+            .of = [](const Pose& pose) { return glm::vec4(pose.emission.intensity, 0.0F, 0.0F, 0.0F); } } });
+        made.push_back({ .path = Path::Cone, .part = { .paths = { "emission.cone", "emission.delta" },
+            .of = [](const Pose& pose) { return glm::vec4(pose.emission.cone, pose.emission.cone - pose.emission.delta, 0.0F, 0.0F); } } });
     }
-    return made;
-}
-
-/**
- **/
-std::optional<interchange::Channel> Exporter::channel(const item::Item& item, const Curves& curves, const Part& part) const {
-    Moving moving;
-    float first = std::numeric_limits<float>::infinity();
-    float last = -std::numeric_limits<float>::infinity();
-    for (const std::string& path : part.paths) {
-        const auto found = curves.find(path);
-        if (found == curves.end() || found->second.empty()) {
-            continue;
-        }
-        const std::vector<v3d::animation::Curve::Key>& keys = found->second.keys();
-        first = std::min(first, keys.front().frame);
-        last = std::max(last, keys.back().frame);
-        if (keys.size() > 1) {
-            moving.emplace_back(path, &found->second);
-        }
-    }
-    if (!std::isfinite(first)) {
-        return std::nullopt;
-    }
-    if (moving.empty()) {
-        // every curve holds one value, which one key holds
-        interchange::Channel made;
-        made.path = part.path;
-        made.times.push_back(first / rate_);
-        made.values.push_back(part.of(poseAt(item, curves, first)));
-        return made;
-    }
-    if (part.exact) {
-        if (std::optional<interchange::Channel> made = keyed(item, curves, part, moving)) {
-            return made;
-        }
-    }
-    return sampled(item, curves, part, first, last);
-}
-
-/**
- **/
-std::optional<interchange::Channel> Exporter::keyed(const item::Item& item, const Curves& curves, const Part& part,
-    const Moving& moving) const {
-    const std::optional<interchange::Channel::Interpolation> interpolation = interpolationOf(moving);
-    if (!interpolation) {
-        return std::nullopt;
-    }
-    interchange::Channel made;
-    made.path = part.path;
-    made.interpolation = *interpolation;
-    const std::vector<v3d::animation::Curve::Key>& reference = moving.front().second->keys();
-    for (std::size_t key = 0; key < reference.size(); key++) {
-        const float frame = reference[key].frame;
-        made.times.push_back(frame / rate_);
-        made.values.push_back(part.of(poseAt(item, curves, frame)));
-        if (made.interpolation == interchange::Channel::Interpolation::CubicSpline) {
-            made.inTangents.push_back(tangent(item, curves, part, moving, key, true));
-            made.outTangents.push_back(tangent(item, curves, part, moving, key, false));
-        }
-    }
-    return made;
-}
-
-/**
- **/
-glm::vec4 Exporter::tangent(const item::Item& item, const Curves& curves, const Part& part, const Moving& moving, std::size_t key,
-    bool arriving) const {
-    // a part is a sum of its properties, so its change for a change of theirs is the same at any
-    // value. A tangent is in value per second, and a slope in value per frame
-    const float frame = moving.front().second->keys()[key].frame;
-    const std::map<std::string, float> at = sampleAll(curves, frame);
-    std::map<std::string, float> moved = at;
-    for (const auto& [path, curve] : moving) {
-        moved[path] += slopeOf(curve->keys(), key, arriving) * rate_;
-    }
-    return part.of(posed(item.kind(), pose(item), moved)) - part.of(posed(item.kind(), pose(item), at));
-}
-
-/**
- **/
-interchange::Channel Exporter::sampled(const item::Item& item, const Curves& curves, const Part& part, float first, float last) const {
-    interchange::Channel made;
-    made.path = part.path;
-    for (const float frame : framesOver(first, last)) {
-        glm::vec4 value = part.of(poseAt(item, curves, frame));
-        // a quaternion and its negative are one rotation, and the one nearer the last turns the
-        // short way to it
-        if (part.path == interchange::Channel::Path::Rotation && !made.values.empty() && glm::dot(made.values.back(), value) < 0.0F) {
-            value = -value;
-        }
-        made.times.push_back(frame / rate_);
-        made.values.push_back(value);
-    }
-    return made;
-}
-
-/**
- **/
-Pose Exporter::poseAt(const item::Item& item, const Curves& curves, float frame) {
-    // as the scene evaluates a frame, whose curves keyed at different frames can cross between them
-    Pose made = posed(item.kind(), pose(item), sampleAll(curves, frame));
-    made.lens = made.lens.clamped();
-    made.emission = made.emission.clamped();
     return made;
 }
 

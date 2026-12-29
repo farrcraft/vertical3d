@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <map>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -28,26 +29,35 @@ namespace v3d::editor::scene {
 FlatJoints flatJoints(const Scene& scene, const boost::shared_ptr<item::Item>& item) {
     // the scene is read once, since Scene::children() reads all of it for each joint
     std::unordered_map<unsigned int, FlatJoints> beneath;
+    std::unordered_map<unsigned int, std::size_t> places;
     for (const boost::shared_ptr<item::Item>& each : scene.items()) {
         if (const boost::shared_ptr<item::flat::Joint> joint = item::as<item::flat::Joint>(each)) {
             const boost::shared_ptr<item::Item> above = scene.parent(joint->id());
             beneath[above ? above->id() : 0].push_back(joint);
+            places.emplace(joint->id(), places.size());
         }
     }
-    FlatJoints found;
-    const auto take = [&beneath, &found](unsigned int above) {
+    // the joints whose parents are taken, by their places in the scene
+    std::map<std::size_t, boost::shared_ptr<item::flat::Joint>> ready;
+    const auto take = [&](unsigned int above) {
         const auto children = beneath.find(above);
         if (children != beneath.end()) {
-            found.insert(found.end(), children->second.begin(), children->second.end());
+            for (const boost::shared_ptr<item::flat::Joint>& each : children->second) {
+                ready.emplace(places.at(each->id()), each);
+            }
         }
     };
     if (const boost::shared_ptr<item::flat::Joint> joint = item::as<item::flat::Joint>(item)) {
-        found.push_back(joint);
+        ready.emplace(0, joint);
     } else {
         take(item ? item->id() : 0);
     }
-    for (std::size_t index = 0; index < found.size(); index++) {
-        take(found[index]->id());
+    FlatJoints found;
+    while (!ready.empty()) {
+        const boost::shared_ptr<item::flat::Joint> next = ready.begin()->second;
+        ready.erase(ready.begin());
+        found.push_back(next);
+        take(next->id());
     }
     return found;
 }

@@ -29,6 +29,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <numeric>
 #include <optional>
 #include <set>
 #include <string>
@@ -222,6 +223,51 @@ void Figures::stand(std::size_t figure) {
     if (stage < parts_.size() && parts_[stage].is == Part::Is::Neither && std::ranges::all_of(source.joints, after)) {
         parts_[stage] = { .is = Part::Is::Figure, .figure = figure };
     }
+}
+
+/**
+ **/
+std::vector<std::size_t> Figures::order() const {
+    // what waits on each node, and how many each still waits on
+    std::vector<std::vector<std::size_t>> after(scene_.nodes.size());
+    std::vector<std::size_t> waits(scene_.nodes.size(), 0);
+    const auto follow = [&after, &waits](std::size_t node, std::size_t before) {
+        after[before].push_back(node);
+        waits[node]++;
+    };
+    for (std::size_t node = 0; node < scene_.nodes.size(); node++) {
+        if (const std::optional<std::size_t>& parent = scene_.nodes[node].parent; parent && *parent < scene_.nodes.size()) {
+            follow(node, *parent);
+        }
+    }
+    for (const Made& made : figures_) {
+        for (std::size_t each = 1; each < made.source->joints.size(); each++) {
+            follow(made.source->joints[each], made.source->joints[each - 1]);
+        }
+    }
+    std::set<std::size_t> ready;
+    for (std::size_t node = 0; node < waits.size(); node++) {
+        if (waits[node] == 0) {
+            ready.insert(node);
+        }
+    }
+    std::vector<std::size_t> found;
+    found.reserve(waits.size());
+    while (!ready.empty()) {
+        const std::size_t node = *ready.begin();
+        ready.erase(ready.begin());
+        found.push_back(node);
+        for (const std::size_t each : after[node]) {
+            if (--waits[each] == 0) {
+                ready.insert(each);
+            }
+        }
+    }
+    if (found.size() < waits.size()) {
+        found.resize(waits.size());
+        std::iota(found.begin(), found.end(), std::size_t(0));
+    }
+    return found;
 }
 
 /**

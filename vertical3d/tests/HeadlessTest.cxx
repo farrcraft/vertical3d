@@ -13,6 +13,8 @@
 #include <api/engine/Application.h>
 #include <api/engine/Launch.h>
 #include <api/event/Commands.h>
+#include <api/interchange/gltf/Gltf.h>
+#include <api/interchange/Imported.h>
 #include <api/log/Logger.h>
 #include <api/material/Id.h>
 #include <api/material/Input.h>
@@ -289,6 +291,21 @@ BOOST_AUTO_TEST_CASE(a_headless_run_exports) {
     const Scratch empty("exports_no_camera");
     BOOST_CHECK_NE(headless(empty.script(BUILDS + std::string("project.export_scene({ file: 'out.rib' });\n")), empty.project()), 0);
     BOOST_CHECK(!boost::filesystem::exists(empty.project() / "out.rib"));
+}
+
+/**
+ * A headless run exports a cut-out figure, with its image, though its project was never saved.
+ **/
+BOOST_AUTO_TEST_CASE(a_headless_run_exports_a_figure) {
+    const Scratch scratch("exports_figure");
+    const std::string from = (boost::filesystem::path(V3D_RIG_DATA) / "figure.glb").generic_string();
+    BOOST_REQUIRE_EQUAL(headless(scratch.script("project.import_scene({ file: '" + from + "' });\nproject.export_scene({ file: 'out.glb' });\n"), scratch.project()), 0);
+    const v3d::interchange::Read read = v3d::interchange::gltf::read((scratch.project() / "out.glb").string(), {});
+    BOOST_REQUIRE(read.has_value());
+    BOOST_REQUIRE_EQUAL(read->scene.figures.size(), 1U);
+    BOOST_CHECK_EQUAL(read->scene.figures.front().rig.slots.size(), 6U);
+    BOOST_CHECK_EQUAL(read->scene.figures.front().clips.size(), 1U);
+    BOOST_CHECK_EQUAL(read->scene.images.size(), 1U);
 }
 
 /**

@@ -38,7 +38,8 @@ struct RigName final {
 /**
  * An item, when it is a 2D joint, and every 2D joint beneath it through 2D joints alone.
  * @param item an item of the scene, or none for the 2D joints that are beneath nothing
- * @return the joints, each after its parent. For a figure they are its joints
+ * @return the joints in the scene's order, but each after its parent. For a figure they are its
+ *         joints, in the order its rig has them
  **/
 FlatJoints flatJoints(const Scene& scene, const boost::shared_ptr<item::Item>& item);
 

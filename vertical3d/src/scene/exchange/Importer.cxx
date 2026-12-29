@@ -262,7 +262,7 @@ Import Importer::run() {
     meshOf_.assign(scene_.nodes.size(), std::nullopt);
     cameraOf_.assign(scene_.nodes.size(), std::nullopt);
     lightOf_.assign(scene_.nodes.size(), std::nullopt);
-    for (std::size_t index = 0; index < scene_.nodes.size(); index++) {
+    for (const std::size_t index : figures_.order()) {
         itemOf[index] = addNode(scene_.nodes[index], index, itemOf);
     }
     lengthen(import_.items, import_.parents);

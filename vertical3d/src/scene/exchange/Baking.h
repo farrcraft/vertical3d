@@ -12,7 +12,8 @@
 namespace v3d::editor::scene::exchange {
 
 /**
- * How a scene is made for a format that has no deformers but skins and blend shapes.
+ * How a scene is made for a format that has no deformers but skins and blend shapes, and that may
+ * have no figures.
  **/
 struct Baking final {
     /**
@@ -29,6 +30,13 @@ struct Baking final {
      **/
     bool methods() const noexcept {
         return motion == Motion::Points;
+    }
+
+    /**
+     * @return whether the format holds a cut-out figure as a rig. glTF does, and USD does not
+     **/
+    bool figures() const noexcept {
+        return motion == Motion::Targets;
     }
 
     /**

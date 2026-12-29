@@ -64,6 +64,7 @@
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
+#include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
@@ -72,6 +73,7 @@
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Timeline.h>
 #include <vertical3d/src/scene/Units.h>
+#include <vertical3d/src/store/Paths.h>
 #include <vertical3d/src/store/Project.h>
 
 #include <algorithm>
@@ -778,7 +780,16 @@ Outcome Document::exportRib(const boost::filesystem::path& file, const v3d::type
     if (!written) {
         return v3d::type::fail("could not write " + file.string() + ": " + written.error().describe());
     }
-    return Done{ .message = "exported " + items(scene_->count()) + " to " + file.string() };
+    // each is a block of its joints, with none of what its slots show
+    std::size_t left = 0;
+    for (const boost::shared_ptr<scene::item::flat::Figure>& figure : scene::figuresOf(*scene_)) {
+        if (!figure->setup().slots.empty()) {
+            logger_->get()->warn("export {}: figure {} is left out, since a RIB export has no figures yet", file.filename().string(), figure->name());
+            left++;
+        }
+    }
+    const std::string lost = left == 0 ? "" : " - " + counted(left, "figure", "figures") + " left out, which the log lists";
+    return Done{ .message = "exported " + items(scene_->count()) + " to " + file.string() + lost };
 }
 
 Outcome Document::exportScene(const boost::filesystem::path& file) {
@@ -796,7 +807,8 @@ Outcome Document::exportScene(const boost::filesystem::path& file) {
     boost::system::error_code made;
     boost::filesystem::create_directories(file.parent_path(), made);
     const scene::exchange::Export exported = scene::exchange::exportScene(*scene_,
-        { .motion = gltf ? scene::exchange::Baking::Motion::Targets : scene::exchange::Baking::Motion::Points });
+        { .motion = gltf ? scene::exchange::Baking::Motion::Targets : scene::exchange::Baking::Motion::Points },
+        [this](const std::string& path) { return store::fileOf(path, project_->directory()).generic_string(); });
     const auto colours = boost::make_shared<const v3d::colour::Config>();
     const v3d::interchange::MaterialTools tools{ .materialx = v3d::moya::runtimeDirectory() / v3d::moya::material::Library::kDirectory,
         .convert = [colours](const glm::vec3& colour, const std::string& space) { return v3d::material::textures::toRec709(colour, space, *colours); },

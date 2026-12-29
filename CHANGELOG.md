@@ -156,6 +156,9 @@ that section to its version, and the section becomes the release's notes.
 - The editor imports cut-out rigs from glTF. Each becomes a figure, with its joints, slots,
   attachments, skins and images, and one clip on the timeline. `project.import_scene()` takes a
   `clip` that names which.
+- The editor's glTF export writes each cut-out figure as a rig a game can play, with its joints,
+  slots, images, meshes, skins, light switch and one clip of its joints' keys. An export to RIB
+  says how many figures it leaves out.
 
 ### Changed
 

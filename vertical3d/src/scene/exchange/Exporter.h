@@ -5,7 +5,6 @@
 
 #pragma once
 
-#include <api/animation/Curve.h>
 #include <api/brep/BRep.h>
 #include <api/interchange/Camera.h>
 #include <api/interchange/Channel.h>
@@ -25,7 +24,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -37,8 +35,9 @@
 #include "Bending.h"
 #include "Deformed.h"
 #include "Export.h"
-#include "Keys.h"
 #include "Skinned.h"
+#include "cutout/Exported.h"
+#include "motion/Part.h"
 
 #include <glm/ext/quaternion_float.hpp>
 #include <glm/vec4.hpp>
@@ -51,22 +50,20 @@ namespace v3d::editor::scene::exchange {
  **/
 class Exporter final {
  public:
-    Exporter(const Scene& scene, const Baking& baking);
+    /**
+     * @param locate gives the whole path of an image file, from the path the scene names it by
+     **/
+    Exporter(const Scene& scene, const Baking& baking, const Locate& locate);
 
     Export run();
 
  private:
     /**
-     * One part of an item that a curve drives, as one channel.
-     *
-     * paths names the properties it is made from. of gives its value in a pose, and is a sum of
-     * those properties' values when exact holds, so a key's tangents follow from its slopes.
+     * One part of an item, and the path of the channel it becomes.
      **/
-    struct Part final {
+    struct Keyed final {
         v3d::interchange::Channel::Path path;
-        std::vector<std::string> paths;
-        std::function<glm::vec4(const Pose&)> of;
-        bool exact;
+        motion::Part part;
     };
 
     /**
@@ -162,38 +159,7 @@ class Exporter final {
      *
      * @param own the item's node's turn against the item
      **/
-    std::vector<Part> parts(const item::Item& item, const glm::quat& above, const glm::quat& own) const;
-
-    /**
-     * The channel of one part of an item, or none when no curve drives it.
-     **/
-    std::optional<v3d::interchange::Channel> channel(const item::Item& item, const Curves& curves, const Part& part) const;
-
-    /**
-     * A channel holding the part's curves' keys, or none when it cannot hold them exactly.
-     *
-     * @param moving the part's curves of more than one key
-     **/
-    std::optional<v3d::interchange::Channel> keyed(const item::Item& item, const Curves& curves, const Part& part, const Moving& moving) const;
-
-    /**
-     * A key's tangent in a channel that holds the part's curves' keys, in value per second.
-     *
-     * @param arriving the tangent the channel arrives at the key with, or else the one it leaves
-     *        with
-     **/
-    glm::vec4 tangent(const item::Item& item, const Curves& curves, const Part& part, const Moving& moving, std::size_t key,
-        bool arriving) const;
-
-    /**
-     * A channel holding the part's value at every frame from its first key to its last.
-     **/
-    v3d::interchange::Channel sampled(const item::Item& item, const Curves& curves, const Part& part, float first, float last) const;
-
-    /**
-     * The item's pose at a frame, from what it holds and the values its curves give it there.
-     **/
-    static Pose poseAt(const item::Item& item, const Curves& curves, float frame);
+    std::vector<Keyed> parts(const item::Item& item, const glm::quat& above, const glm::quat& own) const;
 
     /** A node whose mesh wears a skin. **/
     struct Dressed final {
@@ -218,6 +184,7 @@ class Exporter final {
     std::vector<Dressed> dressed_;
     std::unordered_map<std::int64_t, std::size_t> nodes_;   // of each item, by its document id
     Export export_;
+    std::optional<cutout::Exported> figures_;   // none for a format that holds no figures
 };
 
 };  // namespace v3d::editor::scene::exchange

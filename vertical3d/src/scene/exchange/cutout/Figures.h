@@ -40,6 +40,14 @@ class Figures final {
     Figures(const v3d::interchange::Scene& scene, const Into& into, std::vector<std::string>* notes);
 
     /**
+     * The order in which the nodes become items: the file's, but for the joints of a rig, which
+     * come in the rig's own order. Siblings then stand in the scene as the rig lists them. A
+     * node comes after its parent.
+     * @return every node once. Where rigs wait on each other's joints it is the file's order
+     **/
+    std::vector<std::size_t> order() const;
+
+    /**
      * The item a node becomes for a rig, with its name and its rest: a 2D joint, or the figure when
      * the node stands above a rig's first joints.
      * @return the item, or null for a node that is neither

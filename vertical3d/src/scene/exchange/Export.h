@@ -8,12 +8,18 @@
 #include <api/interchange/Scene.h>
 #include <vertical3d/src/scene/Scene.h>
 
+#include <functional>
 #include <string>
 #include <vector>
 
 #include "Baking.h"
 
 namespace v3d::editor::scene::exchange {
+
+/**
+ * Gives the whole path of an image file, from the path a scene names it by.
+ **/
+using Locate = std::function<std::string(const std::string& path)>;
 
 /**
  * A scene as an interchange scene, ready for a writer, with what it could not hold.
@@ -77,10 +83,19 @@ struct Export final {
  * fitted targets, and the item then has a mesh of its own. A skin that is not written as one is
  * baked in the same way, and its joints are written all the same.
  *
+ * A figure is written as a cut-out rig where the format holds one, and as its joints alone where it
+ * does not. The rig is the one the views draw, and each image file is named by its whole path. The
+ * joints' nodes stand at the setup pose. Their keys are one clip of the figure, measured in the
+ * parent's space, and no channels of the scene. A part of a joint that is posed and not keyed has
+ * one key. A file's time starts at 0, so keys before it are left out, and the part is then sampled
+ * from there. The skin a figure wears is not written, and a note says so.
+ *
  * Every length is put into metres from the scene's unit.
  *
- * @param baking what the format that is written can hold of a deformation
+ * @param baking what the format that is written can hold of a scene
+ * @param locate where the images of figures are, or nothing when each path the scene names one by
+ *        is whole or from the working directory
  **/
-Export exportScene(const Scene& scene, const Baking& baking);
+Export exportScene(const Scene& scene, const Baking& baking, const Locate& locate = {});
 
 };  // namespace v3d::editor::scene::exchange
