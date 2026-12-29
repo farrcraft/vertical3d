@@ -142,6 +142,23 @@ BOOST_AUTO_TEST_CASE(viewport_display_test) {
 }
 
 /**
+ * A rendered view shows the figures' parts, so a click finds them there. It shows no weights, since
+ * its picture has none.
+ **/
+BOOST_AUTO_TEST_CASE(a_rendered_view_shows_its_figures) {
+    v3d::editor::view::ViewPort view("view", v3d::type::camera::Profile("view"));
+    for (const v3d::editor::view::Shading shading : { v3d::editor::view::Shading::Smooth, v3d::editor::view::Shading::Rendered }) {
+        view.display().shading = shading;
+        view.show(v3d::editor::view::ViewPort::SHOW_FIGURE, true);
+        BOOST_CHECK(view.visible().figures);
+        view.show(v3d::editor::view::ViewPort::SHOW_FIGURE, false);
+        BOOST_CHECK(!view.visible().figures);
+    }
+    view.show(v3d::editor::view::ViewPort::SHOW_WEIGHTS, true);
+    BOOST_CHECK(!view.visible().weights);
+}
+
+/**
  * A shading has a name a viewport's state keeps it by, and a name that is neither gives none.
  **/
 BOOST_AUTO_TEST_CASE(a_shading_is_named_in_a_state) {

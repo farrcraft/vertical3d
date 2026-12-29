@@ -333,8 +333,8 @@ BOOST_FIXTURE_TEST_CASE(a_value_that_is_not_valid_is_not_taken, Bench) {
 }
 
 /**
- * A figure shows the skin it wears and the pixels to a unit of each image it shows. The regions of
- * an image keep their size.
+ * A figure shows the skin it wears, whether the scene's lights light it, and the pixels to a unit
+ * of each image it shows. The regions of an image keep their size.
  **/
 BOOST_FIXTURE_TEST_CASE(a_figure_shows_its_skin_and_its_images, Bench) {
     done(v3d::editor::command::figure::addSkin(subject(), "coat"));
@@ -342,6 +342,9 @@ BOOST_FIXTURE_TEST_CASE(a_figure_shows_its_skin_and_its_images, Bench) {
     BOOST_CHECK(wrote("default"));
     one("wear skin", [this]() { pick({ .list = "Skin", .name = "coat" }); });
     BOOST_CHECK_EQUAL(figure->setup().shown().name, "coat");
+    BOOST_CHECK(!figure->lit());
+    one("light figure", [this]() { click(at("Lit by the Scene")); });
+    BOOST_CHECK(figure->lit());
     const glm::vec2 size = shape<flat::Region>("torso").size;
     one("pixels per unit", [this]() { drag(at("torso", "Pixels per Unit"), across()); });
     BOOST_CHECK_GT(pixels("torso"), 130.0F);

@@ -70,6 +70,7 @@
 #include <vertical3d/src/view/AreaViews.h>
 #include <vertical3d/src/view/AxisEnd.h>
 #include <vertical3d/src/view/Through.h>
+#include <vertical3d/src/view/figure/Figures.h>
 #include <vertical3d/src/view/RenderedViews.h>
 #include <vertical3d/src/view/ViewOverlay.h>
 #include <vertical3d/src/view/ViewPort.h>
@@ -352,9 +353,11 @@ std::expected<void, v3d::type::Failure> Controller::buildUi() {
     search_ = boost::make_shared<control::CommandSearch>(vgui);
     topBar_ = boost::make_shared<control::chrome::TopBar>(vgui, firstDialog, renderer_->type(),
         [this](const boost::shared_ptr<v3d::ui::Component>& component) { renderer_->resolve(component); });
-    renderView_ = boost::make_shared<control::RenderView>(boost::make_shared<render::MoyaDelegate>(logger()),
+    // the renders find the figures' images where the views do
+    const auto images = [figures = toolset_.figures](const std::string& path) { return figures->images().picture(path); };
+    renderView_ = boost::make_shared<control::RenderView>(boost::make_shared<render::MoyaDelegate>(logger(), images),
         [this](const std::string& slot, const boost::shared_ptr<v3d::image::Image>& image) { return renderer_->picture(slot, image); });
-    rendered_ = boost::make_shared<view::RenderedViews>([this] { return boost::make_shared<render::MoyaDelegate>(logger()); },
+    rendered_ = boost::make_shared<view::RenderedViews>([this, images] { return boost::make_shared<render::MoyaDelegate>(logger(), images); },
         [this](const std::string& view, const boost::shared_ptr<v3d::image::Image>& image) { renderer_->picture(view, image); });
     buildPanels();
     return findBars(vgui);

@@ -162,6 +162,7 @@ is the only one on the selected joint.
 |---|---|
 | `create.figure()` | Makes a figure of a `name` with one joint |
 | `figure.add_images()` | Gives each of the `files` a slot and a region on the `joint`, in front of the others |
+| `figure.lit()` | Lights the figure by the scene's lights in a render, or shows its images' own colours. Without `lit` it changes to the other state |
 | `figure.pixels_per_unit()` | Sets the `pixels` to a unit of an `image`, or of every image of the figure. New regions take their size from it |
 | `joint.length()` | Sets the `length` of the bones of the `items` |
 | `select.figure()` | Selects the figures that the `items` are in |

@@ -647,8 +647,7 @@ void Renderer::drawViews(v3d::render::realtime::frame::Frame* frame, const std::
         const scene::evaluation::Evaluation* const shown = gameShapes(scene, *view);
         view->draw(scene, &canvases->scenes[index], mask, &canvases->handles[index], shown);
         markWeights(scene, *view, &canvases->scenes[index], shown);
-        const bool parts = figures_ && parts_ && view->visible(mask).figures;
-        if (parts) {
+        if (figures_ && view->visible(mask).figures) {
             view::figure::outline(figures_->of(scene), view::figure::toward(*view->camera(), view::figure::OVER_PARTS),
                 view::WireframeVisitor::selection, &canvases->scenes[index]);
         }
@@ -680,7 +679,7 @@ void Renderer::drawViews(v3d::render::realtime::frame::Frame* frame, const std::
         overlay->camera(view->camera()->view(), view->camera()->projection());
 
         // the surfaces first, so the wireframe drawn after them is drawn over them
-        drawSurfaces(scene, *view, &canvases->rendered[index], pass.get());
+        const bool parts = drawSurfaces(scene, *view, &canvases->rendered[index], pass.get());
         if (lines) {
             lines->submit(canvases->scenes[index], pass.get());
             if (!canvases->handles[index].empty()) {
@@ -688,7 +687,7 @@ void Renderer::drawViews(v3d::render::realtime::frame::Frame* frame, const std::
             }
         }
         // the figures after the lines, which have written their depth, so a line shows through the
-        // parts only where it is before them
+        // parts only where it is before them. Under a picture they are drawn already
         if (parts) {
             parts_->submit(figures_.get(), scene, *view->camera(), pass.get());
         }
@@ -697,11 +696,11 @@ void Renderer::drawViews(v3d::render::realtime::frame::Frame* frame, const std::
 
 /**
  **/
-void Renderer::drawSurfaces(const scene::Scene& scene, const view::ViewPort& view, v3d::render::realtime::canvas::Canvas* canvas,
+bool Renderer::drawSurfaces(const scene::Scene& scene, const view::ViewPort& view, v3d::render::realtime::canvas::Canvas* canvas,
     v3d::render::realtime::frame::Pass* pass) {
     // a rendered view shades its surfaces smooth, as its meshes store them, until its first
-    // picture. Once it has one, it draws them for their depth alone and its picture over them,
-    // so the lines are tested against the depth of the scene the picture shows
+    // picture. Once it has one, it draws them and the figures' parts for their depth alone and its
+    // picture over them, so the lines are tested against the depth of the scene the picture shows
     const bool rendered = view.display().shading == view::Shading::Rendered;
     const auto found = rendered ? pictures_.find(view.name()) : pictures_.end();
     if (shaded_ && view.visible().meshes) {
@@ -714,9 +713,15 @@ void Renderer::drawSurfaces(const scene::Scene& scene, const view::ViewPort& vie
         shaded_->submit(scene, surfaces, pass, weights_ && weights_->in(view) ? weights_.get() : nullptr,
             gameShapes(scene, view));
     }
-    if (found != pictures_.end() && engine_.quads()) {
-        drawPicture(view, found->second, canvas, pass);
+    const bool parts = figures_ && parts_ && view.visible().figures;
+    if (found == pictures_.end() || !engine_.quads()) {
+        return parts;
     }
+    if (parts) {
+        parts_->submit(figures_.get(), scene, *view.camera(), pass, view::figure::Pass::Depth::Written);
+    }
+    drawPicture(view, found->second, canvas, pass);
+    return false;
 }
 
 /**

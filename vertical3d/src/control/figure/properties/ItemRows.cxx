@@ -141,6 +141,9 @@ void ItemRows::figure(v3d::ui::Immediate* ui, const boost::shared_ptr<flat::Figu
         parts_.report(parts_.document->figure(command::figure::wearSkin(subject)));
         subject.skin.clear();
     }
+    if (const std::optional<bool> lit = widgets.flag("Lit by the Scene", figure->lit())) {
+        parts_.report(parts_.document->light(figure, *lit));
+    }
     if (files.empty()) {
         return;
     }

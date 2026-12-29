@@ -424,14 +424,14 @@ BOOST_FIXTURE_TEST_CASE(the_nearer_of_a_mesh_and_a_part_is_hit, Scene) {
 
 /**
  * What a view does not draw of a figure cannot be clicked in it: a figure or a joint that is
- * hidden, or any part where the view shows no figures or a render's picture.
+ * hidden, or any part where the view shows no figures. A rendered view is clicked as any other is.
  **/
 BOOST_FIXTURE_TEST_CASE(only_what_is_drawn_is_hit, Scene) {
     view->show(ViewPort::SHOW_FIGURE, false);
     BOOST_CHECK_EQUAL(picked(0.3F, -0.3F), 0U);
     view->show(ViewPort::SHOW_FIGURE, true);
     view->display().shading = Shading::Rendered;
-    BOOST_CHECK_EQUAL(picked(0.3F, -0.3F), 0U);
+    BOOST_CHECK_EQUAL(picked(0.3F, -0.3F), arm->id());
     view->display().shading = Shading::Flat;
     arm->shown({ .views = false });
     BOOST_CHECK_EQUAL(picked(0.3F, -0.3F), root->id());

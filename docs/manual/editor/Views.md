@@ -93,8 +93,9 @@ The light comes from the eye. Each view keeps its own shading.
 A rendered view renders the scene as you work in it. The picture appears within a moment of each
 change, and improves as moya samples. Orbiting, panning or zooming renders again from the new
 camera. The grid, the wireframe and the handles are drawn over the picture, and a line behind a
-surface is hidden as it is in a shaded view. Each rendered view has a render of its own, and a
-view you cannot see stops rendering until you can. Several rendered views share the computer, so
+surface is hidden as it is in a shaded view. You can click the parts of a cut-out figure there
+too. Each rendered view has a render of its own, and a view you cannot see stops rendering until
+you can. Several rendered views share the computer, so
 each renders more slowly than one would. The Shading workspace starts with a smooth view beside a
 rendered one.
 

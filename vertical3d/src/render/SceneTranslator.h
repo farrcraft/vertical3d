@@ -15,6 +15,9 @@
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/evaluation/Placed.h>
 #include <vertical3d/src/scene/evaluation/Shape.h>
+#include <vertical3d/src/scene/figure/Rendered.h>
+#include <vertical3d/src/scene/figure/Surface.h>
+#include <vertical3d/src/scene/figure/Surfaces.h>
 #include <vertical3d/src/scene/item/Bone.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Curve.h>
@@ -78,6 +81,12 @@ namespace v3d::editor::render {
  * shape another revision or a render needs other attributes of it. A frame that moves no point of
  * a mesh does not cut it into triangles again.
  *
+ * **Each part a figure shows is a mesh and an instance**, named after the figure and the part's
+ * slot. The mesh's points are in the world, so the instance moves nothing. The instance has the
+ * figure's number, the part's place in the draw order, and moya's mark for a surface that lights
+ * nothing. The part's material is a network as any other, marked as blended where its look is. A
+ * part is made again only when its surface is another one.
+ *
  * **A mesh carries its normals, texture coordinates and colours** as the primvars N, st and Cs,
  * declared as moya's RIB client declares the RIB export's parameters of the same names. A
  * dressed item's mesh has no Cs, and has the attributes its materials read. Any other mesh with
@@ -90,20 +99,23 @@ class SceneTranslator final {
      *        nothing else
      * @param guides whether the options ask for the beauty denoised, so that the film holds the
      *        albedo and the normal that guide the denoiser. The RIB export asks for neither.
+     * @param locate finds the images of the figures. Without it every part of one is plain
      **/
-    explicit SceneTranslator(v3d::moya::scene::Scene* scene, bool guides = false);
+    explicit SceneTranslator(v3d::moya::scene::Scene* scene, bool guides = false, const scene::figure::Surfaces::Locate& locate = {});
 
     /**
      * Bring the scene in step with an evaluation of the editor's scene, seen from a camera, as the
      * output's settings render it. An item renders do not show is left out.
      *
+     * @param scene the same one at each call
      * @return whether anything changed, and so whether a batch was committed
      **/
     bool update(const scene::Scene& scene, const scene::evaluation::Evaluation& evaluation, const v3d::type::camera::Profile& from,
         const RIBExportVisitor::Output& output);
 
     /**
-     * Why each material that the last update's items wear and that has no network has none.
+     * Why each material that the last update's items wear and that has no network has none, and why
+     * each figure that was left out was.
      **/
     std::vector<std::string> faults() const;
 
@@ -114,10 +126,13 @@ class SceneTranslator final {
      **/
     class Walk final : public scene::Visitor {
      public:
+        using Parts = scene::figure::Surfaces::Made;
+
         /**
          * @param looks what the items the walk visits wear
+         * @param figures the surfaces of the figures the walk visits, which outlive it
          **/
-        Walk(SceneTranslator* translator, Looks looks);
+        Walk(SceneTranslator* translator, Looks looks, const Parts& figures);
 
         unsigned int lights() const;
 
@@ -144,6 +159,7 @@ class SceneTranslator final {
         SceneTranslator* translator_;
         unsigned int lights_ = 0;
         Looks looks_;
+        const Parts& figures_;
         /** The group of each shared shape, or an empty handle for one of no triangle. **/
         std::map<Looks::Shape, v3d::moya::scene::Handle> groups_;
 
@@ -198,14 +214,18 @@ class SceneTranslator final {
     /** The light of some terms, named for the item that makes it. **/
     void light(const v3d::moya::scene::build::Light& terms, const std::string& name);
 
-    /** Make the network of each material the items wear, and the materials. **/
-    void networks(const scene::Materials& worn);
+    /** One part of a figure, as a mesh and an instance. **/
+    void part(const boost::shared_ptr<const scene::figure::Surface>& surface);
+
+    /** Make the network of each material the items and the figures wear, and the materials. **/
+    void networks(const scene::Materials& worn, const scene::figure::Surfaces::Made& figures);
 
     /** The material of a network, with its nodes and connections. **/
     v3d::moya::scene::Handle material(const Networks::Network& network);
 
     v3d::moya::scene::Scene* scene_;
     bool guides_;
+    scene::figure::Rendered figures_;
     std::map<std::pair<std::string, std::string>, v3d::moya::scene::Handle> objects_;
     /** The values set on each object, by its handle's index and generation. **/
     std::map<std::pair<std::uint32_t, std::uint32_t>, std::map<std::string, v3d::moya::scene::Value>> values_;
@@ -213,10 +233,14 @@ class SceneTranslator final {
     std::map<std::pair<std::uint32_t, std::uint32_t>, std::vector<v3d::moya::scene::Declaration>> primvars_;
     /** What each mesh was made from, by its handle's index and generation. **/
     std::map<std::pair<std::uint32_t, std::uint32_t>, Made> made_;
+    /** The surface each part's mesh was made from, by its handle's index and generation. **/
+    std::map<std::pair<std::uint32_t, std::uint32_t>, boost::shared_ptr<const scene::figure::Surface>> parts_;
     std::set<std::pair<std::string, std::string>> seen_;
     /** The materials the networks are of, which are made again when an edit replaces one. **/
     scene::Materials worn_;
     Networks networks_;
+    /** The names of the worn materials that a figure's look marks as blended. **/
+    std::set<std::string> blended_;
     /** Each material made in this update, by its name in the editor's scene. **/
     std::map<std::string, v3d::moya::scene::Handle> materials_;
     bool changed_ = false;

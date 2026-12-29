@@ -222,10 +222,11 @@ To show another part of the slot here, click that part in the outliner.
 Select a joint of the figure to change its **Rest**, the pose it stands in when nothing moves it.
 The **Length** of its bone and what it **Inherits** from the joint above it are there too. Select
 the whole figure to choose the **Skin** it wears, and to set the pixels per unit of each of its
-images.
+images. Its **Lit by the Scene** is off at first, so a render shows the images' own colours
+whatever the lights. Turn it on to have the scene's lights shade the figure.
 
 You can also change a figure with script commands, which
-[Commands.md](Commands.md#build-a-cut-out-figure) lists. A render does not show the figure yet.
+[Commands.md](Commands.md#build-a-cut-out-figure) lists.
 
 A figure can have several **skins**, such as outfits, and wears one at a time.
 [Commands.md](Commands.md#build-a-cut-out-figure) shows how to make one and put it on.

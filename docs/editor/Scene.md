@@ -972,7 +972,8 @@ it, and `Scene::setup()` puts another in its place.
   attachments of a slot can share a name when no skin holds both.
   [Skins of a figure](#skins-of-a-figure) has the rest.
 - **The light switch**, `Figure::lit()`, is whether the scene's lights light the figure in a render.
-  It is off for a new figure. An import sets it as the file has it, and nothing else does yet.
+  It is off for a new figure. The properties editor's Lit by the Scene and the command
+  `figure::lit` change it, as one step of the history. An import sets it as the file has it.
 - **A setup that does not agree is refused**, and the reason names the record. A slot's joint has to
   be one of the figure's, an image has to be in the scene, and the name a slot shows has to be one
   that some skin gives it. `Setup::check()` holds every rule.
@@ -1266,7 +1267,8 @@ A figure with no rig is left out too, and the console says why.
   joint or in a selected figure is amber, and shows its points under the Vertex and Handle masks as
   [a curve does](PickingAndManipulators.md). `view::show::figure_outline` leaves them out of a view.
 - **`view::show::figure`** leaves the parts out of a view. The bones stay, since they follow
-  `view::show::joint`. A rendered view draws no parts, because its picture has none.
+  `view::show::joint`. A rendered view draws the parts under its picture, for
+  [their depth](Rendering.md#a-rendered-view), so they are clicked and outlined there too.
 
 **The images** are read as a game reads them, and one marked premultiplied is drawn so.
 `figure::Images` reads each file once, and the pass uploads it once for every view.

@@ -205,7 +205,7 @@ All seven are accepted. Each record's step holds what its research found.
 | [18a](#step-18--what-moya-gains) | The order of a figure's parts in moya | `moya/libmoya` | 0342 | done |
 | [18b](#step-18--what-moya-gains) | The blend modes in moya | `moya/libmoya` | 0344 | done |
 | [18c](#step-18--what-moya-gains) | A surface that is seen and lights nothing | `moya/libmoya` | 0343 | done |
-| [19a](#step-19--figures-rendered) | Figures in the interactive render | `src/render`, `src/view` | 0342 | open |
+| [19a](#step-19--figures-rendered) | Figures in the interactive render | `src/render`, `src/view` | 0342 | done |
 | [19b](#step-19--figures-rendered) | Figures in RIB and the batch | `src/render` | 0342 | open |
 | [20a](#step-20--figures-in-usd) | Figures written to USD | `src/scene/exchange`, `api/interchange/usd` | 0333, 0342 | done |
 | [20b](#step-20--figures-in-usd) | The stage rendered through Hydra | `moya/hydra` | 0342 | open |
@@ -778,8 +778,6 @@ What later steps need to know:
   and a path give no part, so their lines are still to draw.
 * **For step 8.** `figure::Figures` asks for the parts of the skin at 0. The skin shown goes there.
 * **For step 10.** The draw order view can name what was clicked by `Hit::slot`.
-* **For step 19a.** A rendered view draws no parts, which `ViewPort::visible()` says. The step takes
-  that out once the render holds them.
 
 ### Step 6 — Points with a bind
 
@@ -1850,6 +1848,29 @@ item in front of the figure and behind it.
 
 Cases compare the description the translator gives with the one moya's client makes of the RIB. They
 batch three frames of a keyed figure in a headless run, and hold a frame to the interactive picture.
+
+**State, 2026-12-29: 19a is done.** The rules are in
+[Rendering.md](../editor/Rendering.md#figures-in-a-render) and
+[A rendered view](../editor/Rendering.md#a-rendered-view). The code is
+`src/scene/figure/Rendered`, `src/render/SceneTranslator` and `MoyaDelegate`,
+`src/view/figure/DepthPass` with its two shaders, `src/command/figure/light/Lit` and
+`Document::light()`. The cases are in `tests/render/FigureRenderTest.cxx`,
+`tests/scene/figure/RenderedTest.cxx` and `tests/device/FigurePassTest.cxx`. 19b is left.
+
+What step 19b needs to know:
+
+* **`figure::Rendered` gives the surfaces to write**, with each figure's number and what is hidden
+  taken out. The export has to make them with it too, or the two describe apart.
+* **A part's mesh and instance are named `<figure> <slot>`**, and an instance's points are in the
+  world with no transform of its own. A block of that name inside a figure's block gives the same.
+* **The looks go after the worn materials** in the one document that `Networks::of()` writes, in the
+  order the surfaces first wear them. A look's mark, `blend`, is given apart from the document.
+* **The images' function** comes from `view::figure::Images::picture()` in the editor. The editor's
+  tools hold the `Images`, so a run with no window may have to make one.
+* **Two renders that first read an image at once can lose it in one of them.** Both make moya's
+  texture of it, and on Windows the second cannot replace the file the first has open. That render
+  logs a warning and leaves the part out until it is started again. A batch of several processes
+  can meet it too. `moya/libmoya/texture/Maker.cxx` is where it fails.
 
 ### Step 20 — Figures in USD
 

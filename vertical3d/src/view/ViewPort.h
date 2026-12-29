@@ -99,8 +99,7 @@ class ViewPort final {
          **/
         bool jointsInFront = true;
         /**
-         * Whether the parts of the figures are drawn. A rendered view draws none, since its picture
-         * has none.
+         * Whether the parts of the figures are drawn, and hide what is behind them.
          **/
         bool figures = true;
         /**

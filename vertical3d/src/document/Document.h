@@ -179,6 +179,11 @@ class Document final {
     Outcome figure(const command::figure::Change::Made& made);
 
     /**
+     * Set whether the scene's lights light a figure in a render, as one change.
+     **/
+    Outcome light(const boost::shared_ptr<scene::item::flat::Figure>& figure, bool lit);
+
+    /**
      * Read image files, and give each a slot and a region of its own on a joint of a figure, in the
      * order given, as one change. A relative file is read from the project's directory. When one
      * cannot be read, none is added.

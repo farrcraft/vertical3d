@@ -130,6 +130,7 @@ dialog's button.
 | `create::figure` | `name` | [Figures](#figures) |
 | `figure::add_images` | `files`, `joint` | [Figures](#figures) |
 | `figure::pixels_per_unit` | `figure`, `image`, `pixels` | [Figures](#figures) |
+| `figure::lit` | `figure`, `lit` | [Figures](#figures) |
 | `select::figure` | `items` | [Figures](#figures) |
 | `slot::add` | `joint`, `name` | [Figures](#figures) |
 | `slot::remove` | `figure`, `slot` | [Figures](#figures) |
@@ -588,6 +589,8 @@ file, however many regions show it.
   every one the figure shows when it is left out. The number belongs to the file, for every figure
   that shows it. It sizes a region that is added, and one that takes its image's size. The regions
   there are keep their size.
+- **`figure::lit`** sets whether the scene's lights light the `figure` in a render. With `lit` left
+  out it changes to the other state.
 - **`select::figure`** selects the figures the `items` are in, and nothing else. An item is a figure
   or a joint of one, and one in no figure is passed over. Left out, they are the selected items.
 - **`slot::add`** adds a slot that shows nothing, in front of the others.

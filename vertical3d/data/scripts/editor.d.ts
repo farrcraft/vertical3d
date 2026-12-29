@@ -91,6 +91,7 @@ declare namespace edit {
 
 declare namespace figure {
     function add_images(args?: { files?: string[]; joint?: string }): void;
+    function lit(args?: { figure?: string; lit?: boolean }): void;
     function pixels_per_unit(args?: { figure?: string; image?: string; pixels?: number }): void;
 }
 

@@ -123,6 +123,7 @@ add_library("v3dlib_editor"
 	"src/view/Shading.h" "src/view/Shading.cxx"
 	"src/view/ShadedPass.h" "src/view/ShadedPass.cxx"
 	"src/view/figure/Depth.h" "src/view/figure/Depth.cxx"
+	"src/view/figure/DepthPass.h" "src/view/figure/DepthPass.cxx"
 	"src/view/figure/Facing.h" "src/view/figure/Facing.cxx"
 	"src/view/figure/Figures.h" "src/view/figure/Figures.cxx"
 	"src/view/figure/Hit.h" "src/view/figure/Hit.cxx"
@@ -172,6 +173,7 @@ add_library("v3dlib_editor"
 	"src/scene/figure/Look.h" "src/scene/figure/Look.cxx"
 	"src/scene/figure/Paint.h" "src/scene/figure/Paint.cxx"
 	"src/scene/figure/Places.h" "src/scene/figure/Places.cxx"
+	"src/scene/figure/Rendered.h" "src/scene/figure/Rendered.cxx"
 	"src/scene/figure/Rigs.h" "src/scene/figure/Rigs.cxx"
 	"src/scene/figure/Shape.h" "src/scene/figure/Shape.cxx"
 	"src/scene/figure/Shown.h"
@@ -360,6 +362,7 @@ add_library("v3dlib_editor"
 	"src/command/figure/bone/Length.h" "src/command/figure/bone/Length.cxx"
 	"src/command/figure/Change.h" "src/command/figure/Change.cxx"
 	"src/command/figure/Held.h" "src/command/figure/Held.cxx"
+	"src/command/figure/light/Lit.h" "src/command/figure/light/Lit.cxx"
 	"src/command/figure/Linking.h"
 	"src/command/figure/Meshes.h" "src/command/figure/Meshes.cxx"
 	"src/command/figure/Named.h"
@@ -482,6 +485,10 @@ target_link_libraries("v3dlib_editor" PRIVATE v3dlib_asset_media v3dlib_database
 # the shaded pass's own stages, which a view draws its meshes' surfaces with
 v3d_add_shader("v3dlib_editor" "shaders/shaded.vert")
 v3d_add_shader("v3dlib_editor" "shaders/shaded.frag")
+
+# the depth of the figures' parts, which a rendered view's lines are tested against
+v3d_add_shader("v3dlib_editor" "shaders/figure_depth.vert")
+v3d_add_shader("v3dlib_editor" "shaders/figure_depth.frag")
 
 add_executable("vertical3d" "src/main.cxx")
 target_link_libraries(vertical3d PRIVATE v3dlib_editor v3dlib_engine)

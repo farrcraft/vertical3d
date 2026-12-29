@@ -29,7 +29,8 @@ class ItemRows final {
     void joint(v3d::ui::Immediate* ui, const boost::shared_ptr<scene::item::flat::Joint>& joint) const;
 
     /**
-     * Draw the skin a figure wears, and the pixels to a unit of each image file it shows.
+     * Draw the skin a figure wears, whether the scene's lights light it in a render, and the pixels
+     * to a unit of each image file it shows.
      **/
     void figure(v3d::ui::Immediate* ui, const boost::shared_ptr<scene::item::flat::Figure>& figure) const;
 

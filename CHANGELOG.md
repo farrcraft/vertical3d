@@ -164,6 +164,9 @@ that section to its version, and the section becomes the release's notes.
 - The editor's USD export writes each cut-out figure as a mesh for each part it shows, with its
   images, colours, clips and motion. A weighted mesh is a skin where USD can hold it. moya reads
   the draw order from each part, and other programs see it by a small gap between the parts.
+- The render view and the rendered views show cut-out figures, with their parts in the order the
+  shaded views draw them. A figure shows its images' own colours, or is lit by the scene with
+  **Lit by the Scene** or `figure.lit()`.
 
 ### Changed
 

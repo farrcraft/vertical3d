@@ -84,6 +84,10 @@ A batch render and a RIB export render on the device the settings name too.
 - Every light. A scene with no light is lit by a distant light from the camera.
 - Cameras, groups and the grid are not drawn.
 
+A render shows each cut-out figure in the skin it wears, and leaves out a joint hidden in renders
+with its parts. A render shows bright colours darker than the shaded views do, a figure's too.
+Files rendered from every frame have no figures yet, and neither has an export to RIB.
+
 ## Render every frame to files
 
 Choose **Render > Batch Render**.

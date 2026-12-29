@@ -73,6 +73,13 @@ void FigureCommands::registerFigures(CommandTable* table) const {
         return parts_.reporter.report(selectFigures(arguments));
     });
     table->press("create::figure_images", [this, table]() { chooseImages(table); });
+    // left without a state, it changes the one the figure has
+    table->script("figure::lit", { { "figure", Type::Item }, { "lit", Type::Boolean } }, [this](script::Arguments* arguments) {
+        return parts_.reporter.report(figureNamed(*parts_.document, arguments, "light figure").and_then([&](const Change::Subject& subject) {
+            const bool lit = arguments->boolean("lit", [&subject]() { return !subject.figure->lit(); });
+            return parts_.document->light(subject.figure, lit);
+        }));
+    });
     table->script("figure::pixels_per_unit", { { "figure", Type::Item }, { "image", Type::Text }, { "pixels", Type::Number } }, [this](script::Arguments* arguments) {
         return parts_.reporter.report(figureNamed(*parts_.document, arguments, "pixels per unit").and_then([&](const Change::Subject& subject) -> document::Outcome {
             if (!arguments->has("pixels")) {

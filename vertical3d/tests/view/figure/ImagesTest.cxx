@@ -3,6 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <vertical3d/src/scene/figure/Paint.h>
 #include <vertical3d/src/view/figure/Images.h>
 #include <vertical3d/tests/support/CutOut.h>
 
@@ -12,6 +13,7 @@
 #include <string>
 
 #include <boost/filesystem/operations.hpp>
+#include <boost/filesystem/path.hpp>
 #include <boost/shared_ptr.hpp>
 #include <boost/test/unit_test.hpp>
 #include <glm/vec2.hpp>
@@ -114,6 +116,19 @@ BOOST_FIXTURE_TEST_CASE(a_file_no_longer_named_is_let_go, Shown) {
     const std::uint64_t first = figures->images().of("body.png").revision;
     figures->images().refresh({});
     BOOST_CHECK(figures->images().of("body.png").revision != first);
+}
+
+/**
+ * A render is given the whole path of an image that has pixels, and nothing for one that has none.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_render_reads_the_file_the_views_show, Shown) {
+    const auto found = figures->images().picture("body.png");
+    BOOST_REQUIRE(found.has_value());
+    const v3d::editor::scene::figure::Paint::Picture picture = found.value_or(v3d::editor::scene::figure::Paint::Picture());
+    BOOST_CHECK_EQUAL(boost::filesystem::path(picture.file), project / "body.png");
+    BOOST_CHECK(!picture.premultiplied);
+    BOOST_CHECK(!figures->images().picture("lost.png").has_value());
+    BOOST_CHECK_EQUAL(reports.size(), 1U);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

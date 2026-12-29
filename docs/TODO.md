@@ -113,6 +113,12 @@ Open work on moya. [offline/](offline/README.md) describes it.
 OIDN before those of the static OIDN it links, so `v3dtest_moya_cuda` cannot be built there. Give
 the static headers the first place.
 
+[] **Two renders that first read one image at once can lose it in one of them.** Both make moya's
+texture of it. On Windows the second cannot replace the file that the first has open, so
+`texture/Maker.cxx` reports a failure and that render takes the node's default. A cut-out part is
+then missing until the render starts again. Use the texture that is there when the replace fails,
+if it was made from the same image.
+
 [] **Two statements about varying emission are out of date.** `docs/offline/Materials.md` and the
 comment on the compiler in `moya/libmoya/material/Compile.h` say that an emission input that varies
 over a surface gives its default. `docs/offline/Lights.md` says it is shaded where it is met, and a

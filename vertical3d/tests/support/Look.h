@@ -174,6 +174,7 @@ inline std::string look(const v3d::editor::scene::Scene& scene) {
         made << "\n";
         const boost::shared_ptr<flat::Figure> figure = v3d::editor::scene::item::as<flat::Figure>(item);
         if (figure) {
+            made << (figure->lit() ? "lit by the scene\n" : "");
             look(figure->setup(), &made);
         }
     }

@@ -531,9 +531,12 @@ class Renderer final {
 
     /**
      * Draw a view's surfaces into its pass as its shading asks, and a rendered view's picture
-     * over them once it has one.
+     * over them once it has one. Under a picture the figures' parts are drawn too, with their
+     * depth.
+     *
+     * @return whether the figures' parts are still to be drawn, after the view's lines
      **/
-    void drawSurfaces(const scene::Scene& scene, const view::ViewPort& view, v3d::render::realtime::canvas::Canvas* canvas,
+    bool drawSurfaces(const scene::Scene& scene, const view::ViewPort& view, v3d::render::realtime::canvas::Canvas* canvas,
         v3d::render::realtime::frame::Pass* pass);
 
     /**

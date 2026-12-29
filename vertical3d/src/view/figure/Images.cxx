@@ -6,12 +6,15 @@
 #include "Images.h"
 
 #include <api/image/Factory.h>
+#include <api/image/Image.h>
 #include <api/image/Reader.h>
+#include <vertical3d/src/scene/figure/Paint.h>
 #include <vertical3d/src/scene/image/File.h>
 #include <vertical3d/src/scene/Scene.h>
 
 #include <cstdint>
 #include <ctime>
+#include <optional>
 #include <set>
 #include <string>
 
@@ -39,6 +42,16 @@ const Images::Held& Images::of(const std::string& path) {
         read(whole, &found->second);
     }
     return found->second.held;
+}
+
+/**
+ **/
+std::optional<scene::figure::Paint::Picture> Images::picture(const std::string& path) {
+    const Held& held = of(path);
+    if (!held.pixels) {
+        return std::nullopt;
+    }
+    return scene::figure::Paint::Picture{ .file = locate_(path).generic_string(), .premultiplied = held.pixels->alpha() == v3d::image::Image::Alpha::Premultiplied };
 }
 
 /**

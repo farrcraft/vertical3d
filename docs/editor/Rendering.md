@@ -109,6 +109,34 @@ file stands between the render and its picture.
   transformation alone. An object no item makes any more is removed. An update that changes
   nothing commits nothing.
 
+### Figures in a render
+
+An interactive render and a rendered view show each figure as
+[its surfaces](Scene.md#a-figure-as-surfaces). `figure::Rendered` in `src/scene/figure/` makes them
+for a scene and an evaluation of it, and the translator hands them to moya.
+
+- **A figure is rendered in the skin it wears**, as the views show it. A figure renders do not show
+  is left out, and so are the parts on a joint they do not show. A slot has no flag of its own, so
+  its joint's counts. A clip on such a joint still cuts.
+- **A part is a mesh and an instance of it**, both named after the figure and the slot, with a space
+  between. The mesh's points are in the world, and the instance leaves them there.
+- **An instance is marked for moya** with its `figure`, its `order` and whether it is `lightless`.
+  `figure` is the figure's place among the scene's figures from 1, hidden ones counted. `order` is
+  the slot's place in the draw order. A material that is blended has `blend` set.
+- **The looks are materials like any other**, written after the items' in one MaterialX document.
+- **An update sends what an edit changed.** A joint that turns sends the points of the parts that
+  move, and of those a moving clip cuts. A slot that shows another attachment sends that part. A
+  change of the light switch makes the figure's materials again and sends no mesh.
+- **An image is the file the views show.** `figure::Images::picture()` gives its whole path and
+  whether its colours are premultiplied. A part whose file cannot be read is rendered plain, in the
+  colour of its slot and region. The console names the file once, for the views and the renders
+  together.
+- **An image repainted while a session runs** keeps its first picture there, as any texture does.
+  The next `render()` reads the file again, as does a rendered view that is left and entered again.
+- **A figure with no rig** is left out, and the console says why.
+
+An export to RIB, and so a batch, leaves figures out.
+
 A renderer failure during Render View takes the editor down with it, because moya runs in the
 editor's process. One during a batch fails only that frame.
 
@@ -210,9 +238,12 @@ own, and the controller ticks it with every view each window shows.
 - **The overlays are tested against the scene's depth.** The view draws its meshes filled, for
   their depth alone, then the picture over them, then its grid and wireframe. The picture
   replaces the meshes' colour and leaves their depth, so a line behind a surface is hidden as it
-  is in a shaded view. The handles are drawn over all of it, as in any view. Where moya renders
-  what the view does not rasterise, such as displacement or a volume, the lines meet the
-  rasterised surface. Until its first picture, a rendered view is shaded smooth.
+  is in a shaded view. The figures' parts are drawn under the picture too. Then `figure::DepthPass`
+  writes their depth, where a part hides at least half of what is behind it by its image's alpha
+  and its colour's. A line shows through a clear corner of an image. It shows through an additive,
+  a multiply or a screen part as well. The handles are drawn over all of it, as in any view. Where
+  moya renders what the view does not rasterise, such as displacement or a volume, the lines meet
+  the rasterised surface. Until its first picture, a rendered view is shaded smooth.
 
 Background: [ADR-0256](../adr/editor/0256-editor-a-rendered-view-has-its-own-session-and-raster-depth.md)
 

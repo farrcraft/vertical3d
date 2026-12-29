@@ -37,6 +37,7 @@ v3d_add_test(vertical3d
 	"scene/SlotsTest.cxx"
 	"scene/game/ShapesTest.cxx"
 	"scene/game/TranslationTest.cxx"
+	"scene/figure/RenderedTest.cxx"
 	"scene/figure/RigsTest.cxx"
 	"scene/figure/SurfacesTest.cxx"
 	"scene/figure/TranslationTest.cxx"
@@ -198,6 +199,7 @@ v3d_add_test(vertical3d
 
 	"render/DelegateTest.cxx"
 	"render/BatchTest.cxx"
+	"render/FigureRenderTest.cxx"
 
 	"tool/CameraControlTest.cxx"
 	"tool/CameraLockTest.cxx"

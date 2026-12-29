@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "Depth.h"
+#include "DepthPass.h"
 #include "Figures.h"
 #include "Images.h"
 #include "Posed.h"
@@ -47,7 +48,8 @@ Pass::~Pass() {
 
 /**
  **/
-void Pass::submit(Figures* figures, const scene::Scene& scene, const v3d::type::camera::Camera& camera, v3d::render::realtime::frame::Pass* pass) {
+void Pass::submit(Figures* figures, const scene::Scene& scene, const v3d::type::camera::Camera& camera, v3d::render::realtime::frame::Pass* pass,
+    Depth depth) {
     const std::vector<Posed>& posed = figures->of(scene);
     if (posed.empty()) {
         return;
@@ -62,8 +64,15 @@ void Pass::submit(Figures* figures, const scene::Scene& scene, const v3d::type::
         }
         figure_.draw(each.parts, textures_, nearer * each.world, &canvas_);
     }
-    if (!canvas_.empty()) {
-        context_->worldQuads()->submit(canvas_, pass);
+    if (canvas_.empty()) {
+        return;
+    }
+    context_->worldQuads()->submit(canvas_, pass);
+    if (depth == Depth::Written) {
+        if (!depth_) {
+            depth_.emplace(context_);
+        }
+        depth_->submit(canvas_, pass);
     }
 }
 

@@ -181,6 +181,7 @@ BOOST_FIXTURE_TEST_CASE(a_script_builds_a_figure, Desk) {
         { "region::images", { { "slot", "upper" }, { "files", array{ "hand.png", "torso.png" } }, { "shown", 1 }, { "resize", true } } },
         { "figure::pixels_per_unit", { { "image", "hand" }, { "pixels", 50 } } },
         { "figure::pixels_per_unit", { { "figure", "Figure" }, { "pixels", 200 } } },
+        { "figure::lit", { { "figure", "Figure" }, { "lit", true } } },
         { "region::add", { { "slot", "torso" }, { "files", array{ "arm.png" } }, { "name", "back" } } },
         { "region::rename", { { "slot", "torso" }, { "region", "back" }, { "name", "rear" } } },
         { "slot::show", { { "slot", "torso" }, { "region", "rear" } } },
@@ -222,6 +223,26 @@ BOOST_FIXTURE_TEST_CASE(a_script_builds_a_figure, Desk) {
         std::ignore = document->redo();
         BOOST_CHECK_EQUAL(look(*document->scene()), looks[index]);
     }
+}
+
+/**
+ * Left without a state, the command turns the switch of the figure the selection is in over. Given
+ * the state a figure has already, it changes nothing.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_figure_takes_the_scenes_light_or_not, Desk) {
+    run("create::figure", { { "name", "Figure" } });
+    const auto figure = v3d::editor::scene::item::as<flat::Figure>(document->scene()->named("Figure"));
+    BOOST_REQUIRE(figure);
+    const std::size_t depth = document->history()->undoDepth();
+    run("figure::lit");
+    BOOST_CHECK(figure->lit());
+    run("figure::lit", { { "lit", true } });
+    BOOST_CHECK(figure->lit());
+    BOOST_CHECK_EQUAL(document->history()->undoDepth(), depth + 1);
+    run("figure::lit");
+    BOOST_CHECK(!figure->lit());
+    std::ignore = document->undo();
+    BOOST_CHECK(figure->lit());
 }
 
 /**

@@ -16,9 +16,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
+#include "DepthPass.h"
 #include "Figures.h"
 #include "Images.h"
 #include "Posed.h"
@@ -35,13 +37,19 @@ namespace v3d::editor::view::figure {
  * are drawn the farthest first.
  *
  * They test depth and do not write it, so they are submitted after the surfaces and the lines. A
- * line behind a figure is then covered, and one before it stays.
+ * line behind a figure is then covered, and one before it stays. A rendered view draws its lines
+ * after its picture, so there the parts are submitted before the lines and write their depth.
  *
  * An image is uploaded once, and again when its file is read again. A part whose image cannot be
  * drawn is plain, in its own colour.
  **/
 class Pass final {
  public:
+    /**
+     * Whether the figures leave their depth in the pass, as DepthPass writes it.
+     **/
+    enum class Depth : std::uint8_t { Tested, Written };
+
     /**
      * @param report told of each image the device refuses
      **/
@@ -56,7 +64,8 @@ class Pass final {
      *
      * @param camera the pass's own
      **/
-    void submit(Figures* figures, const scene::Scene& scene, const v3d::type::camera::Camera& camera, v3d::render::realtime::frame::Pass* pass);
+    void submit(Figures* figures, const scene::Scene& scene, const v3d::type::camera::Camera& camera, v3d::render::realtime::frame::Pass* pass,
+        Depth depth = Depth::Tested);
 
     /**
      * Let go of every texture no submit has drawn since the last call. Called once a frame, after
@@ -94,6 +103,8 @@ class Pass final {
     v3d::render::realtime::canvas::Figure figure_;
     v3d::render::realtime::canvas::World canvas_;
     std::vector<v3d::render::realtime::resource::TextureHandle> textures_;
+    // built the first time a view needs it
+    std::optional<DepthPass> depth_;
 };
 
 };  // namespace v3d::editor::view::figure

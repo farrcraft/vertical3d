@@ -14,6 +14,7 @@
 #include <vertical3d/src/command/Command.h>
 #include <vertical3d/src/command/Duplicate.h>
 #include <vertical3d/src/command/figure/Change.h>
+#include <vertical3d/src/command/figure/light/Lit.h>
 #include <vertical3d/src/command/figure/Linking.h>
 #include <vertical3d/src/command/figure/Meshes.h>
 #include <vertical3d/src/command/figure/order/Order.h>
@@ -106,6 +107,15 @@ Outcome Document::figure(const command::figure::Change::Made& made) {
         return Done{ .message = (*made)->said(), .undoable = false };
     }
     return commit(*made, (*made)->said());
+}
+
+Outcome Document::light(const boost::shared_ptr<scene::item::flat::Figure>& figure, bool lit) {
+    const boost::shared_ptr<command::figure::light::Lit> command = boost::make_shared<command::figure::light::Lit>(figure, lit);
+    const std::string shows = lit ? " takes the scene's light" : " shows its own colors";
+    if (command->empty()) {
+        return Done{ .message = "light figure: " + figure->name() + shows + " already", .undoable = false };
+    }
+    return commit(command, figure->name() + shows);
 }
 
 Document::Pictures Document::pictures(const std::vector<std::string>& files) const {

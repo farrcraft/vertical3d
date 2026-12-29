@@ -373,6 +373,57 @@ BOOST_AUTO_TEST_CASE(a_line_shows_only_before_a_figure) {
 }
 
 /**
+ * Parts that write their depth are drawn as they are without it. They hide a line behind them where
+ * they hide at least half of what is there: not through a clear corner, and not behind an additive
+ * part. A two-coloured part hides it as a plain one does. A line before them is whole.
+ **/
+BOOST_AUTO_TEST_CASE(a_line_drawn_after_the_parts_is_hidden_behind_them) {
+    using Depth = v3d::editor::view::figure::Pass::Depth;
+    v3d::test::Headless headless(colourFormat, size, size);
+    CutOut cut("after");
+    cut.image("plain.png", plain(RED));
+    cut.image("half.png", half(RED));
+    const glm::vec2 side(0.9F);
+    cut.slot("plain", *cut.root, "plain.png", { .translation = glm::vec2(-0.5F, 0.5F), .size = side });
+    cut.slot("half", *cut.root, "half.png", { .translation = glm::vec2(0.5F, 0.5F), .size = side });
+    cut.slot("dark", *cut.root, "plain.png", { .translation = glm::vec2(-0.5F, -0.5F), .size = side }, { .dark = glm::vec3(0.0F, 0.2F, 0.3F) });
+    cut.slot("light", *cut.root, "plain.png", { .translation = glm::vec2(0.5F, -0.5F), .size = side }, { .blend = flat::Blend::Additive });
+    v3d::editor::view::figure::Pass parts(headless.context, [](const std::string& message) { BOOST_ERROR(message); });
+    const auto submit = [&](Depth depth) {
+        return [&parts, &cut, depth](const v3d::type::camera::Camera& view, Pass* pass) { parts.submit(cut.figures.get(), cut.scene, view, pass, depth); };
+    };
+    const auto across = [&](float up, float depth) {
+        return [&headless, up, depth](const v3d::type::camera::Camera& /*view*/, Pass* pass) {
+            v3d::render::realtime::canvas::Line lines;
+            lines.line(glm::vec3(-0.95F, up, depth), glm::vec3(0.95F, up, depth), glm::vec4(1.0F));
+            headless.context->lines()->submit(lines, pass);
+        };
+    };
+    const boost::shared_ptr<v3d::image::Image> alone = drawn(&headless, "figure_depth_none", { submit(Depth::Tested) }, true);
+    BOOST_CHECK_EQUAL(different(*alone, *drawn(&headless, "figure_depth", { submit(Depth::Written) }, true)), 0U);
+    // the rows a line may be on, a little to either side of a point
+    const auto lined = [&](const v3d::image::Image& picture, const glm::vec3& point) {
+        bool found = false;
+        for (const float off : { -0.08F, -0.04F, 0.0F, 0.04F, 0.08F }) {
+            found = found || at(picture, point + glm::vec3(0.0F, off, 0.0F), true) == glm::ivec3(255);
+        }
+        return found;
+    };
+    for (const float depth : { -0.5F, 0.5F }) {
+        BOOST_TEST_CONTEXT("a line at " << depth) {
+            const bool before = depth > 0.0F;
+            const auto upper = drawn(&headless, "figure_depth_upper", { submit(Depth::Written), across(0.6F, depth) }, true);
+            BOOST_CHECK_EQUAL(lined(*upper, glm::vec3(-0.5F, 0.6F, depth)), before);
+            BOOST_CHECK_EQUAL(lined(*upper, glm::vec3(0.2F, 0.6F, depth)), before);
+            BOOST_CHECK(lined(*upper, glm::vec3(0.8F, 0.6F, depth)));
+            const auto lower = drawn(&headless, "figure_depth_lower", { submit(Depth::Written), across(-0.4F, depth) }, true);
+            BOOST_CHECK_EQUAL(lined(*lower, glm::vec3(-0.5F, -0.4F, depth)), before);
+            BOOST_CHECK(lined(*lower, glm::vec3(0.5F, -0.4F, depth)));
+        }
+    }
+}
+
+/**
  * The farther figure is drawn first, whatever the order of the scene.
  **/
 BOOST_AUTO_TEST_CASE(a_nearer_figure_covers_a_farther_one) {

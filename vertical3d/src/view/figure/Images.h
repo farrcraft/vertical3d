@@ -6,6 +6,7 @@
 #pragma once
 
 #include <api/image/Image.h>
+#include <vertical3d/src/scene/figure/Paint.h>
 #include <vertical3d/src/scene/Scene.h>
 
 #include <cstdint>
@@ -54,6 +55,14 @@ class Images final {
      * @param path an image file as the scene names it. It is read the first time it is asked for
      **/
     const Held& of(const std::string& path);
+
+    /**
+     * An image file as a render reads it.
+     *
+     * @param path as of() takes it
+     * @return its whole path, or nothing for a file that has no pixels
+     **/
+    std::optional<scene::figure::Paint::Picture> picture(const std::string& path);
 
     /**
      * Look at every file again, and let go of those the scene no longer names.

@@ -29,7 +29,8 @@ namespace v3d::editor::app::rig {
  * A slot's command acts on the slot named, or on the figure's only one. A region's acts on the
  * region named, or on the one the slot shows.
  *
- * The figure's own command sets the pixels to a unit of the images it shows.
+ * The figure's own commands set the pixels to a unit of the images it shows, and whether the
+ * scene's lights light it in a render.
  **/
 class FigureCommands final {
  public:
