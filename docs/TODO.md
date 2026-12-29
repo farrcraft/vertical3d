@@ -29,13 +29,6 @@ with OSL has run on a Mac.
 [] **`ports/hiprt` leaves an empty directory on a release-only triplet.** vcpkg warns of
 `debug/lib` and installs the port. Remove the directory in `portfile.cmake`.
 
-[] **`portable.cmd syntax` misses what only CI's whole builds find.** It checks with GCC alone, and
-Clang refuses code that GCC and MSVC accept, such as a lambda that captures `this` and does not use
-it. It also skips each file that needs OpenUSD's headers. Check each file with both compilers, from
-one install of the packages, since `syntax.sh` would build them again for Clang. Give it OpenUSD's
-headers too: a trial read the ones vcpkg installs on Windows, and GCC and Clang each checked every
-file it had skipped. Those files need more memory, so run two at a time.
-
 ## Tests
 
 [Testing.md](contributing/Testing.md) describes what the suites cover.

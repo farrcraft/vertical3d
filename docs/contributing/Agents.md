@@ -180,12 +180,15 @@ gates check the whole tree, so another lane's open finding fails the commit.
   changed one file, it stages only the first step's lines of it, and commits what is staged.
 - A step that adds files is committed before one that only edits. The hook leaves untracked files
   on the disk while it stashes edits.
+- A step that changes C++ is committed once `scripts\portable.cmd syntax HEAD` passes, which
+  [checks its files with GCC and Clang](Build.md#building-off-msvc). It checks every uncommitted
+  file, so a failure in another step's file is sent to that step's agent.
 - The message follows [sdlc.md](../sdlc.md#3-build), and names the plan's step and the ADRs it
   implements.
 
 Pushing and CI belong to the owner. The orchestrator asks before each push, after
-`failsfirst.ts` and the whole analysis tree pass. It never starts, reruns or cancels a CI run
-unasked.
+`failsfirst.ts`, the whole analysis tree and `scripts\portable.cmd syntax "@{u}"` pass. It never
+starts, reruns or cancels a CI run unasked.
 
 ## Context
 

@@ -147,7 +147,8 @@ packages.yml writes the feed: the token reads it and nothing more.
 While a change is in progress, build the targets it is tested through by name: the suite of the
 library being changed, `v3dtest_<suite>`, and the app being changed, if any. Run that suite with
 `scripts\test.cmd -R <suite>`. Build the whole tree before a commit, so that every app and suite
-that depends on the change compiles too.
+that depends on the change compiles too. MSVC accepts some code that GCC or Clang refuses, so
+[check the changed files with both](#building-off-msvc) before a commit as well.
 
 A build of the whole tree rebuilds everything that depends on a changed file. After a change to
 a header in `api/`, that is most of the apps and suites. Building only the suite skips them until
@@ -303,15 +304,23 @@ has a `macos` job, which runs on macOS, outside the image.
   as `20g`, and `V3D_PORTABLE_JOBS` set others. A compiler that needs more memory than there is left
   is killed, and the build fails, so raise the one or lower
   the other.
-- **`scripts\portable.cmd syntax` checks the C++ files a branch changes with GCC**, without
-  building them. GCC under `-Werror` refuses code that MSVC and Clang accept, such as a loop over
-  string literals by reference to a `std::string`. Run it before a push. A second argument names
-  the branch or commit to compare against, `origin/main` by default, and `@{u}` checks only what
-  is not pushed yet. [scripts/portable/syntax.sh](../../scripts/portable/syntax.sh) parses each
-  file under the tree's own flags, 164 files in 90 seconds. It installs the manifest's packages
-  without OpenUSD, and the first run builds those it has not built before. It ends by naming each
-  file it could not check. Such a file needs a header of OpenUSD, of Windows, of OSL or of a GPU's
-  toolkit, or one the build generates, or it is code for a GPU's compiler. It does not find what a
+- **`scripts\portable.cmd syntax` checks the C++ files a branch changes with GCC and Clang**,
+  without building them. Under `-Werror` each refuses code that MSVC and the other accept. GCC
+  refuses a loop over string literals by reference to a `std::string`, and Clang a lambda that
+  captures `this` and does not use it. A second argument names the branch or commit to compare
+  against, `origin/main` by default.
+  - **Before a commit that changes C++**, run `scripts\portable.cmd syntax HEAD`, which checks what
+    is not committed yet, new files included.
+  - **Before a push**, run `scripts\portable.cmd syntax "@{u}"`, which checks everything that is
+    not pushed yet. On a branch that was never pushed, leave the argument out.
+- **[scripts/portable/syntax.sh](../../scripts/portable/syntax.sh) parses each file under the
+  tree's own flags**, 68 files in 90 seconds. It installs the manifest's packages without
+  OpenUSD, built by GCC, and Clang reads the same ones. The first run builds those it has not built
+  before. OpenUSD's headers, and those the build generates from the shaders, come from the Windows
+  build in `out\build\x64-Debug`. `V3D_PORTABLE_BUILD` names another build directory. Without a
+  Windows build, the files that need those headers are not checked, and the rest are.
+- **The syntax check ends by naming each file it could not check.** Such a file needs a header of
+  Windows, of OSL or of a GPU's toolkit, or it is code for a GPU's compiler. It does not find what a
   compiler warns of only while it optimises, or an include whose case differs from its file's. A
   changed header is checked, and the unchanged files that include it are not.
 - **`scripts/portable/mac.sh` runs one library's suite on a Mac**, under the same sanitizers as
