@@ -18,6 +18,9 @@
 #include "Deformer.h"
 #include "Kind.h"
 #include "Skinning.h"
+#include "wrap/Binding.h"
+
+#include <boost/shared_ptr.hpp>
 
 namespace v3d::editor::scene::deform {
 
@@ -140,6 +143,17 @@ bool Stack::refer(std::int64_t id, std::int64_t item) {
         return false;
     }
     found->item = item;
+    return true;
+}
+
+/**
+ **/
+bool Stack::bind(std::int64_t id, const boost::shared_ptr<const wrap::Binding>& binding) {
+    const auto found = find(id);
+    if (found == deformers_.end()) {
+        return false;
+    }
+    found->binding = binding;
     return true;
 }
 

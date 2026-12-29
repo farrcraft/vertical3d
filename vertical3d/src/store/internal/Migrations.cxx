@@ -138,6 +138,17 @@ const char* const MIGRATE_FROM_8 =
 "  payload TEXT NOT NULL CHECK (json_valid(payload)),"
 "  PRIMARY KEY (figure, id)) STRICT;";
 
+/**
+ * What takes a document's tables from version 9 to version 10: the table of the deformers' blobs.
+ **/
+constexpr const char* MIGRATE_FROM_9 =
+"CREATE TABLE deformer_buffers ("
+"  deformer INTEGER NOT NULL REFERENCES deformers(id) ON DELETE CASCADE,"
+"  role TEXT NOT NULL,"
+"  count INTEGER NOT NULL CHECK (count >= 0),"
+"  data BLOB NOT NULL,"
+"  PRIMARY KEY (deformer, role)) STRICT;";
+
 };  // namespace
 
 /**
@@ -148,7 +159,7 @@ bool migrate(v3d::database::Database* database, std::int32_t version) {
     }
     // the step from each version is at the version less one
     const std::array steps{ MIGRATE_FROM_1, MIGRATE_FROM_2, MIGRATE_FROM_3, MIGRATE_FROM_4, MIGRATE_FROM_5, MIGRATE_FROM_6, MIGRATE_FROM_7,
-        MIGRATE_FROM_8 };
+        MIGRATE_FROM_8, MIGRATE_FROM_9 };
     static_assert(std::tuple_size_v<decltype(steps)> == Scene::SCHEMA_VERSION - 1);
     return std::ranges::all_of(std::span(steps).subspan(static_cast<std::size_t>(version) - 1),
         [database](const char* step) { return database->execute(step); }) && database->userVersion(Scene::SCHEMA_VERSION);

@@ -34,7 +34,8 @@ namespace v3d::editor::scene::exchange {
  * The frames run from the first key to the last of the curves that change what the deformers make:
  * those of their numbers, and those that move the items they read. A curve that moves a mesh and
  * every joint of its skin together is not one of them, since the skin's points stay the same. Nor
- * is one that moves a mesh and its lattice together. With no such curve there is one frame.
+ * is one that moves a mesh and its lattice together, or a mesh and the one it wraps. With no such
+ * curve there is one frame.
  **/
 class Bending final {
  public:

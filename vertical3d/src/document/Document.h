@@ -423,7 +423,8 @@ class Document final {
      * The modelling operations, on the scene's selected parts: split the selected edges at their
      * middles, split a face between its two selected vertices, merge the selected vertices,
      * and extrude or inset the selected faces. Each carries the blend shapes' targets of the
-     * geometry it changes, and says how many it carried.
+     * geometry it changes, and says how many it carried. It names the wraps that do not fit the
+     * geometry after it.
      **/
     Outcome splitEdges();
     Outcome splitFace();
@@ -686,7 +687,7 @@ class Document final {
      * Record a modelling operation's change, or say why there was none. A modelling operation has
      * changed the mesh by the time it hands its record back.
      **/
-    static Outcome record(command::Stack* history, const command::Modelled& modelled, const Said& said);
+    Outcome record(const command::Modelled& modelled, const Said& said);
 
     /**
      * Record an attribute operation's change, or say why there was none. The values are set by

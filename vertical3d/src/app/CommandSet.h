@@ -15,6 +15,7 @@
 #include <vertical3d/src/app/deform/DeformerCommands.h>
 #include <vertical3d/src/app/deform/LatticeCommands.h>
 #include <vertical3d/src/app/deform/SkinCommands.h>
+#include <vertical3d/src/app/deform/WrapCommands.h>
 #include <vertical3d/src/app/EditCommands.h>
 #include <vertical3d/src/app/MaterialCommands.h>
 #include <vertical3d/src/app/project/FileChoice.h>
@@ -131,6 +132,7 @@ class CommandSet final {
     deform::SkinCommands skins_;
     deform::BlendCommands blends_;
     deform::LatticeCommands lattices_;
+    deform::WrapCommands wraps_;
     rig::JointCommands joints_;
     rig::WeightCommands weights_;
     rig::BrushCommands brush_;

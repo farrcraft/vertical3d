@@ -109,9 +109,9 @@ void takeRead(const Scene& scene, const Documents& documents, const boost::share
             }
         }
     }
-    // what moves a mesh and all its joints, or a mesh and its lattice, leaves the points where they
-    // are in the mesh
-    const bool within = deformer.kind->binds() || deformer.kind->refers() == item::Item::Kind::Lattice;
+    // what moves a mesh and all its joints, or a mesh and the lattice or the surface it bends by,
+    // leaves the points where they are in the mesh
+    const bool within = deformer.kind->binds() || deformer.kind->refers() == item::Item::Kind::Lattice || deformer.kind->wraps();
     for (const auto& [id, moved] : movers) {
         if (!within || moved < matrices) {
             takeCurves(scene, id, false, keyed);

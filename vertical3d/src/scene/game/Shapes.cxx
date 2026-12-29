@@ -9,27 +9,22 @@
 #include <api/brep/BRep.h>
 #include <api/brep/Index.h>
 #include <api/model/Model.h>
-#include <vertical3d/src/scene/deform/Deformer.h>
-#include <vertical3d/src/scene/deform/Kind.h>
 #include <vertical3d/src/scene/deform/Points.h>
-#include <vertical3d/src/scene/deform/Reference.h>
 #include <vertical3d/src/scene/deform/Split.h>
 #include <vertical3d/src/scene/deform/Stack.h>
+#include <vertical3d/src/scene/evaluation/Beneath.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/evaluation/Shape.h>
 #include <vertical3d/src/scene/exchange/Skinned.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
-#include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/Scene.h>
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <list>
 #include <map>
 #include <optional>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -47,47 +42,6 @@
 namespace v3d::editor::scene::game {
 
 namespace {
-
-/**
- * The points of a mesh item as the deformers before a place in its stack leave them.
- **/
-std::vector<glm::vec3> beneath(const Scene& scene, const evaluation::Evaluation& shown, const item::Mesh& mesh, const deform::Stack& stack, std::size_t place) {
-    std::vector<glm::vec3> points = deform::pointsOf(*mesh.geometry());
-    if (place == 0) {
-        return points;
-    }
-    deform::Stack posed = stack;
-    for (const Pose::Setting& setting : shown.pose(mesh).deformers) {
-        posed.set(setting.path, setting.value);
-    }
-    std::unordered_map<std::int64_t, boost::shared_ptr<item::Item>> documents;
-    for (const boost::shared_ptr<item::Item>& each : scene.items()) {
-        documents.emplace(each->documentId(), each);
-    }
-    for (std::size_t each = 0; each < place; each++) {
-        const deform::Deformer& deformer = posed.deformers()[each];
-        if (!deformer.on) {
-            continue;
-        }
-        std::vector<deform::Kind::Found> found;
-        std::list<glm::mat4> worlds;    // each stays where it is as others are added
-        std::list<evaluation::Shape> shapes;
-        for (const deform::Reference& reference : deformer.kind->references(deformer)) {
-            deform::Kind::Found& one = found.emplace_back();
-            const auto read = documents.find(reference.item == 0 ? mesh.documentId() : reference.item);
-            if (read == documents.end()) {
-                continue;
-            }
-            if (reference.result == deform::Reference::Result::World) {
-                one.world = &worlds.emplace_back(shown.placed(read->second->id()).world);
-            } else if (const boost::shared_ptr<item::Mesh> other = item::as<item::Mesh>(read->second); other && other->id() != mesh.id()) {
-                one.shape = shapes.emplace_back(shown.shape(*other)).geometry.get();
-            }
-        }
-        deformer.kind->apply({ .geometry = *mesh.geometry(), .deformer = deformer, .found = found }, points);
-    }
-    return points;
-}
 
 /**
  * Move points as an engine's vertex shader does.
@@ -164,7 +118,7 @@ void Shapes::take(const Scene& scene, const evaluation::Evaluation& shown, const
 
     std::vector<glm::mat4> palette;
     v3d::animation::palette(kept.translation->skeleton, kept.translation->pose(scene, shown), &palette);
-    std::vector<glm::vec3> points = beneath(scene, shown, mesh, stack, skinned.place);
+    std::vector<glm::vec3> points = evaluation::beneath(scene, shown, mesh, stack, skinned.place);
     bend(kept.translation->influences(skinned.influences), palette, back, &points);
 
     if (kept.geometry != mesh.geometry() || kept.changes != mesh.geometry()->changes() || kept.points != points) {

@@ -50,8 +50,10 @@ struct Skinned final {
 };
 
 /**
- * The deformers of a mesh item, with each that moves nothing switched off: a skin that follows no
- * joint of the scene, and a blend shape whose target the geometry does not have.
+ * The deformers of a mesh item, with each that moves nothing switched off. That is a skin that
+ * follows no joint of the scene, and a blend shape whose target the geometry does not have. It is
+ * also one that bends by an item the scene does not have, and a wrap that is not bound or does not
+ * fit.
  **/
 deform::Stack working(const Scene& scene, const item::Mesh& mesh);
 

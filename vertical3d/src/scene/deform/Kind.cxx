@@ -35,6 +35,12 @@ std::optional<item::Item::Kind> Kind::refers() const noexcept {
 
 /**
  **/
+bool Kind::wraps() const noexcept {
+    return false;
+}
+
+/**
+ **/
 std::vector<Reference> Kind::references(const Deformer& /*deformer*/) const {
     return {};
 }

@@ -13,6 +13,9 @@
 
 #include "Deformer.h"
 #include "Skinning.h"
+#include "wrap/Binding.h"
+
+#include <boost/shared_ptr.hpp>
 
 namespace v3d::editor::scene::deform {
 
@@ -80,6 +83,13 @@ class Stack final {
      * @return false, changing nothing, when no deformer has the id
      **/
     bool refer(std::int64_t id, std::int64_t item);
+
+    /**
+     * Give a deformer what binds it to the surface of the item it names, or null for nothing.
+     *
+     * @return false, changing nothing, when no deformer has the id
+     **/
+    bool bind(std::int64_t id, const boost::shared_ptr<const wrap::Binding>& binding);
 
     /**
      * Every number of every deformer with its path, in the order the deformers run.

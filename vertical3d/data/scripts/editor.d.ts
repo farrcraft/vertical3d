@@ -282,3 +282,7 @@ declare namespace weight {
 declare namespace workspace {
     function open(args?: { name?: string }): void;
 }
+
+declare namespace wrap {
+    function bind(args?: { item?: string; deformer?: string; surface?: string }): void;
+}

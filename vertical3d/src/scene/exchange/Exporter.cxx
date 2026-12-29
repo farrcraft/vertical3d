@@ -36,6 +36,7 @@
 #include <vertical3d/src/scene/deform/Skinning.h>
 #include <vertical3d/src/scene/deform/Stack.h>
 #include <vertical3d/src/scene/deform/Targets.h>
+#include <vertical3d/src/scene/deform/wrap/Fitting.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/flat/Inherit.h>
@@ -447,6 +448,11 @@ void Exporter::addMesh(const item::Mesh& item, std::size_t index, interchange::N
 Deformed Exporter::deformed(const item::Mesh& item, std::optional<Skinned>* skinned) {
     const auto running = [](const deform::Stack& stack) { return std::ranges::any_of(stack.deformers(), &deform::Deformer::on); };
     const deform::Stack stack = working(scene_, item);
+    for (const deform::Deformer& deformer : item.deformers().deformers()) {
+        if (const auto fits = deform::wrap::fitting(scene_, item, deformer); deformer.on && !fits) {
+            export_.notes.push_back("wrap " + deformer.name + " of mesh " + item.name() + " is left out, since " + fits.error().reason);
+        }
+    }
     *skinned = skinnedBy(scene_, item, stack);
     if (*skinned) {
         Bending bending(scene_, item, { .stack = stack, .geometry = item.geometry() });

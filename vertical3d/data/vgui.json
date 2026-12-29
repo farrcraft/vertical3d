@@ -210,6 +210,13 @@
                   ]
                 },
                 {
+                  "label": "Wrap",
+                  "type": "submenu",
+                  "items": [
+                    { "label": "Bind Again", "type": "action", "context": "wrap", "command": "bind" }
+                  ]
+                },
+                {
                   "label": "Figure Slot",
                   "type": "submenu",
                   "items": [

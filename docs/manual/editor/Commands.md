@@ -267,6 +267,21 @@ edit.set({ items: ["Lattice"], path: "point.0.y", value: -0.25 });
 
 A lattice bends only the points inside its box.
 
+## Have a mesh follow another
+
+This line has the mesh `Coat` follow the surface of the mesh `Body`, however `Body` bends:
+
+```
+wrap.bind({ item: "Coat", surface: "Body" });
+```
+
+| Command | What it does |
+|---|---|
+| `wrap.bind()` | Binds the mesh `item` to the surface of the mesh `surface`, as both show. With no `surface`, it binds the item's wrap again. `deformer` names one of several wraps |
+
+Bind again after an edit that changes the vertices or faces of either mesh. Until then the mesh
+shows undeformed. Two meshes cannot wrap each other.
+
 ## Bind a mesh to a skeleton
 
 These lines make two joints, bind the mesh `Body` to them and turn one, which bends the mesh:

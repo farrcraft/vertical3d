@@ -15,6 +15,7 @@
 #include <vertical3d/src/scene/deform/Lattice.h>
 #include <vertical3d/src/scene/deform/Skin.h>
 #include <vertical3d/src/scene/deform/Stack.h>
+#include <vertical3d/src/scene/deform/wrap/Wrap.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/evaluation/Placed.h>
 #include <vertical3d/src/scene/image/File.h>
@@ -121,6 +122,7 @@ Scene::Scene() {
     kinds_.add(boost::make_shared<deform::Skin>());
     kinds_.add(boost::make_shared<deform::Blend>());
     kinds_.add(boost::make_shared<deform::Lattice>());
+    kinds_.add(boost::make_shared<deform::wrap::Wrap>());
     revise();
 }
 

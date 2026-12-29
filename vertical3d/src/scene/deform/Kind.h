@@ -106,6 +106,13 @@ class Kind {
     virtual std::optional<item::Item::Kind> refers() const noexcept;
 
     /**
+     * @return whether a deformer of the kind is bound to the surface of the mesh item it names, as
+     *         its Deformer::binding says. Such a kind refers() to a mesh. A kind that is not leaves
+     *         this as it is
+     **/
+    virtual bool wraps() const noexcept;
+
+    /**
      * The results a deformer of the kind reads, of its own item or of others. They come from what
      * the deformer refers to, and not from its numbers. A kind that reads none does not
      * override this.

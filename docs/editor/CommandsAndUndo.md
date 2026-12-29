@@ -105,8 +105,9 @@ A change to a mesh's deformers records one `command::Deform`. Its functions `add
 report no change as those of `command::Material` do. The command holds the item's whole stack from
 before the change and from after it. A removal takes the curves of the deformer's numbers with it,
 and undo puts them back. `Document::deform()` does the change and records it. A number is set
-through `Document::set()`, as a `command::Edit`. [Scene.md](Scene.md#deformers) says what a
-deformer is.
+through `Document::set()`, as a `command::Edit`. `bind()` makes one too, and binds a mesh to the
+surface of another. [Scene.md](Scene.md#deformers) says what a deformer is, and
+[what a wrap is](Scene.md#wraps).
 
 A change to what a skin follows records one `command::skin::Change`. Its functions `bind()`,
 `unbind()`, `map()` and `blend()` each make one, and refuse and report no change in the same way.
@@ -250,6 +251,7 @@ what several classes read from a script's arguments: the items, the parts, the k
 | `deform::BlendCommands` | `blend::*` |
 | `deform::LatticeCommands` | `create::lattice` and `lattice::*` |
 | `deform::SkinCommands` | `deform::bind`, `deform::unbind`, `deform::map_group` and `deform::skin_method` |
+| `deform::WrapCommands` | `wrap::bind` |
 | `rig::JointCommands` | `create::joint`, `create::joint_2d` and `joint::*` |
 | `rig::WeightCommands` | The other `weight::*`, `select::weight_group` and `select::unweighted` |
 | `rig::BrushCommands` | `weight::paint`, `brush::*` and `view::weights` |

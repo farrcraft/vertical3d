@@ -49,9 +49,9 @@ A scene document is a SQLite database, read and written by `v3d::editor::store::
 
 **The header.** The database's `application_id` is `0x56334453` ("V3DS"), so a database another
 program wrote is refused. Its `user_version` is the version of the tables,
-`store::Scene::SCHEMA_VERSION`, which is 9.
+`store::Scene::SCHEMA_VERSION`, which is 10.
 
-**The tables.** All thirteen are `STRICT`, so a value of the wrong type is refused as it is written.
+**The tables.** All fourteen are `STRICT`, so a value of the wrong type is refused as it is written.
 
 | Table | Column | Holds |
 |---|---|---|
@@ -92,7 +92,11 @@ program wrote is refused. Its `user_version` is the version of the tables,
 | | `kind` | The name of its kind |
 | | `enabled` | 1 when it is on, and 0 when it is off |
 | | `type_version` | The version of its payload, `store::Scene::DEFORMER_VERSION`, which is 2 |
-| | `payload` | A JSON object whose `numbers` holds one number for each of its kind's settings, by the setting's name. A skin's also has `skinning`: its `method`, `linear` or `dual_quaternion`, and its `binds`, each with a `group`, the document id of its `joint` and a `matrix` of twelve numbers, the first three rows of each column in turn. A blend shape's also has `target`, the name of the target it adds, or an empty one for none. A lattice deformer's also has `item`, the document id of the lattice it bends by, or 0 for none. The table checks that it is JSON |
+| | `payload` | A JSON object whose `numbers` holds one number for each of its kind's settings, by the setting's name. A skin's also has `skinning`: its `method`, `linear` or `dual_quaternion`, and its `binds`, each with a `group`, the document id of its `joint` and a `matrix` of twelve numbers, the first three rows of each column in turn. A blend shape's also has `target`, the name of the target it adds, or an empty one for none. A lattice deformer's also has `item`, the document id of the lattice it bends by, or 0 for none. A wrap's also has `item`, the id of the mesh it follows, or 0, and `binding`: `null` when it is not bound, or `mesh` and `surface`, how the two were numbered as 16 hexadecimal digits each, and `mirrored`, a boolean. The table checks that it is JSON |
+| `deformer_buffers` | `deformer` | The deformer a blob belongs to. Deleting the deformer deletes it. Only a wrap that is bound has any |
+| | `role` | `rest`, where each vertex of the surface was, three floats each, or `places`, one for each point of the mesh: three 32 bit vertex numbers and the share of each as a float |
+| | `count` | How many entries `data` holds |
+| | `data` | The entries, little-endian |
 | `images` | `id` | The image file's id, a UUID as text in lower case, the primary key |
 | | `name` | What the image file is called |
 | | `type_version` | The version of its payload, which is 1, as is that of each table below but `skins`, which is 2 |
@@ -247,7 +251,10 @@ caller's bug and throws `std::invalid_argument`.
   have, or one group twice, or its method is not one of the two
 - a blend shape's target is not one its mesh's geometry has
 - a lattice's counts are not from 2 to 16, or its offsets are not one for each of its points
-- a deformer bends by an item that is not a [lattice](Scene.md#lattices) of the document
+- a deformer bends by an item that is not a [lattice](Scene.md#lattices) of the document, or a
+  [wrap](Scene.md#wraps) follows one that is not a mesh
+- a wrap's binding is not whole, has a place on a vertex it does not hold, or has a number that is
+  not finite. One that no longer fits its meshes is read
 - an image file's id is not a UUID in lower case, or its path is empty
 - an image file's size or its pixels to a unit are not above zero, or a part's rectangle is not
   within the size
@@ -324,12 +331,13 @@ Schema version 1 has no `parent` column, and versions 1 and 2 have no `curves` t
 1 to 3 have no `name` column, and versions 1 to 4 have no `views` or `renders` column.
 Versions 1 to 5 have no `geometry` or `geometry_buffers` table, and versions 1 to 6 have no
 `materials` table. Versions 1 to 7 have no `deformers` table. Versions 1 to 8 have none of the
-tables from `images` to `skins`, and so hold no figure. A read takes an older document
+tables from `images` to `skins`, and so hold no figure. Versions 1 to 9 have no `deformer_buffers`
+table, and so hold no wrap. A read takes an older document
 as it is. Every item of a version 1 document is at the top of the scene, and nothing in a
 version 1 or 2 document is animated. Every item of a version 1 to 3 document has an empty name,
 and every item of a version 1 to 4 document is shown in the views and in renders. A version 1 to 6
 document has no materials, and no mesh of a version 1 to 7 document is deformed. The first
-write to it adds what it lacks and sets the version to 9, in the same transaction as the rest of
+write to it adds what it lacks and sets the version to 10, in the same transaction as the rest of
 the write.
 
 The geometry is at version 4 and a mesh at version 3. The other kinds, the materials and the
@@ -662,9 +670,12 @@ what they read of other items at that frame.
 - **Any other deformer is baked.** One that does not move is part of the mesh's points and normals.
   What moves is, in USD, the points and normals at each frame, from the first key to the last of the
   curves that move the deformers or the items they read. A curve on a lattice's points is one of
-  them. One that moves a mesh and its lattice together is not. In glTF it is fitted targets, named
+  them. One that moves a mesh and its lattice together is not, nor is one that moves a mesh and the
+  one it wraps. In glTF it is fitted targets, named
   `baked`, whose weights are keyed on each of those frames. The mesh at rest is the shape at the
   first frame.
+- **A [wrap](Scene.md#wraps) that does not fit** its meshes moves nothing, so it is left out with a
+  note that says why.
 - **A blend shape with another deformer after it** is kept when no such deformer moves and every
   point then stays within reach of its place at every frame. Its target is the offset as those
   deformers bend it. Otherwise it is baked with them. In USD a mesh with points at each frame keeps

@@ -12,9 +12,12 @@
 #include <vertical3d/src/scene/deform/Points.h>
 #include <vertical3d/src/scene/deform/Skinning.h>
 #include <vertical3d/src/scene/deform/Stack.h>
+#include <vertical3d/src/scene/deform/wrap/Binding.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/game/Shapes.h>
 #include <vertical3d/src/scene/item/Joint.h>
+#include <vertical3d/src/scene/item/lattice/Cage.h>
+#include <vertical3d/src/scene/item/lattice/Lattice.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/tests/support/Deformers.h>
@@ -40,12 +43,15 @@
 
 namespace {
 
+namespace wrap = v3d::editor::scene::deform::wrap;
 using v3d::brep::Index;
 using v3d::editor::scene::deform::Skinning;
 using v3d::editor::scene::deform::Stack;
 using v3d::editor::scene::evaluation::Evaluation;
 using v3d::editor::scene::game::Shapes;
 using v3d::editor::scene::item::Joint;
+using v3d::editor::scene::item::lattice::Cage;
+using v3d::editor::scene::item::lattice::Lattice;
 using v3d::editor::scene::item::Mesh;
 using v3d::editor::scene::Scene;
 using Method = v3d::editor::scene::deform::Skinning::Method;
@@ -243,6 +249,46 @@ BOOST_AUTO_TEST_CASE(a_game_plays_the_skin_that_runs_last) {
     BOOST_CHECK(near(bench.world(shapes.of(bench.scene)), bench.world(bench.scene.evaluate())));
     BOOST_CHECK_EQUAL(shapes.difference().skins, 1U);
     BOOST_CHECK_EQUAL(shapes.difference().furthest, 0.0F);
+}
+
+/**
+ * A lattice, or the surface of another mesh, bends a mesh beneath the skin of a game as it does in
+ * the editor.
+ **/
+BOOST_AUTO_TEST_CASE(a_lattice_and_a_wrap_bend_what_the_skin_moves) {
+    Bench bench;
+    const boost::shared_ptr<Lattice> lattice = boost::make_shared<Lattice>();
+    lattice->placement({ .position = glm::vec3(0.0F, -1.0F, 0.0F), .scale = glm::vec3(20.0F) });
+    bench.scene.add(lattice);
+    const boost::shared_ptr<Mesh> cube = boost::make_shared<Mesh>(v3d::brep::cube());
+    bench.scene.add(cube);
+    const Evaluation shown = bench.scene.evaluate();
+    const Points held = v3d::editor::scene::deform::pointsOf(*bench.mesh->geometry());
+    const auto bound = wrap::bind({ .mesh = *bench.mesh->geometry(), .points = held, .surface = *cube->geometry(),
+        .matrix = glm::inverse(glm::dmat4(shown.placed(bench.mesh->id()).world)) });
+    BOOST_REQUIRE(bound.has_value());
+    Stack stack;
+    stack.add({ .id = 60, .name = "Lattice", .kind = bench.scene.kinds().named("lattice"), .item = lattice->documentId() });
+    stack.add({ .id = 61, .name = "Wrap", .kind = bench.scene.kinds().named("wrap"), .item = cube->documentId(),
+        .binding = boost::make_shared<wrap::Binding>(*bound) });
+    BOOST_REQUIRE(bench.scene.deformers(bench.mesh->id(), stack));
+    bench.bind();
+    bench.pose();
+    const Points before = bench.world(bench.scene.evaluate());
+
+    Cage cage = lattice->cage();
+    cage.offset(cage.size() - 1, glm::vec3(0.5F));
+    cage.offset(cage.size() / 2, glm::vec3(0.0F, 0.1F, 0.0F));
+    lattice->cage(cage);
+    Shapes shapes;
+    const Points bent = bench.world(bench.scene.evaluate());
+    BOOST_CHECK(!near(bent, before));
+    BOOST_CHECK(near(bench.world(shapes.of(bench.scene)), bent));
+
+    cube->translation(glm::vec3(0.0F, 0.0F, 2.0F));
+    BOOST_CHECK(!near(bench.world(bench.scene.evaluate()), bent));
+    BOOST_CHECK(near(bench.world(shapes.of(bench.scene)), bench.world(bench.scene.evaluate())));
+    BOOST_CHECK_EQUAL(shapes.difference().skins, 1U);
 }
 
 /**

@@ -42,8 +42,9 @@ as a notice, as it does from a menu, and returns the refusal, which `run()` retu
 script is told what the command returned, whatever the journal lists.
 
 The commands a script can run are those of `EditCommands`, `MaterialCommands`, `DeformerCommands`,
-`SkinCommands`, `BlendCommands`, `JointCommands`, `WeightCommands`, `BrushCommands`,
-`FigureCommands`, `PlaybackCommands` and `RenderCommands`, the select masks, the transform modes,
+`SkinCommands`, `BlendCommands`, `LatticeCommands`, `WrapCommands`, `JointCommands`,
+`WeightCommands`, `BrushCommands`, `FigureCommands`, `PlaybackCommands` and `RenderCommands`, the
+select masks, the transform modes,
 `project::save`, `project::import_scene`, `project::export_scene` and `workspace::open`. A command
 that takes the whole event, such as a held camera move or an area's command, is not one, nor is a
 dialog's button.
@@ -96,6 +97,7 @@ dialog's button.
 | `blend::use` | `item`, `deformer`, `target` | [Blend shapes](#blend-shapes) |
 | `blend::rename` | `item`, `target`, `name` | [Blend shapes](#blend-shapes) |
 | `blend::remove` | `item`, `target` | [Blend shapes](#blend-shapes) |
+| `wrap::bind` | `item`, `deformer`, `surface` | [Wraps](#wraps) |
 | `workspace::open` | `name` | below |
 | `create::group` | `items` | [Scene.md](Scene.md#hierarchy) |
 | `create::joint` | `parent`, `translation` | [Scene.md](Scene.md#joints) |
@@ -364,10 +366,11 @@ gives it to none.
 Each `deform::*` command changes the deformers of one mesh item, which
 [Scene.md](Scene.md#deformers) describes. The `item` left out is the one selected mesh, and the
 `deformer` left out is the item's only one. Each then fills its parameter. A command with neither
-one to take nor one named is refused. The editor has three kinds, `skin`, `blendshape` and
-`lattice`. A skin that `deform::add` makes follows no joint until [it is bound](#skins). A blend
+one to take nor one named is refused. The editor has four kinds, `skin`, `blendshape`, `lattice` and
+`wrap`. A skin that `deform::add` makes follows no joint until [it is bound](#skins). A blend
 shape it makes adds no target until [it is given one](#blend-shapes), and a lattice deformer it
-makes bends nothing until [it is given a lattice](#lattices). A caller can add other kinds to
+makes bends nothing until [it is given a lattice](#lattices). A wrap it makes moves nothing until
+[it is bound](#wraps). A caller can add other kinds to
 `Scene::kinds()`. None of these commands is on a menu:
 
 - **`deform::add`** adds a deformer of a `kind`, to run after the others. It is called `name`, or
@@ -453,6 +456,20 @@ first, and Modify > Lattice the next three.
 lattice.fit({ items: ["Cube"], counts: [2, 2, 2] });
 transform.poly.move({ parts: ["Lattice.v[7]"], offset: [0.5, 0, 0] });
 edit.set({ items: ["Lattice"], path: "point.0.y", value: -0.25 });
+```
+
+### Wraps
+
+**`wrap::bind`** binds the mesh `item` to the surface of the mesh `surface`, both as they show, as
+[Scene.md](Scene.md#wraps) describes. It is one step of the history.
+
+- **With a `deformer` named**, that wrap is bound. With none, the wrap that follows the surface
+  already is, and an item without one is given a new wrap.
+- **With no `surface`**, the wrap is bound again to the mesh it follows. The item's only wrap is the
+  one taken when no `deformer` is named. Modify > Wrap > Bind Again does this to the selected mesh.
+
+```
+wrap.bind({ item: "Coat", surface: "Body" });
 ```
 
 ## Weights

@@ -22,8 +22,8 @@
 namespace v3d::editor::command {
 
 /**
- * A change to the deformers of one mesh item: one added, taken out, renamed, switched on or off, or
- * moved in the order they run.
+ * A change to the deformers of one mesh item: one added, taken out, renamed, switched on or off,
+ * moved in the order they run, or bound to the surface of another mesh.
  *
  * It holds the item's whole stack from before the change and from after it, and undo and redo give
  * the item either. A deformer taken out takes the curves of its numbers with it, and undo puts them
@@ -77,6 +77,19 @@ class Deform final : public Command {
      * @return the change, or why there is none: the stack has no such place
      **/
     [[nodiscard]] static Made reorder(const Subject& subject, std::size_t place);
+
+    /**
+     * Bind a mesh to the surface of another, both as they show, so that it follows that surface.
+     * The points bound are those the wrap is given by the deformers before it, so the mesh then
+     * shows as those deformers leave it.
+     *
+     * @param subject the deformer is the wrap to bind, or empty for the one bound to the surface
+     *        already, and for a new one after the others when there is none
+     * @param surface the mesh to follow, or null for the one the wrap follows already
+     * @return the change, or why there is none: a mesh of the two has no surface or no points or is
+     *         scaled to nothing, or the surface follows the mesh in turn
+     **/
+    [[nodiscard]] static Made bind(const Subject& subject, const boost::shared_ptr<scene::item::Mesh>& surface);
 
     void undo() override;
     void redo() override;

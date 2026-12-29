@@ -1306,14 +1306,15 @@ cannot call a function named `delete`, so the command is `remove`.
   that were copied with it, and to the originals of the others. A linked one is linked to the copy
   of its source, or to the source itself when that was not copied.
 - **A copied mesh that bends by a lattice** bends by the copy of the lattice when that was copied
-  with it, and by the original when it was not.
+  with it, and by the original when it was not. A copied mesh that [wraps](#wraps) another follows
+  the copy or the original in the same way.
 - **A deleted joint** takes the slots on it and beneath it out of its figure, with their attachments
   and what the skins hold of them. The message counts them, and names
   [the meshes that were linked or bound](#meshes-of-a-figure) to what went.
 - **A deleted joint that a skin follows** leaves its weight group with no joint. The weights stay,
   and the message names the skins.
 - **A deleted lattice that a mesh bends by** leaves the deformer with none. The deformer stays, and
-  bends nothing. The message names it.
+  bends nothing. The message names it. A deleted mesh that another wraps does the same.
 - **An undo of a deletion** puts every item back in its place in the scene's order, with its parent,
   its curves, its slots, what its skins follow and what its deformers bend by. Materials and image
   files stay in the scene all along.
@@ -1339,8 +1340,8 @@ two items that share one geometry each bend it by their own.
   scene does not have or whose kind has no such result. The shape is computed again when one of them
   changes. A deformer that is off still refers to what it does when it is on.
 - **`Scene::kinds()` holds the kinds there are**, by name. `Scene::clear()` keeps them. A new scene
-  has three, the [skin](#skins), the [blend shape](#blend-shapes) and the [lattice](#lattices). A
-  document that holds a deformer of a kind the scene does not have is refused.
+  has four, the [skin](#skins), the [blend shape](#blend-shapes), the [lattice](#lattices) and the
+  [wrap](#wraps). A document that holds a deformer of a kind the scene does not have is refused.
 - **`Scene::deformers(id, stack)` gives an item its stack.** It takes out the curves of a deformer
   the item no longer has. It refuses a stack that would make the item's shape from itself, through
   any number of other items. `Scene::bendable()` gives the reason, which names those items.
@@ -1475,6 +1476,41 @@ and [Scripting.md](Scripting.md#lattices) has the commands:
 - **`interpolate()` sets how the offsets are blended.**
 
 No file format holds a lattice, so an [export](Files.md#deformed-meshes) bakes what it does.
+
+Background: [ADR-0331](../adr/editor/0331-editor-a-graph-between-items-a-deformer-stack-on-each.md)
+
+### Wraps
+
+A wrap has a mesh follow the surface of another, such as a coat on a body. It is a deformer of the
+kind `wrap`, `deform::wrap::Wrap`, whose `Deformer::item` is the document id of the mesh it follows.
+
+- **A bind gives each point of the mesh a place on the surface**, the nearest one. The place is on a
+  triangle of the surface, with a share of each of its corners. `Deformer::binding` holds the places
+  and where the surface's vertices were, as a `deform::wrap::Binding`.
+- **The surface is the other mesh as it shows**, after its own deformers. A mesh can so follow one
+  that a skin, a lattice or another wrap bends.
+- **A point keeps its place and its offset from there.** The offset turns and stretches with the
+  surface round the place. How the surface turns is found at each vertex, from the corners of the
+  faces round it, and blended between vertices. Points side by side so move alike across an edge.
+- **Nothing moves at the bind.** A bind is made in the pose shown, with the points as the deformers
+  before the wrap leave them. What those deformers do later is added to what the wrap does.
+- **The points stay on the surface in the world.** Moving the mesh's item alone leaves them where
+  they are, and moving the surface's item takes them with it. Moving what holds both changes no
+  shape.
+- **A bind fits the vertices and faces both meshes had.** `Binding` keeps a hash of how each was
+  numbered. When either is numbered in another way, the wrap moves nothing until it is bound again.
+  A moved vertex does not matter. `deform::wrap::fitting()` gives the reason, and a
+  [modelling operation](#modelling-operations) names each wrap that does not fit after it.
+- **A wrap moves nothing** too when it is not bound, when the scene does not have the other mesh, or
+  while its own mesh is scaled to nothing on an axis.
+
+`command::Deform::bind()` binds a mesh, as one step of the history, and
+[Scripting.md](Scripting.md#wraps) has the command. A mesh that wraps the surface already is bound
+again, and another is given a new wrap after its other deformers. It is refused when the surface
+follows the mesh in turn, so two meshes cannot wrap each other. It is also refused for a surface
+with no faces, a mesh with no points, and one of the two scaled to nothing.
+
+No file format holds a wrap, so an [export](Files.md#deformed-meshes) bakes what it does.
 
 Background: [ADR-0331](../adr/editor/0331-editor-a-graph-between-items-a-deformer-stack-on-each.md)
 

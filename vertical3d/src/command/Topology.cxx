@@ -5,10 +5,12 @@
 
 #include "Topology.h"
 
+#include <api/brep/BRep.h>
 #include <vertical3d/src/scene/deform/Targets.h>
 #include <vertical3d/src/scene/Scene.h>
 
 #include <cstddef>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -63,6 +65,16 @@ std::size_t Topology::targets() const {
         count += scene::deform::targetsOf(change.after.attributes).size();
     }
     return count;
+}
+
+/**
+ **/
+std::set<const v3d::brep::BRep*> Topology::meshes() const {
+    std::set<const v3d::brep::BRep*> found;
+    for (const Change& change : changes_) {
+        found.insert(change.mesh.get());
+    }
+    return found;
 }
 
 };  // namespace v3d::editor::command

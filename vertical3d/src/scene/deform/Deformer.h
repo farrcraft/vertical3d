@@ -10,6 +10,7 @@
 
 #include "Kind.h"
 #include "Skinning.h"
+#include "wrap/Binding.h"
 
 #include <boost/shared_ptr.hpp>
 
@@ -27,7 +28,11 @@ struct Deformer final {
     Skinning skinning{};                    /**< what a Skin follows. Other kinds do not read it **/
     std::string target{};                   /**< the target of the geometry a Blend adds, or empty for none. Other kinds do not read it **/
     std::int64_t item = 0;                  /**< the document id of the item a kind that refers() bends by, or 0 for none. Other kinds do not read it **/
+    boost::shared_ptr<const wrap::Binding> binding{};   /**< what binds a kind that wraps() to the item, or null. Other kinds do not read it **/
 
+    /**
+     * Two deformers bound alike by two bindings are not equal. A copy shares its original's.
+     **/
     bool operator==(const Deformer& other) const = default;
 };
 

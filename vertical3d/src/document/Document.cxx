@@ -58,6 +58,7 @@
 #include <vertical3d/src/render/RIBExportVisitor.h>
 #include <vertical3d/src/render/Shot.h>
 #include <vertical3d/src/scene/CurveKey.h>
+#include <vertical3d/src/scene/deform/wrap/Fitting.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/exchange/Baking.h>
 #include <vertical3d/src/scene/exchange/Export.h>
@@ -593,23 +594,23 @@ Outcome Document::deform(const command::Deform::Made& made) {
 }
 
 Outcome Document::splitEdges() {
-    return record(history_.get(), command::splitEdges(scene_), {.name = "split edge", .done = "split the selected edges"});
+    return record(command::splitEdges(scene_), {.name = "split edge", .done = "split the selected edges"});
 }
 
 Outcome Document::splitFace() {
-    return record(history_.get(), command::splitFace(scene_), {.name = "split face", .done = "split a face between the selected vertices"});
+    return record(command::splitFace(scene_), {.name = "split face", .done = "split a face between the selected vertices"});
 }
 
 Outcome Document::mergeVertices() {
-    return record(history_.get(), command::mergeVertices(scene_), {.name = "merge vertices", .done = "merged the selected vertices"});
+    return record(command::mergeVertices(scene_), {.name = "merge vertices", .done = "merged the selected vertices"});
 }
 
 Outcome Document::extrudeFaces() {
-    return record(history_.get(), command::extrudeFaces(scene_), {.name = "extrude face", .done = "extruded the selected faces"});
+    return record(command::extrudeFaces(scene_), {.name = "extrude face", .done = "extruded the selected faces"});
 }
 
 Outcome Document::insetFaces() {
-    return record(history_.get(), command::insetFaces(scene_), {.name = "inset face", .done = "inset the selected faces"});
+    return record(command::insetFaces(scene_), {.name = "inset face", .done = "inset the selected faces"});
 }
 
 Outcome Document::shade(bool flat) {
@@ -922,14 +923,16 @@ Outcome Document::record(command::Stack* history, const command::Assigned& assig
     return Done{ .message = said.done, .undoable = true };
 }
 
-Outcome Document::record(command::Stack* history, const command::Modelled& modelled, const Said& said) {
+Outcome Document::record(const command::Modelled& modelled, const Said& said) {
     if (!modelled) {
         return v3d::type::fail(said.name + ": " + modelled.error().reason);
     }
-    history->push(*modelled);
+    history_->push(*modelled);
     const std::size_t targets = (*modelled)->targets();
     const std::string carried = targets == 0 ? "" : ", and carried " + counted(targets, "blend shape target", "blend shape targets");
-    return Done{ .message = said.done + carried, .undoable = true };
+    const std::vector<std::string> unfitted = scene::deform::wrap::unfitted(*scene_, (*modelled)->meshes());
+    const std::string loose = unfitted.empty() ? "" : ". Wraps that do not fit until they are bound again: " + joined(unfitted);
+    return Done{ .message = said.done + carried + loose, .undoable = true };
 }
 
 };  // namespace v3d::editor::document

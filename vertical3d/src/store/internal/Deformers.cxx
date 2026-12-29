@@ -19,6 +19,10 @@
 #include <vertical3d/src/scene/deform/Targets.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
+#include <vertical3d/src/store/Blob.h>
+#include <vertical3d/src/store/Buffer.h>
+#include <vertical3d/src/store/codec/Codec.h>
+#include <vertical3d/src/store/internal/Bindings.h>
 #include <vertical3d/src/store/internal/Inserts.h>
 #include <vertical3d/src/store/internal/Loaded.h>
 #include <vertical3d/src/store/Payload.h>
@@ -32,6 +36,7 @@
 #include <iterator>
 #include <map>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -47,6 +52,11 @@ namespace {
  * The first version of the tables that holds deformers.
  **/
 constexpr std::int32_t DEFORMER_TABLE = 8;
+
+/**
+ * The first version of the tables that holds the deformers' blobs.
+ **/
+constexpr std::int32_t DEFORMER_BLOBS = 10;
 
 /**
  * The first version of a deformer's payload that says what it follows.
@@ -133,11 +143,12 @@ std::expected<scene::deform::Skinning, v3d::type::Failure> readSkinning(const bo
 }
 
 /**
- * Fill a deformer's numbers, and what it follows, adds or bends by, from its payload.
+ * Fill a deformer's numbers, and what it follows, adds, bends by or is bound to, from its payload
+ * and its blobs.
  *
  * @param deformer with its kind
  **/
-std::expected<void, v3d::type::Failure> decode(const std::string& text, std::int64_t version, scene::deform::Deformer* deformer) {
+std::expected<void, v3d::type::Failure> decode(const std::string& text, std::int64_t version, const codec::Blobs& blobs, scene::deform::Deformer* deformer) {
     boost::system::error_code error;
     const boost::json::value parsed = boost::json::parse(text, error);
     if (error || !parsed.is_object()) {
@@ -155,8 +166,20 @@ std::expected<void, v3d::type::Failure> decode(const std::string& text, std::int
     if (deformer->kind->refers()) {
         names.emplace_back("item");
     }
+    if (deformer->kind->wraps()) {
+        names.emplace_back("binding");
+    }
     if (auto held = exactly(payload, names); !held) {
         return held;
+    }
+    if (deformer->kind->wraps()) {
+        const std::expected<Bound, v3d::type::Failure> binding = readBinding(payload.at("binding"), blobs);
+        if (!binding) {
+            return std::unexpected(binding.error());
+        }
+        deformer->binding = *binding;
+    } else if (!blobs.empty()) {
+        return v3d::type::fail("it has a blob, which its kind does not write");
     }
     if (deformer->kind->refers()) {
         const std::int64_t* const item = payload.at("item").if_int64();
@@ -226,11 +249,40 @@ std::expected<void, v3d::type::Failure> followed(const Loaded& loaded, const sce
 }
 
 /**
+ * The blobs of a deformer.
+ *
+ * @param buffers takes a deformer's id, or is null for a document that has none
+ **/
+std::expected<codec::Blobs, v3d::type::Failure> readBlobs(v3d::database::Statement* buffers, std::int64_t deformer) {
+    codec::Blobs blobs;
+    if (buffers == nullptr) {
+        return blobs;
+    }
+    if (!buffers->reset() || !buffers->bindInteger(1, deformer)) {
+        return v3d::type::fail(buffers->error());
+    }
+    v3d::database::Statement::Step step = buffers->step();
+    for (; step == v3d::database::Statement::Step::Row; step = buffers->step()) {
+        v3d::database::Columns row(*buffers);
+        const std::string role = row.text();
+        const std::int64_t count = row.integer();
+        const std::span<const std::byte> data = row.blob();
+        blobs[role] = Blob{ .count = count, .data = std::vector<std::byte>(data.begin(), data.end()) };
+    }
+    if (step == v3d::database::Statement::Step::Failed) {
+        return v3d::type::fail(buffers->error());
+    }
+    return blobs;
+}
+
+/**
  * Add the deformer one row describes to the stack of the item it names. An item whose deformer is
  * at an earlier version is added to loaded's older ones.
+ *
+ * @param buffers as readBlobs() takes it
  **/
-std::expected<void, v3d::type::Failure> readRow(const v3d::database::Statement& rows, const scene::deform::Kinds& kinds, Loaded* loaded,
-    std::map<std::int64_t, scene::deform::Stack>* stacks) {
+std::expected<void, v3d::type::Failure> readRow(const v3d::database::Statement& rows, v3d::database::Statement* buffers,
+    const scene::deform::Kinds& kinds, Loaded* loaded, std::map<std::int64_t, scene::deform::Stack>* stacks) {
     v3d::database::Columns row(rows);
     const std::int64_t id = row.integer();
     const std::int64_t item = row.integer();
@@ -264,7 +316,9 @@ std::expected<void, v3d::type::Failure> readRow(const v3d::database::Statement& 
         return v3d::type::fail("another of its item's is named " + name);
     }
     scene::deform::Deformer deformer{ .id = id, .name = name, .kind = known, .on = on };
-    return decode(payload, version, &deformer).and_then([&]() { return followed(*loaded, deformer.skinning, item); })
+    return readBlobs(buffers, id)
+        .and_then([&](const codec::Blobs& blobs) { return decode(payload, version, blobs, &deformer); })
+        .and_then([&]() { return followed(*loaded, deformer.skinning, item); })
         .and_then([&]() { return added(*loaded, deformer.target, item); })
         .and_then([&]() { return referred(*loaded, deformer); })
         .and_then([&]() -> std::expected<void, v3d::type::Failure> {
@@ -315,9 +369,16 @@ std::expected<void, v3d::type::Failure> loadDeformers(v3d::database::Database* d
     if (!rows.valid()) {
         return v3d::type::fail(database->error());
     }
+    std::optional<v3d::database::Statement> buffers;
+    if (version >= DEFORMER_BLOBS) {
+        buffers.emplace(database->prepare("SELECT role, count, data FROM deformer_buffers WHERE deformer = ?1"));
+        if (!buffers->valid()) {
+            return v3d::type::fail(database->error());
+        }
+    }
     v3d::database::Statement::Step step = rows.step();
     for (; step == v3d::database::Statement::Step::Row; step = rows.step()) {
-        if (auto read = readRow(rows, kinds, loaded, &stacks); !read) {
+        if (auto read = readRow(rows, buffers ? &*buffers : nullptr, kinds, loaded, &stacks); !read) {
             return v3d::type::fail("deformer " + std::to_string(rows.integer(0)) + " of item " + std::to_string(rows.integer(1)) + ": " +
                 read.error().reason);
         }
@@ -356,8 +417,15 @@ bool storeDeformers(Inserts* inserts, const scene::item::Item& item) {
         if (deformer.kind->refers()) {
             payload["item"] = deformer.item;
         }
-        return v3d::database::Binder(&inserts->deformer).integer(deformer.id).integer(item.documentId()).integer(position++).text(deformer.name)
+        if (deformer.kind->wraps()) {
+            payload["binding"] = encoded(deformer.binding);
+        }
+        const bool stored = v3d::database::Binder(&inserts->deformer).integer(deformer.id).integer(item.documentId()).integer(position++).text(deformer.name)
             .text(deformer.kind->name()).integer(deformer.on ? 1 : 0).integer(store::Scene::DEFORMER_VERSION).text(boost::json::serialize(payload)).run();
+        return stored && std::ranges::all_of(blobsOf(deformer.binding), [&](const Buffer& buffer) {
+            return v3d::database::Binder(&inserts->deformerBuffer).integer(deformer.id).text(buffer.role).integer(static_cast<std::int64_t>(buffer.count))
+                .blob(buffer.data).run();
+        });
     });
 }
 

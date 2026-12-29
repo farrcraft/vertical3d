@@ -142,6 +142,9 @@ that section to its version, and the section becomes the release's notes.
   by trilinear or B-spline interpolation. Its points are picked, moved and keyed. Create > Lattice,
   Modify > Lattice and the `lattice.*` commands make and change one, and an export bakes what it
   does. An older build does not open a scene that holds one.
+- A mesh in the editor can wrap another, and follows its surface as that mesh moves and deforms.
+  `wrap.bind()` binds it from a script, and Modify > Wrap > Bind Again binds it again. An edit
+  that changes either mesh's vertices or faces names the wraps to bind again.
 - A RIB `Curves` request can ask moya for round curves, with
   `"constant string profile" ["round"]`. A request that names no profile still makes flat ones.
 
@@ -168,7 +171,7 @@ that section to its version, and the section becomes the release's notes.
   deformers that were baked.
 - A USD object with shape keys from Blender imports as one object, where it came as a group, a mesh
   and a skeleton.
-- Scene documents are at schema version 9. An older document is read, and migrated on its first
+- Scene documents are at schema version 10. An older document is read, and migrated on its first
   write.
 - `animation::rig::Pose::Slot::deforms` holds the deform weights of each mesh a slot's clips bend,
   by the mesh's index in the rig's attachments. It replaces `deformed` and `deform`. A fade

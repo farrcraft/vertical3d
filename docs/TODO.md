@@ -101,6 +101,10 @@ and reports that moya, the importers and the exporters collect, by
 many, so change each with its test. `scripts/prose.ts` reads only the messages passed to a logging
 call. Have it read these too once they are rewritten.
 
+[] **Two classes find the nearest place on a mesh.** `api/brep/weight/internal/Surface` and the
+editor's `scene/deform/wrap/Nearest` each do it with a tree of boxes. Make one public class in
+`api/brep`, and use it in both.
+
 ## Animation
 
 [] **A model loaded by path loses its events.** `MeshRegistry` keeps a model's skeleton and clips

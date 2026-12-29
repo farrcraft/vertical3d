@@ -91,9 +91,10 @@ class Scene final {
      * geometry tables, so each mesh they hold keeps its geometry in its own row. Versions 1 to 6
      * have no materials table, so they hold no material. Versions 1 to 7 have no deformers table,
      * so no mesh they hold is deformed. Versions 1 to 8 have no images, slots, attachments or skins
-     * table, so they hold no figure.
+     * table, so they hold no figure. Versions 1 to 9 have no deformer_buffers table, so no mesh
+     * they hold is bound to another.
      **/
-    static constexpr std::int32_t SCHEMA_VERSION = 9;
+    static constexpr std::int32_t SCHEMA_VERSION = 10;
 
     /**
      * The version of a curve's keys, which a curve's row stores beside them.
@@ -212,10 +213,11 @@ class Scene final {
      * The tables of a scene document at SCHEMA_VERSION.
      *
      * An item's kind is not checked by the table, so a new kind needs no new schema. Its payload
-     * must be JSON. A buffer belongs to one item and goes when the item does, and a geometry's
-     * buffer belongs to one geometry in the same way. A parent is checked when a write commits
-     * rather than row by row, because a changed row is deleted and written again while its
-     * children still name it. A mesh's payload names its geometry, which no table can check.
+     * must be JSON. A buffer belongs to one item and goes when the item does. A geometry's buffer
+     * belongs to one geometry in the same way, and a deformer's to one deformer. A parent is
+     * checked when a write commits rather than row by row, because a changed row is deleted and
+     * written again while its children still name it. A mesh's payload names its geometry, which no
+     * table can check.
      **/
     static constexpr const char* SCHEMA =
         "CREATE TABLE meta ("
@@ -270,6 +272,12 @@ class Scene final {
         "  enabled INTEGER NOT NULL CHECK (enabled IN (0, 1)),"
         "  type_version INTEGER NOT NULL,"
         "  payload TEXT NOT NULL CHECK (json_valid(payload))) STRICT;"
+        "CREATE TABLE deformer_buffers ("
+        "  deformer INTEGER NOT NULL REFERENCES deformers(id) ON DELETE CASCADE,"
+        "  role TEXT NOT NULL,"
+        "  count INTEGER NOT NULL CHECK (count >= 0),"
+        "  data BLOB NOT NULL,"
+        "  PRIMARY KEY (deformer, role)) STRICT;"
         "CREATE TABLE images ("
         "  id TEXT PRIMARY KEY NOT NULL,"
         "  name TEXT NOT NULL,"

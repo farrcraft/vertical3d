@@ -17,6 +17,7 @@
 #include <vertical3d/src/scene/deform/Split.h>
 #include <vertical3d/src/scene/deform/Stack.h>
 #include <vertical3d/src/scene/deform/Targets.h>
+#include <vertical3d/src/scene/deform/wrap/Fitting.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -107,7 +108,8 @@ deform::Stack working(const Scene& scene, const item::Mesh& mesh) {
         const bool loose = deformer.kind->binds() && bindsOf(documents, *mesh.geometry(), deformer.skinning).empty();
         const bool aimless = deformer.kind->blends() && deform::targetNamed(mesh.geometry()->attributes(), deformer.target) == nullptr;
         const bool idle = deformer.kind->refers() && !documents.contains(deformer.item);
-        if (loose || aimless || idle) {
+        const bool unbound = deformer.kind->wraps() && (!deformer.binding || !deform::wrap::fitting(scene, mesh, deformer));
+        if (loose || aimless || idle || unbound) {
             made.enable(deformer.id, false);
         }
     }

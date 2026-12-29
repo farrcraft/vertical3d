@@ -133,6 +133,7 @@ changes to the Vertex mask, and selects the points of the selected mesh that are
 | Lattice > Fit Round Meshes | | Puts a lattice round the selected meshes, and has each bend by it |
 | Lattice > Bend by Lattice | | Has the selected mesh bend by the selected lattice |
 | Lattice > Add Points | | Gives the selected lattice one more point along each axis |
+| Wrap > Bind Again | | Binds the selected mesh again to the mesh it wraps, as both show now |
 | Figure Slot > Add | | Adds an empty slot to the selected 2D joint, in front of the figure's others |
 | Figure Slot > Duplicate | | Copies the chosen slot and its parts, directly in front of it |
 | Figure Slot > Remove | | Removes the chosen slot and its parts |
