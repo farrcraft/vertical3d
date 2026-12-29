@@ -207,6 +207,8 @@ that section to its version, and the section becomes the release's notes.
   up the event a `Fired` notice names without reading the file again.
 - With auto key on in the editor, setting a number back to the value its item holds keys that
   value. It keyed the curve's value before.
+- `moya.exe` keeps the hard edges of a USD mesh that a skeleton or a blend shape bends. Setting
+  `USDSKELIMAGING_ENABLE_NORMAL_COMPUTATIONS` to 0 renders it smooth, as before.
 
 ## [0.3.0] - 2026-12-23
 

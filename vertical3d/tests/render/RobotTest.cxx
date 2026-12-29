@@ -37,7 +37,6 @@
 #include <OpenEXR/ImfInputFile.h>
 #include <OpenEXR/ImfStringAttribute.h>
 
-#include <cstdlib>
 #include <expected>
 #include <fstream>
 #include <ios>
@@ -200,26 +199,9 @@ boost::filesystem::path sampled(const Robot& robot) {
     return stage;
 }
 
-/**
- * Render a frame of the robot's USD export by moya.exe.
- *
- * The head's flat faces share points, and its face is a blend shape. OpenUSD takes the normals
- * from a mesh it deforms, which would shade the head smooth, unless it is asked in the
- * environment to deform them too.
- **/
+/** Render a frame of the robot's USD export by moya.exe. **/
 film::Snapshot runUsd(const Robot& robot, int frame) {
-    constexpr const char* NORMALS = "USDSKELIMAGING_ENABLE_NORMAL_COMPUTATIONS";
-    const boost::filesystem::path stage = sampled(robot);
-#ifdef _WIN32
-    BOOST_REQUIRE_EQUAL(_putenv_s(NORMALS, "1"), 0);
-    const film::Snapshot picture = run(stage, { "--frame", std::to_string(frame) });
-    BOOST_REQUIRE_EQUAL(_putenv_s(NORMALS, ""), 0);
-#else
-    BOOST_REQUIRE_EQUAL(setenv(NORMALS, "1", 1), 0);
-    const film::Snapshot picture = run(stage, { "--frame", std::to_string(frame) });
-    BOOST_REQUIRE_EQUAL(unsetenv(NORMALS), 0);
-#endif
-    return picture;
+    return run(sampled(robot), { "--frame", std::to_string(frame) });
 }
 
 BOOST_AUTO_TEST_SUITE(robot_test)

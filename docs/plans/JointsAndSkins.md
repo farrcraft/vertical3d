@@ -1224,8 +1224,8 @@ the same stage baked by `BakeSkinning`. One case runs the delegate in the Blende
   whose faces share points loses its hardness. With `USDSKELIMAGING_ENABLE_NORMAL_COMPUTATIONS` at 1
   before OpenUSD loads its plugins, OpenUSD skins the mesh's own normals and the delegate takes
   them.
-* **For step 18**: the cat's render in moya loses its hard edges unless that variable is set.
-  moya.exe could set it for itself in `moya/Stage.cxx`, before it makes the stage's scene index.
+* **For step 18**: `moya.exe` sets that variable for itself, so the cat's render keeps its hard
+  edges.
 * **For step 19**: `docs/manual/moya/Blender.md` says either export method renders the same
   picture. An armature exported by USD has smooth normals, so its hard edges differ.
 * **Left**: nothing. The `verify` objects of the changed sources are clean.

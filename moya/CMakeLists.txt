@@ -9,14 +9,14 @@ if(V3D_BUILD_TESTS)
 	add_subdirectory("tests")
 endif()
 
-add_executable(moya "moya.cxx" "Ending.h" "Ending.cxx" "Stage.h" "Stage.cxx" "StageHost.h" "StageHost.cxx")
+add_executable(moya "moya.cxx" "Ending.h" "Ending.cxx" "Hushed.h" "Hushed.cxx" "SkinnedNormals.h" "SkinnedNormals.cxx" "Stage.h" "Stage.cxx" "StageHost.h" "StageHost.cxx")
 
 # PRIVATE: moya renders a USD file as a Hydra host. It opens the stage through usd, sdf and tf,
 # chooses its settings prim and camera through usdRender and usdGeom, and makes its scene index
 # through usdImaging, with the scene globals of hdsi. It registers hdMoya through plug, found
 # beside itself through Boost.Filesystem, and drives hd's render index and render pass, framed
-# through cameraUtil and gf, with values of vt. It limits oneTBB's threads to --threads through
-# TBB::tbb.
+# through cameraUtil and gf, with values of vt. It sets what OpenUSD reads from the environment
+# through arch. It limits oneTBB's threads to --threads through TBB::tbb.
 target_link_libraries(moya
 	PRIVATE
 	v3dlib_moya
@@ -28,7 +28,7 @@ target_link_libraries(moya
 	Boost::filesystem
 	Boost::program_options
 	TBB::tbb
-	cameraUtil gf hd hdsi plug sdf tf usd usdGeom usdImaging usdRender vt
+	arch cameraUtil gf hd hdsi plug sdf tf usd usdGeom usdImaging usdRender vt
 )
 target_compile_definitions(moya PRIVATE ${V3D_MOYA_HYDRA_DEFINITIONS})
 target_compile_options(moya PRIVATE ${V3D_MOYA_HYDRA_OPTIONS})

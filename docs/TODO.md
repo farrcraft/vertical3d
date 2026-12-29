@@ -304,11 +304,6 @@ product writes. The products need reading at each frame, as UsdRender lets `prod
 scene index names those primvars with no value, so a stage of many meshes fills the log. A
 primvar with no value needs leaving out without a warning.
 
-[] **A USD mesh with a blend shape loses its hard edges in moya.** When its flat faces share
-points, moya shades it smooth unless `USDSKELIMAGING_ENABLE_NORMAL_COMPUTATIONS=1` is set. The
-robot example's head shows it. Both USD render cases in `vertical3d/tests/render/RobotTest.cxx`
-set the variable, so they do not catch it. `moya.exe` could set it itself.
-
 [] **A hair is darker than its model.** One wide `ND_chiang_hair_bsdf` fibre with an absorption of
 0.5, under a uniform dome, returns about 0.17 of the light at its centre line when round and 0.24
 when flat. A single scattering by the model gives about 0.39 by hand. The likely cause, which

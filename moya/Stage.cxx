@@ -62,6 +62,7 @@
 
 #include <glm/vec2.hpp>
 
+#include "SkinnedNormals.h"
 #include "StageHost.h"
 
 namespace v3d::moya {
@@ -362,6 +363,8 @@ int renderStage(const StageRender & render, const boost::shared_ptr<v3d::log::Lo
         return EXIT_FAILURE;
     }
 
+    // the delegate and the scene index each load OpenUSD's plugins
+    skinNormals();
     const std::string plugins = (executableDirectory() / "hdMoya/").generic_string();
     PXR_NS::PlugRegistry::GetInstance().RegisterPlugins(plugins);
     // a batch render: no one sees the coarse pictures, so none are made

@@ -78,6 +78,9 @@ bool isStage(const std::string & file);
  * output writes its beauty to the file named, or else to the USD file's name with `.exr`. When more
  * than one frame is rendered, each frame's file has the frame number before its extension.
  *
+ * **A mesh a skeleton or a blend shape bends** keeps the normals it was given, and its hard
+ * edges, as skinNormals() says.
+ *
  * **The hit view** is written in place of rendering, through `moya:hits`, to the file named or
  * else to `hits.exr`, numbered as an output is.
  *

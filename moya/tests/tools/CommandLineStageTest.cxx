@@ -7,6 +7,8 @@
 #include <moya/tests/support/Traced.h>
 #include <moya/tests/tools/Commands.h>
 
+#include <cstddef>
+#include <cstdlib>
 #include <fstream>
 #include <ios>
 #include <iterator>
@@ -40,6 +42,98 @@ def DistantLight "sun" {
     float inputs:intensity = 1
 }
 )";
+
+/**
+ * A stage of two flat quads that meet in a ridge and share its points, each with normals of its
+ * own. A blend shape lifts the ridge's lower edge by half a unit from frame 0 to frame 1.
+ **/
+const char * const kBentRidge = R"(def SkelRoot "Rig" (
+    prepend apiSchemas = ["SkelBindingAPI"]
+) {
+    rel skel:skeleton = </Rig/Bones>
+    rel skel:animationSource = </Rig/Bones/Play>
+    def Skeleton "Bones" {
+        uniform token[] joints = ["root"]
+        uniform matrix4d[] bindTransforms = [((1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1))]
+        uniform matrix4d[] restTransforms = [((1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1))]
+        def SkelAnimation "Play" {
+            uniform token[] joints = ["root"]
+            float3[] translations = [(0, 0, 0)]
+            quatf[] rotations = [(1, 0, 0, 0)]
+            half3[] scales = [(1, 1, 1)]
+            uniform token[] blendShapes = ["squint"]
+            float[] blendShapeWeights.timeSamples = { 0: [0], 1: [1] }
+        }
+    }
+    def Mesh "ridge" (
+        prepend apiSchemas = ["SkelBindingAPI"]
+    ) {
+        uniform token subdivisionScheme = "none"
+        uniform bool doubleSided = 1
+        point3f[] points = [(-2, -1.5, 0), (0, -1.5, 2), (2, -1.5, 0), (-2, 1.5, 0), (0, 1.5, 2), (2, 1.5, 0)]
+        int[] faceVertexCounts = [4, 4]
+        int[] faceVertexIndices = [0, 1, 4, 3, 1, 2, 5, 4]
+        normal3f[] normals = [(-0.70710677, 0, 0.70710677), (-0.70710677, 0, 0.70710677), (-0.70710677, 0, 0.70710677), (-0.70710677, 0, 0.70710677), (0.70710677, 0, 0.70710677), (0.70710677, 0, 0.70710677), (0.70710677, 0, 0.70710677), (0.70710677, 0, 0.70710677)] (
+            interpolation = "faceVarying"
+        )
+        color3f[] primvars:displayColor = [(0.6, 0.6, 0.6)]
+        uniform token[] skel:blendShapes = ["squint"]
+        rel skel:blendShapeTargets = </Rig/ridge/squint>
+        def BlendShape "squint" {
+            uniform vector3f[] offsets = [(0, 0.5, 0), (0, 0.5, 0), (0, 0.5, 0)]
+            uniform int[] pointIndices = [0, 1, 2]
+        }
+    }
+}
+)";
+
+/**
+ * An environment variable set for the programs started while this lives. An empty value unsets it.
+ **/
+class Variable {
+ public:
+    Variable(const char * name, const std::string & value) : name_(name) {
+#ifdef _WIN32
+        char * held = nullptr;
+        std::size_t length = 0;
+        if (_dupenv_s(&held, &length, name) == 0 && held != nullptr) {
+            held_ = held;
+            std::free(held);  // NOLINT(cppcoreguidelines-no-malloc, cppcoreguidelines-owning-memory)
+        }
+#else
+        // NOLINTNEXTLINE(concurrency-mt-unsafe) - no other thread writes the environment
+        if (const char * const held = std::getenv(name)) {
+            held_ = held;
+        }
+#endif
+        set(value);
+    }
+
+    Variable(const Variable &) = delete;
+    Variable & operator=(const Variable &) = delete;
+    Variable(Variable &&) = delete;
+    Variable & operator=(Variable &&) = delete;
+
+    ~Variable() {
+        set(held_);
+    }
+
+ private:
+    void set(const std::string & value) const {
+#ifdef _WIN32
+        static_cast<void>(_putenv_s(name_, value.c_str()));
+#else
+        if (value.empty()) {
+            static_cast<void>(unsetenv(name_));
+        } else {
+            static_cast<void>(setenv(name_, value.c_str(), 1));
+        }
+#endif
+    }
+
+    const char * name_;
+    std::string held_;
+};
 
 /** Whether a run printed a text, with what it printed as the message of a failed check. **/
 void printedIn(const Run & run, const std::string & text) {
@@ -117,6 +211,44 @@ BOOST_AUTO_TEST_CASE(moya_command_line_runs_through_a_link_test) {
     boost::filesystem::remove_all(directory, ignored);
 }
 #endif
+
+// a mesh a blend shape bends keeps the normals it was given, so an edge between two flat faces that
+// share its points stays hard. The user sets nothing for it, and is told of no variable they did
+// not set. A variable the user has set wins over moya's
+BOOST_AUTO_TEST_CASE(moya_command_line_keeps_the_hard_edges_of_a_bent_mesh_test) {
+    const char * const variable = "USDSKELIMAGING_ENABLE_NORMAL_COMPUTATIONS";
+    const boost::filesystem::path stage = stageOf("bent", kBentRidge);
+    const std::string arguments = "--file \"" + stage.string() + "\" --frame 1 --scene";
+    const std::string hard = "    N normal[8] facevarying = (-0.707107, 0, 0.707107) (-0.707107, 0, 0.707107) (-0.707107, 0, 0.707107) "
+        "(-0.707107, 0, 0.707107) (0.707107, 0, 0.707107) (0.707107, 0, 0.707107) (0.707107, 0, 0.707107) (0.707107, 0, 0.707107)\n";
+    const std::string mesh = "mesh \"/Rig/ridge\"";
+    {
+        const Variable unset(variable, "");
+        const Run run = moya(arguments);
+        BOOST_TEST(run.succeeded, run.printed);
+        const std::string ridge = parametersIn(run.printed, mesh);
+        BOOST_TEST(ridge.find(hard) != std::string::npos, ridge);
+        // the shape has moved the ridge's lower edge up from -1.5
+        BOOST_TEST(ridge.find("    P point[6] = (-2, -1, 0) (0, -1, 2) (2, -1, 0) ") != std::string::npos, ridge);
+        BOOST_TEST(run.printed.find(variable) == std::string::npos, run.printed);
+    }
+    {
+        const Variable off(variable, "0");
+        const Run run = moya(arguments);
+        BOOST_TEST(run.succeeded, run.printed);
+        const std::string ridge = parametersIn(run.printed, mesh);
+        BOOST_TEST(ridge.find("    N normal[6] vertex = ") != std::string::npos, ridge);
+    }
+    {
+        const Variable on(variable, "1");
+        const Run run = moya(arguments);
+        BOOST_TEST(run.succeeded, run.printed);
+        const std::string ridge = parametersIn(run.printed, mesh);
+        BOOST_TEST(ridge.find(hard) != std::string::npos, ridge);
+    }
+    boost::system::error_code ignored;
+    boost::filesystem::remove(stage, ignored);
+}
 
 // a stage that cannot be opened fails with OpenUSD's reason
 BOOST_AUTO_TEST_CASE(moya_command_line_fails_on_a_stage_it_cannot_open_test) {

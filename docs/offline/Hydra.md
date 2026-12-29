@@ -332,15 +332,21 @@ reads it.
 - **A character that moves is sampled over the shutter.** The points are read at each time the
   animation, the skeleton's place or the prim's own transform gives, as
   [the section on motion](#motion-over-the-shutter) says.
-- **A skinned mesh of flat faces has smooth normals.** OpenUSD takes away the normals of a prim it
-  skins. The delegate gives the mesh a normal at each point, the mean of the normals of the faces
-  about it, weighted by area and found from the bent points. It does so whether or not the mesh had
-  normals, so a hard edge between two faces that share points renders smooth. A mesh keeps an edge
-  hard when its faces there have points of their own, or when it is a subdivision surface with a
-  crease.
+- **A skinned mesh of flat faces has smooth normals, unless OpenUSD is asked to skin its own.** By
+  default OpenUSD takes away the normals of a prim it skins. The delegate then gives the mesh a
+  normal at each point, the mean of the normals of the faces about it, weighted by area and found
+  from the bent points. It does so whether or not the mesh had normals, so a hard edge between two
+  faces that share points renders smooth. A mesh keeps an edge hard when its faces there have points
+  of their own, or when it is a subdivision surface with a crease.
 - **OpenUSD skins a mesh's own normals when
   `USDSKELIMAGING_ENABLE_NORMAL_COMPUTATIONS` is 1** in the environment the host starts in. The
   delegate then takes those normals, hard edges included, and finds none itself for that mesh.
+- **moya.exe sets that variable for itself**, so it renders a bent mesh with the hard edges it was
+  given. A value the user has set wins, so 0 renders the mesh smooth. moya sets it before it makes
+  the stage's scene index, since OpenUSD reads it once, as it loads its plugin for skeletons.
+  OpenUSD would warn on stderr that the variable is not at its default, and moya drops the warning
+  for the value it set itself. The delegate never sets it: in another host, such as Blender, the
+  variable is the host's to set.
 - **`HD_ENABLE_DEFERRED_SKINNING` has to stay off**, as it is by default. It leaves the skinning to
   the renderer, and moya has none, so each prim would render at rest.
 - **An edit of an animation, a skeleton or a blend shape reaches a render in progress.** OpenUSD
@@ -914,27 +920,27 @@ Background: [ADR-0280](../adr/offline/0280-offline-the-hydra-delegate-is-built-f
   the same samples. `make_blender_scene.py` makes both files in Blender.
 - **moya's command line cases render stages through moya.exe**, in `v3dtest_moya`. They render an
   empty stage, a stage that cannot be opened, and each choice of the settings prim and the camera.
-  They render a range of frames, and the settings prim's framing. One case describes a USD camera
-  and a RIB file of the same camera, and holds their `camera` objects' parameters to each other.
-  Another holds a USD mesh and subdivision surface to a RIB file's `PointsPolygons` and
-  `SubdivisionMesh`, which an `identifier` attribute names by the prim's path. It holds their
-  instances to each other too, but for the RIB file's default material. A third holds USD curves
-  with normals, points and a sphere to a RIB file's `Curves`, `Points` and `Sphere`. A fourth
-  holds a USD point instancer's instances and its prototype's sphere to a RIB file's
-  `ObjectInstance`s and the `Sphere` of its `ObjectBegin`. A fifth holds a USD material of an
-  image that feeds OpenPBR's base colour to a RIB file's `Pattern` and `Bxdf`, whose handles are
+  They render a range of frames, and the settings prim's framing. They hold a mesh a blend shape
+  bends to the hard edges it was given, and moya to the user's own value of the variable that keeps
+  them. One case describes a USD camera and a RIB file of the same camera, and holds their `camera`
+  objects' parameters to each other. Another holds a USD mesh and subdivision surface to a RIB
+  file's `PointsPolygons` and `SubdivisionMesh`, which an `identifier` attribute names by the
+  prim's path. It holds their instances to each other too, but for the RIB file's default material.
+  A third holds USD curves with normals, points and a sphere to a RIB file's `Curves`, `Points` and
+  `Sphere`. A fourth holds a USD point instancer's instances and its prototype's sphere to a RIB
+  file's `ObjectInstance`s and the `Sphere` of its `ObjectBegin`. A fifth holds a USD material of
+  an image that feeds OpenPBR's base colour to a RIB file's `Pattern` and `Bxdf`, whose handles are
   the shader prims' paths. A sixth holds a USD rect light linked to one of two meshes to a RIB
   file's `PxrRectLight`, which `Illuminate` turns off for the other. A seventh holds a USD volume
-  of two OpenVDB fields to a RIB file's `Volume` of the same grids, its fields and its instance.
-  An eighth holds a USD quad under a moving Xform and a deforming USD quad to a RIB file's motion
-  blocks of a `Translate` and of a `Polygon`. A ninth holds a USD product of raw values with
-  their filters, of light path expressions and of a Cryptomatte layer to a RIB file's
-  `DisplayChannel`s, `Display` and `PxrCryptomatte`, their channels and outputs. A tenth renders
-  a stage with `--denoise`, and finds the denoised beauty in the file. Others render a stage on
-  the device `--device`, the settings prim and `--gpu` ask for. They resume a stage from its
-  checkpoint to the same picture, fail on a checkpoint that cannot be read, and write a stage's
-  hit view. One has OpenUSD trace the program, and finds none of the report that OpenUSD's teardown
-  prints.
+  of two OpenVDB fields to a RIB file's `Volume` of the same grids, its fields and its instance. An
+  eighth holds a USD quad under a moving Xform and a deforming USD quad to a RIB file's motion
+  blocks of a `Translate` and of a `Polygon`. A ninth holds a USD product of raw values with their
+  filters, of light path expressions and of a Cryptomatte layer to a RIB file's `DisplayChannel`s,
+  `Display` and `PxrCryptomatte`, their channels and outputs. A tenth renders a stage with
+  `--denoise`, and finds the denoised beauty in the file. Others render a stage on the device
+  `--device`, the settings prim and `--gpu` ask for. They resume a stage from its checkpoint to the
+  same picture, fail on a checkpoint that cannot be read, and write a stage's hit view. One has
+  OpenUSD trace the program, and finds none of the report that OpenUSD's teardown prints.
 - **The reference scenes are written in USD too**, as `<scene>.usda` beside each `.rib` file in
   `moya/tests/data/<group>/`, and a case for each group of scenes in `moya/tests/stages` holds each
   to its RIB file. moya.exe describes both, and the two descriptions agree but for the differences
