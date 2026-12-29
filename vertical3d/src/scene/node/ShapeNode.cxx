@@ -75,11 +75,11 @@ std::vector<deform::Kind::Found> ShapeNode::found(const graph::Reads& reads) con
 graph::Value ShapeNode::compute(const graph::Reads& reads) const {
     const Geometry& authored = reads.get<Geometry>(0);
     if (!deformed_) {
-        return graph::Value::of(authored);
+        return reads.value(0);
     }
     const std::vector<deform::Deformer>& deformers = reads.get<deform::Stack>(1).deformers();
     if (std::ranges::none_of(deformers, &deform::Deformer::on)) {
-        return graph::Value::of(authored);
+        return reads.value(0);
     }
 
     std::vector<glm::vec3> points = deform::pointsOf(*authored);
@@ -98,6 +98,12 @@ graph::Value ShapeNode::compute(const graph::Reads& reads) const {
 
     const Geometry shape = deform::moved(*authored, points);
     return graph::Value::of(shape, deform::bytesOf(*shape));
+}
+
+/**
+ **/
+bool ShapeNode::heavy() const noexcept {
+    return deformed_;
 }
 
 };  // namespace v3d::editor::scene::node

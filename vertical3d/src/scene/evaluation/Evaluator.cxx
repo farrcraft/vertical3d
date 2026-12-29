@@ -24,6 +24,7 @@
 #include <vertical3d/src/scene/node/ShapeNode.h>
 #include <vertical3d/src/scene/node/StackNode.h>
 #include <vertical3d/src/scene/Properties.h>
+#include <vertical3d/src/scene/Timeline.h>
 
 #include "Evaluation.h"
 #include "Placed.h"
@@ -163,6 +164,11 @@ bool same(const v3d::brep::BRep& first, const v3d::brep::BRep& second) {
 }
 
 };  // namespace
+
+/**
+ **/
+Evaluator::Evaluator(std::size_t threads) : graph_(threads) {
+}
 
 /**
  **/
@@ -333,7 +339,9 @@ void Evaluator::updateMesh(const item::Mesh& mesh, Held* held) {
     if (held->geometry != mesh.geometry() || held->changes != mesh.geometry()->changes()) {
         held->geometry = mesh.geometry();
         held->changes = mesh.geometry()->changes();
-        graph_.set({ .item = mesh.id(), .value = node::ShapeNode::AUTHORED }, graph::Value::of(held->geometry));
+        graph_.set({ .item = mesh.id(), .value = node::ShapeNode::AUTHORED }, graph::Value::live(held->geometry, [geometry = held->geometry]() {
+            return graph::Value::of(node::ShapeNode::Geometry(boost::make_shared<v3d::brep::BRep>(*geometry)));
+        }));
     }
     if (!fresh && held->stack == mesh.deformers()) {
         return;
@@ -488,11 +496,27 @@ void Evaluator::sort() {
             putDeformers(id, &held);
         }
     }
+    moving_.clear();
     for (auto& [id, held] : held_) {
         held.moving = false;
         for (const char* value : { node::PoseNode::OUTPUT, node::PlacedNode::OUTPUT, node::StackNode::OUTPUT, node::ShapeNode::OUTPUT }) {
             held.moving = held.moving || graph_.timed({ .item = id, .value = value });
         }
+        if (held.moving) {
+            name(id, held, &moving_);
+        }
+    }
+}
+
+/**
+ **/
+void Evaluator::name(unsigned int id, const Held& held, std::vector<graph::Name>* names) {
+    names->push_back({ .item = id, .value = node::PoseNode::OUTPUT });
+    names->push_back({ .item = id, .value = node::PlacedNode::OUTPUT });
+    // a mesh with no deformers shows the geometry it holds, which needs no computing
+    if (!held.stack.empty()) {
+        names->push_back({ .item = id, .value = node::StackNode::OUTPUT });
+        names->push_back({ .item = id, .value = node::ShapeNode::OUTPUT });
     }
 }
 
@@ -505,21 +529,14 @@ Evaluation Evaluator::evaluate(float frame, Edits edits) {
     if (changed) {
         sort();
     }
-    std::vector<graph::Name> wanted;
-    for (const auto& [id, held] : held_) {
-        if (!held.moving && !changed) {
-            continue;
-        }
-        wanted.push_back({ .item = id, .value = node::PoseNode::OUTPUT });
-        wanted.push_back({ .item = id, .value = node::PlacedNode::OUTPUT });
-        // a mesh with no deformers shows the geometry it holds, which needs no computing
-        if (!held.stack.empty()) {
-            wanted.push_back({ .item = id, .value = node::StackNode::OUTPUT });
-            wanted.push_back({ .item = id, .value = node::ShapeNode::OUTPUT });
+    std::vector<graph::Name> every;
+    if (changed) {
+        for (const auto& [id, held] : held_) {
+            name(id, held, &every);
         }
     }
     const std::vector<graph::Value> values =
-        graph_.evaluate(wanted, frame, edits == Edits::Shown ? graph::Graph::Overlays::Read : graph::Graph::Overlays::Ignored);
+        graph_.evaluate(changed ? every : moving_, frame, edits == Edits::Shown ? graph::Graph::Overlays::Read : graph::Graph::Overlays::Ignored);
 
     const boost::shared_ptr<Evaluation> resting = changed ? boost::make_shared<Evaluation>() : boost::shared_ptr<Evaluation>();
     Evaluation moving(changed ? boost::shared_ptr<const Evaluation>(resting) : resting_);
@@ -546,6 +563,33 @@ Evaluation Evaluator::evaluate(float frame, Edits edits) {
         rested_ = graph_.changes();
     }
     return moving;
+}
+
+/**
+ **/
+void Evaluator::ahead(const Timeline& timeline) {
+    if (!resting_ || rested_ != graph_.changes() || moving_.empty()) {
+        return;
+    }
+    const int span = timeline.end - timeline.start + 1;
+    std::vector<float> frames;
+    frames.reserve(static_cast<std::size_t>(span));
+    for (int after = 1; after < span; ++after) {
+        frames.push_back(static_cast<float>(timeline.start + ((timeline.frame - timeline.start + after) % span)));
+    }
+    graph_.ahead(moving_, frames);
+}
+
+/**
+ **/
+void Evaluator::collect() {
+    graph_.collect();
+}
+
+/**
+ **/
+std::size_t Evaluator::begun() const noexcept {
+    return graph_.begun();
 }
 
 /**

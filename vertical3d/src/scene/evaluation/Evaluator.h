@@ -10,10 +10,12 @@
 #include <vertical3d/src/scene/deform/Stack.h>
 #include <vertical3d/src/scene/graph/Graph.h>
 #include <vertical3d/src/scene/graph/Name.h>
+#include <vertical3d/src/scene/graph/Pool.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/node/ShapeNode.h>
 #include <vertical3d/src/scene/Properties.h>
+#include <vertical3d/src/scene/Timeline.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -51,6 +53,10 @@ namespace v3d::editor::scene::evaluation {
  * computes nothing. A change drops those it reaches, at every frame. An item no curve reaches has
  * one result for every frame.
  *
+ * Items that do not depend on each other are evaluated at once, on threads of the evaluator's own.
+ * What they show is the same however many there are. ahead() has them evaluate the frames that play
+ * next while the scene is drawn and edited.
+ *
  * A pending edit is laid over the item's own values, for the evaluations that show edits. It drops
  * no result of the others.
  *
@@ -69,6 +75,12 @@ class Evaluator final {
      * Whether an evaluation shows the pending edits over their curves.
      **/
     enum class Edits : std::uint8_t { LeftOut, Shown };
+
+    /**
+     * @param threads how many threads it has, beside the one that calls. With 0, ahead() evaluates
+     *        nothing
+     **/
+    explicit Evaluator(std::size_t threads = graph::Pool::spare());
 
     /**
      * Hold an item, with no parent and no curves. An item already held is left as it is.
@@ -123,6 +135,25 @@ class Evaluator final {
      * @throws std::invalid_argument when the frame is not finite
      **/
     Evaluation evaluate(float frame, Edits edits = Edits::Shown);
+
+    /**
+     * Have the frames after a timeline's current one evaluated on the evaluator's threads, without
+     * the pending edits, and return at once. After the last frame of the range comes the first. It
+     * is called for each step of playback, and does nothing until the scene has been evaluated
+     * since its last change.
+     **/
+    void ahead(const Timeline& timeline);
+
+    /**
+     * Keep the results of the frames that ahead() began and that have ended. evaluate() and ahead()
+     * do so too.
+     **/
+    void collect();
+
+    /**
+     * @return how many of the frames ahead() began have not been collected
+     **/
+    std::size_t begun() const noexcept;
 
     /**
      * @return the frames whose every result is kept without the pending edits, rising. There is
@@ -193,6 +224,11 @@ class Evaluator final {
     void sort();
 
     /**
+     * Add the names of an item's results that an evaluation reads.
+     **/
+    static void name(unsigned int id, const Held& held, std::vector<graph::Name>* names);
+
+    /**
      * Record which other items the deformers of an item refer to.
      **/
     void refer(unsigned int id, Held* held, const std::set<std::int64_t>& to);
@@ -228,6 +264,8 @@ class Evaluator final {
     // counted when it was found
     boost::shared_ptr<const Evaluation> resting_;
     std::uint64_t rested_ = 0;
+    // the results of the items that do depend on it, found at the same time
+    std::vector<graph::Name> moving_;
 };
 
 };  // namespace v3d::editor::scene::evaluation

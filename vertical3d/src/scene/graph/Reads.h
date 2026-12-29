@@ -25,7 +25,7 @@ class Reads final {
      *        for one that is absent
      * @param frame the frame being computed
      **/
-    Reads(const Declaration& declaration, const std::vector<std::optional<Value>>& values, float frame);
+    Reads(const Declaration& declaration, std::vector<std::optional<Value>> values, float frame);
 
     /**
      * @return whether a declared input has a value. Only an input at an earlier time can be absent
@@ -44,14 +44,18 @@ class Reads final {
     }
 
     /**
+     * @return a declared input as the graph holds it, for a node that hands it on
+     * @throws std::out_of_range and std::logic_error as get() does
+     **/
+    const Value& value(std::size_t input) const;
+
+    /**
      * @return the frame being computed
      * @throws std::logic_error when the node did not declare that it reads the frame
      **/
     float frame() const;
 
  private:
-    const Value& value(std::size_t input) const;
-
     const Declaration& declaration_;
     std::vector<std::optional<Value>> values_;
     float frame_;

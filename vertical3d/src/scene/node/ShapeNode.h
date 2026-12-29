@@ -62,6 +62,11 @@ class ShapeNode final : public graph::Node {
 
     graph::Value compute(const graph::Reads& reads) const override;
 
+    /**
+     * @return whether the item has deformers, which visit every point
+     **/
+    bool heavy() const noexcept override;
+
  private:
     static graph::Declaration declare(unsigned int id, bool deformed, const Sources& sources);
 

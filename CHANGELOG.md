@@ -138,6 +138,8 @@ that section to its version, and the section becomes the release's notes.
   before.
 - The editor keeps the frames it has evaluated, so a range that is played again computes nothing. A
   strip along the bottom of the timeline's ruler shows which frames are kept.
+- The editor evaluates a scene on several threads, and the frames after the current one while the
+  timeline plays.
 - The editor's views, picking, renders, RIB export and batches show a mesh as its deformers leave
   it. While a deformed mesh's parts are picked, they are drawn and moved where the mesh itself holds
   them.

@@ -186,6 +186,13 @@ The results of each frame evaluated are kept, so playing a range again computes 
 - **An item no curve reaches has one result**, which every frame shows.
 - **What is kept has a bound** of a gigabyte. Past it, the frames shown longest ago go first. The
   frame shown last stays, however much it takes.
+- **The frames after the current one are evaluated while the scene plays.** `Playback` calls
+  `Scene::ahead()` for each step. The scene then evaluates the next frames on threads of its own,
+  and goes round from the last frame of the range to the first. It goes as far ahead as a quarter of
+  the bound has room for. A pending edit is left out of them.
+- **An edit does not wait for a frame ahead.** A frame is evaluated from a copy of what it needs, so
+  an edit neither stops for it nor changes it halfway. The results the edit reaches are dropped
+  when the frame ends.
 - **`Scene::keptFrames()` gives the frames that would compute nothing.** It takes in every edit made
   so far, evaluated or not. A frame that has lost any of its results is not one. There is none when
   no curve drives anything.

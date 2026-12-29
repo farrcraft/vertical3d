@@ -97,6 +97,7 @@ class Kind {
 
     /**
      * Move the points of a mesh. What they become depends on what is given and on nothing else.
+     * It is called on several threads at once, so a kind holds nothing that a call changes.
      *
      * @param points one for each vertex, in the vertices' order, as the deformers before this one
      *        left them. A deformer makes no point and removes none

@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <expected>
 #include <functional>
 #include <iterator>
@@ -27,10 +28,12 @@
 #include "Input.h"
 #include "Name.h"
 #include "Node.h"
-#include "Reads.h"
+#include "Pool.h"
 #include "Value.h"
+#include "Work.h"
 
 #include <boost/container_hash/hash.hpp>
+#include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 
 namespace v3d::editor::scene::graph {
@@ -43,6 +46,19 @@ std::size_t Graph::Moment::Hash::operator()(const Moment& moment) const noexcept
     boost::hash_combine(seed, moment.time.frame);
     boost::hash_combine(seed, moment.time.overlaid);
     return seed;
+}
+
+/**
+ **/
+Graph::Graph(std::size_t threads) : pool_(threads) {
+}
+
+/**
+ **/
+Graph::~Graph() {
+    for (const Flight& flight : flights_) {
+        flight.work->stop();
+    }
 }
 
 /**
@@ -180,33 +196,103 @@ std::vector<Value> Graph::evaluate(const std::vector<Name>& wanted, float frame,
     if (!std::isfinite(frame)) {
         throw std::invalid_argument("a graph was evaluated at a frame that is not finite");
     }
+    for (const Flight& flight : flights_) {
+        if (current(flight, frame)) {
+            flight.work->finish(&pool_);
+        }
+    }
+    collect();
+
     std::vector<Moment> moments;
     moments.reserve(wanted.size());
     for (const Name& name : wanted) {
         moments.push_back(moment(name, { .frame = frame, .overlaid = overlays == Overlays::Read }, nullptr));
     }
-
-    Plan todo = plan(moments, frame);
-    for (const Moment& each : todo.order) {
-        todo.found.emplace(each, compute(each, todo.found));
-        if (!todo.unread.empty()) {
-            release(each, &todo);
-        }
+    const Plan todo = plan(moments, frame, Runs::Now);
+    todo.work->finish(&pool_);
+    if (const std::exception_ptr failure = todo.work->failure()) {
+        std::rethrow_exception(failure);
     }
     // no node is left to throw, so the results are kept together or not at all
     keep(todo);
     computed_.clear();
     computed_.reserve(todo.order.size());
-    for (const Moment& each : todo.order) {
-        computed_.push_back(each.entry->node->declaration().output);
+    for (const Plan::At& each : todo.order) {
+        computed_.push_back(each.moment.entry->node->declaration().output);
     }
 
     std::vector<Value> values;
     values.reserve(moments.size());
     for (const Moment& each : moments) {
-        values.push_back(read(each, todo.found));
+        const Value* const same = constant(each);
+        values.push_back(same == nullptr ? *todo.work->value(todo.places.at(each)) : *same);
     }
     return values;
+}
+
+/**
+ **/
+void Graph::ahead(const std::vector<Name>& wanted, const std::vector<float>& frames) {
+    collect();
+    if (failed_ == changes_) {
+        return;
+    }
+    const std::vector<float> kept = this->frames();
+    const std::size_t each = cache_.frameBytes();
+    const std::size_t room = each == 0 ? frames.size() : std::min(cache_.bound() / AHEAD / each, frames.size());
+    std::size_t begins = 0;
+    for (std::size_t at = 0; at < room && begins < BEGINS && flights_.size() < pool_.threads(); ++at) {
+        const float frame = frames[at];
+        const bool begun = std::ranges::any_of(flights_, [&](const Flight& flight) { return current(flight, frame); });
+        if (begun || std::ranges::binary_search(kept, frame)) {
+            continue;
+        }
+        if (std::ranges::any_of(flights_, &Flight::earlier)) {
+            return;
+        }
+        std::vector<Moment> moments;
+        moments.reserve(wanted.size());
+        for (const Name& name : wanted) {
+            moments.push_back(moment(name, { .frame = frame }, nullptr));
+        }
+        const Plan todo = plan(moments, frame, Runs::Behind);
+        if (todo.earlier && !flights_.empty()) {
+            return;
+        }
+        begins++;
+        if (!todo.order.empty()) {
+            begin(todo);
+        }
+    }
+}
+
+/**
+ **/
+void Graph::collect() {
+    std::vector<Flight> left;
+    for (Flight& flight : flights_) {
+        if (flight.work->ended()) {
+            land(flight);
+            continue;
+        }
+        if (flight.checked != changes_) {
+            flight.checked = changes_;
+            const bool useful = std::ranges::any_of(flight.made, [&](const Flight::Made& made) { return wanted(flight, made) != nullptr; });
+            if (!useful) {
+                flight.work->stop();
+                continue;
+            }
+        }
+        left.push_back(std::move(flight));
+    }
+    flights_ = std::move(left);
+    cache_.trim();
+}
+
+/**
+ **/
+std::size_t Graph::begun() const noexcept {
+    return flights_.size();
 }
 
 /**
@@ -238,7 +324,8 @@ std::uint64_t Graph::changes() const noexcept {
  **/
 void Graph::bound(std::size_t bytes) {
     cache_.bound(bytes);
-    cache_.trim(0);
+    cache_.turn();
+    cache_.trim();
 }
 
 /**
@@ -251,6 +338,10 @@ std::size_t Graph::bytes() const noexcept {
  **/
 void Graph::clear() noexcept {
     changes_++;
+    for (const Flight& flight : flights_) {
+        flight.work->stop();
+    }
+    flights_.clear();
     cache_.clear();
     timed_ = 0;
     entries_.clear();
@@ -316,6 +407,7 @@ void Graph::reset(const Names& names) {
         if (found != entries_.end()) {
             Entry& entry = found->second;
             entry.value.reset();
+            entry.changed = changes_;
             cache_.drop(&entry.results);
             timed_ -= entry.timed ? 1 : 0;
             entry.timed = false;
@@ -424,26 +516,37 @@ std::optional<Graph::Moment> Graph::source(const Node& node, const Input& input,
 
 /**
  **/
-Graph::Plan Graph::plan(const std::vector<Moment>& wanted, float frame) {
-    Plan todo{ .frame = frame };
+Graph::Plan Graph::plan(const std::vector<Moment>& wanted, float frame, Runs runs) {
+    Plan todo{ .frame = frame, .runs = runs, .work = boost::make_shared<Work>(cache_.bound()) };
     for (const Moment& each : wanted) {
-        enter(each, &todo);
+        if (!place(each, &todo)) {
+            todo.path.push_back({ .moment = each });
+        }
         while (!todo.path.empty()) {
-            const Moment at = todo.path.back().first;
-            const std::size_t next = todo.path.back().second++;
-            const std::vector<Input>& inputs = at.entry->node->declaration().inputs;
-            if (next == inputs.size()) {
-                todo.order.push_back(at);
-                todo.ordered.insert(at);
+            Plan::Open& at = todo.path.back();
+            const boost::shared_ptr<const Node>& node = at.moment.entry->node;
+            const std::vector<Input>& inputs = node->declaration().inputs;
+            if (at.from.size() == inputs.size()) {
+                const Moment made = at.moment;
+                const Work::Place to = todo.work->make(node, made.time.frame, at.from, lasts(made, todo));
+                todo.places.emplace(made, to);
+                todo.order.push_back({ .moment = made, .place = to });
                 todo.path.pop_back();
+                if (!todo.path.empty()) {
+                    todo.path.back().from.push_back(to);
+                }
                 continue;
             }
-            const std::optional<Moment> from = source(*at.entry->node, inputs[next], at.time);
-            if (from) {
-                if (from->entry->timed && from->time.frame != frame) {
-                    todo.unread[*from]++;
-                }
-                enter(*from, &todo);
+            const std::optional<Moment> from = source(*node, inputs[at.from.size()], at.moment.time);
+            if (!from) {
+                at.from.push_back(Work::ABSENT);
+                continue;
+            }
+            todo.earlier = todo.earlier || lasts(*from, todo) == Work::Lasts::UntilRead;
+            if (const std::optional<Work::Place> found = place(*from, &todo)) {
+                at.from.push_back(*found);
+            } else {
+                todo.path.push_back({ .moment = *from });
             }
         }
     }
@@ -452,17 +555,38 @@ Graph::Plan Graph::plan(const std::vector<Moment>& wanted, float frame) {
 
 /**
  **/
-void Graph::enter(const Moment& moment, Plan* plan) {
-    // a constant value is read from its entry, which nothing replaces while the graph is evaluated
-    if (constant(moment) != nullptr || plan->ordered.contains(moment) || plan->found.contains(moment)) {
-        return;
+std::optional<Work::Place> Graph::place(const Moment& moment, Plan* plan) {
+    if (const Value* const same = constant(moment)) {
+        return hold(moment, *same, plan);
     }
-    if (const Value* const kept = Cache::find(moment.entry->results, moment.time)) {
-        plan->found.emplace(moment, *kept);
-        plan->reused.push_back(moment);
-        return;
+    const auto known = plan->places.find(moment);
+    if (known != plan->places.end()) {
+        return known->second;
     }
-    plan->path.emplace_back(moment, 0);
+    const Value* const kept = Cache::find(moment.entry->results, moment.time);
+    if (kept == nullptr) {
+        return std::nullopt;
+    }
+    const Work::Place at = hold(moment, *kept, plan);
+    plan->places.emplace(moment, at);
+    plan->reused.push_back({ .moment = moment, .place = at });
+    return at;
+}
+
+/**
+ **/
+Work::Place Graph::hold(const Moment& moment, const Value& value, Plan* plan) {
+    const Value& given = plan->runs == Runs::Behind ? value.still() : value;
+    if (!given.shares(value)) {
+        plan->copies.emplace_back(given, value);
+    }
+    return plan->work->hold(given, lasts(moment, *plan));
+}
+
+/**
+ **/
+Work::Lasts Graph::lasts(const Moment& moment, const Plan& plan) {
+    return moment.entry->timed && moment.time.frame != plan.frame ? Work::Lasts::UntilRead : Work::Lasts::Kept;
 }
 
 /**
@@ -477,65 +601,73 @@ const Value* Graph::constant(const Moment& moment) {
 
 /**
  **/
-const Value& Graph::read(const Moment& moment, const Found& found) {
-    const Value* const value = constant(moment);
-    return value == nullptr ? found.at(moment) : *value;
-}
-
-/**
- **/
-Value Graph::compute(const Moment& moment, const Found& found) {
-    const Node& node = *moment.entry->node;
-    std::vector<std::optional<Value>> values;
-    values.reserve(node.declaration().inputs.size());
-    for (const Input& input : node.declaration().inputs) {
-        const std::optional<Moment> from = source(node, input, moment.time);
-        values.push_back(from ? std::optional<Value>(read(*from, found)) : std::nullopt);
-    }
-    return node.compute(Reads(node.declaration(), values, moment.time.frame));
-}
-
-/**
- **/
-void Graph::release(const Moment& moment, Plan* plan) {
-    const Node& node = *moment.entry->node;
-    for (const Input& input : node.declaration().inputs) {
-        const std::optional<Moment> from = source(node, input, moment.time);
-        const auto unread = from ? plan->unread.find(*from) : plan->unread.end();
-        if (unread != plan->unread.end() && --unread->second == 0) {
-            plan->spent.push_back(*from);
-            plan->spentBytes += read(*from, plan->found).bytes();
-        }
-    }
-    while (plan->spentBytes > cache_.bound() && plan->spentFrom < plan->spent.size()) {
-        const auto first = plan->found.find(plan->spent[plan->spentFrom++]);
-        plan->spentBytes -= first->second.bytes();
-        plan->found.erase(first);
-    }
-}
-
-/**
- **/
 void Graph::keep(const Plan& plan) {
-    std::size_t recent = 0;
+    cache_.turn();
     for (const bool own : { false, true }) {
-        for (const std::vector<Moment>* const moments : { &plan.reused, &plan.order }) {
-            for (const Moment& each : *moments) {
-                const auto found = plan.found.find(each);
-                const bool ofFrame = !each.entry->timed || each.time.frame == plan.frame;
-                if (found == plan.found.end() || ofFrame != own) {
+        for (const std::vector<Plan::At>* const found : { &plan.reused, &plan.order }) {
+            for (const auto& [moment, place] : *found) {
+                Entry& entry = *moment.entry;
+                const std::optional<Value>& value = plan.work->value(place);
+                if (!value || (!entry.timed || moment.time.frame == plan.frame) != own) {
                     continue;
                 }
-                if (!each.entry->timed && !each.time.overlaid) {
-                    each.entry->value = found->second;
+                if (!entry.timed && !moment.time.overlaid) {
+                    entry.value = value;
                     continue;
                 }
-                cache_.keep(&each.entry->results, each.time, found->second);
-                recent += own ? 1 : 0;
+                cache_.keep(&entry.results, moment.time, *value, own ? Cache::Hold::Spared : Cache::Hold::Bounded);
             }
         }
     }
-    cache_.trim(recent);
+    cache_.trim();
+}
+
+/**
+ **/
+void Graph::begin(const Plan& plan) {
+    Flight flight{ .frame = plan.frame, .earlier = plan.earlier, .changes = changes_, .checked = changes_, .work = plan.work, .made = {}, .copies = plan.copies };
+    flight.made.reserve(plan.order.size());
+    for (const auto& [moment, place] : plan.order) {
+        flight.made.push_back({ .name = moment.entry->node->declaration().output, .frame = moment.time.frame, .place = place });
+    }
+    flights_.push_back(std::move(flight));
+    plan.work->start(&pool_);
+}
+
+/**
+ **/
+Graph::Entry* Graph::wanted(const Flight& flight, const Flight::Made& made) {
+    const auto found = entries_.find(made.name);
+    return found == entries_.end() || !found->second.node || found->second.changed > flight.changes ? nullptr : &found->second;
+}
+
+/**
+ **/
+void Graph::land(const Flight& flight) {
+    if (flight.work->failure()) {
+        failed_ = flight.changes;
+    }
+    for (const Flight::Made& made : flight.made) {
+        const std::optional<Value>& value = flight.work->value(made.place);
+        Entry* const entry = value ? wanted(flight, made) : nullptr;
+        if (entry == nullptr) {
+            continue;
+        }
+        // a node that hands on a copy it was given hands on what the graph holds
+        const auto copy = std::ranges::find_if(flight.copies, [&value](const auto& each) { return each.first.shares(*value); });
+        const Value& result = copy == flight.copies.end() ? *value : copy->second;
+        if (entry->timed) {
+            cache_.keep(&entry->results, { .frame = made.frame }, result, Cache::Hold::Bounded);
+        } else if (!entry->value) {
+            entry->value = result;
+        }
+    }
+}
+
+/**
+ **/
+bool Graph::current(const Flight& flight, float frame) const {
+    return flight.frame == frame && flight.changes == changes_;
 }
 
 };  // namespace v3d::editor::scene::graph

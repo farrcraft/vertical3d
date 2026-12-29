@@ -7,6 +7,7 @@
 
 #include <compare>
 #include <cstddef>
+#include <cstdint>
 #include <list>
 #include <map>
 #include <vector>
@@ -43,6 +44,7 @@ class Cache final {
         Results* of;
         Time time;
         Value value;
+        std::uint64_t turn = 0;     /**< the turn it was last used in as one of those spared, or 0 **/
     };
 
     using Order = std::list<Kept>;
@@ -85,9 +87,19 @@ class Cache final {
     static const Value* find(const Results& results, const Time& time);
 
     /**
+     * Begin another turn, such as an evaluation. The results spared until now are spared no longer.
+     **/
+    void turn() noexcept;
+
+    /**
+     * Whether a result stays, whatever it takes, until the next turn.
+     **/
+    enum class Hold : std::uint8_t { Bounded, Spared };
+
+    /**
      * Keep a result, as the one used last. One kept already stays, and is used.
      **/
-    void keep(Results* results, const Time& time, const Value& value);
+    void keep(Results* results, const Time& time, const Value& value, Hold hold);
 
     /**
      * Drop every result of a value, or those alone that were made from an overlay.
@@ -96,11 +108,9 @@ class Cache final {
     void dropOverlaid(Results* results) noexcept;
 
     /**
-     * Drop the results used longest ago until the rest are within the bound.
-     *
-     * @param recent how many of those used last are kept whatever they take
+     * Drop the results used longest ago, but for those spared, until the rest are within the bound.
      **/
-    void trim(std::size_t recent);
+    void trim();
 
     /**
      * Forget every result. The graph drops the values they are of at the same time.
@@ -117,6 +127,12 @@ class Cache final {
      * @return about how many bytes the results take
      **/
     std::size_t bytes() const noexcept;
+
+    /**
+     * @return about how many bytes the results of one frame take, on average, or 0 when there are
+     *         none
+     **/
+    std::size_t frameBytes() const noexcept;
 
     /**
      * @return the frames with a result of at least this many values, leaving out those made from an
@@ -137,6 +153,7 @@ class Cache final {
 
     Order order_;                           // the one used last is first
     std::map<float, std::size_t> frames_;   // how many values have a result at each frame that no overlay made
+    std::uint64_t turn_ = 1;
     std::size_t bytes_ = 0;
     std::size_t bound_ = BOUND;
 };

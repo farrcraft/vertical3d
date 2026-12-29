@@ -132,7 +132,8 @@ using Images = std::vector<boost::shared_ptr<const image::File>>;
  * the keyed items, each with what is beneath it. The results of many frames are kept, up to a
  * bound in bytes, and a change drops only those it reaches.
  *
- * The scene is read and changed on one thread. An evaluation is kept by a const method.
+ * The scene is read and changed on one thread. An evaluation is kept by a const method. The
+ * evaluator has threads of its own. They never read the scene, and they end with it.
  **/
 class Scene final {
  public:
@@ -421,6 +422,13 @@ class Scene final {
      * @throws std::invalid_argument when the frame is not finite
      **/
     evaluation::Evaluation evaluate(float frame) const;
+
+    /**
+     * Have the frames after the current one evaluated while the scene is drawn and edited, so that
+     * playback finds them kept. It returns at once. Playback calls it for each step while it plays.
+     * An edit drops what it reaches of what has begun, as it does of what is kept.
+     **/
+    void ahead() const;
 
     /**
      * @return the frames evaluate(frame) computes nothing at, rising. There is none when no curve

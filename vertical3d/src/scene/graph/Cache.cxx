@@ -5,7 +5,9 @@
 
 #include "Cache.h"
 
+#include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <iterator>
 #include <map>
 #include <vector>
@@ -23,13 +25,21 @@ const Value* Cache::find(const Results& results, const Time& time) {
 
 /**
  **/
-void Cache::keep(Results* results, const Time& time, const Value& value) {
+void Cache::turn() noexcept {
+    turn_++;
+}
+
+/**
+ **/
+void Cache::keep(Results* results, const Time& time, const Value& value, Hold hold) {
+    const std::uint64_t turn = hold == Hold::Spared ? turn_ : 0;
     const auto found = results->at_.find(time);
     if (found != results->at_.end()) {
         order_.splice(order_.begin(), order_, found->second);
+        found->second->turn = std::max(found->second->turn, turn);
         return;
     }
-    order_.push_front({ .of = results, .time = time, .value = value });
+    order_.push_front({ .of = results, .time = time, .value = value, .turn = turn });
     results->at_.emplace(time, order_.begin());
     bytes_ += taken(order_.front());
     if (!time.overlaid) {
@@ -61,9 +71,15 @@ void Cache::dropOverlaid(Results* results) noexcept {
 
 /**
  **/
-void Cache::trim(std::size_t recent) {
-    while (bytes_ > bound_ && order_.size() > recent) {
+void Cache::trim() {
+    std::size_t spared = 0;
+    while (bytes_ > bound_ && order_.size() > spared) {
         const auto last = std::prev(order_.cend());
+        if (last->turn == turn_) {
+            order_.splice(order_.cbegin(), order_, last);
+            spared++;
+            continue;
+        }
         last->of->at_.erase(last->time);
         forget(last);
     }
@@ -93,6 +109,12 @@ void Cache::bound(std::size_t bytes) noexcept {
  **/
 std::size_t Cache::bytes() const noexcept {
     return bytes_;
+}
+
+/**
+ **/
+std::size_t Cache::frameBytes() const noexcept {
+    return frames_.empty() ? 0 : bytes_ / frames_.size();
 }
 
 /**

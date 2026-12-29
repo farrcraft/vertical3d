@@ -260,11 +260,12 @@ has a `macos` job, which runs on macOS, outside the image.
   asset_media, brep, curve, database, ecs, event, font, grid, image, interchange,
   interchange_gltf, interchange_rig, log, material, material_materialx, rib and type. It configures
   with `-DVCPKG_MANIFEST_NO_DEFAULT_FEATURES=ON`, which leaves out the manifest's `platform` and
-  `usd` features. The script has four stages, and
-  the job runs each on a runner of its own. `libraries` builds the libraries and runs their
+  `usd` features. The script has five stages, and the job runs each on a runner of its own.
+  `libraries` builds the libraries and runs their
   suites, `moya` builds moya and runs its suite, `rgb` does the same for moya's RGB build, and
-  `fuzz` builds the fuzz targets alone and fuzzes each. A suite that hangs is stopped and fails,
-  after 5 minutes in `libraries` and 30 in `moya` and `rgb`. The four install the same packages, and
+  `fuzz` builds the fuzz targets alone and fuzzes each. `threads` runs the editor's evaluator
+  [under the thread sanitizer](Testing.md#sanitizers). A suite that hangs is stopped and fails,
+  after 5 minutes in `libraries` and 30 in `moya` and `rgb`. The five install the same packages, and
   only `libraries` saves them to the cache. [CI.md](CI.md#the-jobs) lists each job's time.
 - **whole.yml's `macos` job builds the whole tree on macOS** and runs every suite, moya's included,
   through the same whole.sh. The device suites draw with Homebrew's lavapipe, and the window suites

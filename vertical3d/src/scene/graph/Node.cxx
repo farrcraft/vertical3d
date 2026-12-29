@@ -32,4 +32,10 @@ const Declaration& Node::declaration() const noexcept {
     return declaration_;
 }
 
+/**
+ **/
+bool Node::heavy() const noexcept {
+    return false;
+}
+
 };  // namespace v3d::editor::scene::graph

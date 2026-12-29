@@ -398,6 +398,16 @@ tree is instrumented, not the vcpkg packages, so a fault inside a package goes u
   falsely. Boost.Filesystem's `recursive_directory_iterator` is one. The scripts also set
   `abort_on_error=0`, so that a report ends the suite on macOS. A sanitized build run on a Mac
   outside the scripts sets both the same way.
+- **The editor's evaluator runs under the thread sanitizer**, which reports two threads that use one
+  value with no order between them. It cannot be used with the other sanitizers, and the editor does
+  not build in the portable job. The project in
+  [scripts/portable/threads](../../scripts/portable/threads/CMakeLists.txt) therefore builds the
+  evaluator, the api libraries it uses and the cases that need no document. A new source the
+  evaluator needs is added to that project. build.sh's `threads` stage runs the cases ten times, or
+  `THREADS_ROUNDS` times, and `scripts\portable.cmd threads` runs that stage in the image. Its
+  container is given `--security-opt seccomp=unconfined`, since the sanitizer turns off the
+  randomizing of addresses and Docker's default profile refuses that.
+
 - **CI** builds the Linux job's libraries with both sanitizers, and every suite there runs
   under them. See [Build.md](Build.md#building-off-msvc) for which libraries those are.
 - **On Windows**, the `asan` preset builds the whole tree with MSVC's AddressSanitizer. MSVC has

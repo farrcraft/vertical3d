@@ -11,6 +11,7 @@
 #   moya        moya, built and its suite run
 #   rgb         moya's RGB build, built and its suite run
 #   fuzz        the fuzz targets, built alone and each one fuzzed
+#   threads     the editor's evaluator and its cases, built and run under the thread sanitizer
 #   hip         moya's HIP back end, built and its suite run, with no GPU
 #   cuda        moya's CUDA back end, built and its suite run, with no GPU
 #   moya-packages
@@ -20,9 +21,11 @@
 #               the toolkit and the vcpkg packages of the hip or cuda stage, installed by
 #               configuring, with nothing built
 #
-# With no argument every stage but those of the GPU back ends runs, one after another. hip.yml runs
-# the hip stages, cuda.yml the cuda stages, and portable.yml the others. On arm64, portable.yml runs
-# the moya stage alone, and packages.yml installs its packages with the moya-packages stage.
+# With no argument every stage but threads and those of the GPU back ends runs, one after another.
+# The threads stage needs a container that is given more than the others, as stage_threads says.
+# hip.yml runs the hip stages, cuda.yml the cuda stages, and portable.yml the others. On arm64,
+# portable.yml runs the moya stage alone, and packages.yml installs its packages with the
+# moya-packages stage.
 #
 # The tree is mounted read-only at /src. Everything the build writes goes under /work: the
 # vcpkg checkout, the binary cache, a build directory for each stage and the fuzzing corpus.
@@ -158,6 +161,26 @@ stage_fuzz() {
     fi
 }
 
+# The editor's evaluator and the cases that run it on many threads, under ThreadSanitizer. The
+# project beside this script names what it is built from. It is not configured as the other stages
+# are, because ThreadSanitizer cannot be used with the sanitizers they turn on. The cases run
+# THREADS_ROUNDS times, since a race shows only when the threads meet in the wrong order.
+#
+# ThreadSanitizer turns off the randomizing of addresses before it starts, which Docker's default
+# profile refuses. The container is run with --security-opt seccomp=unconfined.
+stage_threads() {
+    local build="$work/threads"
+    # vcpkg_options is set by vcpkg.sh
+    cmake -S "$src/scripts/portable/threads" -B "$build" -G Ninja \
+        -DCMAKE_BUILD_TYPE=Debug \
+        -DCMAKE_TOOLCHAIN_FILE="$vcpkg/scripts/buildsystems/vcpkg.cmake" \
+        -DVCPKG_MANIFEST_DIR="$src" \
+        -DVCPKG_MANIFEST_NO_DEFAULT_FEATURES=ON \
+        "${vcpkg_options[@]}"
+    cmake --build "$build"
+    ctest --test-dir "$build" --output-on-failure --repeat "until-fail:${THREADS_ROUNDS:-10}"
+}
+
 # Installs ROCm from AMD's Python wheels, at ROCM_VERSION, under $work the first time, and
 # configures the HIP build directory, which installs its vcpkg packages. OIDN's HIP device is one of
 # them, and it builds with ROCm's clang.
@@ -246,7 +269,7 @@ stage_cuda() {
 }
 
 case "$stage" in
-    libraries | moya | rgb | fuzz | hip | cuda) "stage_$stage" ;;
+    libraries | moya | rgb | fuzz | threads | hip | cuda) "stage_$stage" ;;
     moya-packages) configure_moya "$work/moya" ;;
     hip-packages) configure_hip ;;
     cuda-packages) configure_cuda ;;
@@ -257,7 +280,7 @@ case "$stage" in
         stage_fuzz
         ;;
     *)
-        echo "Unknown stage $stage: give libraries, moya, rgb, fuzz, hip, cuda, moya-packages, hip-packages, cuda-packages or nothing" >&2
+        echo "Unknown stage $stage: give libraries, moya, rgb, fuzz, threads, hip, cuda, moya-packages, hip-packages, cuda-packages or nothing" >&2
         exit 2
         ;;
 esac

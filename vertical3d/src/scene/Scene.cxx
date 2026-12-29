@@ -582,8 +582,16 @@ evaluation::Evaluation Scene::evaluated(float frame, bool pending) const {
 
 /**
  **/
+void Scene::ahead() const {
+    tell(revision());
+    evaluator_.ahead(timeline_);
+}
+
+/**
+ **/
 std::vector<float> Scene::keptFrames() const {
     tell(revision());
+    evaluator_.collect();
     return evaluator_.frames();
 }
 

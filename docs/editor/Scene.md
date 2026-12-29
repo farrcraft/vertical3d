@@ -1552,8 +1552,26 @@ again only when something it was made from changes. It holds no kind of item. Th
   Past it, the results used longest ago are dropped. What the last evaluation used at its own frame
   stays, whatever it takes. `Value::of()` is told what a value holds outside itself, such as a
   shape's points, so that it is counted.
-- **Who keeps a result.** Only `Graph::evaluate()` does, once every node it needs has run. A node
-  that throws therefore leaves the graph as it was.
+- **Who keeps a result.** Only the thread that owns the graph does. `Graph::evaluate()` keeps what
+  it computed once every node it needs has run. A node that throws therefore leaves the graph as it
+  was.
+- **Threads.** Nodes that do not read each other run at once, on the caller's thread and on those of
+  a `graph::Pool`. The pool has a thread for each of the machine's but one, and starts them when
+  there is first work for them. A node that takes long says so in `Node::heavy()`, as one that
+  deforms a mesh does. Other nodes are shared out only when hundreds are ready. What a node makes
+  does not depend on how many threads there are. Neither does the exception passed on when several
+  nodes throw, or what `Graph::computed()` names.
+- **A plan holds what it needs.** Before anything runs, the graph hands a `graph::Work` the nodes in
+  their order and the values they start from. A thread reads that and never the graph.
+- **Frames ahead.** `Graph::ahead()` has frames computed on the pool's threads and returns at once.
+  The owner can change the graph meanwhile, without waiting. `Graph::collect()` keeps the results of
+  each frame that has ended, but for those a change has reached since it began. A frame with no
+  result left to keep is given up. An evaluation of a frame that has begun waits for it.
+- **A value that changes in place** is given to the graph with `Value::live()`, which says how to
+  copy it. The geometry a mesh item holds is one. A frame ahead is computed from the copy.
+- **The threads end with the graph.** Its destructor drops the frames that have begun, waits for the
+  nodes that are running and joins the threads. A pool is never a static object. A static destructor
+  that waits for a thread can hang on Windows, which ends the other threads first.
 - **Overlays.** `Graph::overlay()` lays a value over one that was set, for the evaluations that ask
   for overlays. What they make from it is kept apart, so an overlay drops no result of the others. A
   pending edit is one.

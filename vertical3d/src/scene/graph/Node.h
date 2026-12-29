@@ -17,7 +17,7 @@ namespace v3d::editor::scene::graph {
  *
  * A node never changes once it is made. What it makes depends on what it declared and on nothing
  * else, so a node holds no pointer to the scene or to an item. A value an artist authored is an
- * input like any other.
+ * input like any other. compute() is called from any thread, and from several at once.
  **/
 class Node {
  public:
@@ -39,6 +39,12 @@ class Node {
      * Make the node's value from its inputs.
      **/
     virtual Value compute(const Reads& reads) const = 0;
+
+    /**
+     * @return whether running the node takes long enough to be worth waking a thread for, such as
+     *         one that visits every point of a mesh
+     **/
+    virtual bool heavy() const noexcept;
 
  private:
     Declaration declaration_;

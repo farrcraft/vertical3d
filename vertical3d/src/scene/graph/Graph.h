@@ -22,7 +22,9 @@
 #include "Input.h"
 #include "Name.h"
 #include "Node.h"
+#include "Pool.h"
 #include "Value.h"
+#include "Work.h"
 
 #include <boost/shared_ptr.hpp>
 
@@ -54,7 +56,12 @@ namespace v3d::editor::scene::graph {
  * **Cycles.** No node may depend on its own value at the same frame. A node may read its own
  * value at an earlier one.
  *
- * A graph is used on one thread. Only evaluate() keeps a result, once every node has run.
+ * **Threads.** A graph is used on one thread, its owner's, and has a pool of others that run nodes.
+ * Nodes that do not read each other may run at once, and what they make is the same however many
+ * threads there are. evaluate() returns once every node it needs has run. ahead() returns at once,
+ * and has frames computed while the owner goes on. What it runs is given its values when it starts,
+ * so a change to the graph neither waits for it nor reaches it. Only the owner's thread keeps a
+ * result, and it keeps none that a change has reached since the computing began.
  **/
 class Graph final {
  public:
@@ -64,6 +71,22 @@ class Graph final {
      * Whether an evaluation reads the overlays.
      **/
     enum class Overlays : std::uint8_t { Ignored, Read };
+
+    /**
+     * @param threads how many threads the pool has, beside the one that calls. With 0, ahead()
+     *        computes nothing
+     **/
+    explicit Graph(std::size_t threads = Pool::spare());
+
+    /**
+     * Stop what is being computed, wait for the nodes that are running, and end the threads.
+     **/
+    ~Graph();
+
+    Graph(const Graph&) = delete;
+    Graph& operator=(const Graph&) = delete;
+    Graph(Graph&&) = delete;
+    Graph& operator=(Graph&&) = delete;
 
     /**
      * Set a value no node makes, or change it.
@@ -113,7 +136,9 @@ class Graph final {
 
     /**
      * Find values at a frame, computing those that are not kept and what they need. When a node
-     * throws, the exception is passed on and the graph keeps what it had.
+     * throws, the exception is passed on and the graph keeps what it had. When several would, it is
+     * that of the first in the order computed() has. A frame that ahead() began is waited for, and
+     * not computed again.
      *
      * An evaluation that steps through many earlier frames holds no more of them at once than what
      * is still to be read and the bound allows.
@@ -125,6 +150,33 @@ class Graph final {
      *         graph
      **/
     std::vector<Value> evaluate(const std::vector<Name>& wanted, float frame, Overlays overlays = Overlays::Ignored);
+
+    /**
+     * Have frames computed on the pool's threads, without the overlays, and return at once. It is
+     * called again and again, such as once for each step of playback, and each call begins only a
+     * few of them. It passes over those that are kept or that have begun, and computes nothing for
+     * a graph a node threw in until something changes.
+     *
+     * The frames that are begun are the first of those given, as many as a part of the bound has
+     * room for, so they do not push each other out. One that reads an earlier frame begins when no
+     * other is being computed, since both might need the same earlier results.
+     *
+     * @param wanted every value that depends on the frame and is to be found
+     * @param frames the frames, the one needed soonest first
+     * @throws std::invalid_argument and std::logic_error as evaluate() does
+     **/
+    void ahead(const std::vector<Name>& wanted, const std::vector<float>& frames);
+
+    /**
+     * Keep the results of the frames that ahead() began and that have ended. evaluate() and ahead()
+     * do so too.
+     **/
+    void collect();
+
+    /**
+     * @return how many of the frames ahead() began have not been collected
+     **/
+    std::size_t begun() const noexcept;
 
     /**
      * @return what the last evaluation to end computed, in the order it did. A value computed at
@@ -178,6 +230,7 @@ class Graph final {
         Cache::Results results{};               /**< the results kept for one frame each, or made from an overlay **/
         bool timed = false;                     /**< whether it depends on the frame **/
         bool overlaid = false;                  /**< whether it has an overlay or is made from one at the same frame **/
+        std::uint64_t changed = 0;              /**< what changes() was when a change last reached it **/
     };
 
     /**
@@ -197,24 +250,78 @@ class Graph final {
         };
     };
 
-    using Found = std::unordered_map<Moment, Value, Moment::Hash>;
+    /**
+     * Who runs a plan: evaluate(), which its owner waits for, or a thread that goes on while the
+     * graph changes. The second is given copies of what changes in place.
+     **/
+    enum class Runs : std::uint8_t { Now, Behind };
 
     /**
-     * What an evaluation has to do: the values it starts from, but for those kept for every
-     * frame, and what to compute, each after everything it reads.
+     * What an evaluation has to do: the values it starts from and what to compute, each after
+     * everything it reads.
      **/
     struct Plan final {
+        /**
+         * One value, and its place in the work.
+         **/
+        struct At final {
+            Moment moment;
+            Work::Place place;
+        };
+
+        /**
+         * One value whose inputs are being found, with the places of those found so far.
+         **/
+        struct Open final {
+            Moment moment;
+            std::vector<Work::Place> from{};
+        };
+
         float frame = 0.0F;
-        Found found{};
-        std::vector<Moment> reused{};       /**< the results it starts from, in the order they were met **/
-        std::vector<Moment> order{};
-        std::unordered_map<Moment, std::size_t, Moment::Hash> unread{};     /**< how many reads are left of each value at an earlier frame **/
-        std::vector<Moment> spent{};        /**< the values with no read left, those not yet let go from spentFrom on **/
-        std::size_t spentFrom = 0;
-        std::size_t spentBytes = 0;         /**< what those take **/
-        std::unordered_set<Moment, Moment::Hash> ordered{};
-        std::vector<std::pair<Moment, std::size_t>> path{};     /**< what is being ordered, with the next input of each **/
+        Runs runs = Runs::Now;
+        boost::shared_ptr<Work> work{};
+        std::unordered_map<Moment, Work::Place, Moment::Hash> places{};     /**< but for those that are the same at every frame and known **/
+        std::vector<At> reused{};           /**< the results it starts from, in the order they were met **/
+        std::vector<At> order{};
+        std::vector<Open> path{};
+        std::vector<std::pair<Value, Value>> copies{};      /**< each copy it starts from, and what that is a copy of **/
+        bool earlier = false;               /**< whether it reads a value of another frame **/
     };
+
+    /**
+     * A frame that is being computed while the graph may change. It names its values, since a
+     * change can take their entries out.
+     **/
+    struct Flight final {
+        /**
+         * One result it makes.
+         **/
+        struct Made final {
+            Name name;
+            float frame;
+            Work::Place place;
+        };
+
+        float frame;
+        bool earlier;                       /**< as Plan has it **/
+        std::uint64_t changes;              /**< what changes() was when it began **/
+        std::uint64_t checked;              /**< what it was when the results were last found to be wanted **/
+        boost::shared_ptr<Work> work;
+        std::vector<Made> made;
+        std::vector<std::pair<Value, Value>> copies;
+    };
+
+    /**
+     * How many frames one call of ahead() begins. Finding what a frame needs is done on the owner's
+     * thread, and must not hold up what it draws.
+     **/
+    static constexpr std::size_t BEGINS = 2;
+
+    /**
+     * The part of the bound the frames computed ahead may take, as one over this. The rest holds
+     * the frames shown before, which are the first to be dropped.
+     **/
+    static constexpr std::size_t AHEAD = 4;
 
     /**
      * Throw for nodes put() cannot take.
@@ -278,12 +385,24 @@ class Graph final {
     /**
      * Find what has to be computed for some values, and in what order.
      **/
-    Plan plan(const std::vector<Moment>& wanted, float frame);
+    Plan plan(const std::vector<Moment>& wanted, float frame, Runs runs);
 
     /**
-     * Start ordering a value, unless it is already ordered or needs no computing.
+     * The place of a value that is planned for or needs no computing, or nothing for one that is
+     * still to be computed.
      **/
-    static void enter(const Moment& moment, Plan* plan);
+    static std::optional<Work::Place> place(const Moment& moment, Plan* plan);
+
+    /**
+     * Take a value the graph has into a plan, as a copy when it changes in place and the plan runs
+     * behind.
+     **/
+    static Work::Place hold(const Moment& moment, const Value& value, Plan* plan);
+
+    /**
+     * How long a plan needs a value.
+     **/
+    static Work::Lasts lasts(const Moment& moment, const Plan& plan);
 
     /**
      * The one value a moment has at every frame, or null when it has none yet or depends on the
@@ -292,25 +411,30 @@ class Graph final {
     static const Value* constant(const Moment& moment);
 
     /**
-     * The value of a moment that is planned for: the constant one, or else the one found.
-     **/
-    static const Value& read(const Moment& moment, const Found& found);
-
-    /**
-     * Compute one value from those found.
-     **/
-    Value compute(const Moment& moment, const Found& found);
-
-    /**
-     * Count the reads a value at one moment made of those at earlier frames, and let go of what has
-     * no read left, the first spent first, down to the bound.
-     **/
-    void release(const Moment& moment, Plan* plan);
-
-    /**
      * Keep the results an evaluation found, those of its own frame as the ones used last.
      **/
     void keep(const Plan& plan);
+
+    /**
+     * Have a frame computed on the pool's threads.
+     **/
+    void begin(const Plan& plan);
+
+    /**
+     * The entry a result of a flight is still right for, or null when a change has reached it
+     * since.
+     **/
+    Entry* wanted(const Flight& flight, const Flight::Made& made);
+
+    /**
+     * Keep the results of a flight that has ended.
+     **/
+    void land(const Flight& flight);
+
+    /**
+     * @return whether a flight is of a frame, and no change has reached any of it
+     **/
+    bool current(const Flight& flight, float frame) const;
 
     std::unordered_map<Name, Entry, Name::Hash> entries_;
     // the values made from each name, which the graph may not hold a value for
@@ -319,6 +443,10 @@ class Graph final {
     Cache cache_;
     std::size_t timed_ = 0;         // how many values depend on the frame
     std::uint64_t changes_ = 0;
+    std::vector<Flight> flights_;
+    std::optional<std::uint64_t> failed_;   // what changes_ was when a frame begun ahead threw
+    // it ends first, so that no node is running when the rest goes
+    Pool pool_;
 };
 
 };  // namespace v3d::editor::scene::graph

@@ -9,6 +9,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "Declaration.h"
@@ -18,9 +19,9 @@ namespace v3d::editor::scene::graph {
 
 /**
  **/
-Reads::Reads(const Declaration& declaration, const std::vector<std::optional<Value>>& values, float frame) :
+Reads::Reads(const Declaration& declaration, std::vector<std::optional<Value>> values, float frame) :
     declaration_(declaration),
-    values_(values),
+    values_(std::move(values)),
     frame_(frame) {
 }
 

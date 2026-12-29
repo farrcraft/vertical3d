@@ -88,7 +88,7 @@ Authoring, and no step here. It is decided in this plan so that neither waits fo
 | [6b](#step-6--every-reader-takes-evaluated-geometry) | Targets, weights and keyed points in the neutral scene | `api/interchange` | **0333** | done |
 | [6c](#step-6--every-reader-takes-evaluated-geometry) | The exports take evaluated geometry | `src/scene/exchange` | 0333 | done |
 | [7](#step-7--results-cached-by-time) | Results cached by time | `src/scene` | 0331 | done |
-| [8](#step-8--evaluation-on-several-threads) | Evaluation on several threads | `src/scene` | 0331 | open |
+| [8](#step-8--evaluation-on-several-threads) | Evaluation on several threads | `src/scene` | 0331 | done |
 | [9](#step-9--blend-shapes) | Blend shapes | `src/scene`, `src/command`, `api/interchange` | 0331, 0333, 0352 | open |
 | [10](#step-10--the-lattice) | The lattice | `src/scene`, `src/view`, `src/command` | 0331 | open |
 | [11](#step-11--the-wrap) | The wrap | `src/scene`, `src/command` | 0331 | open |
@@ -624,6 +624,33 @@ What else changed:
 Cases hold every result on many threads equal, to the bit, to one thread's. Clang's thread
 sanitizer runs over the evaluator's cases if they can build in the portable job. If they cannot,
 the state note says what stands in for it.
+
+**State, 2026-12-28: done.** [Scene.md](../editor/Scene.md#the-graph) says how the graph runs on
+several threads, [Animation.md](../editor/Animation.md#kept-frames) how far ahead playback goes, and
+[Testing.md](../contributing/Testing.md#sanitizers) how the thread sanitizer runs. The new classes
+are `graph::Pool` and `graph::Work`, in `vertical3d/src/scene/graph/`. The cases are in
+`vertical3d/tests`: `scene/graph/ThreadsTest.cxx`, `scene/evaluation/ThreadsTest.cxx` and one in
+`control/PlaybackTest.cxx`.
+
+* **The pool is our own, and not oneTBB.** oneTBB would be a new dependency of the editor's library,
+  and its threads outlive `main`. `asset::Worker` is one thread that runs its work in order. The
+  graph owns its pool, so the threads are joined with the scene, before `main` returns.
+* **The thread sanitizer runs in the portable job**, as build.sh's `threads` stage. It takes in the
+  graph's cases and the evaluator's threaded ones. The cases that need a document or the playback
+  controls do not build there, and run on Windows without it.
+* **Playing starts at most two frames ahead at each step of the simulation**, so planning them does
+  not hold up the frame on the screen. Frames that read an earlier frame are computed one at a time.
+* **40 meshes of 50,000 points took 14 ms a frame, and 67 ms before**, optimised, on Linux with 12
+  threads. 2,000 groups took 0.7 ms, as before.
+
+What later steps build on:
+
+* **A node that takes long says so in `Node::heavy()`.** The graph wakes other threads for such
+  nodes. A shape with deformers is heavy, so the kinds of steps 9 to 11 need nothing more.
+* **`Kind::apply()` is called on several threads at once**, for different items and for one item at
+  different frames. A kind holds nothing that a call changes.
+* **A value that is edited in place is given to the graph with `Value::live()`**, or a frame ahead
+  reads it while it changes.
 
 ### Step 9 — Blend shapes
 

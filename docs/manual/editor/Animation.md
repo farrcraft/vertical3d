@@ -92,7 +92,8 @@ too.
 
 The editor keeps the frames it has worked out, and plays them again without working them out. A
 strip along the bottom of the timeline's ruler covers the frames that are kept. An edit that changes
-those frames takes the strip away, and it comes back as they play.
+those frames takes the strip away, and it comes back as they play. While the animation plays, the
+editor works out the frames that come next, so the strip runs ahead of the playhead.
 
 ## Edit keys in the timeline
 
