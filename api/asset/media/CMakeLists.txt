@@ -13,6 +13,8 @@ v3d_add_api_library(asset_media
 	"internal/Bucket.h"
 	"internal/Dropped.h"
 	"internal/Embedded.h" "internal/Embedded.cpp"
+	"internal/Fold.h" "internal/Fold.cpp"
+	"internal/Node.h" "internal/Node.cpp"
 	"internal/Placed.h"
 	"internal/Rig.h"
 	"internal/Span.h")

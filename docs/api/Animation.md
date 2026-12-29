@@ -653,8 +653,8 @@ figure.constraints.push_back(boost::make_shared<rig::constraint::Slider>(rig::co
   The reference is the clip's start by default. A clip whose rest is in its middle gives that time.
 - **What cannot be mixed** on a rig is the frame's at any weight above 0, with `ADD` or without: an
   attachment, a sequence's image, the draw order, a constraint's switch and what a joint inherits.
-- **Deform weights** mix from 0 on a mesh that the pose does not bend. A slot holds the weights of
-  one mesh, so a frame that bends another takes the slot from the mesh the pose bent.
+- **Deform weights** mix from 0 on a mesh that the pose does not bend. A mesh that the frame does
+  not bend keeps the pose's weights.
 - **A mask** weighs a slider that poses no joint as it weighs joint 0.
 - **What does not solve.** A time that is not finite changes nothing.
 
@@ -799,9 +799,15 @@ the turn and any mirroring, or all but the scale, or all but the scale and any m
 turns the joint's x and y axes on their own, after its angle.
 
 **Vertices.** A mesh's, clipping polygon's, bounding box's and path's points are in the rig's space
-with every joint in its setup pose. Points with no influences move with their slot's joint. A
-weighted point moves by each joint's change from its setup pose, times its weight. A region and a
-point stand in their joint's space.
+with every joint in its setup pose. A point with no influences, or whose weights are all 0, moves
+with its slot's joint, in a mesh whose other points are weighted too. A weighted point moves by each
+joint's change from its setup pose, times its weight. A region and a point stand in their joint's
+space.
+
+**Deforms.** A pose's slot holds the weights of each mesh that its clips bend, in
+`Pose::Slot::deforms`, by the mesh's index in the rig's attachments. A clip can so bend every mesh a
+slot shows, one for each skin say, and whichever the slot shows is drawn bent. A mesh that is not in
+the list is not bent.
 
 **Binds.** Weighted points can be bound to their joints in another pose than the setup, with
 `Vertices::binds`. Each `Bind` holds a joint and a matrix from the space the points are in to that
@@ -823,7 +829,8 @@ Loop wraps. Pingpong runs forward then back. The three reverse modes run the oth
 keyed for one attachment leaves any other attachment the slot shows on its setup image.
 
 **Blending.** `blend()` lerps translations, scales, colours and constraints' numbers, and turns
-angles and shears the short way round. It lerps the deform weights of one mesh. The attachments,
+angles and shears the short way round. It lerps deform weights, from or to 0 for a mesh that one of
+the poses does not bend. The attachments,
 sequence images, draw order, inheritance and constraints' switches come from `from` at a weight up
 to one half and from `to` above it.
 
@@ -857,9 +864,8 @@ animation::rig::sample(rig, mixer, clips, &pose);   // when drawing
   entry that has gone furthest, and the oldest entry that still holds is the one that shows. Both
   thresholds are 0 unless the entry sets them, so the clip fading in changes them at once. What a
   joint inherits and a constraint's switches have no threshold, and always change at once.
-- **Deform weights** mix from 0 for an entry that bends a mesh nothing else does. A slot holds the
-  weights of one mesh. Where a layer's entries bend different ones, it is the mesh of the entry
-  whose attachments show.
+- **Deform weights** mix from 0 for an entry that bends a mesh nothing else does. Where a layer's
+  entries bend different meshes of a slot, each mesh fades by the entries that bend it.
 - **A mask** weighs a slot as it weighs the joint the slot stands on, and a constraint as the first
   joint it writes. An attachment, a sequence, a switch and what a joint inherits change where that
   weight is above 0. The draw order belongs to the whole figure, so a mask does not hold it back.

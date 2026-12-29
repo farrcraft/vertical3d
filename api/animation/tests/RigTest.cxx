@@ -409,6 +409,30 @@ BOOST_AUTO_TEST_CASE(a_deform_key_bends_a_mesh_at_its_time) {
     BOOST_TEST(near(partOf(drawn(made, sampled(made, clip, 1.0F)), LOWER)->positions[0], glm::vec2(1.0F, 1.0F)));
 }
 
+/**
+ * One clip can bend a mesh of each skin in one slot, and whichever the slot shows is bent.
+ **/
+BOOST_AUTO_TEST_CASE(a_clip_bends_each_of_the_meshes_a_slot_shows) {
+    rig::Rig made = arm();
+    rig::attachment::Mesh mesh = sleeve();
+    mesh.targets = { { glm::vec2(0.0F, 1.0F), glm::vec2(0.0F), glm::vec2(0.0F) } };
+    made.attachments[LOWER_REGION] = mesh;
+    // the other skin's has a target more
+    mesh.targets.push_back({ glm::vec2(4.0F, 0.0F), glm::vec2(0.0F), glm::vec2(0.0F) });
+    made.attachments[GLOVED_HAND] = mesh;
+    made.skins[1].attachments[{ LOWER, 0 }] = GLOVED_HAND;
+    rig::Clip clip;
+    clip.deforms = { bend(), { .slot = LOWER, .attachment = GLOVED_HAND, .times = { 0.0F, 1.0F }, .weights = { 0.0F, 0.0F, 1.0F, 0.5F } } };
+    for (const bool turned : { false, true }) {
+        if (turned) {
+            std::swap(clip.deforms[0], clip.deforms[1]);
+        }
+        const rig::Pose pose = sampled(made, clip, 0.5F);
+        BOOST_TEST(near(partOf(drawn(made, pose, 0), LOWER)->positions[0], glm::vec2(1.0F, 0.5F)));
+        BOOST_TEST(near(partOf(drawn(made, pose, 1), LOWER)->positions[0], glm::vec2(2.0F, 0.5F)));
+    }
+}
+
 BOOST_AUTO_TEST_CASE(a_linked_mesh_moves_with_its_source) {
     rig::Rig made = arm();
     rig::attachment::Mesh mesh = sleeve();

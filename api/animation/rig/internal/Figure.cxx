@@ -111,13 +111,15 @@ bool Figure::place(const attachment::Vertices& vertices, std::uint16_t joint, co
             continue;
         }
         glm::vec2 sum(0.0F);
+        bool weighed = false;
         for (const attachment::Vertices::Influence& influence : vertices.influences[vertex]) {
             if (influence.joint >= moves.size()) {
                 return false;
             }
             sum += influence.weight * glm::vec2(moves[influence.joint] * at);
+            weighed = weighed || influence.weight != 0.0F;
         }
-        (*out)[vertex] = sum;
+        (*out)[vertex] = weighed ? sum : glm::vec2(moves[joint] * at);
     }
     return true;
 }

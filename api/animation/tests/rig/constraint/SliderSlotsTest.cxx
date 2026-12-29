@@ -161,8 +161,8 @@ BOOST_AUTO_TEST_CASE(a_slider_at_half_weight_mixes_what_can_be_mixed_and_sets_th
     const rig::Pose::Slot& cheek = pose.pose().slots[CHEEK];
     BOOST_CHECK_CLOSE(cheek.colour.a, 0.5F, 1e-3F);
     BOOST_CHECK_CLOSE(cheek.dark.g, 0.5F, 1e-3F);
-    BOOST_REQUIRE_EQUAL(cheek.deform.size(), 1U);
-    BOOST_CHECK_CLOSE(cheek.deform[0], 0.5F, 1e-3F);
+    BOOST_REQUIRE_EQUAL(cheek.deforms.at(CHEEK_MESH).size(), 1U);
+    BOOST_CHECK_CLOSE(cheek.deforms.at(CHEEK_MESH)[0], 0.5F, 1e-3F);
     BOOST_CHECK_EQUAL(pose.pose().slots[EYE].attachment, 1);
     BOOST_CHECK_EQUAL(pose.pose().slots[MOUTH].image, 1U);
     BOOST_CHECK(pose.pose().order == Order({ EYE, MOUTH, CHEEK }));
@@ -177,24 +177,47 @@ BOOST_AUTO_TEST_CASE(an_additive_slider_adds_a_colours_and_a_deforms_change) {
     made.constraints = { boost::make_shared<Slider>(settings) };
     rig::Pose pose = rig::rest(made);
     pose.slots[CHEEK].colour = glm::vec4(0.8F);
-    pose.slots[CHEEK].deformed = CHEEK_MESH;
-    pose.slots[CHEEK].deform = { 2.0F };
+    pose.slots[CHEEK].deforms = { { CHEEK_MESH, { 2.0F } } };
     rig::Solved out;
     rig::solve(made, pose, 0, &out);
     // half of the change from a quarter of the way to three quarters
     BOOST_CHECK_CLOSE(out.pose().slots[CHEEK].colour.r, 0.55F, 1e-3F);
-    BOOST_REQUIRE_EQUAL(out.pose().slots[CHEEK].deform.size(), 1U);
-    BOOST_CHECK_CLOSE(out.pose().slots[CHEEK].deform[0], 2.25F, 1e-3F);
+    BOOST_REQUIRE_EQUAL(out.pose().slots[CHEEK].deforms.at(CHEEK_MESH).size(), 1U);
+    BOOST_CHECK_CLOSE(out.pose().slots[CHEEK].deforms.at(CHEEK_MESH)[0], 2.25F, 1e-3F);
     BOOST_CHECK_EQUAL(out.pose().slots[EYE].attachment, 1);
     BOOST_CHECK(out.pose().order == Order({ EYE, MOUTH, CHEEK }));
 
     // solving changes only the solved pose, so it gives the same again
-    BOOST_CHECK_EQUAL(pose.slots[CHEEK].deform[0], 2.0F);
+    BOOST_CHECK_EQUAL(pose.slots[CHEEK].deforms.at(CHEEK_MESH)[0], 2.0F);
     BOOST_CHECK_EQUAL(pose.slots[EYE].attachment, 0);
     const rig::Pose once = out.pose();
     rig::solve(made, pose, 0, &out);
     BOOST_CHECK(out.pose().slots[CHEEK].colour == once.slots[CHEEK].colour);
-    BOOST_CHECK(out.pose().slots[CHEEK].deform == once.slots[CHEEK].deform);
+    BOOST_CHECK(out.pose().slots[CHEEK].deforms == once.slots[CHEEK].deforms);
+}
+
+BOOST_AUTO_TEST_CASE(a_slider_that_bends_another_mesh_of_a_slot_leaves_the_first_bent) {
+    rig::Rig made = face(0.0F);
+    const std::uint32_t other = static_cast<std::uint32_t>(made.attachments.size());
+    made.attachments.push_back(made.attachments[CHEEK_MESH]);
+    made.skins.resize(2);
+    made.skins[1].attachments = { { { CHEEK, std::uint16_t{ 0 } }, other } };
+    rig::Clip clip;
+    clip.deforms = { { .slot = CHEEK, .attachment = other, .times = { 0.0F }, .weights = { 1.0F } } };
+    made.constraints = { boost::make_shared<Slider>(Slider::Settings{ .name = "bend", .clip = boost::make_shared<rig::Clip>(clip), .weight = 0.5F }) };
+    rig::Pose pose = rig::rest(made);
+    rig::sample(made, turning(), 0.5F, &pose);
+    rig::Solved out;
+    rig::solve(made, pose, 0, &out);
+    const auto raised = [&made, &out](std::size_t skin) {
+        std::vector<rig::Part> parts;
+        rig::parts(made, out, skin, &parts);
+        BOOST_REQUIRE(!parts.empty());
+        return parts[0].positions[0].y;
+    };
+    // the clip has the first a quarter bent, and the slider half bends the other
+    BOOST_CHECK_CLOSE(raised(0), 0.5F, 1e-3F);
+    BOOST_CHECK_CLOSE(raised(1), 1.0F, 1e-3F);
 }
 
 BOOST_AUTO_TEST_CASE(a_slider_leaves_what_its_clip_does_not_key) {

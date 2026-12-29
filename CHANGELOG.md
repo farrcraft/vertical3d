@@ -166,6 +166,9 @@ that section to its version, and the section becomes the release's notes.
   and a skeleton.
 - Scene documents are at schema version 9. An older document is read, and migrated on its first
   write.
+- `animation::rig::Pose::Slot::deforms` holds the deform weights of each mesh a slot's clips bend,
+  by the mesh's index in the rig's attachments. It replaces `deformed` and `deform`. A fade
+  between clips that bend different meshes of a slot fades each one.
 
 ### Fixed
 
@@ -180,6 +183,11 @@ that section to its version, and the section becomes the release's notes.
   root as an empty named `root`.
 - moya no longer hangs, on rare occasions, as it exits on Windows after it has written the picture
   of a USD file.
+- A glTF model whose skin has a node between two joints loads in the right pose, and a clip's keys
+  on that node move the joint below it.
+- A cut-out rig's clip can bend more than one mesh in a slot, such as one for each skin.
+- A point with no weight in a weighted mesh of a cut-out rig follows its slot's joint, and no longer
+  lands at the rig's origin.
 
 ## [0.3.0] - 2026-12-23
 

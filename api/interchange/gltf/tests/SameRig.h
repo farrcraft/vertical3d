@@ -272,8 +272,13 @@ inline void samePose(const rigs::Pose& found, const rigs::Pose& expected) {
             BOOST_TEST(slot.attachment == other.attachment);
             same(slot.colour, other.colour);
             same(glm::vec4(slot.dark, 1.0F), glm::vec4(other.dark, 1.0F));
-            BOOST_TEST(slot.deformed == other.deformed);
-            same(slot.deform, other.deform);
+            BOOST_REQUIRE_EQUAL(slot.deforms.size(), other.deforms.size());
+            for (const auto& [mesh, weights] : slot.deforms) {
+                BOOST_TEST_CONTEXT("the deform of attachment " << mesh) {
+                    BOOST_REQUIRE(other.deforms.contains(mesh));
+                    same(weights, other.deforms.at(mesh));
+                }
+            }
             BOOST_TEST(slot.sequenced == other.sequenced);
             BOOST_TEST(slot.image == other.image);
         }

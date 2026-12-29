@@ -121,6 +121,11 @@ file as a scene that keeps its nodes, cameras and lights apart, use
 
 - **The first skin** any mesh in the scene is bound to becomes the model's skeleton. Its joints
   are reordered so that every parent comes before its children.
+- **Nodes between two joints are folded into the lower one.** A group that stands between a joint
+  and the nearest joint above it moves, turns and scales that joint, at rest and in a clip. The
+  skeleton's root is the place of what the first root joint is under, and what another root joint
+  is under is folded into it in the same way. A joint has no shear, so a shear that such a node
+  gives is left out, with a note, and the joint takes the nearest turn.
 - **A skin with fewer inverse bind matrices than joints is refused** with a reason, and so is
   one whose inverse bind matrices are not 4x4 matrices. A skin with no inverse bind
   matrices binds each joint by the identity.
@@ -132,9 +137,15 @@ file as a scene that keeps its nodes, cameras and lights apart, use
 - **A skinned mesh is placed by its joints, not by its node.**
 - **An unskinned mesh in a skinned file follows the nearest joint above it rigidly**, or the
   first root joint if it is under none. It stands where its node puts it while that joint is
-  at rest.
+  at rest. It does not move with the keys of a node between two joints, and a note says so.
 - **Every animation in the file becomes a clip**, keeping the channels that animate the
-  skeleton's joints. A file with no skeleton has no clips.
+  skeleton's joints and the nodes folded into them. The keys of any other node are left out, with a
+  note. A file with no skeleton has no clips.
+- **Keys stay as the file has them** on a joint with no node between, and on one below still nodes
+  that scale every axis alike. Any other joint that has a node between it and the one above is
+  sampled into linear keys of its translation, rotation and scale. They are at each of the file's
+  keys, and at 60 a second between them, or at fewer in an animation longer than about 18 minutes.
+  A stepped key stays a step.
 - **The model's events, and each clip's keys of them**, are read from the engine's extension, as
   [Events in glTF](#events-in-gltf) describes. The keys of a file with no skeleton are left out,
   with a note.

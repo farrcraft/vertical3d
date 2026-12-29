@@ -227,8 +227,7 @@ BOOST_AUTO_TEST_CASE(gltf_rig_bound_deform_test) {
     for (const float angle : { 0.0F, 0.5F, -2.0F }) {
         rig::Pose pose = rig::rest(bound);
         const std::uint16_t flag = slotNamed(bound, "flag");
-        pose.slots[flag].deformed = static_cast<std::int32_t>(bound.skins[0].attachments.at({ flag, 0 }));
-        pose.slots[flag].deform = { 1.0F };
+        pose.slots[flag].deforms = { { bound.skins[0].attachments.at({ flag, 0 }), { 1.0F } } };
         pose.joints[JOINT_A].rotation = angle;
         pose.joints[JOINT_B].rotation = -angle;
         same(meshIn(figure, pose, "flag"), meshIn(bound, pose, "flag"), "the flag");

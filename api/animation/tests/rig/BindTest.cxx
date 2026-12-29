@@ -183,6 +183,23 @@ BOOST_AUTO_TEST_CASE(points_bound_at_the_setup_pose_move_as_points_with_no_binds
     same(drawn(partly, stand), drawn(plain, stand));
 }
 
+/**
+ * The slot stands on the upper bone, so a point that nothing weighs follows it.
+ **/
+BOOST_AUTO_TEST_CASE(a_point_without_weight_in_a_weighted_mesh_moves_with_the_slots_joint) {
+    const Stand stand{ .upper = 0.7F, .lower = -1.2F, .scale = glm::vec2(1.0F, 2.0F) };
+    Vertices points = sleeve();
+    for (const std::vector<Vertices::Bind>& binds : { std::vector<Vertices::Bind>(), boundAt({ .upper = 0.4F, .lower = QUARTER }) }) {
+        points.binds = binds;
+        points.influences[1] = { { UPPER, 1.0F } };
+        const std::vector<glm::vec2> expected = drawn(limb(meshOf(points)), stand);
+        points.influences[1] = {};
+        same(drawn(limb(meshOf(points)), stand), expected);
+        points.influences[1] = { { LOWER, 0.0F }, { UPPER, 0.0F } };
+        same(drawn(limb(meshOf(points)), stand), expected);
+    }
+}
+
 BOOST_AUTO_TEST_CASE(a_deform_moves_a_point_before_its_joints_do) {
     Vertices points = sleeve();
     points.binds = boundAt({ .lower = QUARTER });
@@ -190,8 +207,7 @@ BOOST_AUTO_TEST_CASE(a_deform_moves_a_point_before_its_joints_do) {
     mesh.targets = { { glm::vec2(0.0F), glm::vec2(0.0F, 1.0F), glm::vec2(0.0F) } };
     const rig::Rig made = limb(mesh);
     rig::Pose pose = rig::rest(made);
-    pose.slots[0].deformed = 0;
-    pose.slots[0].deform = { 1.0F };
+    pose.slots[0].deforms = { { 0U, { 1.0F } } };
     std::vector<rig::Part> parts;
     rig::parts(made, pose, 0, &parts);
     BOOST_REQUIRE_EQUAL(parts.size(), 1U);

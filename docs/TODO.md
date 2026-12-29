@@ -125,20 +125,10 @@ the file again. The registry should keep the events beside the clips.
 `solve()` and `realtime::entity::poses()` sample the clips and solve in one call. A game that moves
 an IK target to the ground has to step and solve with `api/animation` itself.
 
-[] **A rig's slot holds the deform weights of one mesh.** When a clip keys deforms for two meshes in
-one slot, `rig::sample()` keeps the last channel's weights, whichever mesh the slot shows. The other
-mesh is drawn without its deform, and so it is under a slider. Found by reading the code, and no
-test shows it yet.
-
-[] **A point with no weight in a weighted mesh lands at the rig's origin.** `docs/api/Animation.md`
-says that a point with no influences moves with its slot's joint. The code does so only when the
-whole mesh has no weights. A point whose weights are all zero should follow the slot's joint too.
-
-[] **A node between two joints loses its transform in the glTF loader.** `loader/Gltf.cpp` in
-`api/asset/media` takes the nearest joint above a joint as its parent, and the joint's rest from its
-own node alone. A group between the two that is moved, turned or scaled is left out, so the rig
-loads in the wrong pose. A clip's keys on such a group are left out too. Found by reading the code,
-and no test shows it yet.
+[] **A rig with a weightless point in a weighted mesh cannot be exported to glTF.** `Bound.cxx` in
+`api/interchange/rig/write/internal` refuses it, because the point follows no joint. The engine
+moves such a point with its slot's joint, so the writer should weight it to that joint. Found by
+reading the code, and no test shows it yet.
 
 ## Offline rendering
 

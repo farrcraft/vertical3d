@@ -40,15 +40,15 @@ struct Vertices final {
     std::vector<glm::vec2> positions;
 
     /**
-     * One list of influences for each position, whose weights sum to one. Empty for points that
-     * move with the slot's joint alone.
+     * One list of influences for each position, whose weights sum to one. A point with none, or
+     * whose weights are all 0, moves with the slot's joint. Empty when every point does.
      **/
     std::vector<std::vector<Influence>> influences;
 
     /**
      * One for each joint that weights a point, or empty for points bound at the setup pose. A
-     * joint with none moves points as though they were bound to it at its setup pose. Points with
-     * no influences do not use them.
+     * joint with none moves points as though they were bound to it at its setup pose. They are
+     * not used when influences is empty.
      **/
     std::vector<Bind> binds;
 };

@@ -104,7 +104,8 @@ bool mesh(const Rig& rig, const attachment::Mesh& shape, const attachment::Linke
     }
     // the deform's weights blend the mesh's targets into one offset for each vertex
     std::vector<glm::vec2> offsets;
-    const bool deformed = slot.deformed == static_cast<std::int32_t>(deformedBy) && slot.deform.size() == shape.targets.size() && !shape.targets.empty();
+    const auto weights = slot.deforms.find(deformedBy);
+    const bool deformed = weights != slot.deforms.end() && weights->second.size() == shape.targets.size() && !shape.targets.empty();
     if (deformed) {
         offsets.assign(count, glm::vec2(0.0F));
         for (std::size_t target = 0; target < shape.targets.size(); target++) {
@@ -112,7 +113,7 @@ bool mesh(const Rig& rig, const attachment::Mesh& shape, const attachment::Linke
                 return false;
             }
             for (std::size_t vertex = 0; vertex < count; vertex++) {
-                offsets[vertex] += slot.deform[target] * shape.targets[target][vertex];
+                offsets[vertex] += weights->second[target] * shape.targets[target][vertex];
             }
         }
     }

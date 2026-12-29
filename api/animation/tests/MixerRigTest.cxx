@@ -126,6 +126,13 @@ bool near(float got, float want) {
     return std::abs(got - want) < 1e-4F;
 }
 
+/**
+ * The weight of the one target of a mesh in the body's slot.
+ **/
+float bend(const rig::Pose& pose, std::int32_t mesh) {
+    return pose.slots[BODY].deforms.at(static_cast<std::uint32_t>(mesh)).at(0);
+}
+
 BOOST_AUTO_TEST_SUITE(mixer_rig_test)
 
 /**
@@ -228,45 +235,60 @@ BOOST_AUTO_TEST_CASE(mixer_a_rig_fade_mixes_its_numbers_test) {
     BOOST_CHECK(near(pose.joints[LEG].translation.x, 1.5F));
     BOOST_CHECK(near(pose.joints[ARM].translation.x, 1.0F));
     BOOST_CHECK(near(pose.slots[BODY].colour.x, 0.25F));
-    BOOST_CHECK_EQUAL(pose.slots[BODY].deformed, BELLY);
-    BOOST_REQUIRE_EQUAL(pose.slots[BODY].deform.size(), 1U);
-    BOOST_CHECK(near(pose.slots[BODY].deform[0], 0.75F));
+    BOOST_CHECK(near(bend(pose, BELLY), 0.75F));
 }
 
 /**
- * Between two clips that bend different meshes, a slot keeps the weights of the one whose
- * attachment shows, mixed from no bend.
+ * Between two clips that bend different meshes of a slot, each mesh fades by its own clip, from or
+ * to no bend.
  **/
-BOOST_AUTO_TEST_CASE(mixer_a_rig_bends_the_mesh_of_the_attachment_held_test) {
+BOOST_AUTO_TEST_CASE(mixer_a_rig_fades_each_mesh_a_slot_bends_test) {
     const std::vector<rig::Clip> clips = { bent(BELLY, 1.0F), bent(CLOAK, 1.0F) };
     Mixer mixer;
-    mixer.play(0, { .clip = 0, .attachmentThreshold = 0.5F });
+    mixer.play(0, { .clip = 0 });
     mixer.play(0, { .clip = 1, .fade = 1.0F });
     mixer.step(0.25F, clips);
-    const rig::Pose held = sampled(mixer, clips);
-    BOOST_CHECK_EQUAL(held.slots[BODY].deformed, BELLY);
-    BOOST_CHECK(near(held.slots[BODY].deform.at(0), 0.75F));
+    const rig::Pose early = sampled(mixer, clips);
+    BOOST_CHECK(near(bend(early, BELLY), 0.75F));
+    BOOST_CHECK(near(bend(early, CLOAK), 0.25F));
     mixer.step(0.5F, clips);
-    const rig::Pose passed = sampled(mixer, clips);
-    BOOST_CHECK_EQUAL(passed.slots[BODY].deformed, CLOAK);
-    BOOST_CHECK(near(passed.slots[BODY].deform.at(0), 0.75F));
+    const rig::Pose late = sampled(mixer, clips);
+    BOOST_CHECK(near(bend(late, BELLY), 0.25F));
+    BOOST_CHECK(near(bend(late, CLOAK), 0.75F));
 }
 
 /**
- * A layer that bends no mesh of its own leaves the bend of the layer below, whatever it is fading
- * from.
+ * A layer that bends one mesh leaves the bend of another in the layer below, before and during a
+ * fade.
  **/
 BOOST_AUTO_TEST_CASE(mixer_a_rig_keeps_the_bend_below_a_fade_test) {
     const std::vector<rig::Clip> clips = { bent(BELLY, 0.5F), bent(CLOAK, 1.0F), rig::Clip() };
     Mixer mixer;
     mixer.play(0, { .clip = 0 });
     mixer.play(1, { .clip = 1 });
-    BOOST_CHECK_EQUAL(sampled(mixer, clips).slots[BODY].deformed, CLOAK);
+    BOOST_CHECK(near(bend(sampled(mixer, clips), BELLY), 0.5F));
+    BOOST_CHECK(near(bend(sampled(mixer, clips), CLOAK), 1.0F));
     mixer.play(1, { .clip = 2, .fade = 1.0F });
     mixer.step(0.5F, clips);
     const rig::Pose pose = sampled(mixer, clips);
-    BOOST_CHECK_EQUAL(pose.slots[BODY].deformed, BELLY);
-    BOOST_CHECK(near(pose.slots[BODY].deform.at(0), 0.5F));
+    BOOST_CHECK(near(bend(pose, BELLY), 0.5F));
+    BOOST_CHECK(near(bend(pose, CLOAK), 0.5F));
+}
+
+/**
+ * Two poses that bend different meshes of a slot mix as a fade does.
+ **/
+BOOST_AUTO_TEST_CASE(mixer_blended_rig_poses_mix_each_mesh_a_slot_bends_test) {
+    const rig::Rig made = figure();
+    rig::Pose from = rest(made);
+    rig::Pose to = rest(made);
+    sample(made, bent(BELLY, 1.0F), 0.0F, &from);
+    sample(made, bent(CLOAK, 1.0F), 0.0F, &to);
+    for (const float weight : { 0.25F, 0.75F }) {
+        const rig::Pose mixed = blend(from, to, weight);
+        BOOST_CHECK(near(bend(mixed, BELLY), 1.0F - weight));
+        BOOST_CHECK(near(bend(mixed, CLOAK), weight));
+    }
 }
 
 /**
@@ -359,7 +381,7 @@ BOOST_AUTO_TEST_CASE(mixer_a_rig_adds_a_clip_on_top_test) {
     BOOST_CHECK(near(after.joints[LEG].rotation, glm::pi<float>()));
     BOOST_CHECK(near(after.joints[LEG].scale.x, 2.0F));
     BOOST_CHECK(near(after.slots[BODY].colour.x, 1.0F));
-    BOOST_CHECK(near(after.slots[BODY].deform.at(0), 0.75F));
+    BOOST_CHECK(near(bend(after, BELLY), 0.75F));
 
     // at full weight the red would pass 1
     mixer.weight(1, 1.0F);

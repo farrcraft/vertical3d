@@ -67,7 +67,7 @@ class Figure final {
      * Vertices moved by the joints that weight them, after offsets added to their positions.
      *
      * @param vertices the positions, their weights and their binds
-     * @param joint the slot's joint, which moves vertices without weights
+     * @param joint the slot's joint, which moves a vertex that no joint has weight on
      * @param offsets one for each vertex, or null for none
      * @param out the places, in the rig's space
      * @return false when an influence or a bind names a joint the rig lacks, or the counts do not

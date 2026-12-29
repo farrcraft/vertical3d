@@ -17,15 +17,14 @@
 #include <api/animation/rig/internal/Reach.h>
 #include <api/animation/rig/internal/Sample.h>
 
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <numeric>
+#include <utility>
 #include <vector>
 
 #include <boost/shared_ptr.hpp>
 
-#include <glm/common.hpp>
 #include <glm/mat3x3.hpp>
 #include <glm/vec3.hpp>
 
@@ -81,16 +80,11 @@ Pose blend(const Pose& from, const Pose& to, float weight) {
         mixed.joints[index].inherit = inherit;
     }
     for (std::size_t index = 0; index < from.slots.size(); index++) {
-        const Pose::Slot& was = from.slots[index];
-        const Pose::Slot& next = to.slots[index];
+        Pose::Slot numbers = internal::mixed(from.slots[index], to.slots[index], weight);
         Pose::Slot& slot = mixed.slots[index];
-        slot.colour = glm::mix(was.colour, next.colour, weight);
-        slot.dark = glm::mix(was.dark, next.dark, weight);
-        if (was.deformed == next.deformed && was.deform.size() == next.deform.size()) {
-            for (std::size_t target = 0; target < slot.deform.size(); target++) {
-                slot.deform[target] = std::lerp(was.deform[target], next.deform[target], weight);
-            }
-        }
+        slot.colour = numbers.colour;
+        slot.dark = numbers.dark;
+        slot.deforms = std::move(numbers.deforms);
     }
     if (from.constraints.size() == to.constraints.size()) {
         for (std::size_t index = 0; index < from.constraints.size(); index++) {

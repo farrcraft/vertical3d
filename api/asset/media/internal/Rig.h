@@ -10,9 +10,12 @@
 
 #include <cstdint>
 #include <map>
+#include <set>
 #include <vector>
 
 #include <glm/mat4x4.hpp>
+
+#include "Fold.h"
 
 namespace v3d::asset::media::internal {
 
@@ -24,6 +27,9 @@ struct Rig final {
     std::vector<std::uint16_t> order;                     /**< a skin joint's index to the skeleton's **/
     std::map<const cgltf_node*, std::uint16_t> joints;    /**< a joint's node to the skeleton's index **/
     std::vector<glm::mat4> bound;                         /**< by skeleton index: the joint at rest, times its inverse bind **/
+    std::vector<Fold> folds;                              /**< by skeleton index: the joint and the nodes folded into it **/
+    std::set<const cgltf_node*> between;                  /**< the nodes folded into any joint **/
+    std::set<const cgltf_node*> keyed;                    /**< those of them an animation moves **/
 };
 
 };  // namespace v3d::asset::media::internal
