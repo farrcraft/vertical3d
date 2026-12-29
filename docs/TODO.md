@@ -71,11 +71,6 @@ heap reporting one 72 byte block. The other FMOD cases, each run alone, report n
 is allocated on the CRT heap, not FMOD's, so it is something `FmodEvents` or the case allocates
 around `start()` and `stop()`.
 
-[] **Semantics: a uniform parameter on a mesh is read as one value.** `rib::Declaration::elements`
-gives one element to a uniform parameter whatever the primitive. RenderMan gives a uniform
-parameter one value per face of a polygon mesh or subdivision mesh, so a uniform array passed to
-`RiPointsPolygons` with several faces is read as its first value.
-
 [] **Drift: a class's definitions spread over files named for something else.** Conventions.md
 "Size" asks for a class to be split rather than spread. `Eraser` is defined in
 `api/script/internal/EraserExpressions.cxx` and `EraserTypes.cxx`, `ui::Immediate` in the

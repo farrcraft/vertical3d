@@ -21,7 +21,7 @@ v3d_test_parts(moya
 	PART transport RENDERS CASES moya_lightpaths_* moya_lightsampling_* moya_opacity_* moya_figure_* moya_blend_* moya_lightless_* moya_outputs_* moya_lpe_* moya_cryptomatte_*
 		moya_deep_* moya_denoise_* moya_denoiser_* moya_denoisefeatures_* moya_firsthit_* moya_compositing_*
 	PART volumes RENDERS CASES moya_volume_* moya_media_* moya_subsurface_*
-	PART scene RENDERS CASES moya_scene_* moya_sceneclient_* moya_scenehits_* moya_scenematerials_* moya_session* moya_kept_* moya_assembler_*
+	PART scene RENDERS CASES moya_scene_* moya_sceneclient_* moya_scenehits_* moya_scenematerials_* moya_sceneuniform_* moya_session* moya_kept_* moya_assembler_*
 		moya_events_*
 	PART geometry CASES moya_builder_* moya_traversal_* moya_parts_* moya_hit_* moya_hitview_* moya_instances_* moya_motion_* moya_shapes_* moya_curves_*
 		moya_subdivision_* moya_displacement_* moya_face_materials_* moya_triangulate_* moya_surfaces_* moya_cone_* moya_cuda_layout_*
@@ -137,6 +137,7 @@ v3d_add_test(moya
 	"scene/SceneMaterialsTest.cxx"
 	"scene/SceneShadingTest.cxx"
 	"scene/SceneTest.cxx"
+	"scene/SceneUniformTest.cxx"
 	"scene/SceneWorldTest.cxx"
 	"geometry/ShapesTest.cxx"
 	"kernel/spectrum/SpectrumTest.cxx"
