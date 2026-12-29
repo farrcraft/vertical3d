@@ -397,6 +397,58 @@ def RenderProduct "still" {
     boost::filesystem::remove_all(directory, ignored);
 }
 
+// two products that name one file, however each spells it, are logged once over a range of frames,
+// and the file is the last product's. A product whose file --output replaces shares it no longer
+BOOST_AUTO_TEST_CASE(moya_command_line_logs_two_products_of_one_file_test) {
+    const boost::filesystem::path directory = boost::filesystem::temp_directory_path() / boost::filesystem::unique_path("v3d_moya_products_%%%%%%%%");
+    boost::filesystem::create_directory(directory);
+    const std::string at = directory.generic_string();
+    const boost::filesystem::path stage = stageOf("products_shared", R"(def RenderSettings "settings" {
+    int2 resolution = (8, 6)
+    rel products = [</first>, </alone>, </second>]
+}
+def RenderProduct "first" {
+    token productName = ")" + at + R"(/shared.exr"
+    rel orderedVars = </near>
+}
+def RenderProduct "alone" {
+    token productName = ")" + at + R"(/alone.exr"
+}
+def RenderProduct "second" {
+    token productName = ")" + at + R"(/./shared.exr"
+    rel orderedVars = </distant>
+}
+def RenderVar "near" {
+    uniform token dataType = "float"
+    string sourceName = "depth"
+}
+def RenderVar "distant" {
+    uniform token dataType = "float"
+    string sourceName = "depth"
+}
+)");
+    const std::string arguments = "--file \"" + stage.string() + "\" --settings /settings --frame 1 --frame-count 2";
+    const std::string warning = "the render product /second has replaced the file of the render product /first, " + at + "/./shared.exr";
+
+    Run run;
+    const std::string shared = logged(arguments, &run);
+    BOOST_TEST(run.succeeded, run.printed);
+    const std::size_t said = shared.find(warning);
+    BOOST_TEST(said != std::string::npos, shared);
+    BOOST_TEST(shared.find("has replaced", shared.find("has replaced") + 1) == std::string::npos, shared);
+    const std::string kept = bytesOf(directory / "shared.exr");
+    BOOST_TEST(kept.find("distant") != std::string::npos);
+    BOOST_TEST(kept.find("near") == std::string::npos);
+
+    const std::string apart = logged(arguments + " --output \"" + (directory / "named.exr").string() + "\"", &run);
+    BOOST_TEST(run.succeeded, run.printed);
+    BOOST_TEST(apart.find("has replaced") == std::string::npos, apart);
+
+    boost::system::error_code ignored;
+    boost::filesystem::remove(stage, ignored);
+    boost::filesystem::remove_all(directory, ignored);
+}
+
 // moya frames the settings prim's data window as a crop of its resolution, and its pixel aspect,
 // or the one that makes the frame the camera's aperture under adjustPixelAspectRatio
 BOOST_AUTO_TEST_CASE(moya_command_line_frames_the_settings_prims_data_window_test) {

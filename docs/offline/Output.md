@@ -20,7 +20,7 @@ both read them.
   `channel::filmChannelsOf(scene)`. A channel whose source the path tracer does not fill is
   reported, and holds zero, as [Integrator.md](Integrator.md#values-at-the-first-hit) says.
 - **`outputsOf(scene)` gives the outputs**, in the order the scene holds them, with each one's
-  file, format, channels, precision and compression.
+  name, file, format, channels, precision and compression.
 - **`write(output, snapshot, config, logger)` writes one.** An EXR output is one part of the
   beauty followed by its channels, at its precision and compression. A PNG output is the beauty
   through the configuration's default display and view. A framebuffer is logged and not written,

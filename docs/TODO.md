@@ -292,14 +292,9 @@ a glass ball of radius 0.5 and index 1.5 over a floor a unit below it. A sphere 
 pixel's paths are likely correlated across bounces on frame 0. Which dimensions are reused needs
 finding.
 
-[] **Two render products that name one file give no warning.** `Renderer::writeOutputs()` writes
-both in order, so the later one replaces the earlier. Found by reading the code, and no test shows
-it yet. Warn of it, and say in `docs/offline/Hydra.md` which file is kept.
-
-[] **hdMoya warns of primvars a mesh never authored.** A mesh with no `normals`, `velocities` or
-`accelerations` logs a warning for each, that the primvar has no value and is left out. The stage's
-scene index names those primvars with no value, so a stage of many meshes fills the log. A
-primvar with no value needs leaving out without a warning.
+[] **hdMoya warns of a preview material's input that has no value.** The hydra suite logs that the
+node `Bumps` of `/Looks/Preview` has an input `sourceColorSpace` with no value, so it is left out.
+Find out whether the stage authored it. If it did not, leave it out without a warning.
 
 [] **A hair is darker than its model.** One wide `ND_chiang_hair_bsdf` fibre with an absorption of
 0.5, under a uniform dome, returns about 0.17 of the light at its centre line when round and 0.24

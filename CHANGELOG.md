@@ -159,6 +159,8 @@ that section to its version, and the section becomes the release's notes.
 - The editor's glTF export writes each cut-out figure as a rig a game can play, with its joints,
   slots, images, meshes, skins, light switch and one clip of its joints' keys. An export to RIB
   says how many figures it leaves out.
+- moya warns when two render products of a USD stage write one file, and names both products and
+  the file. The file holds the one written last.
 - The editor's USD export writes each cut-out figure as a mesh for each part it shows, with its
   images, colours, clips and motion. A weighted mesh is a skin where USD can hold it. moya reads
   the draw order from each part, and other programs see it by a small gap between the parts.
@@ -222,6 +224,8 @@ that section to its version, and the section becomes the release's notes.
 - `moya.exe` writes each frame of a range to the file a render product's `productName` gives at
   that frame. It wrote every frame to the first frame's file. The `moya:` settings of a product
   and of a render var are read at each frame too.
+- moya no longer logs a warning for each `velocities`, `accelerations` or `angularVelocities` that
+  a USD point instancer never had.
 - The editor binds a cut-out figure's mesh to its joints at any angle of them. Some angles were
   refused, with a matrix that cannot be used.
 

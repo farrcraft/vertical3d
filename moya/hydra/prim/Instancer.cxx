@@ -196,7 +196,8 @@ Instancer Instancer::read(const PXR_NS::HdContainerDataSourceHandle & prim, cons
         instancer.poses.push_back(poseOf(prim, time, instancer.notes));
     }
     for (const PXR_NS::TfToken & name : PXR_NS::HdPrimvarsSchema::GetFromParent(prim).GetPrimvarNames()) {
-        if (std::ranges::find(placingNames(), name) == placingNames().end()) {
+        // a point instancer names its velocities and accelerations whether or not they are authored
+        if (std::ranges::find(placingNames(), name) == placingNames().end() && primvarOf(prim, name)) {
             instancer.notes.push_back("has the primvar " + name.GetString() + ", which moya's instances do not hold, so it is left out");
         }
     }

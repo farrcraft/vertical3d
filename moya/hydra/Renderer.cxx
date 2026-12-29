@@ -39,6 +39,7 @@
 
 #include "RenderBuffer.h"
 
+#include <boost/filesystem.hpp>
 #include <boost/shared_ptr.hpp>
 
 namespace v3d::moya::hydra {
@@ -477,14 +478,30 @@ void Renderer::writeOutputs(const integrate::Session & session) {
     std::string unwritten;
     const film::Snapshot snapshot = session.picture();
     // the scene is read on the render's thread alone, which is this one
+    std::vector<output::Output> files;
     for (const output::Output & output : output::outputsWritten(scene_, delivery->first, delivery->second)) {
         if (const std::expected<void, v3d::type::Failure> written = output::write(output, snapshot, colours_, logger_); !written) {
             logger_->get()->error("an output could not be written - {}", written.error().describe());
             unwritten = written.error().describe();
+        } else if (output.format != output::Format::Framebuffer) {
+            warnReplaced(files, output);
+            files.push_back(output);
         }
     }
     const std::scoped_lock lock(mutex_);
     unwritten_ = unwritten;
+}
+
+void Renderer::warnReplaced(const std::vector<output::Output> & before, const output::Output & output) {
+    const auto shares = [&output](const output::Output & other) {
+        boost::system::error_code ignored;
+        return boost::filesystem::equivalent(other.file, output.file, ignored);
+    };
+    // the last of those that wrote the file is the one replaced
+    const auto found = std::find_if(before.rbegin(), before.rend(), shares);
+    if (found != before.rend() && replaced_.emplace(found->name, output.name).second) {
+        logger_->get()->warn("the render product {} has replaced the file of the render product {}, {}", output.name, found->name, output.file);
+    }
 }
 
 std::vector<Renderer::Binding> Renderer::bound() const {

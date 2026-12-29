@@ -69,7 +69,8 @@ Compression compressionNamed(const std::string & name) {
 std::vector<Output> declaredOf(const scene::Scene & scene) {
     std::vector<Output> outputs;
     for (const scene::Handle & made : scene.objects("output")) {
-        Output output { .file = scene.value(made, "file").stringArray().front(),
+        Output output { .name = scene.name(made),
+            .file = scene.value(made, "file").stringArray().front(),
             .format = formatNamed(scene.value(made, "format").stringArray().front()),
             .channels = {},
             .precision = scene.value(made, "precision").stringArray().front() == "float" ? Precision::Float : Precision::Half,
@@ -145,7 +146,8 @@ std::vector<Output> outputsOf(const scene::Scene & scene) {
 std::vector<Output> outputsWritten(const scene::Scene & scene, const std::string & file, const std::string & fallback) {
     std::vector<Output> outputs = declaredOf(scene);
     if (outputs.empty()) {
-        outputs.push_back(Output { .file = file.empty() ? fallback : file,
+        outputs.push_back(Output { .name = "",
+            .file = file.empty() ? fallback : file,
             .format = Format::Exr,
             .channels = {},
             .precision = Precision::Float,

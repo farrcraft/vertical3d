@@ -58,6 +58,9 @@ on without it.
   `triangleSubdivisionRule` of `smooth`**, are logged. moya's subdivision fixes both.
 - **A primvar moya's scene cannot hold** is logged: one of another type, one interpolated by
   instance, and one whose element size is above one.
+- **A primvar with no value is left out without a log**, on a geometry prim or an instancer.
+  OpenUSD names the normals, velocities and accelerations of a prim that authors none. A primvar
+  that is declared and given no value, or whose value is blocked, is one too.
 - **A product of a type other than `raster` or `deepRaster`** is logged, since moya writes no
   other file. **A var of the `intrinsic` source type**, or of any type but `raw`, `primvar` and
   `lpe`, is logged too.
@@ -215,6 +218,12 @@ Background: [ADR-0281](../adr/offline/0281-offline-the-hydra-delegate-observes-t
   so the delegate goes by the frame. A `productName` with a time sample for each frame writes each
   frame to its own file. The delegate adds no number to it, so each frame of a `productName` that
   does not move writes over the one before.
+- **Two products that name one file leave the file of the one written last.** The products are
+  written in the order the scene holds their outputs, which is the order of the settings prim's
+  `products` unless an edit has added or removed one. The delegate logs the two products and the
+  file as a warning, once for each two products. Two spellings of one path are one file. The files
+  are compared once they are written, so a first product whose file `moya:write` replaces no
+  longer shares its own.
 - **Each var is a `channel`**, named by its `driver:parameters:aov:name`, as RenderMan's and
   Karma's drivers name one, or else by its prim's name. The name is the channel's in the file.
 - **The var of the beauty is no channel.** A raw var whose source is `color`, `Ci`, `C`, `rgb`,
@@ -289,7 +298,8 @@ reads it.
   and left out when it names no such parameter, or one the walk sets itself: `prototype`,
   `group`, `transform`, `material`, `doubleSided` and `slot`. A parameter that moves over the
   shutter, such as `radius`, is the prim's schema's to give, and is left out too. A primvar that is
-  not constant, or a value the parameter does not take, is logged and left out as well.
+  not constant, or a value the parameter does not take, is logged and left out as well. One with
+  no value sets nothing, and is not logged.
 - **An instance names the material bound to its prim**, as [the section on
   materials](#materials) says. Geometry bound to none shades as a surface of no material does, as
   [Materials.md](Materials.md) says of `bsdf::atSurface()`. That is one diffuse closure of its
@@ -471,7 +481,7 @@ in its `instancedBy` schema.
   Every instancer removes the instances it no longer places before any makes one, so a name one
   instancer gives up is free for another.
 - **An instancer's other primvars are logged and left out**, such as a colour for each instance,
-  since moya's instances hold no primvars.
+  since moya's instances hold no primvars. One with no value is not logged.
 
 ## Motion over the shutter
 

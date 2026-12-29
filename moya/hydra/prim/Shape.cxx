@@ -186,7 +186,10 @@ void setOwn(const std::string & name, const PXR_NS::VtValue & value, const std::
     }
 }
 
-/** Sets the parameters a prim's constant primvars in moya's namespace name, as setOwn() does. **/
+/**
+ * Sets the parameters a prim's constant primvars in moya's namespace name, as setOwn() does. One
+ * with no value sets nothing, and is not noted.
+ **/
 void readOwn(const PXR_NS::HdContainerDataSourceHandle & prim, const scene::Schema & declarations, Shape & shape) {
     const PXR_NS::HdPrimvarsSchema primvars = PXR_NS::HdPrimvarsSchema::GetFromParent(prim);
     for (const PXR_NS::TfToken & token : primvars ? primvars.GetPrimvarNames() : PXR_NS::TfTokenVector {}) {
@@ -198,7 +201,10 @@ void readOwn(const PXR_NS::HdContainerDataSourceHandle & prim, const scene::Sche
         const PXR_NS::HdPrimvarSchema schema = primvars.GetPrimvar(token);
         const PXR_NS::TfToken interpolation = valueOf(schema.GetInterpolation(), PXR_NS::HdPrimvarSchemaTokens->constant);
         const PXR_NS::HdSampledDataSourceHandle source = schema.GetFlattenedPrimvarValue();
-        if (interpolation != PXR_NS::HdPrimvarSchemaTokens->constant || !source) {
+        if (!source) {
+            continue;
+        }
+        if (interpolation != PXR_NS::HdPrimvarSchemaTokens->constant) {
             shape.notes.push_back(about + "is not constant, so it is left out");
             continue;
         }

@@ -28,6 +28,8 @@ enum class Format : std::uint8_t {
 
 /** A file a scene's output asks for, and the channels it holds beside the beauty. **/
 struct Output {
+    /** The scene object's name, or empty for the output of a scene that has none. **/
+    std::string name;
     std::string file;
     Format format { Format::Exr };
     /**
