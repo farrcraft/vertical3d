@@ -494,6 +494,7 @@ void PropertiesEditor::settings(v3d::ui::Immediate* ui, const boost::shared_ptr<
         case scene::item::Item::Kind::Joint:
         case scene::item::Item::Kind::Joint2D:
         case scene::item::Item::Kind::Figure:
+        case scene::item::Item::Kind::Lattice:
             break;
     }
     // a choice is a whole edit, which ends as it is made
@@ -610,6 +611,7 @@ bool PropertiesEditor::valid(const scene::item::Item& item, const command::Edit:
         case scene::item::Item::Kind::Joint:
         case scene::item::Item::Kind::Joint2D:
         case scene::item::Item::Kind::Figure:
+        case scene::item::Item::Kind::Lattice:
             break;
     }
     return true;

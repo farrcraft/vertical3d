@@ -154,11 +154,15 @@ changes nothing in the project.
   as a curve or a crease in glTF, is left out. The notice says
   how many things were left out, and the log lists them. A USD file keeps the scene's unit of
   length, and a glTF file is in metres.
-- **Skins** stay skins, with their joints and keys, so a game can pose the mesh. The skin has to be
-  the last of the mesh's deformers. One with a deformer after it is baked, and in USD so is one with
-  a keyed deformer before it. glTF has only the linear method, so a dual quaternion skin looks
-  different there. The log says by how much.
-- **Other deformers** are baked, since neither format has them. The file holds the mesh as the
+- **Skins** stay skins, with their joints and keys, so a game can pose the mesh. The skin has to
+  be the last of the mesh's deformers, or have only blend shapes after it. One with another
+  deformer after it is baked, and in USD so is one with a keyed deformer before it. glTF has only
+  the linear method, so a dual quaternion skin looks different there. The log says by how much.
+- **Blend shapes** stay blend shapes, with their weights and keys. One that runs after a skin is
+  written before it, where both formats play it. The log says how far the mesh then is from the
+  editor's.
+- **Other deformers** are baked, since neither format has them. A lattice itself is written as an
+  empty group. The file holds the mesh as the
   editor shows it. If a deformer is keyed, USD holds the mesh's points at each frame. glTF holds
   shapes to blend between, which can differ from the editor by about a pixel when the mesh fills the
   picture. The notice says how many deformers were baked, and the log lists them.

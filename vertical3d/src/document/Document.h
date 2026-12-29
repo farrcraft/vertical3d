@@ -19,6 +19,7 @@
 #include <vertical3d/src/command/figure/Meshes.h>
 #include <vertical3d/src/command/figure/order/Order.h>
 #include <vertical3d/src/command/figure/Picture.h>
+#include <vertical3d/src/command/lattice/Change.h>
 #include <vertical3d/src/command/Look.h>
 #include <vertical3d/src/command/Material.h>
 #include <vertical3d/src/command/Pattern.h>
@@ -39,6 +40,7 @@
 #include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/flat/SlotSet.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/lattice/Cage.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/RenderSettings.h>
@@ -118,6 +120,12 @@ class Document final {
      * Make one curve of a type at the origin.
      **/
     Outcome createCurve(scene::item::CurveType type);
+
+    /**
+     * Make a lattice of size 1 at the origin.
+     * @param cage its points
+     **/
+    Outcome createLattice(const scene::item::lattice::Cage& cage);
 
     /**
      * Make a joint, at a rest measured in its parent's space.
@@ -398,6 +406,12 @@ class Document final {
      * command::blend::Change's functions made, as one change.
      **/
     Outcome deform(const command::blend::Change::Made& made);
+
+    /**
+     * Do a change to a lattice or to what bends by one, which one of the functions of
+     * command::lattice made, as one change.
+     **/
+    Outcome deform(const command::lattice::Made& made);
 
     /**
      * Do a change to a geometry's weight groups or to its points' weights, which one of the

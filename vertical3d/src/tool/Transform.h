@@ -161,15 +161,20 @@ class Transform final : public Tool {
     void commit();
 
     /**
-     * Record a gesture on the parts of meshes, curves and figures. If it moved none, each figure is
-     * given back what it held.
-     *
-     * @param shapes what each mesh part held when it was grabbed, in the target's order
-     * @param outlines what each curve part held
-     * @param setups what each figure held
+     * What each part of a component target held when it was grabbed, in the target's order.
      **/
-    void commitParts(const manipulator::Target& target, const std::vector<command::Vertex::Shape>& shapes,
-        const std::vector<command::Vertex::Outline>& outlines, const std::vector<scene::item::flat::Setup>& setups) const;
+    struct Before final {
+        std::vector<command::Vertex::Shape> shapes{};
+        std::vector<command::Vertex::Outline> outlines{};
+        std::vector<scene::item::flat::Setup> setups{};
+        std::vector<command::lattice::Held> lattices{};
+    };
+
+    /**
+     * Record a gesture on the parts of meshes, curves, figures and lattices, whose points are keyed
+     * while auto key is on. If it moved none, each figure is given back what it held.
+     **/
+    void commitParts(const manipulator::Target& target, const Before& before) const;
 
     /**
      * Record a gesture on whole items, keyed while auto key is on. If it moved none, each is given
@@ -209,9 +214,7 @@ class Transform final : public Tool {
     // what each object held when it was grabbed, and the pose the scene showed it with
     std::vector<command::Stand> before_;
     std::vector<scene::Pose> shown_;
-    std::vector<command::Vertex::Shape> shapes_;
-    std::vector<command::Vertex::Outline> outlines_;
-    std::vector<scene::item::flat::Setup> setups_;
+    Before parts_;
 };
 
 /**

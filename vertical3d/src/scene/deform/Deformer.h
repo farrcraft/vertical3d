@@ -26,6 +26,7 @@ struct Deformer final {
     Kind::Numbers numbers{};                /**< one for each of its kind's settings **/
     Skinning skinning{};                    /**< what a Skin follows. Other kinds do not read it **/
     std::string target{};                   /**< the target of the geometry a Blend adds, or empty for none. Other kinds do not read it **/
+    std::int64_t item = 0;                  /**< the document id of the item a kind that refers() bends by, or 0 for none. Other kinds do not read it **/
 
     bool operator==(const Deformer& other) const = default;
 };

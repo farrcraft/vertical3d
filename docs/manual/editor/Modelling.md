@@ -27,7 +27,7 @@ Vertex, Edge and Face.
 |---|---|
 | Object | Any item |
 | Mesh, Curve, Camera, Light | An item of that kind only. A light behind a mesh can be clicked under the Light mask |
-| Vertex | A vertex of a selected mesh, or a control point of a selected curve |
+| Vertex | A vertex of a selected mesh, or a control point of a selected curve or lattice |
 | Edge | An edge of a selected mesh |
 | Face | A face of a selected mesh |
 | Handle | A handle of a Bezier point on a selected curve |

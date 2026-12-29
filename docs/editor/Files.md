@@ -58,7 +58,7 @@ program wrote is refused. Its `user_version` is the version of the tables,
 | `meta` | `key`, `value` | `next_id`: the document id the next new item is given. `rate`, `start`, `end` and `frame`: the timeline, each of which keeps its default when it is missing. `auto_key`: 1 when an edit sets a key, and off when it is 0 or missing. `length_unit`: the unit of length, by its symbol (`mm`, `cm`, `m`, `km`, `in` or `ft`), which is metres when it is missing. `render_width`, `render_height` and `render_samples`: the render settings, each of which keeps its default when it is missing. `render_device`: the device that renders, `cpu` or `gpu`, which is the CPU when it is missing. A document that names another device is refused. A key the build does not read, such as the `render_hider` an older build wrote, is passed over |
 | `items` | `id` | The item's document id, the primary key |
 | | `position` | The item's place in the scene's order, from 0 |
-| | `kind` | `mesh`, `camera`, `light`, `group`, `curve`, `joint`, `joint2d` or `figure` |
+| | `kind` | `mesh`, `camera`, `light`, `group`, `curve`, `joint`, `joint2d`, `figure` or `lattice` |
 | | `type_version` | The version of the kind's payload and blobs |
 | | `tx`, `ty`, `tz` | The translation |
 | | `rx`, `ry`, `rz`, `rw` | The rotation, a quaternion |
@@ -92,7 +92,7 @@ program wrote is refused. Its `user_version` is the version of the tables,
 | | `kind` | The name of its kind |
 | | `enabled` | 1 when it is on, and 0 when it is off |
 | | `type_version` | The version of its payload, `store::Scene::DEFORMER_VERSION`, which is 2 |
-| | `payload` | A JSON object whose `numbers` holds one number for each of its kind's settings, by the setting's name. A skin's also has `skinning`: its `method`, `linear` or `dual_quaternion`, and its `binds`, each with a `group`, the document id of its `joint` and a `matrix` of twelve numbers, the first three rows of each column in turn. A blend shape's also has `target`, the name of the target it adds, or an empty one for none. The table checks that it is JSON |
+| | `payload` | A JSON object whose `numbers` holds one number for each of its kind's settings, by the setting's name. A skin's also has `skinning`: its `method`, `linear` or `dual_quaternion`, and its `binds`, each with a `group`, the document id of its `joint` and a `matrix` of twelve numbers, the first three rows of each column in turn. A blend shape's also has `target`, the name of the target it adds, or an empty one for none. A lattice deformer's also has `item`, the document id of the lattice it bends by, or 0 for none. The table checks that it is JSON |
 | `images` | `id` | The image file's id, a UUID as text in lower case, the primary key |
 | | `name` | What the image file is called |
 | | `type_version` | The version of its payload, which is 1, as is that of each table below but `skins`, which is 2 |
@@ -129,10 +129,12 @@ the table gives:
 | `joint` | `rest_translation` and `rest_scale` as three numbers each, the scale zero on no axis, `rest_rotation`, a quaternion as x, y, z and w, `length`, zero or more, and `axis`, one of `x`, `y`, `z`, `-x`, `-y` and `-z`. The row's own translation, rotation and scale are measured from the rest | None |
 | `joint2d` | `translation` and `scale` as two numbers each, `rotation`, an angle, and `shear`, two angles, all in degrees. `rest_translation`, `rest_scale`, `rest_rotation` and `rest_shear` hold the rest the same way, the scale zero on no axis. `length`, zero or more, `inherit`, one of [the five choices](Scene.md#2d-joints), and `rig_name`, empty for a joint its rig names as the item is. The row's own translation, rotation and scale are not read | None |
 | `curve` | `renders`, a boolean, `width`, above zero, and `resolution`, a whole number from 1 to 1024 | `curves`: 6 unsigned 32-bit integers each, the type (0 poly, 1 Bezier, 2 Catmull-Rom, 3 NURBS), whether it is closed, whether it is weighted, the order, the number of points and the number of knots. `points`: 3 floats each, a Bezier point as its position then its left and right handle. `handles`: 2 bytes per Bezier point, the left and right handle type (0 free, 1 aligned, 2 vector, 3 automatic). `weights`: a float per point of a weighted NURBS curve. `knots`: the floats of each NURBS curve's own knots |
+| `lattice` | `counts`, three whole numbers from 2 to 16, `interpolation` (`trilinear` or `bspline`), and `offsets`, three numbers for each point in the order [the points are numbered](Scene.md#lattices) | None |
 
 **Each kind has a codec.** `Codec` in `src/store/codec/Codec.h` writes and reads what a kind adds:
 its name, its version, its payload and its blobs. `MeshCodec`, `CameraCodec`, `LightCodec`,
-`GroupCodec`, `CurveCodec`, `JointCodec`, `FlatJointCodec` and `FigureCodec` are the eight.
+`GroupCodec`, `CurveCodec`, `JointCodec`, `FlatJointCodec`, `FigureCodec` and `LatticeCodec` are the
+nine.
 `codecOf(kind)` finds one by kind, and `codecNamed(name)` by the name a row carries. `store::Scene`
 writes and reads what every item shares, and hands the rest to the codec. A codec's `read()` returns
 the item, or a `type::Failure` that says why the row is not one. A new kind of item is a new codec,
@@ -244,6 +246,8 @@ caller's bug and throws `std::invalid_argument`.
 - a skin binds what is not a [joint](Scene.md#joints), a weight group its mesh's geometry does not
   have, or one group twice, or its method is not one of the two
 - a blend shape's target is not one its mesh's geometry has
+- a lattice's counts are not from 2 to 16, or its offsets are not one for each of its points
+- a deformer bends by an item that is not a [lattice](Scene.md#lattices) of the document
 - an image file's id is not a UUID in lower case, or its path is empty
 - an image file's size or its pixels to a unit are not above zero, or a part's rectangle is not
   within the size
@@ -608,9 +612,10 @@ the document's items back, where they were at every frame.
 
 - **Nodes.** Each item becomes one node, parents before their children, with its name, its flags,
   its placement and its rotation order. A mesh's node names a mesh, a camera's a camera, a light's a
-  light, a curve item's curves, and a group's nothing. Items that share a geometry name one mesh
-  when their materials, their targets and the joints that move them are the same. A camera or a
-  light is turned half a turn about its own y, and its children are turned back.
+  light, a curve item's curves, and a group's nothing. A [lattice](Scene.md#lattices) is written as
+  a group, with a note, since no format holds one. Items that share a geometry name one mesh when
+  their materials, their targets and the joints that move them are the same. A camera or a light is
+  turned half a turn about its own y, and its children are turned back.
 - **Meshes.** Faces run counter-clockwise. `normals` gives each corner the normal it is lit by.
   Each UV and colour layer is carried on the part that holds it, in the mesh's order, so the
   first UV set and the first colour are first. Creases are carried on their edges and points.
@@ -656,7 +661,8 @@ what they read of other items at that frame.
   it. The rules are [below](#skins-in-an-export).
 - **Any other deformer is baked.** One that does not move is part of the mesh's points and normals.
   What moves is, in USD, the points and normals at each frame, from the first key to the last of the
-  curves that move the deformers or the items they read. In glTF it is fitted targets, named
+  curves that move the deformers or the items they read. A curve on a lattice's points is one of
+  them. One that moves a mesh and its lattice together is not. In glTF it is fitted targets, named
   `baked`, whose weights are keyed on each of those frames. The mesh at rest is the shape at the
   first frame.
 - **A blend shape with another deformer after it** is kept when no such deformer moves and every

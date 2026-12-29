@@ -18,7 +18,8 @@ struct Reference final {
      **/
     enum class Result : std::uint8_t {
         World,  /**< its world matrix, which every item has **/
-        Shape   /**< the geometry it shows after its own deformers, which only a mesh item has **/
+        Shape,  /**< the geometry it shows after its own deformers, which only a mesh item has **/
+        Cage    /**< its control points at the frame, which only a lattice item has **/
     };
 
     std::int64_t item = 0;          /**< the item's document id, or 0 for the item the deformer is on **/

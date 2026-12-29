@@ -34,6 +34,7 @@ materials_({ .reporter = parts.reporter, .tools = parts.tools, .document = parts
 deformers_({ .reporter = parts.reporter, .document = parts.document }),
 skins_({ .reporter = parts.reporter, .document = parts.document }),
 blends_({ .reporter = parts.reporter, .document = parts.document }),
+lattices_({ .reporter = parts.reporter, .document = parts.document }),
 joints_({ .reporter = parts.reporter, .document = parts.document }),
 weights_({ .reporter = parts.reporter, .tools = parts.tools, .document = parts.document }),
 brush_({ .reporter = parts.reporter, .tools = parts.tools, .document = parts.document }),
@@ -62,6 +63,7 @@ void CommandSet::registerCommands(CommandTable* table) {
     deformers_.registerCommands(table);
     skins_.registerCommands(table);
     blends_.registerCommands(table);
+    lattices_.registerCommands(table);
     joints_.registerCommands(table);
     weights_.registerCommands(table);
     brush_.registerCommands(table);

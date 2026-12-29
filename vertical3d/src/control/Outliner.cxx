@@ -75,6 +75,8 @@ Outliner::Mark Outliner::mark(scene::item::Item::Kind kind) {
             return { .icon = "icon:item-joint-2d", .colour = JOINT };
         case scene::item::Item::Kind::Figure:
             return { .icon = "icon:item-figure", .colour = FIGURE };
+        case scene::item::Item::Kind::Lattice:
+            return { .icon = "icon:item-lattice", .colour = LATTICE };
         case scene::item::Item::Kind::Curve:
             return { .icon = "icon:item-curve", .colour = CURVE };
     }

@@ -17,6 +17,7 @@
 #include "Group.h"
 #include "Item.h"
 #include "Joint.h"
+#include "lattice/Lattice.h"
 #include "Light.h"
 #include "Mesh.h"
 
@@ -92,6 +93,11 @@ boost::shared_ptr<Item> ofKind(const Item& item) {
             return copied(static_cast<const flat::Joint&>(item));
         case Item::Kind::Figure:
             return copied(static_cast<const flat::Figure&>(item));
+        case Item::Kind::Lattice: {
+            const boost::shared_ptr<lattice::Lattice> made = boost::make_shared<lattice::Lattice>();
+            made->cage(static_cast<const lattice::Lattice&>(item).cage());
+            return made;
+        }
     }
     throw std::logic_error("an item of a kind that is not one of Item::Kind");
 }

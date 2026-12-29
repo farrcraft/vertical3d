@@ -55,9 +55,6 @@
 #include <vertical3d/src/command/Unique.h>
 #include <vertical3d/src/command/Units.h>
 #include <vertical3d/src/command/Uvs.h>
-#include <vertical3d/src/command/Vertex.h>
-#include <vertical3d/src/manipulator/FigurePart.h>
-#include <vertical3d/src/manipulator/Target.h>
 #include <vertical3d/src/render/RIBExportVisitor.h>
 #include <vertical3d/src/render/Shot.h>
 #include <vertical3d/src/scene/CurveKey.h>
@@ -78,7 +75,6 @@
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Timeline.h>
 #include <vertical3d/src/scene/Units.h>
-#include <vertical3d/src/selection/SelectMask.h>
 #include <vertical3d/src/store/Project.h>
 
 #include <algorithm>
@@ -594,59 +590,6 @@ Outcome Document::deform(const command::Deform::Made& made) {
         return Done{ .message = (*made)->said(), .undoable = false };
     }
     return commit(*made, (*made)->said());
-}
-
-/**
- **/
-Outcome Document::moveParts(scene::item::Component kind, const glm::vec3& offset) {
-    selection::SelectMask mask = selection::SelectMask::Vertex;
-    switch (kind) {
-        case scene::item::Component::Vertex:
-            break;
-        case scene::item::Component::Edge:
-            mask = selection::SelectMask::Edge;
-            break;
-        case scene::item::Component::Face:
-            mask = selection::SelectMask::Face;
-            break;
-        case scene::item::Component::Handle:
-            mask = selection::SelectMask::Handle;
-            break;
-    }
-    manipulator::Target target = manipulator::Target::selected(*scene_, mask);
-    if (target.empty()) {
-        return v3d::type::fail("move: no parts are selected");
-    }
-    if (!std::isfinite(offset.x) || !std::isfinite(offset.y) || !std::isfinite(offset.z)) {
-        return v3d::type::fail("move: an offset is three finite numbers");
-    }
-    if (offset == glm::vec3(0.0F)) {
-        return Done{ .message = "move: an offset of nothing moves nothing", .undoable = false };
-    }
-    std::vector<command::Vertex::Change> changes;
-    for (const manipulator::Target::Part& part : target.parts()) {
-        changes.push_back({ .part = part, .before = command::Vertex::Shape::of(part), .after = {} });
-    }
-    std::vector<command::Vertex::CurveChange> curves;
-    for (const manipulator::Target::CurvePart& part : target.curves()) {
-        curves.push_back({ .part = part, .before = command::Vertex::Outline::of(part), .after = {} });
-    }
-    std::vector<command::Vertex::FigureChange> figures;
-    for (const manipulator::FigurePart& part : target.figures()) {
-        figures.push_back({ .figure = part.figure, .before = part.figure->setup(), .after = {} });
-    }
-    target.offset(offset);
-    for (command::Vertex::Change& change : changes) {
-        change.after = command::Vertex::Shape::of(change.part);
-    }
-    for (command::Vertex::CurveChange& change : curves) {
-        change.after = command::Vertex::Outline::of(change.part);
-    }
-    for (command::Vertex::FigureChange& change : figures) {
-        change.after = change.figure->setup();
-    }
-    history_->push(boost::make_shared<command::Vertex>(changes, curves, figures, "move"));
-    return Done{ .message = "moved the selected parts", .undoable = true };
 }
 
 Outcome Document::splitEdges() {

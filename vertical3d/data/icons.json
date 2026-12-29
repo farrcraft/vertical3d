@@ -7,7 +7,7 @@
     "editor-render-view", "editor-render-settings", "editor-materials", "editor-material", "editor-patterns",
     "editor-draw-order",
     "item-scene", "item-camera", "item-light", "item-mesh", "item-curve", "item-group",
-    "item-joint", "item-joint-2d", "item-figure", "figure-slot", "figure-region", "figure-mesh", "figure-linked-mesh", "figure-clip",
+    "item-joint", "item-joint-2d", "item-figure", "item-lattice", "figure-slot", "figure-region", "figure-mesh", "figure-linked-mesh", "figure-clip",
     "figure-box", "figure-point", "figure-path", "figure-skin",
     "mouse-left", "mouse-middle", "mouse-right", "check", "cross", "logo", "search", "unsaved", "restore", "eye", "eye-closed", "texture",
     "first-frame", "previous-key", "play", "stop", "next-key", "last-frame"

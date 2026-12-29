@@ -28,6 +28,7 @@ declare namespace create {
     function group(args?: { items?: string[] }): void;
     function joint(args?: { parent?: string; translation?: [number, number, number] }): void;
     function joint_2d(args?: { parent?: string; translation?: [number, number, number] }): void;
+    function lattice(args?: { counts?: number[]; interpolation?: string }): void;
 }
 
 declare namespace create.curve {
@@ -95,6 +96,13 @@ declare namespace joint {
     function length(args?: { items?: string[]; length?: number }): void;
     function rest(args?: { items?: string[]; keep_motion?: boolean }): void;
     function rig_name(args?: { item?: string; name?: string }): void;
+}
+
+declare namespace lattice {
+    function fit(args?: { items?: string[]; counts?: number[]; interpolation?: string }): void;
+    function interpolate(args?: { item?: string; interpolation?: string }): void;
+    function resize(args?: { item?: string; counts?: number[] }): void;
+    function use(args?: { item?: string; deformer?: string; lattice?: string }): void;
 }
 
 declare namespace material {

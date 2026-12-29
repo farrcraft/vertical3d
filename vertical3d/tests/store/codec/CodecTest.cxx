@@ -138,7 +138,7 @@ BOOST_AUTO_TEST_CASE(codec_every_kind_test) {
     for (const v3d::editor::scene::item::Item::Kind kind : { v3d::editor::scene::item::Item::Kind::Mesh, v3d::editor::scene::item::Item::Kind::Camera,
         v3d::editor::scene::item::Item::Kind::Light, v3d::editor::scene::item::Item::Kind::Group, v3d::editor::scene::item::Item::Kind::Curve,
         v3d::editor::scene::item::Item::Kind::Joint, v3d::editor::scene::item::Item::Kind::Joint2D,
-        v3d::editor::scene::item::Item::Kind::Figure }) {
+        v3d::editor::scene::item::Item::Kind::Figure, v3d::editor::scene::item::Item::Kind::Lattice }) {
         const v3d::editor::store::codec::Codec& codec = v3d::editor::store::codec::codecOf(kind);
         BOOST_CHECK(codec.kind() == kind);
         BOOST_CHECK(names.insert(codec.name()).second);

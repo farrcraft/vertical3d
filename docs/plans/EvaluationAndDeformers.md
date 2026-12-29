@@ -91,7 +91,7 @@ Authoring, and no step here. It is decided in this plan so that neither waits fo
 | [8](#step-8--evaluation-on-several-threads) | Evaluation on several threads | `src/scene` | 0331 | done |
 | [9a](#step-9--blend-shapes) | Blend shapes in the scene, the document and the commands | `src/scene`, `src/store`, `src/command`, `src/app` | 0331 | done |
 | [9b](#step-9--blend-shapes) | Blend shapes read from files and exported | `src/scene/exchange`, `src/command`, `api/interchange` | 0333, 0352 | done |
-| [10](#step-10--the-lattice) | The lattice | `src/scene`, `src/view`, `src/command` | 0331 | open |
+| [10](#step-10--the-lattice) | The lattice | `src/scene`, `src/view`, `src/command` | 0331 | done |
 | [11](#step-11--the-wrap) | The wrap | `src/scene`, `src/command` | 0331 | open |
 | [12](#step-12--the-stack-in-the-panels) | The stack in the panels | `src/control` | — | open |
 | [13](#step-13--the-milestones-checks) | The milestone's checks | `tests`, `data/scripts/examples` | — | open |
@@ -732,6 +732,26 @@ for an import and an export. The import is `scene/exchange/shape/Shapes` and `We
 
 Cases hold a lattice at rest to the identity, check a moved corner against the formula, and delete
 the lattice a deformer names.
+
+**State, 2026-12-28: done.** The rules are in [Scene.md](../editor/Scene.md#lattices) and
+[Scripting.md](../editor/Scripting.md#lattices). The item is `scene/item/lattice/Lattice`, whose
+points are a `Cage`, and the deformer is `scene/deform/Lattice`. The changes are in
+`command/lattice/`, `document/Lattices.cxx` and `app/deform/LatticeCommands`. `document/Parts.cxx`
+is `Document::moveParts()`, moved out of `Document.cxx`. Steps 11 and 12 build on these:
+
+* **`Kind::refers()` says that a kind bends by an item**, and which kind of item. `Deformer::item`
+  names it by its document id. The document saves it, and refuses one that is not of that kind.
+  Deleting the item leaves 0, and a copy follows the copy of the item. A wrap needs only to return
+  `Kind::Mesh` for all of these.
+* **`Reference::Result::Cage` gives a deformer a lattice's points** at the frame. A deformer that
+  reads another mesh takes `Result::Shape`.
+* **An export takes a lattice as moving with its mesh** when one parent moves both. `takeRead()` in
+  `scene/exchange/Bending.cxx` asks for the kind by name. A wrap reads two world matrices too, so
+  it is to be added there.
+* **The properties panel shows a lattice's placement alone.** Its counts, its interpolation and the
+  numbers of a selected point are for step 12. The outliner has a row for the item already.
+* **`lattice::interpolate` is on no menu**, because an entry gives no parameter. The panel can offer
+  the choice.
 
 ### Step 11 — The wrap
 

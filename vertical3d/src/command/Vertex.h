@@ -6,6 +6,7 @@
 #pragma once
 
 #include <api/curve/Curve.h>
+#include <vertical3d/src/command/lattice/Held.h>
 #include <vertical3d/src/manipulator/Target.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
@@ -23,8 +24,8 @@ namespace v3d::editor::command {
 /**
  * One gesture of a manipulator on components. It stores where the vertices it moved were, and the
  * normals of the faces around them, when the handle was grabbed and when it was let go. It also
- * stores the curves whose control points or handles it moved, and the setup of each figure whose
- * points or handles it moved.
+ * stores the curves whose control points or handles it moved, the setup of each figure whose
+ * points or handles it moved, and the offsets of each lattice whose points it moved.
  *
  * Undo and redo write the stored positions and normals back rather than applying the
  * inverse of the motion, so they restore both exactly. A curve is stored whole, so the types a
@@ -110,11 +111,19 @@ class Vertex final : public Command {
     };
 
     /**
-     * @param curves the curve items the gesture changed, which may be none
-     * @param figures the figures it changed, which may be none
+     * Everything one gesture changed. A list is empty when it changed nothing of the kind.
+     **/
+    struct Moved {
+        std::vector<Change> meshes{};
+        std::vector<CurveChange> curves{};
+        std::vector<FigureChange> figures{};
+        std::vector<lattice::Held> lattices{};
+    };
+
+    /**
      * @param mode which manipulator made the change, which is the name it reports
      **/
-    Vertex(const std::vector<Change>& changes, const std::vector<CurveChange>& curves, const std::vector<FigureChange>& figures, const std::string& mode);
+    Vertex(const Moved& moved, const std::string& mode);
 
     void undo() override;
     void redo() override;
@@ -135,9 +144,7 @@ class Vertex final : public Command {
      **/
     static bool sameCurve(const v3d::curve::Curve& one, const v3d::curve::Curve& other);
 
-    std::vector<Change> changes_;
-    std::vector<CurveChange> curves_;
-    std::vector<FigureChange> figures_;
+    Moved moved_;
     std::string mode_;
 };
 

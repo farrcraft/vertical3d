@@ -122,6 +122,13 @@ attributes from before the change and from after it, and the whole stack of each
 removal keeps the curves of the blend shapes that go, and undo puts them back.
 [Scene.md](Scene.md#blend-shapes) says what each does.
 
+The functions of `command::lattice`, `fit()`, `use()`, `resize()` and `interpolate()`, each make a
+change to a lattice or to what bends by one, and refuse and report no change in the same way. Two
+commands serve them. `command::lattice::Bend` holds the whole stack of each mesh item it changes,
+and `command::lattice::Reshape` the points of one lattice, from before the change and from after it.
+A fit is the creation of its lattice and a `Bend`, as one command. [Scene.md](Scene.md#lattices)
+says what each does.
+
 A change to a mesh's weight groups or weights records one `command::weight::Change`. The functions
 of `command/weight/Groups.h`, `Points.h` and `Paint.h`, and `automatic()` of
 `command/skin/Automatic.h`, each make one and leave the scene as it is. They refuse and report no
@@ -241,6 +248,7 @@ what several classes read from a script's arguments: the items, the parts, the k
 | `MaterialCommands` | `material::*` |
 | `deform::DeformerCommands` | The other `deform::*` |
 | `deform::BlendCommands` | `blend::*` |
+| `deform::LatticeCommands` | `create::lattice` and `lattice::*` |
 | `deform::SkinCommands` | `deform::bind`, `deform::unbind`, `deform::map_group` and `deform::skin_method` |
 | `rig::JointCommands` | `create::joint`, `create::joint_2d` and `joint::*` |
 | `rig::WeightCommands` | The other `weight::*`, `select::weight_group` and `select::unweighted` |

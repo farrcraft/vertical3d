@@ -121,8 +121,8 @@ Some graphics cards cannot draw points or lines. On such a card the side is draw
 | Manipulator handles and a curve's Bezier handles | H | View > Show > Handle |
 
 A viewport's header has an **Overlays** menu with the same eleven items. Each view keeps its own
-set, and each starts with all but the weights and the game skins on. A curve or a group is always
-drawn.
+set, and each starts with all but the weights and the game skins on. A curve, a lattice or a group
+is always drawn.
 
 Weights are drawn in blue where a point is not in the chosen weight group, through green at a half,
 to red where it is wholly in it. The `view.weights()` command chooses the group, as

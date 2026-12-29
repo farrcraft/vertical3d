@@ -85,8 +85,8 @@ class ViewPort final {
      * What one view draws, and therefore what a click in it can pick. Drawing, the picker and
      * the transform tool all ask it, so an item a view does not draw is never picked there.
      *
-     * Groups, curves and the glyph of a figure are always drawn. An item the scene hides from the
-     * views is left out before this is asked.
+     * Groups, curves, lattices and the glyph of a figure are always drawn. An item the scene hides
+     * from the views is left out before this is asked.
      **/
     struct Visible final {
         bool meshes = true;
@@ -118,8 +118,8 @@ class ViewPort final {
          **/
         bool gameSkins = false;
         /**
-         * Whether a selected curve, and an outline of a selected joint, shows its control points,
-         * which it does under the Vertex and Handle masks.
+         * Whether a selected curve or lattice, and an outline of a selected joint, shows its
+         * control points, which it does under the Vertex and Handle masks.
          **/
         bool controls = false;
         /**

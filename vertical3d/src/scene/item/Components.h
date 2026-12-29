@@ -30,7 +30,8 @@ enum class Component : std::uint8_t { Vertex, Edge, Face, Handle };
  *
  * A part is named by its item's id() and its index in the item's geometry. A part is a vertex, a
  * half edge or a face of a mesh, or a control point or a handle of a curve as CurvePoint numbers
- * them. Those of a figure are as flat/outline/Parts.h numbers them. The selection belongs to the
+ * them. Those of a figure are as flat/outline/Parts.h numbers them, and a lattice's points as
+ * lattice::Cage does. The selection belongs to the
  * item, not to the geometry, so two items that share one mesh select its parts apart. An edge is
  * selected when either of its two halves is.
  *

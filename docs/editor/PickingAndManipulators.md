@@ -23,6 +23,8 @@ What a click tests depends on the select mask:
 | Vertex, Edge | Each vertex or edge projected to the screen; within 5 pixels of the cursor counts | Nearest to the camera |
 | Vertex, Handle, on a curve | Each control point, or each Bezier handle, projected to the screen; within 5 pixels counts | Nearest to the camera |
 | Vertex, Handle, on a figure | Each point of what its slots show without an image, or each handle of a path, as on a curve | Nearest to the camera |
+| Vertex, on a lattice | Each control point where the frame has it, projected to the screen; within 5 pixels counts | Nearest to the camera |
+| Object, on a lattice | Each line between its points projected to the screen; within 5 pixels counts | Nearest to the camera |
 | Object, Light, Camera, on a light or a camera | Each segment of its glyph projected to the screen; within 5 pixels counts | Nearest to the camera |
 | Object, on a joint | Each segment of its ball and bones projected to the screen; within 5 pixels counts | Nearest to the camera, and over everything else while the view draws joints in front |
 | Object, on a part of a figure | The ray against the figure's plane, then the parts there from the front of the draw order. A part counts where it is not clear | Nearest to the camera by the figure's plane |
@@ -72,9 +74,9 @@ commands, the menus and scripts all read it.
   of the others takes only its own kind. A mask that does not take a kind never hits it, so a light
   behind a mesh can be clicked under the light mask.
 - **Vertex, Edge and Face select the parts of meshes.** Vertex also selects the control points of
-  curves, of every type, and the points of a figure's
+  curves, of every type, those of [lattices](Scene.md#lattices), and the points of a figure's
   [clips, boxes, points and paths](Scene.md#clips-boxes-points-and-paths). Edge and Face select
-  nothing on a curve or a figure.
+  nothing on a curve, a lattice or a figure.
 - **Handle selects the handles of Bezier curves** and of a figure's paths, and nothing else. A
   Bezier point's left and right handles are selected apart from each other and from the point.
 
@@ -84,12 +86,12 @@ shows handles, it draws a line from each Bezier point to each of its handles, wi
 handle's end. `view::show::handle` therefore shows a curve's handles and a manipulator's together.
 A selected point or handle is drawn in the selection's amber. A figure's clips, boxes, points and
 paths show their points and handles in the same way, while the figure or the joint they stand on is
-selected.
+selected. A selected lattice shows a box at each of its points.
 
 **What a click does.** `tool::Select` picks on the press, not the release.
 
-- An object must be selected before any of its parts can be. Component masks test every
-  selected mesh and curve, so a component selection can span several objects. The points of a figure
+- An object must be selected before any of its parts can be. Component masks test every selected
+  mesh, curve and lattice, so a component selection can span several objects. The points of a figure
   can be selected while the joint they stand on is selected, or the whole figure. They belong to the
   figure, so `Picker::Hit::item` names it and not the joint.
 - Under a mask that selects whole items, a click on an item it takes selects that item and
@@ -119,7 +121,8 @@ or edge pick uses:
 | Object, Mesh, on a mesh | Every corner of its bounding box projects inside |
 | Object, Light, Camera, on a light or a camera | Every point of its glyph projects inside |
 | Vertex | It projects inside |
-| Vertex, Handle, on a curve or a figure | The point or the handle projects inside |
+| Object, on a lattice | Every one of its points projects inside |
+| Vertex, Handle, on a curve, a lattice or a figure | The point or the handle projects inside |
 | Edge | Both its ends project inside |
 | Face | Every vertex of its loop projects inside |
 
@@ -177,8 +180,9 @@ Background: [ADR-0014](../adr/editor/0014-editor-pick-by-cpu-ray-cast.md)
 **An item holds whether it is selected as a whole, and the scene holds which of its parts are.**
 `Scene::components()` is a `Components`. For each mesh item, by its `id()`, it holds the indices of
 its selected vertices, half edges and faces in the item's geometry. For each curve item it holds the
-numbers of its selected control points and handles, and for each figure those of the points and
-handles of what it holds without an image. Neither `api/brep` nor `api/curve` holds a selection.
+numbers of its selected control points and handles, and for each lattice those of its selected
+points. For each figure it holds those of the points and handles of what it holds without an image.
+Neither `api/brep` nor `api/curve` holds a selection.
 
 - **A curve's parts are numbered across all of its curves.** Control points are numbered from
   zero, the first curve's first, so a point's number is the count of points in the curves before
@@ -186,11 +190,11 @@ handles of what it holds without an image. Neither `api/brep` nor `api/curve` ho
   handle and one more for its right, and only those of a Bezier point name a handle.
   `CurveParts.h` converts between a number and the curve and point it names. Adding or removing
   a curve renumbers the parts of every curve after it.
-- **Which parts an item has is one rule**, in `scene/item/Parts.h`. A mesh has vertices, edges
-  and faces. A curve has control points, and has handles only when one of its curves is a Bezier
-  curve. A figure has points when it has a clip, a box, a point or a path, and handles when it has a
-  path. `holds()` says whether a part of an index is there, and `hasKind()` whether the item
-  has that kind of part at all. A click and a script both ask it.
+- **Which parts an item has is one rule**, in `scene/item/Parts.h`. A mesh has vertices, edges and
+  faces. A curve has control points, and has handles only when one of its curves is a Bezier curve.
+  A lattice has points. A figure has points when it has a clip, a box, a point or a path, and
+  handles when it has a path. `holds()` says whether a part of an index is there, and `hasKind()`
+  whether the item has that kind of part at all. A click and a script both ask it.
 
 - **The selection belongs to the item, not the mesh.** Two items that show one `BRep` select its
   parts apart.
@@ -230,9 +234,9 @@ figure's plane alone, as [below](#a-2d-joint). In a component mode it is the dis
 the selected components: one for a vertex, two for an edge, and the loop of a face. A vertex shared
 by two selected components moves once. Two meshes can share one geometry, as an import makes of two
 nodes on one mesh. A vertex both of them select moves once, as the first of them places it. On a
-curve it is the selected control points under Vertex, and the selected handles under Handle. A
-component target may span every selected object, meshes, curves and figures together, and with no
-component selected there are no handles.
+curve it is the selected control points under Vertex, and the selected handles under Handle. On a
+lattice it is the selected points under Vertex. A component target may span every selected object,
+meshes, curves, lattices and figures together, and with no component selected there are no handles.
 
 **Moving components.** Each vertex is moved in world space, through its object's matrix, and
 written back in the object's own space. The object's transform does not change. Every face with a
@@ -254,6 +258,12 @@ moved handle is retyped:
 The undo record holds every curve of each curve item it touched, whole, so undo restores a
 handle's type as well as its place. A move that would leave a curve that cannot be evaluated,
 such as one with a point at infinity, leaves that curve as it was.
+
+**Moving a lattice's points.** `LatticePart` holds the selected points of one
+[lattice](Scene.md#lattices). Each moves in world space from where the frame shows it, so a keyed
+point starts from where its curves put it. It is written back as an offset in the lattice's own
+space. With auto key on, the numbers the gesture moved are keyed at the current frame in the same
+change. The undo record holds every offset from before and after.
 
 **Moving a figure's points.** `FigurePart` holds the selected points and handles of one figure. Each
 moves from where the view draws it, in its figure's plane, so the part of a motion out of the plane

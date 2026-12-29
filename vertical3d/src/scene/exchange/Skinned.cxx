@@ -106,7 +106,8 @@ deform::Stack working(const Scene& scene, const item::Mesh& mesh) {
     for (const deform::Deformer& deformer : mesh.deformers().deformers()) {
         const bool loose = deformer.kind->binds() && bindsOf(documents, *mesh.geometry(), deformer.skinning).empty();
         const bool aimless = deformer.kind->blends() && deform::targetNamed(mesh.geometry()->attributes(), deformer.target) == nullptr;
-        if (loose || aimless) {
+        const bool idle = deformer.kind->refers() && !documents.contains(deformer.item);
+        if (loose || aimless || idle) {
             made.enable(deformer.id, false);
         }
     }

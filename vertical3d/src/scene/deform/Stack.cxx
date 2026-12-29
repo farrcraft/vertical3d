@@ -133,6 +133,18 @@ bool Stack::aim(std::int64_t id, const std::string& target) {
 
 /**
  **/
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - which deformer, then what it bends by
+bool Stack::refer(std::int64_t id, std::int64_t item) {
+    const auto found = find(id);
+    if (found == deformers_.end()) {
+        return false;
+    }
+    found->item = item;
+    return true;
+}
+
+/**
+ **/
 std::vector<std::pair<std::string, float>> Stack::numbers() const {
     std::vector<std::pair<std::string, float>> found;
     for (const Deformer& deformer : deformers_) {

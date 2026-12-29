@@ -218,6 +218,8 @@ std::string name(Item::Kind kind) {
             return "2D Joint";
         case Item::Kind::Figure:
             return "Figure";
+        case Item::Kind::Lattice:
+            return "Lattice";
     }
     return std::string();
 }

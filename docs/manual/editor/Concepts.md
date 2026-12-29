@@ -28,6 +28,7 @@ An **item** is one thing in the scene. These are the kinds:
 | Group | An empty item that other items are placed under |
 | Joint | A bone of a skeleton, posed and keyed from its rest |
 | 2D Joint | A bone of a cut-out figure, which stays in one plane and can be sheared |
+| Lattice | A box of control points that bends the meshes that name it |
 | Figure | A cut-out figure: the 2D joints under it, and the images they carry |
 
 Every item has a name, a translation, a rotation and a scale. No two items in a scene share a
@@ -51,8 +52,8 @@ The **select mask** decides what a click selects. There are nine masks, in two s
 - **Object, Mesh, Curve, Camera and Light** select whole items. Object selects any kind of item.
   Each of the others selects only its own kind.
 - **Vertex, Edge, Face and Handle** select parts of items. Vertex, Edge and Face select the
-  parts of a mesh, and Vertex also selects a curve's control points. Handle selects the handles
-  of a Bezier curve. These parts are called **components**.
+  parts of a mesh, and Vertex also selects the control points of a curve or a lattice. Handle
+  selects the handles of a Bezier curve. These parts are called **components**.
 
 You select an item before you can select its components. Changing the mask clears the selected
 components but keeps the selected items.

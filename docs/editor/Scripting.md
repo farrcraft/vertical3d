@@ -364,10 +364,11 @@ gives it to none.
 Each `deform::*` command changes the deformers of one mesh item, which
 [Scene.md](Scene.md#deformers) describes. The `item` left out is the one selected mesh, and the
 `deformer` left out is the item's only one. Each then fills its parameter. A command with neither
-one to take nor one named is refused. The editor has two kinds, `skin` and `blendshape`. A skin that
-`deform::add` makes follows no joint until [it is bound](#skins), and a blend shape it makes adds no
-target until [it is given one](#blend-shapes). A caller can add other kinds to `Scene::kinds()`.
-None of these commands is on a menu:
+one to take nor one named is refused. The editor has three kinds, `skin`, `blendshape` and
+`lattice`. A skin that `deform::add` makes follows no joint until [it is bound](#skins). A blend
+shape it makes adds no target until [it is given one](#blend-shapes), and a lattice deformer it
+makes bends nothing until [it is given a lattice](#lattices). A caller can add other kinds to
+`Scene::kinds()`. None of these commands is on a menu:
 
 - **`deform::add`** adds a deformer of a `kind`, to run after the others. It is called `name`, or
   its kind's name with a capital when none is given. A name another of the item's deformers has is
@@ -425,6 +426,33 @@ blend.hold({ item: "Face" });
 transform.poly.move({ parts: ["Face.v[0]"], offset: [0, 0.1, 0] });
 blend.add({ item: "Face", name: "Smile" });
 deform.set({ item: "Face", deformer: "Smile", setting: "weight", value: 0.5 });
+```
+
+### Lattices
+
+These commands make lattices, and have meshes bend by them, as [Scene.md](Scene.md#lattices)
+describes. A lattice left out is the one selected. Each is one step of the history. Create has the
+first, and Modify > Lattice the next three.
+
+- **`create::lattice`** makes a lattice of size 1 at the origin. `counts` is how many points it has
+  along x, y and z, each from 2 to 16, and 3 when it is left out. `interpolation` is `bspline`, the
+  default, or `trilinear`.
+- **`lattice::fit`** makes one round the meshes `items`, the selected ones by default, and has each
+  bend by it. It takes `counts` and `interpolation` as well.
+- **`lattice::use`** has the mesh `item` bend by a `lattice`. With a `deformer` named, that one
+  bends by it. With none, the item is given a new deformer, unless one of its deformers bends by the
+  lattice already.
+- **`lattice::resize`** gives the lattice `item` other `counts`. Left out, they are one more along
+  each axis, up to 16. It is refused while a point has keys.
+- **`lattice::interpolate`** gives the lattice `item` an `interpolation`.
+
+`transform::poly::move` moves points of a lattice, which are named as a mesh's are.
+`edit::set` sets one number of an offset by its path. This bends a cube by one corner:
+
+```
+lattice.fit({ items: ["Cube"], counts: [2, 2, 2] });
+transform.poly.move({ parts: ["Lattice.v[7]"], offset: [0.5, 0, 0] });
+edit.set({ items: ["Lattice"], path: "point.0.y", value: -0.25 });
 ```
 
 ## Weights

@@ -24,6 +24,7 @@
 
 #include "FigurePart.h"
 #include "FlatJoint.h"
+#include "LatticePart.h"
 #include "Motion.h"
 
 #include <boost/shared_ptr.hpp>
@@ -39,9 +40,9 @@ namespace v3d::editor::manipulator {
  * In object mode the target is the selected objects, which move through their transforms. A motion
  * is measured in world space and written back in each object's parent's space, so an object beneath
  * another moves as the motion says. In a component mode the target is the distinct vertices of the
- * selected components, or the selected control points and handles of curves and figures. They move
- * in world space and are written back in each object's own space, and the objects' transforms are
- * left alone. A component target may span several objects, meshes and curves together.
+ * selected components, or the selected control points and handles of curves, figures and lattices.
+ * They move in world space and are written back in each object's own space, and the objects'
+ * transforms are left alone. A component target may span several objects, of several kinds.
  *
  * A curve's control point carries its Bezier handles with it, and the curve then places its
  * automatic handles again. A handle moves as dragging one does: a moved automatic handle
@@ -49,7 +50,8 @@ namespace v3d::editor::manipulator {
  * other aligned handle to stay in line.
  *
  * The points of a figure's clips, bounding boxes, points and paths move in its plane, as FigurePart
- * says, and its paths' points and handles do what a curve's do.
+ * says, and its paths' points and handles do what a curve's do. The points of a lattice move on
+ * from where the evaluation shows them, as LatticePart says.
  *
  * The parents' world matrices, and in a component mode the objects' own, are taken from an
  * evaluation of the scene when the target is made. A drag moves none of them, because no
@@ -116,8 +118,8 @@ class Target final {
      * An edge brings its two vertices and a face every vertex of its loop. A vertex shared by
      * two selected components is in the target once. A vertex that two meshes on one geometry
      * both select is in it once too, and moves as the first of them places it. The Vertex mask
-     * brings a curve's selected control points, and the Handle mask its selected handles. Items
-     * of other kinds bring nothing.
+     * brings the selected control points of a curve or a lattice, and the Handle mask a curve's
+     * selected handles. Items of other kinds bring nothing.
      *
      * @param components which parts of each item are selected
      * @param evaluation where the items are
@@ -126,11 +128,11 @@ class Target final {
         const scene::evaluation::Evaluation& evaluation);
 
     /**
-     * The target the selection makes under a select mask: the selected items of the kinds the
-     * mask takes when it selects whole items, and the selected components of the selected
-     * meshes, curves and figures otherwise. The points of a figure are taken while it or the joint
-     * they stand on is selected. An item beneath another item the mask takes is left out,
-     * because it moves with that item already.
+     * The target the selection makes under a select mask. For a mask that selects whole items it is
+     * the selected items of the kinds the mask takes. Otherwise it is the selected components of
+     * the selected meshes, curves, lattices and figures. The points of a figure are taken while it
+     * or the joint they stand on is selected. An item beneath another item the mask takes is left
+     * out, because it moves with that item already.
      **/
     static Target selected(const scene::Scene& scene, selection::SelectMask mask);
 
@@ -145,8 +147,8 @@ class Target final {
     bool components() const noexcept;
 
     /**
-     * @return the items the target moves, or the meshes and curves it moves parts of, the meshes
-     *         first, then the curves and then the figures, and each in scene order
+     * @return the items the target moves, or those it moves parts of, the meshes first, then the
+     *         curves, the lattices and the figures, and each in scene order
      **/
     const scene::Items& items() const noexcept;
 
@@ -159,6 +161,11 @@ class Target final {
      * @return for a component target, each curve's control points and handles
      **/
     const std::vector<CurvePart>& curves() const noexcept;
+
+    /**
+     * @return for a component target, each lattice's points
+     **/
+    const std::vector<LatticePart>& lattices() const noexcept;
 
     /**
      * @return for a component target, each figure's points and handles
@@ -266,6 +273,7 @@ class Target final {
     std::vector<Whole> wholes_;
     std::vector<Part> parts_;
     std::vector<CurvePart> curves_;
+    std::vector<LatticePart> lattices_;
     std::vector<FigurePart> figures_;
     bool components_;
 };

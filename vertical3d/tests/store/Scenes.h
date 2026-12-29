@@ -23,6 +23,7 @@
 #include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Joint.h>
+#include <vertical3d/src/scene/item/lattice/Lattice.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -260,6 +261,10 @@ inline void same(const boost::shared_ptr<v3d::editor::scene::item::Item>& left, 
         case v3d::editor::scene::item::Item::Kind::Figure:
             sameSetup(*v3d::editor::scene::item::as<v3d::editor::scene::item::flat::Figure>(left),
                 v3d::editor::scene::item::as<v3d::editor::scene::item::flat::Figure>(right)->setup());
+            break;
+        case v3d::editor::scene::item::Item::Kind::Lattice:
+            BOOST_CHECK(v3d::editor::scene::item::as<v3d::editor::scene::item::lattice::Lattice>(left)->cage() ==
+                v3d::editor::scene::item::as<v3d::editor::scene::item::lattice::Lattice>(right)->cage());
             break;
     }
 }

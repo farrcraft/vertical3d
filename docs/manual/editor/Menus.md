@@ -74,6 +74,7 @@ joint is selected instead of the figure. One undo removes what was made.
 | 2D Joint | | Adds a joint of a cut-out figure, which stays in a plane, at the end of the selected joint, or at the origin when no one joint is selected |
 | Figure | | Adds a cut-out figure with one joint, at the origin |
 | Figure Images | | Asks for image files, and shows each on the selected joint of a figure |
+| Lattice | | Adds a box of control points at the centre of the scene, for meshes to bend by |
 | Group | | Puts the selected items under a new group |
 
 [Modelling.md](Modelling.md#add-a-primitive) and [Scene.md](Scene.md) describe them.
@@ -90,7 +91,7 @@ describes selecting.
 | Curve | | A curve |
 | Camera | | A camera |
 | Light | | A light |
-| Vertex | 6 | A vertex of a selected mesh, or a control point of a selected curve |
+| Vertex | 6 | A vertex of a selected mesh, or a control point of a selected curve or lattice |
 | Edge | 7 | An edge of a selected mesh |
 | Face | 8 | A face of a selected mesh |
 | Handle | | A handle of a Bezier point on a selected curve |
@@ -129,6 +130,9 @@ changes to the Vertex mask, and selects the points of the selected mesh that are
 | Blend Shape > Hold Shape | | Keeps the selected mesh's shape, before an edit that is to become a target |
 | Blend Shape > Release Shape | | Lets go of the kept shape. The points stay where they are |
 | Blend Shape > Add Target | | Makes a blend shape of what changed since the shape was held |
+| Lattice > Fit Round Meshes | | Puts a lattice round the selected meshes, and has each bend by it |
+| Lattice > Bend by Lattice | | Has the selected mesh bend by the selected lattice |
+| Lattice > Add Points | | Gives the selected lattice one more point along each axis |
 | Figure Slot > Add | | Adds an empty slot to the selected 2D joint, in front of the figure's others |
 | Figure Slot > Duplicate | | Copies the chosen slot and its parts, directly in front of it |
 | Figure Slot > Remove | | Removes the chosen slot and its parts |

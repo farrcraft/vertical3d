@@ -67,6 +67,8 @@ add_executable(v3dtest_threads
 	"${scene}/item/flat/Inherit.cxx"
 	"${scene}/item/flat/Joint.cxx"
 	"${scene}/item/flat/Placement.cxx"
+	"${scene}/item/lattice/Cage.cxx"
+	"${scene}/item/lattice/Lattice.cxx"
 	"${scene}/node/PlacedNode.cxx"
 	"${scene}/node/PoseNode.cxx"
 	"${scene}/node/ShapeNode.cxx"

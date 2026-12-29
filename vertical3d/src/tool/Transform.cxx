@@ -7,11 +7,13 @@
 
 #include <api/log/Logger.h>
 #include <vertical3d/src/command/Keyed.h>
+#include <vertical3d/src/command/lattice/Held.h>
 #include <vertical3d/src/command/Placement.h>
 #include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/command/Transform.h>
 #include <vertical3d/src/command/Vertex.h>
 #include <vertical3d/src/manipulator/FigurePart.h>
+#include <vertical3d/src/manipulator/LatticePart.h>
 #include <vertical3d/src/manipulator/Manipulator.h>
 #include <vertical3d/src/manipulator/Rotate.h>
 #include <vertical3d/src/manipulator/Scale.h>
@@ -20,7 +22,6 @@
 #include <vertical3d/src/manipulator/Translate.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
-#include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -205,9 +206,7 @@ void Transform::cancel() {
     dragged_ = manipulator::Target();
     before_.clear();
     shown_.clear();
-    shapes_.clear();
-    outlines_.clear();
-    setups_.clear();
+    parts_ = {};
     const boost::shared_ptr<manipulator::Manipulator> current = manipulator();
     if (current) {
         current->active(false);
@@ -224,18 +223,13 @@ void Transform::commit() {
     before.swap(before_);
     std::vector<scene::Pose> shown;
     shown.swap(shown_);
-    std::vector<command::Vertex::Shape> shapes;
-    shapes.swap(shapes_);
-    std::vector<command::Vertex::Outline> outlines;
-    outlines.swap(outlines_);
-    std::vector<scene::item::flat::Setup> setups;
-    setups.swap(setups_);
+    const Before parts = std::exchange(parts_, {});
     if (!commands_ || target.empty()) {
         return;
     }
 
     if (target.components()) {
-        commitParts(target, shapes, outlines, setups);
+        commitParts(target, parts);
     } else {
         commitItems(target.items(), before, shown);
     }
@@ -243,35 +237,38 @@ void Transform::commit() {
 
 /**
  **/
-void Transform::commitParts(const manipulator::Target& target, const std::vector<command::Vertex::Shape>& shapes,
-    const std::vector<command::Vertex::Outline>& outlines, const std::vector<scene::item::flat::Setup>& setups) const {
-    std::vector<command::Vertex::Change> changes;
+void Transform::commitParts(const manipulator::Target& target, const Before& before) const {
+    command::Vertex::Moved made;
     bool moved = false;
-    for (std::size_t index = 0; index < target.parts().size() && index < shapes.size(); index++) {
+    for (std::size_t index = 0; index < target.parts().size() && index < before.shapes.size(); index++) {
         const manipulator::Target::Part& part = target.parts()[index];
         const command::Vertex::Shape after = command::Vertex::Shape::of(part);
-        moved = moved || !after.same(shapes[index]);
-        changes.push_back({.part = part, .before = shapes[index], .after = after});
+        moved = moved || !after.same(before.shapes[index]);
+        made.meshes.push_back({.part = part, .before = before.shapes[index], .after = after});
     }
-    std::vector<command::Vertex::CurveChange> curves;
-    for (std::size_t index = 0; index < target.curves().size() && index < outlines.size(); index++) {
+    for (std::size_t index = 0; index < target.curves().size() && index < before.outlines.size(); index++) {
         const manipulator::Target::CurvePart& part = target.curves()[index];
         const command::Vertex::Outline after = command::Vertex::Outline::of(part);
-        moved = moved || !after.same(outlines[index]);
-        curves.push_back({.part = part, .before = outlines[index], .after = after});
+        moved = moved || !after.same(before.outlines[index]);
+        made.curves.push_back({.part = part, .before = before.outlines[index], .after = after});
     }
-    std::vector<command::Vertex::FigureChange> figures;
-    for (std::size_t index = 0; index < target.figures().size() && index < setups.size(); index++) {
+    for (std::size_t index = 0; index < target.figures().size() && index < before.setups.size(); index++) {
         const boost::shared_ptr<scene::item::flat::Figure>& figure = target.figures()[index].figure;
-        figures.push_back({ .figure = figure, .before = setups[index], .after = figure->setup() });
-        moved = moved || figures.back().moved();
+        made.figures.push_back({ .figure = figure, .before = before.setups[index], .after = figure->setup() });
+        moved = moved || made.figures.back().moved();
+    }
+    made.lattices = before.lattices;
+    std::vector<command::Keyed::Change> keyed;
+    for (command::lattice::Held& held : made.lattices) {
+        moved = held.finish() || moved;
+        keyed.push_back(held.keyed());
     }
     if (moved) {
-        commands_->push(boost::make_shared<command::Vertex>(changes, curves, figures, transformModeName(mode_)));
+        commands_->push(command::Keyed::record(scene_, boost::make_shared<command::Vertex>(made, transformModeName(mode_)), keyed));
         return;
     }
     // a drag that measured nothing still copied the geometry of what it held
-    for (const command::Vertex::FigureChange& change : figures) {
+    for (const command::Vertex::FigureChange& change : made.figures) {
         std::ignore = change.figure->setup(change.before);
     }
 }
@@ -400,18 +397,19 @@ void Transform::button(unsigned int button, bool pressed, const glm::vec2& posit
     dragged_ = target;
     before_.clear();
     shown_.clear();
-    shapes_.clear();
-    outlines_.clear();
-    setups_.clear();
+    parts_ = {};
     if (target.components()) {
         for (const manipulator::Target::Part& part : target.parts()) {
-            shapes_.push_back(command::Vertex::Shape::of(part));
+            parts_.shapes.push_back(command::Vertex::Shape::of(part));
         }
         for (const manipulator::Target::CurvePart& part : target.curves()) {
-            outlines_.push_back(command::Vertex::Outline::of(part));
+            parts_.outlines.push_back(command::Vertex::Outline::of(part));
         }
         for (const manipulator::FigurePart& part : target.figures()) {
-            setups_.push_back(part.figure->setup());
+            parts_.setups.push_back(part.figure->setup());
+        }
+        for (const manipulator::LatticePart& part : target.lattices()) {
+            parts_.lattices.push_back(command::lattice::Held::of(part));
         }
     } else {
         const scene::evaluation::Evaluation evaluation = scene_->evaluate();

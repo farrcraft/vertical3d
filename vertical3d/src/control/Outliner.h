@@ -245,6 +245,7 @@ class Outliner final : public Panel {
     static constexpr glm::vec4 CAMERA{ 0.788F, 0.800F, 0.824F, 1.0F };
     static constexpr glm::vec4 LIGHT{ 0.878F, 0.761F, 0.290F, 1.0F };
     static constexpr glm::vec4 CURVE{ 0.447F, 0.690F, 0.322F, 1.0F };
+    static constexpr glm::vec4 LATTICE{ 0.365F, 0.686F, 0.718F, 1.0F };
     static constexpr glm::vec4 GROUP{ 0.608F, 0.631F, 0.667F, 1.0F };
     static constexpr glm::vec4 JOINT{ 0.396F, 0.647F, 0.890F, 1.0F };
     static constexpr glm::vec4 FIGURE{ 0.690F, 0.553F, 0.902F, 1.0F };

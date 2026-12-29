@@ -237,6 +237,7 @@ bool ViewPort::Visible::item(const scene::item::Item& item) const noexcept {
     case scene::item::Item::Kind::Group:
     case scene::item::Item::Kind::Curve:
     case scene::item::Item::Kind::Figure:
+    case scene::item::Item::Kind::Lattice:
         return true;
     }
     return false;

@@ -12,6 +12,7 @@
 #include <api/type/Failure.h>
 #include <vertical3d/src/scene/deform/Blend.h>
 #include <vertical3d/src/scene/deform/Kinds.h>
+#include <vertical3d/src/scene/deform/Lattice.h>
 #include <vertical3d/src/scene/deform/Skin.h>
 #include <vertical3d/src/scene/deform/Stack.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
@@ -28,6 +29,7 @@
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Joint.h>
+#include <vertical3d/src/scene/item/lattice/Lattice.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 
@@ -98,6 +100,11 @@ void Scene::walk(const Walk& walk, const boost::shared_ptr<item::Item>& item) {
         case item::Item::Kind::Figure:
             visitor->visit(boost::static_pointer_cast<item::flat::Figure>(item), placed);
             break;
+        case item::Item::Kind::Lattice: {
+            const Pose pose = evaluation.pose(*item);
+            visitor->visit(boost::static_pointer_cast<item::lattice::Lattice>(item), placed, *pose.cage);
+            break;
+        }
     }
     const auto beneath = walk.tree.find(item->documentId());
     if (beneath != walk.tree.end()) {
@@ -113,6 +120,7 @@ void Scene::walk(const Walk& walk, const boost::shared_ptr<item::Item>& item) {
 Scene::Scene() {
     kinds_.add(boost::make_shared<deform::Skin>());
     kinds_.add(boost::make_shared<deform::Blend>());
+    kinds_.add(boost::make_shared<deform::Lattice>());
     revise();
 }
 

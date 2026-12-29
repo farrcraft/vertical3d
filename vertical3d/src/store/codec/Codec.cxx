@@ -19,6 +19,7 @@
 #include "FlatJointCodec.h"
 #include "GroupCodec.h"
 #include "JointCodec.h"
+#include "LatticeCodec.h"
 #include "LightCodec.h"
 #include "MeshCodec.h"
 
@@ -41,6 +42,7 @@ const Codec* codecNumbered(Number number) {
     static const JointCodec joint;
     static const FlatJointCodec flat;
     static const FigureCodec figure;
+    static const LatticeCodec lattice;
     switch (static_cast<scene::item::Item::Kind>(number)) {
         case scene::item::Item::Kind::Mesh:
             return &mesh;
@@ -58,6 +60,8 @@ const Codec* codecNumbered(Number number) {
             return &flat;
         case scene::item::Item::Kind::Figure:
             return &figure;
+        case scene::item::Item::Kind::Lattice:
+            return &lattice;
     }
     return nullptr;
 }

@@ -28,6 +28,8 @@
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/lattice/Cage.h>
+#include <vertical3d/src/scene/item/lattice/Lattice.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/view/bone/Figure.h>
@@ -319,6 +321,44 @@ void WireframeVisitor::controls(const scene::item::Curve& item) {
         const glm::vec4& colour = selected(scene::item::Component::Handle, part) ? component_ : glyph_;
         canvas_->line(point, handle, colour);
         canvas_->box(handle - corner, handle + corner, colour);
+    }
+}
+
+/**
+ **/
+void WireframeVisitor::visit(const boost::shared_ptr<scene::item::lattice::Lattice>& lattice, const scene::evaluation::Placed& placed,
+    const scene::item::lattice::Cage& cage) {
+    if (canvas_ == nullptr || !lattice || !visible_.item(*lattice)) {
+        return;
+    }
+    canvas_->push();
+    canvas_->transform(placed.world);
+    drawLattice(cage, lattice->selected() ? object_ : glyph_, canvas_);
+    canvas_->pop();
+    if (visible_.controls && lattice->selected()) {
+        controls(lattice->id(), placed.world, cage);
+    }
+}
+
+/**
+ **/
+void WireframeVisitor::controls(unsigned int item, const glm::mat4& world, const scene::item::lattice::Cage& cage) {
+    std::vector<glm::vec3> points;
+    points.reserve(cage.size());
+    for (std::size_t point = 0; point < cage.size(); point++) {
+        points.emplace_back(world * glm::vec4(cage.position(point), 1.0F));
+    }
+    glm::vec3 low = points.front();
+    glm::vec3 high = low;
+    for (const glm::vec3& point : points) {
+        low = glm::min(low, point);
+        high = glm::max(high, point);
+    }
+    const glm::vec3 corner(markerSize(high - low, controlScale));
+    for (std::size_t point = 0; point < points.size(); point++) {
+        const bool selected = components_ != nullptr &&
+            components_->selected(item, scene::item::Component::Vertex, static_cast<v3d::brep::Index>(point));
+        canvas_->box(points[point] - corner, points[point] + corner, selected ? component_ : wire_);
     }
 }
 

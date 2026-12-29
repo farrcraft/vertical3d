@@ -5,6 +5,9 @@
 
 #include "Kind.h"
 
+#include <vertical3d/src/scene/item/Item.h>
+
+#include <optional>
 #include <vector>
 
 #include "Deformer.h"
@@ -22,6 +25,12 @@ bool Kind::binds() const noexcept {
  **/
 bool Kind::blends() const noexcept {
     return false;
+}
+
+/**
+ **/
+std::optional<item::Item::Kind> Kind::refers() const noexcept {
+    return std::nullopt;
 }
 
 /**

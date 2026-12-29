@@ -246,6 +246,27 @@ deform.set({ item: "Face", deformer: "Smile", setting: "weight", value: 0.5 });
 | `blend.rename()` | Gives a `target` another `name` |
 | `blend.remove()` | Removes a `target` and the blend shapes that add it |
 
+## Bend a mesh with a lattice
+
+These lines put a lattice of eight points round the mesh `Cube`, move one of its corners, and set
+another point's height by number:
+
+```
+lattice.fit({ items: ["Cube"], counts: [2, 2, 2] });
+transform.poly.move({ parts: ["Lattice.v[7]"], offset: [0.5, 0, 0] });
+edit.set({ items: ["Lattice"], path: "point.0.y", value: -0.25 });
+```
+
+| Command | What it does |
+|---|---|
+| `create.lattice()` | Makes a lattice with `counts` points along x, y and z, from 2 to 16 each. `interpolation` is `"bspline"` or `"trilinear"` |
+| `lattice.fit()` | Puts a lattice round the meshes `items`, and has each bend by it. It takes `counts` and `interpolation` too |
+| `lattice.use()` | Has the mesh `item` bend by a `lattice`, through a new deformer or the `deformer` named |
+| `lattice.resize()` | Gives the lattice `item` other `counts`. Its points must have no keys |
+| `lattice.interpolate()` | Sets how the lattice `item` bends between its points |
+
+A lattice bends only the points inside its box.
+
 ## Bind a mesh to a skeleton
 
 These lines make two joints, bind the mesh `Body` to them and turn one, which bends the mesh:

@@ -12,13 +12,17 @@
 #include <vertical3d/src/scene/item/flat/Placement.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Joint.h>
+#include <vertical3d/src/scene/item/lattice/Cage.h>
+#include <vertical3d/src/scene/item/lattice/Lattice.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <map>
+#include <optional>
 #include <set>
 #include <span>
 #include <string>
@@ -204,6 +208,7 @@ std::span<const Pose::Property> added(item::Item::Kind kind) {
         case item::Item::Kind::Curve:
         case item::Item::Kind::Joint:
         case item::Item::Kind::Figure:
+        case item::Item::Kind::Lattice:
             break;
     }
     return {};
@@ -228,6 +233,7 @@ const std::vector<std::string>& properties(item::Item::Kind kind) {
         case item::Item::Kind::Curve:
         case item::Item::Kind::Joint:
         case item::Item::Kind::Figure:
+        case item::Item::Kind::Lattice:
             break;
     }
     return plain;
@@ -241,6 +247,13 @@ std::vector<std::string> properties(const item::Item& item) {
         for (const auto& [path, number] : static_cast<const item::Mesh&>(item).deformers().numbers()) {
             paths.push_back(path);
         }
+    } else if (item.kind() == item::Item::Kind::Lattice) {
+        const std::size_t points = static_cast<const item::lattice::Lattice&>(item).cage().size();
+        for (std::size_t point = 0; point < points; point++) {
+            for (int axis = 0; axis < 3; axis++) {
+                paths.push_back(item::lattice::Cage::path({ .point = point, .axis = axis }));
+            }
+        }
     }
     return paths;
 }
@@ -248,6 +261,15 @@ std::vector<std::string> properties(const item::Item& item) {
 /**
  **/
 bool declares(const item::Item& item, const std::string& path) {
+    if (item.kind() == item::Item::Kind::Lattice) {
+        // a lattice has thousands of paths, and each is one its path alone can tell
+        const std::optional<item::lattice::Cage::Part> part = item::lattice::Cage::partAt(path);
+        if (part) {
+            return part->point < static_cast<const item::lattice::Lattice&>(item).cage().size();
+        }
+        const std::vector<std::string>& placed = properties(item.kind());
+        return std::ranges::find(placed, path) != placed.end();
+    }
     const std::vector<std::string> paths = properties(item);
     return std::find(paths.begin(), paths.end(), path) != paths.end();
 }
@@ -275,6 +297,8 @@ Pose pose(const item::Item& item) {
         found.rest = static_cast<const item::Joint&>(item).rest();
     } else if (item.kind() == item::Item::Kind::Joint2D) {
         found.flat = static_cast<const item::flat::Joint&>(item).pose();
+    } else if (item.kind() == item::Item::Kind::Lattice) {
+        found.cage = static_cast<const item::lattice::Lattice&>(item).cage();
     } else if (item.kind() == item::Item::Kind::Mesh) {
         for (const auto& [path, number] : static_cast<const item::Mesh&>(item).deformers().numbers()) {
             found.deformers.push_back({ .path = path, .value = number });
@@ -296,7 +320,7 @@ deform::Stack deformers(const item::Mesh& mesh, const Pose& pose) {
 /**
  **/
 bool valid(const item::Item& item, const Pose& pose) {
-    return pose.lens.valid() && pose.emission.valid() &&
+    return pose.lens.valid() && pose.emission.valid() && (!pose.cage || pose.cage->valid()) &&
         (item.kind() != item::Item::Kind::Mesh || deformers(static_cast<const item::Mesh&>(item), pose).valid());
 }
 
@@ -317,6 +341,11 @@ std::map<std::string, float> values(item::Item::Kind kind, const Pose& pose, con
     }
     for (const Pose::Setting& setting : pose.deformers) {
         found[setting.path] = setting.value;
+    }
+    for (std::size_t point = 0; pose.cage && point < pose.cage->size(); point++) {
+        for (int axis = 0; axis < 3; axis++) {
+            found[item::lattice::Cage::path({ .point = point, .axis = axis })] = pose.cage->offset(point)[axis];
+        }
     }
     return found;
 }
@@ -370,6 +399,17 @@ Pose posed(item::Item::Kind kind, Pose pose, const std::map<std::string, float>&
     }
     for (Pose::Setting& setting : pose.deformers) {
         setting.value = either(values, setting.path, setting.value);
+    }
+    if (pose.cage) {
+        // the values given are read, and not every point's path, since few points are often named
+        for (const auto& [path, value] : values) {
+            const std::optional<item::lattice::Cage::Part> part = item::lattice::Cage::partAt(path);
+            if (part && part->point < pose.cage->size()) {
+                glm::vec3 offset = pose.cage->offset(part->point);
+                offset[part->axis] = value;
+                pose.cage->offset(part->point, offset);
+            }
+        }
     }
     return pose;
 }

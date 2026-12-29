@@ -13,6 +13,7 @@
 #include <api/curve/BezierPoint.h>
 #include <api/curve/Curve.h>
 #include <api/curve/Curves.h>
+#include <vertical3d/src/command/lattice/Held.h>
 #include <vertical3d/src/manipulator/Target.h>
 #include <vertical3d/src/scene/item/CurveParts.h>
 #include <vertical3d/src/scene/item/flat/Attachment.h>
@@ -161,40 +162,43 @@ bool Vertex::FigureChange::moved() const {
 
 /**
  **/
-Vertex::Vertex(const std::vector<Change>& changes, const std::vector<CurveChange>& curves,
-    const std::vector<FigureChange>& figures, const std::string& mode) :
-    changes_(changes),
-    curves_(curves),
-    figures_(figures),
+Vertex::Vertex(const Moved& moved, const std::string& mode) :
+    moved_(moved),
     mode_(mode) {
 }
 
 /**
  **/
 void Vertex::undo() {
-    for (const Change& change : changes_) {
+    for (const Change& change : moved_.meshes) {
         change.before.applyTo(change.part);
     }
-    for (const CurveChange& change : curves_) {
+    for (const CurveChange& change : moved_.curves) {
         change.before.applyTo(change.part);
     }
-    for (const FigureChange& change : figures_) {
+    for (const FigureChange& change : moved_.figures) {
         // the figure held both setups once, so neither is refused
         std::ignore = change.figure->setup(change.before);
+    }
+    for (const lattice::Held& change : moved_.lattices) {
+        change.lattice->cage(change.before);
     }
 }
 
 /**
  **/
 void Vertex::redo() {
-    for (const Change& change : changes_) {
+    for (const Change& change : moved_.meshes) {
         change.after.applyTo(change.part);
     }
-    for (const CurveChange& change : curves_) {
+    for (const CurveChange& change : moved_.curves) {
         change.after.applyTo(change.part);
     }
-    for (const FigureChange& change : figures_) {
+    for (const FigureChange& change : moved_.figures) {
         std::ignore = change.figure->setup(change.after);
+    }
+    for (const lattice::Held& change : moved_.lattices) {
+        change.lattice->cage(change.after);
     }
 }
 

@@ -7,6 +7,7 @@
 
 #include "FigurePart.h"
 #include "FlatJoint.h"
+#include "LatticePart.h"
 #include "Motion.h"
 
 #include <api/brep/BRep.h>
@@ -29,6 +30,7 @@
 #include <vertical3d/src/scene/item/CurveParts.h>
 #include <vertical3d/src/scene/item/CurvePoint.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/lattice/Lattice.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -173,6 +175,7 @@ Target Target::components(const scene::Items& items, selection::SelectMask kind,
     Target target;
     target.components_ = true;
     scene::Items curves;
+    std::vector<boost::shared_ptr<scene::item::lattice::Lattice>> lattices;
     // the vertices already taken from each geometry, which another mesh on it must not move again
     std::map<const v3d::brep::BRep*, std::vector<v3d::brep::Index>> taken;
     for (const boost::shared_ptr<scene::item::Item>& item : items) {
@@ -180,6 +183,8 @@ Target Target::components(const scene::Items& items, selection::SelectMask kind,
         if (!mesh) {
             if (as<scene::item::Curve>(item)) {
                 curves.push_back(item);
+            } else if (const boost::shared_ptr<scene::item::lattice::Lattice> lattice = as<scene::item::lattice::Lattice>(item)) {
+                lattices.push_back(lattice);
             }
             continue;
         }
@@ -197,7 +202,7 @@ Target Target::components(const scene::Items& items, selection::SelectMask kind,
             .world = evaluation.placed(mesh->id()).world});
     }
 
-    // only the Vertex and Handle masks name parts of a curve
+    // only the Vertex and Handle masks name parts of a curve, and only the first one a lattice's
     if (kind != selection::SelectMask::Vertex && kind != selection::SelectMask::Handle) {
         return target;
     }
@@ -214,6 +219,13 @@ Target Target::components(const scene::Items& items, selection::SelectMask kind,
         }
         target.items_.push_back(curve);
         target.curves_.push_back(std::move(part));
+    }
+    for (const boost::shared_ptr<scene::item::lattice::Lattice>& lattice : lattices) {
+        LatticePart part = LatticePart::selected(lattice, components, evaluation);
+        if (kind == selection::SelectMask::Vertex && !part.points.empty()) {
+            target.items_.push_back(lattice);
+            target.lattices_.push_back(std::move(part));
+        }
     }
     return target;
 }
@@ -276,6 +288,12 @@ const std::vector<Target::CurvePart>& Target::curves() const noexcept {
 
 /**
  **/
+const std::vector<LatticePart>& Target::lattices() const noexcept {
+    return lattices_;
+}
+
+/**
+ **/
 const std::vector<FigurePart>& Target::figures() const noexcept {
     return figures_;
 }
@@ -309,11 +327,17 @@ glm::vec3 Target::pivot() const {
                 count++;
             }
         }
-        for (const FigurePart& part : figures_) {
-            for (const glm::vec3& position : part.positions()) {
+        const auto add = [&sum, &count](const std::vector<glm::vec3>& positions) {
+            for (const glm::vec3& position : positions) {
                 sum += position;
                 count++;
             }
+        };
+        for (const LatticePart& part : lattices_) {
+            add(part.positions());
+        }
+        for (const FigurePart& part : figures_) {
+            add(part.positions());
         }
     }
     if (count == 0) {
@@ -344,7 +368,10 @@ glm::quat Target::axes() const {
         if (!parts_.empty()) {
             return scene::evaluation::orientation(parts_.front().world);
         }
-        return scene::evaluation::orientation(curves_.empty() ? figures_.front().world : curves_.front().world);
+        if (!curves_.empty()) {
+            return scene::evaluation::orientation(curves_.front().world);
+        }
+        return scene::evaluation::orientation(lattices_.empty() ? figures_.front().world : lattices_.front().world);
     }
     const Whole& first = wholes_.front();
     return first.flat ? first.flat->axes() : glm::normalize(scene::evaluation::orientation(first.parent) * first.stands().rotation);
@@ -473,6 +500,9 @@ void Target::reshape(const std::function<glm::vec3(const glm::mat4& world, const
         }
     }
 
+    for (LatticePart& part : lattices_) {
+        part.reshape(moved);
+    }
     for (const FigurePart& part : figures_) {
         part.reshape(moved);
     }

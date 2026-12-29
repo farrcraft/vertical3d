@@ -109,6 +109,7 @@
                     { "label": "Spot", "type": "action", "context": "create", "command": "light::spot" }
                   ]
                 },
+                { "label": "Lattice", "type": "action", "context": "create", "command": "lattice" },
                 { "label": "Joint", "type": "action", "context": "create", "command": "joint" },
                 { "label": "2D Joint", "type": "action", "context": "create", "command": "joint_2d" },
                 { "label": "Figure", "type": "action", "context": "create", "command": "figure" },
@@ -197,6 +198,15 @@
                     { "label": "Hold Shape", "type": "action", "context": "blend", "command": "hold" },
                     { "label": "Release Shape", "type": "action", "context": "blend", "command": "release" },
                     { "label": "Add Target", "type": "action", "context": "blend", "command": "add" }
+                  ]
+                },
+                {
+                  "label": "Lattice",
+                  "type": "submenu",
+                  "items": [
+                    { "label": "Fit Round Meshes", "type": "action", "context": "lattice", "command": "fit" },
+                    { "label": "Bend by Lattice", "type": "action", "context": "lattice", "command": "use" },
+                    { "label": "Add Points", "type": "action", "context": "lattice", "command": "resize" }
                   ]
                 },
                 {

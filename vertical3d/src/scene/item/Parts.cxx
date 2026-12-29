@@ -20,6 +20,7 @@
 #include <vertical3d/src/scene/item/flat/outline/Parts.h>
 #include <vertical3d/src/scene/item/flat/outline/Path.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
+#include <vertical3d/src/scene/item/lattice/Lattice.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -33,6 +34,8 @@ bool hasKind(const Item& item, Component kind) {
     switch (item.kind()) {
         case Item::Kind::Mesh:
             return kind != Component::Handle;
+        case Item::Kind::Lattice:
+            return kind == Component::Vertex;
         case Item::Kind::Curve: {
             if (kind == Component::Vertex) {
                 return true;
@@ -83,6 +86,9 @@ bool holds(const Item& item, Component kind, v3d::brep::Index part) {
     if (item.kind() == Item::Kind::Figure) {
         const flat::Setup& setup = static_cast<const flat::Figure&>(item).setup();
         return (kind == Component::Vertex && flat::outline::pointAt(setup, part)) || (kind == Component::Handle && flat::outline::handleAt(setup, part));
+    }
+    if (item.kind() == Item::Kind::Lattice) {
+        return kind == Component::Vertex && part < static_cast<const lattice::Lattice&>(item).cage().size();
     }
     if (item.kind() == Item::Kind::Curve) {
         const v3d::curve::Curves& curves = *static_cast<const Curve&>(item).geometry();

@@ -25,6 +25,8 @@
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Group.h>
+#include <vertical3d/src/scene/item/lattice/Cage.h>
+#include <vertical3d/src/scene/item/lattice/Lattice.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -312,6 +314,31 @@ void Picker::visit(const boost::shared_ptr<scene::item::Curve>& curve, const sce
     v3d::render::realtime::canvas::Line drawn;
     view::drawCurves(*curve->geometry(), glm::vec4(1.0F), &drawn);
     lines(*curve, placed.world, drawn);
+}
+
+/**
+ **/
+void Picker::visit(const boost::shared_ptr<scene::item::lattice::Lattice>& lattice, const scene::evaluation::Placed& placed,
+    const scene::item::lattice::Cage& cage) {
+    if (!lattice || camera_ == nullptr || !visible_.item(*lattice)) {
+        return;
+    }
+    if (mask_ == selection::SelectMask::Vertex && visible_.controls && lattice->selected()) {
+        model_ = placed.world;
+        current_ = lattice->id();
+        std::vector<std::pair<v3d::brep::Index, glm::vec3>> held;
+        held.reserve(cage.size());
+        for (std::size_t point = 0; point < cage.size(); point++) {
+            held.emplace_back(static_cast<v3d::brep::Index>(point), cage.position(point));
+        }
+        points(held);
+        return;
+    }
+    if (takes(mask_, scene::item::Item::Kind::Lattice)) {
+        v3d::render::realtime::canvas::Line drawn;
+        view::drawLattice(cage, glm::vec4(1.0F), &drawn);
+        lines(*lattice, placed.world, drawn);
+    }
 }
 
 /**

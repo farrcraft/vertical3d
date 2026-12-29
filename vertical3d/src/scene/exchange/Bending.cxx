@@ -15,6 +15,7 @@
 #include <vertical3d/src/scene/graph/Name.h>
 #include <vertical3d/src/scene/graph/Value.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/lattice/Cage.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/node/PlacedNode.h>
 #include <vertical3d/src/scene/node/ShapeNode.h>
@@ -67,6 +68,17 @@ void takeCurves(const Scene& scene, unsigned int id, bool deformers, Bending::Ke
 }
 
 /**
+ * Take the curves of a lattice's control points.
+ **/
+void takePoints(const Scene& scene, unsigned int id, Bending::Keyed* keyed) {
+    for (const auto& [path, curve] : scene.curves(id)) {
+        if (item::lattice::Cage::partAt(path)) {
+            keyed->take(curve);
+        }
+    }
+}
+
+/**
  * Take the curves that change what a deformer reads of other items.
  *
  * @param met the items whose shapes were followed, so that no shape is followed twice
@@ -86,6 +98,8 @@ void takeRead(const Scene& scene, const Documents& documents, const boost::share
             for (const boost::shared_ptr<item::Item>& above : scene.ancestors(read->id())) {
                 movers[above->id()]++;
             }
+        } else if (reference.result == deform::Reference::Result::Cage) {
+            takePoints(scene, read->id(), keyed);
         } else if (const boost::shared_ptr<item::Mesh> other = item::as<item::Mesh>(read); other && met->insert(other->id()).second) {
             takeCurves(scene, other->id(), true, keyed);
             for (const deform::Deformer& each : other->deformers().deformers()) {
@@ -95,9 +109,11 @@ void takeRead(const Scene& scene, const Documents& documents, const boost::share
             }
         }
     }
+    // what moves a mesh and all its joints, or a mesh and its lattice, leaves the points where they
+    // are in the mesh
+    const bool within = deformer.kind->binds() || deformer.kind->refers() == item::Item::Kind::Lattice;
     for (const auto& [id, moved] : movers) {
-        // what moves a mesh and all its joints leaves a skin's points where they are in the mesh
-        if (!deformer.kind->binds() || moved < matrices) {
+        if (!within || moved < matrices) {
             takeCurves(scene, id, false, keyed);
         }
     }
@@ -112,7 +128,8 @@ node::ShapeNode::Sources sourcesOf(const deform::Stack& stack, const boost::shar
         for (const deform::Reference& reference : deformer.kind->references(deformer)) {
             const boost::shared_ptr<item::Item> read = deformer.on ? readBy(reference, mesh, documents) : nullptr;
             const bool there = read && (reference.result == deform::Reference::Result::World ||
-                (read->kind() == item::Item::Kind::Mesh && read->id() != mesh->id()));
+                (reference.result == deform::Reference::Result::Shape && read->kind() == item::Item::Kind::Mesh && read->id() != mesh->id()) ||
+                (reference.result == deform::Reference::Result::Cage && read->kind() == item::Item::Kind::Lattice));
             sources.push_back({ .item = there ? read->id() : 0, .result = reference.result });
         }
     }
@@ -196,12 +213,19 @@ std::vector<Bending::Reads> Bending::readAt(const Scene& scene, const evaluation
             const node::ShapeNode::Source& source = sources[next++];
             if (source.item == 0) {
                 found.emplace_back();
-            } else if (source.result == deform::Reference::Result::World) {
-                found.emplace_back(std::pair(graph::Name{ .item = source.item, .value = node::PlacedNode::OUTPUT },
-                    graph::Value::of(evaluation.placed(source.item))));
-            } else {
-                found.emplace_back(std::pair(graph::Name{ .item = source.item, .value = node::ShapeNode::OUTPUT },
-                    graph::Value::of(evaluation.shape(*scene.mesh(source.item)).geometry)));
+                continue;
+            }
+            const graph::Name name{ .item = source.item, .value = node::ShapeNode::valueOf(source.result) };
+            switch (source.result) {
+                case deform::Reference::Result::World:
+                    found.emplace_back(std::pair(name, graph::Value::of(evaluation.placed(source.item))));
+                    break;
+                case deform::Reference::Result::Shape:
+                    found.emplace_back(std::pair(name, graph::Value::of(evaluation.shape(*scene.mesh(source.item)).geometry)));
+                    break;
+                case deform::Reference::Result::Cage:
+                    found.emplace_back(std::pair(name, graph::Value::of(evaluation.pose(*scene.item(source.item)))));
+                    break;
             }
         }
     }

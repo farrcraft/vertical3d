@@ -55,6 +55,11 @@ class ShapeNode final : public graph::Node {
     using Sources = std::vector<Source>;
 
     /**
+     * @return which value of an item a reference to one of its results is read from
+     **/
+    static const char* valueOf(deform::Reference::Result result) noexcept;
+
+    /**
      * @param id the item's id
      * @param deformed whether the item has deformers, whose stack the node then reads
      * @param sources what the stack's deformers refer to

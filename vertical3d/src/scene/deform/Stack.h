@@ -75,6 +75,13 @@ class Stack final {
     bool aim(std::int64_t id, const std::string& target);
 
     /**
+     * Give a deformer the document id of the item it bends by, or 0 for none.
+     *
+     * @return false, changing nothing, when no deformer has the id
+     **/
+    bool refer(std::int64_t id, std::int64_t item);
+
+    /**
      * Every number of every deformer with its path, in the order the deformers run.
      **/
     std::vector<std::pair<std::string, float>> numbers() const;

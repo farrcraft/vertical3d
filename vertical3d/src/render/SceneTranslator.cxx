@@ -33,6 +33,8 @@
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/lattice/Cage.h>
+#include <vertical3d/src/scene/item/lattice/Lattice.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -218,6 +220,14 @@ void SceneTranslator::Walk::visit(const boost::shared_ptr<scene::item::Bone>& jo
 void SceneTranslator::Walk::visit(const boost::shared_ptr<scene::item::flat::Figure>& figure, const scene::evaluation::Placed& placed) {
     (void)figure;
     (void)placed;
+    bases_.push_back(bases_.back());
+}
+
+void SceneTranslator::Walk::visit(const boost::shared_ptr<scene::item::lattice::Lattice>& lattice, const scene::evaluation::Placed& placed,
+    const scene::item::lattice::Cage& cage) {
+    (void)lattice;
+    (void)placed;
+    (void)cage;
     bases_.push_back(bases_.back());
 }
 

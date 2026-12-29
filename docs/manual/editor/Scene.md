@@ -23,8 +23,8 @@ The scene's materials are listed by name under a **Materials** row beneath the i
 selects nothing.
 
 Each row has an icon for its item's kind. A mesh is orange, a curve green, a camera grey, a light
-yellow, a figure violet, a joint blue and a group a darker grey. A mesh that shares its shape with
-other items says how many share it, counting itself, as in `Cube (shared by 3)`.
+yellow, a figure violet, a joint blue, a lattice teal and a group a darker grey. A mesh that shares
+its shape with other items says how many share it, counting itself, as in `Cube (shared by 3)`.
 
 To show an outliner in an area, move the cursor over it and press Shift+F9.
 

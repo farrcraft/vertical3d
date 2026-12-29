@@ -18,6 +18,7 @@
 #include <vertical3d/src/scene/item/flat/Placement.h>
 #include <vertical3d/src/scene/item/flat/Pose.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/lattice/Cage.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/node/PlacedNode.h>
 #include <vertical3d/src/scene/node/PoseNode.h>
@@ -96,11 +97,32 @@ bool same(const std::optional<item::flat::Pose>& first, const std::optional<item
 }
 
 /**
+ * Whether two lattices' control points hold the same numbers, or neither item is one.
+ **/
+bool same(const std::optional<item::lattice::Cage>& first, const std::optional<item::lattice::Cage>& second) {
+    if (!first || !second) {
+        return first.has_value() == second.has_value();
+    }
+    if (first->counts() != second->counts() || first->interpolation() != second->interpolation()) {
+        return false;
+    }
+    for (std::size_t point = 0; point < first->size(); ++point) {
+        const glm::vec3& one = first->offset(point);
+        const glm::vec3& other = second->offset(point);
+        if (!same(one.x, other.x) || !same(one.y, other.y) || !same(one.z, other.z)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/**
  * Whether two poses of one kind of item hold the same values.
  **/
 bool same(item::Item::Kind kind, const Pose& first, const Pose& second) {
     return first.order == second.order && first.lens == second.lens && first.emission == second.emission &&
         same(first.placement, second.placement) && same(first.rest, second.rest) && same(first.flat, second.flat) &&
+        same(first.cage, second.cage) &&
         std::ranges::all_of(added(kind), [&](const Pose::Property& property) { return same(property.read(first), property.read(second)); });
 }
 
@@ -370,7 +392,10 @@ node::ShapeNode::Sources Evaluator::sourcesOf(unsigned int id, const deform::Sta
                 const auto found = documents_.find(reference.item);
                 from = found == documents_.end() ? 0 : found->second;
             }
-            if (from != 0 && reference.result == deform::Reference::Result::Shape && !held_.at(from).geometry) {
+            const bool shapeless = reference.result == deform::Reference::Result::Shape && from != 0 && !held_.at(from).geometry;
+            const bool cageless = reference.result == deform::Reference::Result::Cage && from != 0 &&
+                held_.at(from).kind != item::Item::Kind::Lattice;
+            if (shapeless || cageless) {
                 from = 0;
             }
             sources.push_back({ .item = from, .result = reference.result });

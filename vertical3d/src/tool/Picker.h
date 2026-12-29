@@ -17,6 +17,8 @@
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/lattice/Cage.h>
+#include <vertical3d/src/scene/item/lattice/Lattice.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -42,10 +44,11 @@ namespace v3d::editor::tool {
  * on the screen holds.
  *
  * A mesh or a face is hit when the ray meets a triangle of the mesh. Everything else is hit when it
- * is drawn within a few pixels of the cursor. That is a vertex, an edge, a curve, a curve's control
- * point or handle, the glyph of a camera, a light or a group, and a joint's ball and its bones.
- * Everything is tested where the scene's evaluation puts it. An item the views do not show is never
- * hit, and nor is one the view clicked in does not draw, as its view::ViewPort::Visible says.
+ * is drawn within a few pixels of the cursor. That is a vertex, an edge, a curve, a lattice's grid,
+ * a control point or handle of either, the glyph of a camera, a light or a group, and a joint's
+ * ball and its bones. Everything is tested where the scene's evaluation puts it. An item the views
+ * do not show is never hit, and nor is one the view clicked in does not draw, as its
+ * view::ViewPort::Visible says.
  *
  * A mesh is hit as a whole where its deformers put it. Its vertices, edges and faces are hit
  * where the geometry it holds has them. The views draw them there under a component mask, and an
@@ -64,10 +67,10 @@ namespace v3d::editor::tool {
  * a click hits, the nearest wins. Every candidate is measured by its depth in the view, so a mesh
  * and a glyph are compared fairly in a perspective view and an orthographic one.
  *
- * A mask that selects whole items considers only the kinds it takes. A component mask
- * considers only what is already selected: an object has to be selected
- * before any of its components can be. The Vertex mask finds a curve's control points, and the
- * Handle mask its Bezier handles.
+ * A mask that selects whole items considers only the kinds it takes. A component mask considers
+ * only what is already selected: an object has to be selected before any of its components can be.
+ * The Vertex mask finds the control points of a curve and of a lattice, and the Handle mask a
+ * curve's Bezier handles.
  **/
 class Picker final : public scene::Visitor {
  public:
@@ -89,8 +92,8 @@ class Picker final : public scene::Visitor {
         selection::SelectMask kind;
         /**
          * The index of the vertex, half edge or face within that mesh, or the part number of the
-         * control point or handle of a curve or a figure. Zero and meaningless when the mask
-         * selects whole items.
+         * control point or handle of a curve, a lattice or a figure. Zero and meaningless when the
+         * mask selects whole items.
          **/
         unsigned int component;
         /**
@@ -159,6 +162,7 @@ class Picker final : public scene::Visitor {
     void visit(const boost::shared_ptr<scene::item::Curve>& curve, const scene::evaluation::Placed& placed) override;
     void visit(const boost::shared_ptr<scene::item::Bone>& joint, const scene::evaluation::Placed& placed) override;
     void visit(const boost::shared_ptr<scene::item::flat::Figure>& figure, const scene::evaluation::Placed& placed) override;
+    void visit(const boost::shared_ptr<scene::item::lattice::Lattice>& lattice, const scene::evaluation::Placed& placed, const scene::item::lattice::Cage& cage) override;
     void leave(const boost::shared_ptr<scene::item::Item>& item) override;
 
  private:
@@ -169,9 +173,9 @@ class Picker final : public scene::Visitor {
     static float closest(const glm::vec2& from, const glm::vec2& to, const glm::vec2& target);
 
     /**
-     * An item drawn in lines in its own space and placed by a model matrix: a curve, or a
-     * camera's, a light's, a group's or a joint's glyph. It is hit when a segment is
-     * within tolerance of the cursor, and inside a rectangle when every point of it is.
+     * An item drawn in lines in its own space and placed by a model matrix: a curve, a lattice, or
+     * a camera's, a light's, a group's or a joint's glyph. It is hit when a segment is within
+     * tolerance of the cursor, and inside a rectangle when every point of it is.
      *
      * @param front whether the view draws the item over the rest of the scene
      **/

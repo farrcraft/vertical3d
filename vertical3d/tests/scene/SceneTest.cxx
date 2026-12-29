@@ -22,6 +22,8 @@
 #include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/lattice/Cage.h>
+#include <vertical3d/src/scene/item/lattice/Lattice.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Properties.h>
@@ -89,6 +91,12 @@ class CountingVisitor final : public v3d::editor::scene::Visitor {
     void visit(const boost::shared_ptr<v3d::editor::scene::item::flat::Figure>& figure, const v3d::editor::scene::evaluation::Placed& /*placed*/) override {
         visited.push_back(figure->id());
         kinds += "f";
+    }
+
+    void visit(const boost::shared_ptr<v3d::editor::scene::item::lattice::Lattice>& lattice, const v3d::editor::scene::evaluation::Placed& /*placed*/,
+        const v3d::editor::scene::item::lattice::Cage& /*cage*/) override {
+        visited.push_back(lattice->id());
+        kinds += "t";
     }
 
     void leave(const boost::shared_ptr<v3d::editor::scene::item::Item>& item) override {

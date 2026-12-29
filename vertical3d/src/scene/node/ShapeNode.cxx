@@ -15,18 +15,36 @@
 #include <vertical3d/src/scene/graph/Node.h>
 #include <vertical3d/src/scene/graph/Reads.h>
 #include <vertical3d/src/scene/graph/Value.h>
+#include <vertical3d/src/scene/item/lattice/Cage.h>
+#include <vertical3d/src/scene/Properties.h>
 
 #include "PlacedNode.h"
+#include "PoseNode.h"
 #include "StackNode.h"
 
 #include <algorithm>
 #include <cstddef>
+#include <optional>
 #include <span>
 #include <vector>
 
 #include <glm/vec3.hpp>
 
 namespace v3d::editor::scene::node {
+
+/**
+ **/
+const char* ShapeNode::valueOf(deform::Reference::Result result) noexcept {
+    switch (result) {
+        case deform::Reference::Result::World:
+            break;
+        case deform::Reference::Result::Shape:
+            return OUTPUT;
+        case deform::Reference::Result::Cage:
+            return PoseNode::OUTPUT;
+    }
+    return PlacedNode::OUTPUT;
+}
 
 /**
  **/
@@ -42,8 +60,7 @@ graph::Declaration ShapeNode::declare(unsigned int id, bool deformed, const Sour
     }
     for (const Source& source : sources) {
         if (source.item != 0) {
-            declaration.inputs.push_back({ .from = { .item = source.item,
-                .value = source.result == deform::Reference::Result::World ? PlacedNode::OUTPUT : OUTPUT } });
+            declaration.inputs.push_back({ .from = { .item = source.item, .value = valueOf(source.result) } });
         }
     }
     return declaration;
@@ -62,8 +79,10 @@ std::vector<deform::Kind::Found> ShapeNode::found(const graph::Reads& reads) con
         }
         if (source.result == deform::Reference::Result::World) {
             one.world = &reads.get<evaluation::Placed>(input).world;
-        } else {
+        } else if (source.result == deform::Reference::Result::Shape) {
             one.shape = reads.get<Geometry>(input).get();
+        } else if (const std::optional<item::lattice::Cage>& cage = reads.get<Pose>(input).cage) {
+            one.cage = &*cage;
         }
         input++;
     }

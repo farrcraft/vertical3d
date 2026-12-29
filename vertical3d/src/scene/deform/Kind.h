@@ -6,8 +6,11 @@
 #pragma once
 
 #include <api/brep/BRep.h>
+#include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/lattice/Cage.h>
 
 #include <map>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -47,12 +50,13 @@ class Kind {
     using Numbers = std::map<std::string, float>;
 
     /**
-     * The result one Reference names. The member that the reference asks for is set. Neither is
+     * The result one Reference names. The member that the reference asks for is set. None is
      * when the scene does not have the item, or the item has no such result.
      **/
     struct Found final {
         const glm::mat4* world = nullptr;
         const v3d::brep::BRep* shape = nullptr;
+        const item::lattice::Cage* cage = nullptr;
     };
 
     /**
@@ -94,6 +98,12 @@ class Kind {
      *         to every point, wherever the point is. A kind that does not leaves this as it is
      **/
     virtual bool blends() const noexcept;
+
+    /**
+     * @return the kind of item a deformer of the kind names as Deformer::item, or nothing for a
+     *         kind that names none, which leaves this as it is
+     **/
+    virtual std::optional<item::Item::Kind> refers() const noexcept;
 
     /**
      * The results a deformer of the kind reads, of its own item or of others. They come from what

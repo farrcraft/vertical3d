@@ -509,7 +509,7 @@ order. `Scene::add` appends. It also holds the hierarchy, which [Hierarchy](#hie
 
 **Items.** A scene item is a `v3d::editor::scene::item::Item`. It has an id unique within one run
 of the editor, a placement that is a `type::Transform`, and the object selection flag. There are
-eight kinds:
+nine kinds:
 
 | Kind | Class | Holds |
 |---|---|---|
@@ -521,6 +521,7 @@ eight kinds:
 | Joint | `Joint` | A rest pose, and a bone's length and axis, as [Joints](#joints) describes. It is drawn and picked as [a bone](#joints) |
 | 2D Joint | `flat::Joint` | A joint of a cut-out figure, which lies in a plane. It holds numbers, a rest and an inheritance of its own, a bone's length and a name in its rig, as [2D joints](#2d-joints) describes. It is drawn and picked as [a bone](#joints) |
 | Figure | `flat::Figure` | The slots, attachments and skins of a cut-out figure, as [Figures](#figures) describes. Its joints are the 2D joints beneath it. Its own mark is the box a group is, and the views draw [its parts](#figures-in-a-view) |
+| Lattice | `lattice::Lattice` | A box of control points that meshes bend by, as [Lattices](#lattices) describes. It is drawn and picked as the lines between its points, and a render leaves it out |
 
 - **Identity.** Each item has two ids.
   - `Node` gives each item an id from a process-wide counter. It is unique within one run, is
@@ -1304,14 +1305,18 @@ cannot call a function named `delete`, so the command is `remove`.
 - **A copied mesh of a figure** has geometry of its own. It is bound to the copies of the joints
   that were copied with it, and to the originals of the others. A linked one is linked to the copy
   of its source, or to the source itself when that was not copied.
+- **A copied mesh that bends by a lattice** bends by the copy of the lattice when that was copied
+  with it, and by the original when it was not.
 - **A deleted joint** takes the slots on it and beneath it out of its figure, with their attachments
   and what the skins hold of them. The message counts them, and names
   [the meshes that were linked or bound](#meshes-of-a-figure) to what went.
 - **A deleted joint that a skin follows** leaves its weight group with no joint. The weights stay,
   and the message names the skins.
+- **A deleted lattice that a mesh bends by** leaves the deformer with none. The deformer stays, and
+  bends nothing. The message names it.
 - **An undo of a deletion** puts every item back in its place in the scene's order, with its parent,
-  its curves, its slots and what its skins follow. Materials and image files stay in the scene all
-  along.
+  its curves, its slots, what its skins follow and what its deformers bend by. Materials and image
+  files stay in the scene all along.
 
 ### Deformers
 
@@ -1328,14 +1333,14 @@ two items that share one geometry each bend it by their own.
   its numbers at the frame, what the deformer refers to, and the points. It can only change where a
   point is, so a deformer never adds a part or takes one away. What it does depends on nothing else.
 - **A deformer can read other items.** `Kind::references()` lists what one reads, each as an item's
-  document id and one of its results: its world matrix, or the shape a mesh shows after its own
-  deformers. A document id of 0 is the deformer's own item. `apply()` is given each result in that
-  order, and nothing for an item the scene does not have or a shape of an item that is not a mesh.
-  The shape is computed again when one of them changes. A deformer that is off still refers to
-  what it does when it is on.
+  document id and one of its results. A result is the item's world matrix, the shape a mesh shows
+  after its own deformers, or the control points of a lattice at the frame. A document id of 0 is
+  the deformer's own item. `apply()` is given each result in that order, and nothing for an item the
+  scene does not have or whose kind has no such result. The shape is computed again when one of them
+  changes. A deformer that is off still refers to what it does when it is on.
 - **`Scene::kinds()` holds the kinds there are**, by name. `Scene::clear()` keeps them. A new scene
-  has two, the [skin](#skins) and the [blend shape](#blend-shapes). A document that holds a deformer
-  of a kind the scene does not have is refused.
+  has three, the [skin](#skins), the [blend shape](#blend-shapes) and the [lattice](#lattices). A
+  document that holds a deformer of a kind the scene does not have is refused.
 - **`Scene::deformers(id, stack)` gives an item its stack.** It takes out the curves of a deformer
   the item no longer has. It refuses a stack that would make the item's shape from itself, through
   any number of other items. `Scene::bendable()` gives the reason, which names those items.
@@ -1424,6 +1429,52 @@ shape a pose gives.
 
 An import makes a blend shape of each target a [file](Files.md#importing) gives a mesh, and an
 [export](Files.md#deformed-meshes) writes each as a target with its weight.
+
+Background: [ADR-0331](../adr/editor/0331-editor-a-graph-between-items-a-deformer-stack-on-each.md)
+
+### Lattices
+
+A lattice is an item of its own, `item::lattice::Lattice`: a box of control points. A mesh bends by
+it through a deformer of the kind `lattice`, `deform::Lattice`, whose `Deformer::item` is the
+lattice's document id. One lattice can bend any number of meshes, and one mesh can bend by several.
+
+- **The points** are an `item::lattice::Cage`. There are from 2 to 16 along each axis, 3 on a new
+  lattice. At rest they stand evenly through a box of size 1 round the item's origin, and the item's
+  placement gives the box its place, its turn and its size. They are numbered along x first, then y,
+  then z.
+- **Each point has an offset** from its rest place, in the lattice's own space. The lattice holds
+  the offsets and not the places, so a lattice whose offsets are all 0 moves nothing, to the last
+  bit.
+- **A mesh's point inside the box moves** by a blend of the offsets of the points round it. One
+  outside the box stays where it is. A point on a side counts as inside.
+- **`interpolation()` says how the offsets are blended.** `Trilinear` blends the eight points round
+  a place, and follows each point exactly, with a crease at it. `BSpline`, which a new lattice has,
+  blends the four nearest along each axis by a uniform cubic B-spline. It is smooth, and follows a
+  point only in part. The points at a side stand in for those the spline needs past it, so moving
+  every point moves the whole box by as much.
+- **Moving the lattice or the mesh changes the bend**, since the box is then round another part of
+  the mesh. Moving what holds them both changes nothing. A lattice scaled to nothing on an axis
+  bends nothing.
+- **Each number of an offset can be keyed**, as [Animation.md](Animation.md#what-is-keyed) says. Set
+  Key on a lattice keys them all, and auto key those a change moved.
+- **The points are picked and moved** as a curve's are, as
+  [PickingAndManipulators.md](PickingAndManipulators.md#manipulators) describes.
+
+Each change below is one step of the history. The functions are in `src/command/lattice/Change.h`,
+and [Scripting.md](Scripting.md#lattices) has the commands:
+
+- **`fit()` puts a new lattice round some meshes** as they show, and gives each a deformer that
+  bends by it, after its others. One mesh gives the lattice its own axes and its parent, so
+  what moves the parent moves both. Several give it the world's axes and no parent. Along an axis
+  the meshes have no size on, the box is a tenth of its greatest size.
+- **`use()` has a deformer bend by another lattice**, or gives a mesh a new one that does.
+- **`resize()` gives a lattice other counts.** The new points take up the shape the old ones make.
+  It is exact for a trilinear lattice when each old point has a new one in its place, and close
+  otherwise. It is refused while a point has keys, because a curve names its point by number. The
+  points are deselected for the same reason.
+- **`interpolate()` sets how the offsets are blended.**
+
+No file format holds a lattice, so an [export](Files.md#deformed-meshes) bakes what it does.
 
 Background: [ADR-0331](../adr/editor/0331-editor-a-graph-between-items-a-deformer-stack-on-each.md)
 

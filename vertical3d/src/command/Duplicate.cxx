@@ -59,7 +59,8 @@ void renumber(scene::item::Mesh* mesh, scene::Curves* curves, std::int64_t* next
 }
 
 /**
- * Have the skins of a copied mesh follow the copies of the joints that were copied with it.
+ * Have the deformers of a copied mesh follow the copies of the joints, and bend by the copy of the
+ * item, that were copied with it.
  *
  * @param ids each copy's document id, by its original's
  **/
@@ -73,6 +74,9 @@ void follow(scene::item::Mesh* mesh, const std::map<std::int64_t, std::int64_t>&
             }
         }
         made.follow(deformer.id, skinning);
+        if (const auto copy = ids.find(deformer.item); copy != ids.end()) {
+            made.refer(deformer.id, copy->second);
+        }
     }
     mesh->deformers(made);
 }

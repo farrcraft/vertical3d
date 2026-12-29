@@ -24,6 +24,28 @@
 
 namespace v3d::editor::command {
 
+namespace {
+
+/**
+ * A mesh item's deformers, and the same with nothing that follows or bends by one of some items.
+ *
+ * @param gone the items' document ids
+ **/
+skin::Held without(const boost::shared_ptr<scene::item::Mesh>& mesh, const std::set<std::int64_t>& gone) {
+    skin::Held held{ .mesh = mesh, .before = mesh->deformers(), .after = mesh->deformers() };
+    for (const scene::deform::Deformer& deformer : held.before.deformers()) {
+        scene::deform::Skinning skinning = deformer.skinning;
+        std::erase_if(skinning.binds, [&gone](const scene::deform::Skinning::Bind& bind) { return gone.contains(bind.joint); });
+        held.after.follow(deformer.id, skinning);
+        if (gone.contains(deformer.item)) {
+            held.after.refer(deformer.id, 0);
+        }
+    }
+    return held;
+}
+
+};  // namespace
+
 /**
  **/
 Remove::Remove(const boost::shared_ptr<scene::Scene>& scene, const scene::Items& items) :
@@ -54,16 +76,16 @@ Remove::Remove(const boost::shared_ptr<scene::Scene>& scene, const scene::Items&
             figures_.push_back(held);
         }
     }
-    scene::Meshes staying;
     for (const boost::shared_ptr<scene::item::Item>& item : scene_->items()) {
         const boost::shared_ptr<scene::item::Mesh> mesh = scene::item::as<scene::item::Mesh>(item);
-        if (mesh && !gone.contains(mesh->documentId())) {
-            staying.push_back(mesh);
+        if (!mesh || gone.contains(mesh->documentId())) {
+            continue;
+        }
+        const skin::Held held = without(mesh, gone);
+        if (held.after != held.before) {
+            meshes_.push_back(held);
         }
     }
-    skins_ = skin::edited(staying, [&gone](scene::deform::Skinning* skinning) {
-        std::erase_if(skinning->binds, [&gone](const scene::deform::Skinning::Bind& bind) { return gone.contains(bind.joint); });
-    });
 }
 
 /**
@@ -76,7 +98,7 @@ void Remove::redo() {
     for (const boost::shared_ptr<scene::item::Item>& item : tops_) {
         scene_->remove(item->id());
     }
-    for (const skin::Held& each : skins_) {
+    for (const skin::Held& each : meshes_) {
         skin::give(scene_.get(), *each.mesh, each.after);
     }
 }
@@ -99,7 +121,7 @@ void Remove::undo() {
     for (const figure::Held& each : figures_) {
         figure::give(scene_.get(), *each.figure, each.before);
     }
-    for (const skin::Held& each : skins_) {
+    for (const skin::Held& each : meshes_) {
         skin::give(scene_.get(), *each.mesh, each.before);
     }
     for (const boost::shared_ptr<scene::item::Item>& item : tops_) {
@@ -143,14 +165,21 @@ std::string Remove::lost() const {
         said += figure::lost(each);
     }
     std::string bound;
-    for (const skin::Held& each : skins_) {
+    std::string bent;
+    for (const skin::Held& each : meshes_) {
         for (const scene::deform::Deformer& deformer : each.after.deformers()) {
-            if (deformer != *each.before.named(deformer.name)) {
-                bound += (bound.empty() ? "" : ", ") + deformer.name + " of " + each.mesh->name();
+            const scene::deform::Deformer& was = *each.before.named(deformer.name);
+            const std::string named = deformer.name + " of " + each.mesh->name();
+            if (deformer.skinning != was.skinning) {
+                bound += (bound.empty() ? "" : ", ") + named;
+            }
+            if (deformer.item != was.item) {
+                bent += (bent.empty() ? "" : ", ") + named;
             }
         }
     }
-    return said + (bound.empty() ? "" : ". Skins no longer follow a joint that was removed: " + bound);
+    return said + (bound.empty() ? "" : ". Skins no longer follow a joint that was removed: " + bound) +
+        (bent.empty() ? "" : ". Deformers no longer bend by an item that was removed: " + bent);
 }
 
 };  // namespace v3d::editor::command

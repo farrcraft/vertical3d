@@ -138,6 +138,10 @@ that section to its version, and the section becomes the release's notes.
 - The editor imports blend shapes from glTF and USD, with their keyed weights, and exports them
   to both. One that runs after a skin is written beneath it, so the skin is kept, and a note says
   how far the mesh then is from the editor's.
+- The editor has lattices. A lattice is a box of control points that bends the meshes that name it,
+  by trilinear or B-spline interpolation. Its points are picked, moved and keyed. Create > Lattice,
+  Modify > Lattice and the `lattice.*` commands make and change one, and an export bakes what it
+  does. An older build does not open a scene that holds one.
 - A RIB `Curves` request can ask moya for round curves, with
   `"constant string profile" ["round"]`. A request that names no profile still makes flat ones.
 

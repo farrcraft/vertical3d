@@ -19,6 +19,11 @@ A mesh has a path as well for each number of each of [its deformers](Scene.md#de
 `deformer.`, the deformer's id, a dot and the setting's name, such as `deformer.12.amount`. The id
 never changes, so a curve stays on its number when the deformer is renamed or moved in its stack.
 
+A [lattice](Scene.md#lattices) has a path for each number of each of its points' offsets. It is
+`point.`, the point's number, a dot and the axis, such as `point.13.y`. Set Key on a lattice keys
+every one of them with its placement. A change of its counts would number the points again, so it is
+refused while one of these paths has a curve.
+
 `properties(item)` in `src/scene/Properties.h` lists an item's paths, and `declares(item, path)`
 checks one. `properties(kind)` lists those every item of a kind has, which are the ones in the
 table.

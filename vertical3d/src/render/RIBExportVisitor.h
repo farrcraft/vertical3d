@@ -20,6 +20,8 @@
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/lattice/Cage.h>
+#include <vertical3d/src/scene/item/lattice/Lattice.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/RenderSettings.h>
@@ -166,8 +168,8 @@ class RIBExportVisitor final : public scene::Visitor {
 
     /**
      * A camera is not written. A light is written at once, as a LightSource with "from"
-     * where it is and, for a distant or spot light, "to" one unit along its +z axis. A group
-     * and a joint have only their blocks.
+     * where it is and, for a distant or spot light, "to" one unit along its +z axis. A group,
+     * a joint and a lattice have only their blocks.
      **/
     void visit(const boost::shared_ptr<scene::item::Camera>& camera, const scene::evaluation::Placed& placed, const scene::item::Camera::Lens& lens) override;
     void visit(const boost::shared_ptr<scene::item::Light>& light, const scene::evaluation::Placed& placed, const scene::item::Light::Emission& emission) override;
@@ -175,6 +177,7 @@ class RIBExportVisitor final : public scene::Visitor {
     void visit(const boost::shared_ptr<scene::item::Curve>& curve, const scene::evaluation::Placed& placed) override;
     void visit(const boost::shared_ptr<scene::item::Bone>& joint, const scene::evaluation::Placed& placed) override;
     void visit(const boost::shared_ptr<scene::item::flat::Figure>& figure, const scene::evaluation::Placed& placed) override;
+    void visit(const boost::shared_ptr<scene::item::lattice::Lattice>& lattice, const scene::evaluation::Placed& placed, const scene::item::lattice::Cage& cage) override;
 
     /**
      * Close the item's block, if a mesh inside it opened it.

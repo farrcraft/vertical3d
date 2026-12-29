@@ -19,12 +19,15 @@
 #include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/lattice/Cage.h>
+#include <vertical3d/src/scene/item/lattice/Lattice.h>
 #include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/selection/ChosenCurveKey.h>
 #include <vertical3d/src/selection/ChosenKeys.h>
 #include <vertical3d/src/script/Journal.h>
 #include <vertical3d/src/tool/Select.h>
+#include <vertical3d/src/tool/Transform.h>
 
 #include <cstdint>
 #include <expected>
@@ -63,6 +66,7 @@ struct Console {
         reporter.journal = table.journal();
         document = boost::make_shared<v3d::editor::document::Document>(logger, project);
         tools.select = boost::make_shared<v3d::editor::tool::Select>(document->scene(), logger);
+        tools.transform = boost::make_shared<v3d::editor::tool::Transform>(document->scene(), logger);
         v3d::editor::app::EditCommands({ .reporter = reporter, .places = places, .tools = tools, .document = document, .keys = keys,
             .curveKey = curveKey, .settings = settings }).registerCommands(&table);
         scripting.bind();
@@ -297,6 +301,26 @@ BOOST_AUTO_TEST_CASE(a_placement_from_a_script_is_the_tables) {
     BOOST_REQUIRE(second);
     BOOST_CHECK_EQUAL(first->name(), "place");
     BOOST_CHECK_EQUAL(second->name(), "place");
+}
+
+/**
+ * A script names a lattice's points as it names a mesh's, moves them in the lattice's own space,
+ * and sets one number of an offset by its path. A point the lattice does not have is refused.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_script_moves_the_points_of_a_lattice, Console) {
+    using v3d::editor::scene::item::lattice::Cage;
+    using v3d::editor::scene::item::lattice::Lattice;
+    BOOST_REQUIRE(document->createLattice(Cage({ 2, 2, 2 })).has_value());
+    const boost::shared_ptr<Lattice> lattice = v3d::editor::scene::item::as<Lattice>(document->scene()->named("Lattice"));
+    BOOST_REQUIRE(lattice);
+    lattice->scale(glm::vec3(4.0F));
+    typed("transform.poly.move({ parts: [\"Lattice.v[7]\"], offset: [0.5, 0, 0] })");
+    typed("edit.set({ items: [\"Lattice\"], path: \"point.0.y\", value: -0.25 })");
+    BOOST_CHECK_CLOSE(lattice->cage().offset(7).x, 0.5F, 0.001F);
+    BOOST_CHECK(lattice->cage().offset(0) == glm::vec3(0.0F, -0.25F, 0.0F));
+    const Cage moved = lattice->cage();
+    typed("transform.poly.move({ parts: [\"Lattice.v[8]\"], offset: [0.5, 0, 0] })");
+    BOOST_CHECK(lattice->cage() == moved);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

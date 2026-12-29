@@ -382,6 +382,9 @@ std::size_t Exporter::addNode(const item::Item& item, std::optional<std::size_t>
         case item::Item::Kind::Group:
         case item::Item::Kind::Joint:
             break;
+        case item::Item::Kind::Lattice:
+            export_.notes.push_back("lattice " + item.name() + " is written as a group, since the file holds no lattice");
+            break;
         case item::Item::Kind::Joint2D:
             noteFlat(static_cast<const item::flat::Joint&>(item));
             break;

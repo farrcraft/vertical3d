@@ -133,7 +133,7 @@ std::expected<scene::deform::Skinning, v3d::type::Failure> readSkinning(const bo
 }
 
 /**
- * Fill a deformer's numbers, and what it follows or adds, from its payload.
+ * Fill a deformer's numbers, and what it follows, adds or bends by, from its payload.
  *
  * @param deformer with its kind
  **/
@@ -152,8 +152,18 @@ std::expected<void, v3d::type::Failure> decode(const std::string& text, std::int
     if (deformer->kind->blends()) {
         names.emplace_back("target");
     }
+    if (deformer->kind->refers()) {
+        names.emplace_back("item");
+    }
     if (auto held = exactly(payload, names); !held) {
         return held;
+    }
+    if (deformer->kind->refers()) {
+        const std::int64_t* const item = payload.at("item").if_int64();
+        if (item == nullptr) {
+            return v3d::type::fail("the item it bends by is not an id");
+        }
+        deformer->item = *item;
     }
     if (deformer->kind->blends()) {
         if (!payload.at("target").is_string()) {
@@ -181,6 +191,22 @@ std::expected<void, v3d::type::Failure> added(const Loaded& loaded, const std::s
     const v3d::brep::BRep& geometry = *scene::item::as<scene::item::Mesh>(*numbered(loaded, item))->geometry();
     if (!target.empty() && scene::deform::targetNamed(geometry.attributes(), target) == nullptr) {
         return v3d::type::fail("its mesh has no blend shape target called " + target);
+    }
+    return {};
+}
+
+/**
+ * Whether the item a deformer bends by is one of the document's of the kind it reads. An id of 0 is
+ * none.
+ **/
+std::expected<void, v3d::type::Failure> referred(const Loaded& loaded, const scene::deform::Deformer& deformer) {
+    const std::optional<scene::item::Item::Kind> kind = deformer.kind->refers();
+    if (!kind || deformer.item == 0) {
+        return {};
+    }
+    const auto found = numbered(loaded, deformer.item);
+    if (found == loaded.items.end() || (*found)->kind() != *kind) {
+        return v3d::type::fail("the item it bends by is not one of the document's of the kind it reads");
     }
     return {};
 }
@@ -240,6 +266,7 @@ std::expected<void, v3d::type::Failure> readRow(const v3d::database::Statement& 
     scene::deform::Deformer deformer{ .id = id, .name = name, .kind = known, .on = on };
     return decode(payload, version, &deformer).and_then([&]() { return followed(*loaded, deformer.skinning, item); })
         .and_then([&]() { return added(*loaded, deformer.target, item); })
+        .and_then([&]() { return referred(*loaded, deformer); })
         .and_then([&]() -> std::expected<void, v3d::type::Failure> {
             owner->second.add(deformer);
             if (!owner->second.valid()) {
@@ -325,6 +352,9 @@ bool storeDeformers(Inserts* inserts, const scene::item::Item& item) {
         }
         if (deformer.kind->blends()) {
             payload["target"] = deformer.target;
+        }
+        if (deformer.kind->refers()) {
+            payload["item"] = deformer.item;
         }
         return v3d::database::Binder(&inserts->deformer).integer(deformer.id).integer(item.documentId()).integer(position++).text(deformer.name)
             .text(deformer.kind->name()).integer(deformer.on ? 1 : 0).integer(store::Scene::DEFORMER_VERSION).text(boost::json::serialize(payload)).run();
