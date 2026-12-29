@@ -12,6 +12,7 @@ v3d_add_test(vertical3d
 	"support/Look.h"
 	"support/Pictures.h"
 	"support/Exports.h" "support/Exports.cxx"
+	"support/Evaluations.h" "support/Evaluations.cxx"
 	"support/Headless.h" "support/Headless.cxx"
 
 	"view/AreaLayoutTest.cxx"
@@ -55,6 +56,7 @@ v3d_add_test(vertical3d
 	"scene/evaluation/EvaluationTest.cxx"
 	"scene/evaluation/EvaluatorTest.cxx"
 	"scene/evaluation/PlaybackTest.cxx"
+	"scene/evaluation/ShotTest.cxx"
 	"scene/evaluation/ThreadsTest.cxx"
 	"scene/PropertiesTest.cxx"
 	"scene/CreateItemTest.cxx"

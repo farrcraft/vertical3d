@@ -430,7 +430,7 @@ and copy from:
 | `primitives.ts` | Makes a plane, a cylinder and a cone, then undoes the cone |
 | `refusals.ts` | Keys a list of items, and catches the refusal for each item the scene lacks |
 | `pillars.ts` | Imports `pillars.glb`, one mesh that two pillars share, places them, turns one on linear keys in an order of its own, adds a camera and a light, saves, and renders the timeline |
-| `robot.ts` | Models a hovering robot from cubes and a cylinder, with extrudes, insets and a split, gives its body hard, creased edges and its antenna a coloured tip, lays out its UVs, dresses it in a texture set and four materials of its own, keys it rising and falling, its head turning and its camera closing in, then saves and exports `robot.glb` and `robot.usda` |
+| `robot.ts` | Models a hovering robot from cubes and a cylinder, with extrudes, insets and a split, gives its body hard, creased edges and its antenna a coloured tip, lays out its UVs, dresses it in a texture set and four materials of its own, keys it rising and falling, its head turning, its antenna bending by a lattice, its visor narrowing by a blend shape and its camera closing in, then saves and exports `robot.glb` and `robot.usda` |
 
 The console runs one line at a time. To run an example there, type its statements into the
 console's line. A statement such as a loop has to fit on one line.

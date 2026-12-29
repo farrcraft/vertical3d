@@ -22,12 +22,14 @@
 #include <moya/libmoya/scene/Kinds.h>
 #include <moya/libmoya/scene/Scene.h>
 #include <vertical3d/src/document/Document.h>
+#include <vertical3d/src/render/Batch.h>
 #include <vertical3d/src/render/Process.h>
 #include <vertical3d/src/render/RIBExportVisitor.h>
 #include <vertical3d/src/render/SceneTranslator.h>
 #include <vertical3d/src/render/Shot.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/RenderSettings.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/tests/support/Headless.h>
@@ -35,6 +37,7 @@
 #include <OpenEXR/ImfInputFile.h>
 #include <OpenEXR/ImfStringAttribute.h>
 
+#include <cstdlib>
 #include <expected>
 #include <fstream>
 #include <ios>
@@ -45,6 +48,7 @@
 #include <variant>
 #include <vector>
 
+#include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/path.hpp>
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
@@ -64,6 +68,9 @@ constexpr float ALLOWED = 5.0F;
 /** The frame the cases render, on which the camera is closest to the robot. **/
 constexpr int FRAME = 49;
 
+/** The frame where the antenna leans furthest and the face is most changed. **/
+constexpr int BENT = 13;
+
 constexpr glm::uvec2 SIZE(48U, 36U);
 
 /** The samples along each axis of a pixel, whose product is what a pixel takes. **/
@@ -73,11 +80,11 @@ constexpr unsigned int SAMPLES = 16;
  * The robot example as a script builds it and a project holds it, ready to render from its camera.
  **/
 struct Robot {
-    explicit Robot(const std::string& name) : scratch("render_" + name) {
+    explicit Robot(const std::string& name, int frame = FRAME) : scratch("render_" + name) {
         const v3d::editor::headless::Ran ran = v3d::editor::headless::robotIn(scratch.project());
         BOOST_REQUIRE_MESSAGE(ran.succeeded, ran.printed);
         document = v3d::editor::headless::saved(scratch.project());
-        document->goTo(FRAME);
+        document->goTo(frame);
         v3d::editor::scene::RenderSettings settings = document->scene()->renderSettings();
         settings.size = SIZE;
         settings.samples = SAMPLES;
@@ -178,6 +185,43 @@ void checkAlike(const film::Snapshot& one, const film::Snapshot& other) {
     BOOST_TEST(meansApart(one, other) < ALLOWED);
 }
 
+/**
+ * Export the robot as USD, beneath a stage that asks for the samples RIB asks for, since an export
+ * holds no render settings.
+ * @return the stage
+ **/
+boost::filesystem::path sampled(const Robot& robot) {
+    BOOST_REQUIRE(robot.document->exportScene(robot.scratch.project() / "exported.usda").has_value());
+    const boost::filesystem::path stage = robot.scratch.project() / "sampled.usda";
+    std::ofstream(stage.string(), std::ios::binary) << "#usda 1.0\n(\n    metersPerUnit = 1\n    subLayers = [@./exported.usda@]\n    timeCodesPerSecond = 24\n"
+                                                       "    upAxis = \"Y\"\n)\n\ndef Scope \"Render\"\n{\n    def RenderSettings \"settings\"\n    {\n"
+                                                       "        uniform int2 resolution = ("
+                                                    << SIZE.x << ", " << SIZE.y << ")\n        int moya:samples = " << SAMPLES * SAMPLES << "\n    }\n}\n";
+    return stage;
+}
+
+/**
+ * Render a frame of the robot's USD export by moya.exe.
+ *
+ * The head's flat faces share points, and its face is a blend shape. OpenUSD takes the normals
+ * from a mesh it deforms, which would shade the head smooth, unless it is asked in the
+ * environment to deform them too.
+ **/
+film::Snapshot runUsd(const Robot& robot, int frame) {
+    constexpr const char* NORMALS = "USDSKELIMAGING_ENABLE_NORMAL_COMPUTATIONS";
+    const boost::filesystem::path stage = sampled(robot);
+#ifdef _WIN32
+    BOOST_REQUIRE_EQUAL(_putenv_s(NORMALS, "1"), 0);
+    const film::Snapshot picture = run(stage, { "--frame", std::to_string(frame) });
+    BOOST_REQUIRE_EQUAL(_putenv_s(NORMALS, ""), 0);
+#else
+    BOOST_REQUIRE_EQUAL(setenv(NORMALS, "1", 1), 0);
+    const film::Snapshot picture = run(stage, { "--frame", std::to_string(frame) });
+    BOOST_REQUIRE_EQUAL(unsetenv(NORMALS), 0);
+#endif
+    return picture;
+}
+
 BOOST_AUTO_TEST_SUITE(robot_test)
 
 /**
@@ -218,15 +262,41 @@ BOOST_AUTO_TEST_CASE(the_robot_renders_from_the_editor_with_every_map) {
  **/
 BOOST_AUTO_TEST_CASE(the_robot_renders_alike_through_its_usd_and_rib_exports) {
     const Robot robot("exports");
-    const boost::filesystem::path folder = robot.scratch.project();
-    BOOST_REQUIRE(robot.document->exportScene(folder / "exported.usda").has_value());
-    // an export holds no render settings, so a stage over it asks for the samples RIB asks for
-    const boost::filesystem::path stage = folder / "sampled.usda";
-    std::ofstream(stage.string(), std::ios::binary) << "#usda 1.0\n(\n    metersPerUnit = 1\n    subLayers = [@./exported.usda@]\n    timeCodesPerSecond = 24\n"
-                                                       "    upAxis = \"Y\"\n)\n\ndef Scope \"Render\"\n{\n    def RenderSettings \"settings\"\n    {\n"
-                                                       "        uniform int2 resolution = ("
-                                                    << SIZE.x << ", " << SIZE.y << ")\n        int moya:samples = " << SAMPLES * SAMPLES << "\n    }\n}\n";
-    checkAlike(run(stage, { "--frame", std::to_string(FRAME) }), run(robot.rib()));
+    checkAlike(runUsd(robot, FRAME), run(robot.rib()));
+}
+
+/**
+ * The robot's bent antenna and its changed face reach every render. The frame where both are
+ * furthest from rest renders alike in the editor's view, from the file a batch writes of it, and
+ * from the USD export. With its deformers off, the robot renders apart from all of them.
+ **/
+BOOST_AUTO_TEST_CASE(the_bent_robot_renders_alike_in_a_view_a_batch_and_usd) {
+    const Robot robot("bent", BENT);
+    v3d::editor::scene::Scene& scene = *robot.document->scene();
+    const film::Snapshot seen = viewed(robot);
+
+    scene.timeline({ .start = BENT, .end = BENT, .frame = BENT });
+    render::Batch batch(boost::make_shared<v3d::log::Logger>(), boost::filesystem::path(V3D_MOYA));
+    const std::expected<std::vector<render::Batch::Job>, v3d::type::Failure> jobs =
+        batch.start(&scene, v3d::type::camera::Profile("view"), scene.renderSettings(), robot.scratch.project() / "renders");
+    BOOST_REQUIRE(jobs.has_value());
+    BOOST_REQUIRE_EQUAL(jobs->size(), 1U);
+    const render::Batch::Status status = batch.wait();
+    BOOST_CHECK_EQUAL(status.done, 1U);
+    BOOST_CHECK_EQUAL(status.failed, 0U);
+    BOOST_CHECK(boost::filesystem::exists(jobs->front().picture));
+    const film::Snapshot batched = read(jobs->front().rib);
+    checkAlike(seen, batched);
+    checkAlike(runUsd(robot, BENT), batched);
+
+    for (const char* const name : { "Head", "Antenna", "Tip" }) {
+        const boost::shared_ptr<v3d::editor::scene::item::Mesh> mesh = v3d::editor::scene::item::as<v3d::editor::scene::item::Mesh>(scene.named(name));
+        BOOST_REQUIRE_MESSAGE(mesh, name);
+        BOOST_REQUIRE(scene.deformers(mesh->id(), {}));
+    }
+    const film::Furthest furthest = film::furthest(seen, viewed(robot));
+    BOOST_TEST_MESSAGE("without its deformers a pixel lies " << furthest.sigmas << " errors away");
+    BOOST_TEST(furthest.sigmas > ALLOWED);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

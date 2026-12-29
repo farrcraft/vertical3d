@@ -3,6 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/animation/Curve.h>
 #include <api/brep/BRep.h>
 #include <api/brep/Index.h>
 #include <api/brep/Triangulation.h>
@@ -11,6 +12,12 @@
 #include <api/interchange/gltf/Gltf.h>
 #include <api/interchange/Image.h>
 #include <api/interchange/Imported.h>
+#include <api/interchange/Mesh.h>
+#include <api/interchange/mesh/Target.h>
+#include <api/interchange/Node.h>
+#include <api/interchange/Scene.h>
+#include <api/interchange/usd/Usd.h>
+#include <api/interchange/WeightKeys.h>
 #include <api/log/Logger.h>
 #include <api/material/Constant.h>
 #include <api/material/Input.h>
@@ -21,9 +28,13 @@
 #include <moya/libmoya/Executable.h>
 #include <moya/libmoya/material/Library.h>
 #include <vertical3d/src/document/Document.h>
+#include <vertical3d/src/scene/deform/Stack.h>
+#include <vertical3d/src/scene/exchange/Deformation.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
+#include <vertical3d/tests/support/Exports.h>
 #include <vertical3d/tests/support/Headless.h>
 
 #include <algorithm>
@@ -31,6 +42,8 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
+#include <limits>
 #include <map>
 #include <span>
 #include <string>
@@ -112,8 +125,7 @@ void checkMap(const std::string& input, const Texture& texture, const boost::sha
 
 /** How much of a mesh's area wears each material, by the material's name. **/
 std::map<std::string, float> areas(const v3d::editor::scene::Scene& scene, const std::string& name) {
-    const boost::shared_ptr<v3d::editor::scene::item::Mesh> item = v3d::editor::scene::item::as<v3d::editor::scene::item::Mesh>(scene.named(name));
-    BOOST_REQUIRE_MESSAGE(item, name);
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> item = v3d::editor::headless::onlyMesh(scene, name);
     const v3d::brep::BRep& mesh = *item->geometry();
     std::map<std::string, float> worn;
     for (v3d::brep::Index face = 0; face < mesh.faceCount(); face++) {
@@ -139,7 +151,94 @@ void checkConstant(const v3d::material::Constant& was, const v3d::material::Cons
     }
 }
 
+/** The furthest any point of one list is from the nearest point of the other, taken both ways. **/
+float apart(const std::vector<glm::vec3>& one, const std::vector<glm::vec3>& other) {
+    float most = 0.0F;
+    for (const auto& [from, to] : { std::pair(&one, &other), std::pair(&other, &one) }) {
+        for (const glm::vec3& point : *from) {
+            float least = std::numeric_limits<float>::max();
+            for (const glm::vec3& place : *to) {
+                least = std::min(least, glm::distance(point, place));
+            }
+            most = std::max(most, least);
+        }
+    }
+    return most;
+}
+
+/** The place in a file's nodes of the one that holds a mesh of the robot's. **/
+std::size_t nodeOf(const v3d::interchange::Scene& scene, const std::string& name) {
+    const auto found = std::ranges::find(scene.nodes, name, &v3d::interchange::Node::name);
+    BOOST_REQUIRE_MESSAGE(found != scene.nodes.end() && found->mesh, name);
+    return static_cast<std::size_t>(std::distance(scene.nodes.begin(), found));
+}
+
 BOOST_AUTO_TEST_SUITE(robot_files_test)
+
+/**
+ * Each export of the robot plays every frame as the editor shows it. The face is a blend shape
+ * under its own name, with the weight its curve has. The lattice's bend of the antenna and its
+ * tip is fitted targets in glTF, within the reach an export allows a point, and exact points at
+ * each frame in USD.
+ **/
+BOOST_AUTO_TEST_CASE(the_robots_exports_play_its_antenna_and_its_face) {
+    constexpr float EXACT = 1e-5F;
+    const v3d::editor::headless::Scratch scratch("robot_motion");
+    const v3d::editor::headless::Ran ran = v3d::editor::headless::robotIn(scratch.project());
+    BOOST_REQUIRE_MESSAGE(ran.succeeded, ran.printed);
+    const boost::shared_ptr<v3d::editor::scene::Scene> ours = v3d::editor::headless::saved(scratch.project())->scene();
+    const auto mesh = [&ours](const char* name) {
+        const boost::shared_ptr<v3d::editor::scene::item::Mesh> found = v3d::editor::scene::item::as<v3d::editor::scene::item::Mesh>(ours->named(name));
+        BOOST_REQUIRE_MESSAGE(found, name);
+        return found;
+    };
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> face = mesh("Head");
+    BOOST_REQUIRE_EQUAL(face->deformers().deformers().size(), 1U);
+    const v3d::animation::Curve weight =
+        ours->curves(face->id()).at(v3d::editor::scene::deform::Stack::path(face->deformers().deformers().front().id, "weight"));
+
+    const auto check = [&](const v3d::interchange::Read& read, bool fitted) {
+        BOOST_REQUIRE_MESSAGE(read, (read ? std::string() : read.error().describe()));
+        const v3d::interchange::Scene& file = read->scene;
+        const std::size_t head = nodeOf(file, "Head");
+        const auto& targets = file.meshes[file.nodes[head].mesh.value()].targets;
+        BOOST_REQUIRE_EQUAL(targets.size(), 1U);
+        BOOST_CHECK_EQUAL(targets.front().name, "Squint");
+        const auto keys = std::ranges::find(file.weightKeys, head, &v3d::interchange::WeightKeys::node);
+        BOOST_REQUIRE(keys != file.weightKeys.end());
+        for (const char* const name : { "Antenna", "Tip" }) {
+            const v3d::interchange::Mesh& baked = file.meshes[file.nodes[nodeOf(file, name)].mesh.value()];
+            BOOST_CHECK_EQUAL(baked.targets.empty(), !fitted);
+            BOOST_CHECK(std::ranges::all_of(baked.targets, [](const v3d::interchange::mesh::Target& target) { return target.name.starts_with("baked"); }));
+            BOOST_CHECK_EQUAL(baked.pointKeys.size(), fitted ? 0U : 49U);
+        }
+        for (int frame = 1; frame <= 49; frame++) {
+            BOOST_TEST_CONTEXT("frame " << frame) {
+                const float time = static_cast<float>(frame) / 24.0F;
+                BOOST_CHECK_SMALL(v3d::interchange::sample(*keys, time).at(0) - weight.sample(static_cast<float>(frame)), 1e-3F);
+                const v3d::editor::scene::evaluation::Evaluation shown = ours->evaluate(static_cast<float>(frame));
+                for (const char* const name : { "Head", "Antenna", "Tip" }) {
+                    const boost::shared_ptr<v3d::editor::scene::item::Mesh> item = mesh(name);
+                    const boost::shared_ptr<const v3d::brep::BRep> shape = shown.shape(*item).geometry;
+                    std::vector<glm::vec3> points;
+                    glm::vec3 least(std::numeric_limits<float>::max());
+                    glm::vec3 most(std::numeric_limits<float>::lowest());
+                    for (v3d::brep::Index vertex = 0; vertex < shape->vertexCount(); vertex++) {
+                        points.push_back(shape->vertex(vertex)->point());
+                        least = glm::min(least, item->geometry()->vertex(vertex)->point());
+                        most = glm::max(most, item->geometry()->vertex(vertex)->point());
+                    }
+                    const bool near = fitted && item != face;
+                    const float reach = near ? glm::distance(least, most) * v3d::editor::scene::exchange::Deformation::POINT : 0.0F;
+                    const float off = apart(v3d::editor::exports::play(file, { .node = nodeOf(file, name), .time = time }).first, points);
+                    BOOST_CHECK_MESSAGE(off <= reach + EXACT, name << " is " << off << " off, and may be " << reach);
+                }
+            }
+        }
+    };
+    check(v3d::interchange::gltf::read((scratch.project() / "robot.glb").string(), v3d::moya::runtimeDirectory() / v3d::moya::material::Library::kDirectory), true);
+    check(v3d::interchange::usd::read((scratch.project() / "robot.usda").string(), v3d::moya::runtimeDirectory() / v3d::moya::material::Library::kDirectory), false);
+}
 
 /**
  * The robot's glTF export holds every map of its texture set. The metalness and the roughness are

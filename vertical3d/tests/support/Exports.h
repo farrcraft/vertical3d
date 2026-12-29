@@ -5,10 +5,16 @@
 
 #pragma once
 
+#include <api/interchange/Scene.h>
+
+#include <cstddef>
 #include <optional>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include <boost/filesystem/path.hpp>
+#include <glm/vec3.hpp>
 
 namespace v3d::editor::exports {
 
@@ -32,5 +38,17 @@ std::optional<std::string> glbDiffers(const boost::filesystem::path& exported, c
  *         other's; otherwise the line where they first differ
  **/
 std::optional<std::string> usdaDiffers(const boost::filesystem::path& exported, const boost::filesystem::path& committed);
+
+/** A node of a scene, and a time in seconds to play it at. **/
+struct Moment {
+    std::size_t node;
+    float time;
+};
+
+/**
+ * A node's points and normals at a time as a reader plays them, by its mesh's targets or its keyed
+ * points. A time has to be a key's when the points are keyed.
+ **/
+std::pair<std::vector<glm::vec3>, std::vector<glm::vec3>> play(const v3d::interchange::Scene& scene, const Moment& moment);
 
 };  // namespace v3d::editor::exports

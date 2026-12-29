@@ -4,8 +4,6 @@
  */
 
 #include <api/animation/Curve.h>
-#include <api/brep/BRep.h>
-#include <api/brep/Index.h>
 #include <api/brep/Primitives.h>
 #include <api/log/Logger.h>
 #include <vertical3d/src/command/Deform.h>
@@ -23,11 +21,10 @@
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/tests/support/Deformers.h>
+#include <vertical3d/tests/support/Evaluations.h>
 
 #include <algorithm>
-#include <bit>
 #include <cstddef>
-#include <cstdint>
 #include <functional>
 #include <set>
 #include <string>
@@ -39,7 +36,6 @@
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 #include <boost/test/unit_test.hpp>
-#include <glm/mat4x4.hpp>
 #include <glm/vec3.hpp>
 
 namespace {
@@ -55,6 +51,8 @@ using v3d::editor::scene::item::Item;
 using v3d::editor::scene::item::Light;
 using v3d::editor::scene::item::Mesh;
 using v3d::editor::scene::Scene;
+using v3d::editor::test::bits;
+using v3d::editor::test::scratch;
 
 constexpr int LAST = 12;
 
@@ -64,16 +62,6 @@ using Found = std::set<std::string>;
  * A line from one value at frame 1 to another at the last frame.
  **/
 Curve line(float from, float to);
-
-/**
- * Where an evaluation puts every item, and every point of every mesh, as bits.
- **/
-std::vector<std::uint32_t> bits(const Scene& scene, const Evaluation& evaluation);
-
-/**
- * What a scene shows at a frame, found by an evaluator that has kept nothing.
- **/
-Evaluation scratch(const Scene& scene, float frame);
 
 /**
  * A document with a keyed group, a deformed cube beneath it whose deformer is keyed, and a light
@@ -154,46 +142,6 @@ struct Reel {
  **/
 Curve line(float from, float to) {
     return Curve({ { .frame = 1.0F, .value = from, .interpolation = Curve::Interpolation::Linear }, { .frame = static_cast<float>(LAST), .value = to } });
-}
-
-/**
- **/
-std::vector<std::uint32_t> bits(const Scene& scene, const Evaluation& evaluation) {
-    std::vector<std::uint32_t> found;
-    const auto take = [&found](float value) { found.push_back(std::bit_cast<std::uint32_t>(value)); };
-    for (const boost::shared_ptr<Item>& item : scene.items()) {
-        const glm::mat4 world = evaluation.placed(item->id()).world;
-        for (int i = 0; i < 16; ++i) {
-            take(world[i / 4][i % 4]);
-        }
-        take(evaluation.pose(*item).emission.intensity);
-        if (const boost::shared_ptr<Mesh> mesh = v3d::editor::scene::item::as<Mesh>(item)) {
-            const boost::shared_ptr<const v3d::brep::BRep> shape = evaluation.shape(*mesh).geometry;
-            for (v3d::brep::Index vertex = 0; vertex < shape->vertexCount(); ++vertex) {
-                const glm::vec3 point = shape->vertex(vertex)->point();
-                take(point.x);
-                take(point.y);
-                take(point.z);
-            }
-        }
-    }
-    return found;
-}
-
-/**
- **/
-Evaluation scratch(const Scene& scene, float frame) {
-    Evaluator evaluator;
-    for (const boost::shared_ptr<Item>& item : scene.items()) {
-        evaluator.add(*item);
-        evaluator.curves(item->id(), scene.curves(item->id()));
-    }
-    for (const boost::shared_ptr<Item>& item : scene.items()) {
-        if (const boost::shared_ptr<Item> above = scene.parent(item->id())) {
-            BOOST_REQUIRE(evaluator.parent(item->id(), above->id()).has_value());
-        }
-    }
-    return evaluator.evaluate(frame, Evaluator::Edits::LeftOut);
 }
 
 BOOST_AUTO_TEST_SUITE(evaluation_playback_test)

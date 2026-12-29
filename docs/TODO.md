@@ -304,6 +304,11 @@ product writes. The products need reading at each frame, as UsdRender lets `prod
 scene index names those primvars with no value, so a stage of many meshes fills the log. A
 primvar with no value needs leaving out without a warning.
 
+[] **A USD mesh with a blend shape loses its hard edges in moya.** When its flat faces share
+points, moya shades it smooth unless `USDSKELIMAGING_ENABLE_NORMAL_COMPUTATIONS=1` is set. The
+robot example's head shows it. Both USD render cases in `vertical3d/tests/render/RobotTest.cxx`
+set the variable, so they do not catch it. `moya.exe` could set it itself.
+
 [] **A hair is darker than its model.** One wide `ND_chiang_hair_bsdf` fibre with an absorption of
 0.5, under a uniform dome, returns about 0.17 of the light at its centre line when round and 0.24
 when flat. A single scattering by the model gives about 0.39 by hand. The likely cause, which
@@ -330,6 +335,11 @@ that is running.
 [] **Moving a mirrored item flattens it.** `manipulator::Target::move()` holds each scale at 0.01 or
 above, on every move and turn. An item with a scale of -1 on an axis therefore gets 0.01 there when
 it is moved. Found by reading the code, and no test shows it yet.
+
+[] **Auto key may miss a lattice point dragged back to where it was held.**
+`command/lattice/Held.cxx` takes a point that ends exactly at the value the lattice holds as
+unmoved, so a drag there from a keyed value would set no key. Found by reading the code, and no
+test shows it yet.
 
 [] **Auto key can key an axis a drag did not move.** `tool::Transform` compares a dragged item with
 the placement it holds, not with the one shown. Where a curve drives one axis, dragging another can

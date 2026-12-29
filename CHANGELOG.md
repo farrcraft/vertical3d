@@ -150,6 +150,8 @@ that section to its version, and the section becomes the release's notes.
   An edit that changes either mesh's vertices or faces names the wraps to bind again.
 - A RIB `Curves` request can ask moya for round curves, with
   `"constant string profile" ["round"]`. A request that names no profile still makes flat ones.
+- The editor's robot example bends its antenna by a keyed lattice and narrows its visor by a keyed
+  blend shape.
 
 ### Changed
 
@@ -203,6 +205,8 @@ that section to its version, and the section becomes the release's notes.
   a mesh of its own, with its deform keys.
 - `MeshRegistry` keeps a skinned model's events beside its clips, in `Skin::events`. A game can look
   up the event a `Fired` notice names without reading the file again.
+- With auto key on in the editor, setting a number back to the value its item holds keys that
+  value. It keyed the curve's value before.
 
 ## [0.3.0] - 2026-12-23
 

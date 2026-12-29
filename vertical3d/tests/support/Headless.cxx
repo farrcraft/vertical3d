@@ -10,6 +10,9 @@
 #include <vertical3d/src/Controller.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/HeadlessRun.h>
+#include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/Mesh.h>
+#include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/store/Project.h>
 
 #include <fstream>
@@ -18,6 +21,7 @@
 #include <sstream>
 #include <streambuf>
 #include <string>
+#include <vector>
 
 #include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/path.hpp>
@@ -74,6 +78,24 @@ boost::shared_ptr<v3d::editor::document::Document> saved(const boost::filesystem
         boost::make_shared<v3d::editor::document::Document>(boost::make_shared<v3d::log::Logger>(), project);
     BOOST_REQUIRE(document->open(project / v3d::editor::store::Project::MANIFEST).has_value());
     return document;
+}
+
+boost::shared_ptr<v3d::editor::scene::item::Mesh> onlyMesh(const v3d::editor::scene::Scene& scene, const std::string& name) {
+    const boost::shared_ptr<v3d::editor::scene::item::Item> named = scene.named(name);
+    BOOST_REQUIRE_MESSAGE(named, name);
+    std::vector<boost::shared_ptr<v3d::editor::scene::item::Mesh>> found;
+    for (const boost::shared_ptr<v3d::editor::scene::item::Item>& item : scene.items()) {
+        const boost::shared_ptr<v3d::editor::scene::item::Mesh> mesh = v3d::editor::scene::item::as<v3d::editor::scene::item::Mesh>(item);
+        boost::shared_ptr<v3d::editor::scene::item::Item> above = item;
+        while (above && above != named) {
+            above = scene.parent(above->id());
+        }
+        if (mesh && above) {
+            found.push_back(mesh);
+        }
+    }
+    BOOST_REQUIRE_MESSAGE(found.size() == 1U, name << " holds " << found.size() << " meshes");
+    return found.front();
 }
 
 };  // namespace v3d::editor::headless

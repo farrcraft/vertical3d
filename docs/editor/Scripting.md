@@ -840,8 +840,10 @@ saves, and starts a batch. `robot.ts` models a hovering robot from primitives, s
 moving its faces and with extrudes, insets and a split. It gives the body hard, creased edges and
 the antenna's tip a colour. It lays out the UVs of every part on one sheet with no overlap. It reads
 the texture set in the folder `robot` beside it into a material for the body and the arms, and
-gives the head, its visor, the antenna and the tip materials of their own. It groups the head and
-the whole, and keys them and the camera's field of view over two seconds. It then saves, and
+gives the head, its visor, the antenna and the tip materials of their own. It gives the head a blend
+shape that narrows the visor. It groups the head and the whole, and puts a lattice round the antenna
+and its tip. It keys the groups and the camera's field of view over two seconds. Auto key then keys
+the blend shape's weight and the lattice's points on the head's key frames. It then saves, and
 exports `robot.glb` and `robot.usda`.
 
 The examples ship with the editor. CI checks each against `editor.d.ts`. The editor suite runs each
@@ -850,7 +852,7 @@ and renders of 32 by 24 pixels at one sample, and every file and folder beside t
 copied into it. An example fails there when the run fails or runs no command, so an example that no
 longer works does not ship. The suite also reads back the project `pillars.ts` saved, and checks
 that its batch wrote every frame, and the project
-`robot.ts` saved, with its parts, attributes, UVs, materials, keys and both exports.
+`robot.ts` saved, with its parts, attributes, UVs, materials, keys, deformers and both exports.
 
 **The robot's texture set** is baked by Blender onto the robot's UVs, by
 `tests/fixtures/make_robot_textures.py`, which reads the UVs from the diorama's `robot.glb`. Its

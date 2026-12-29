@@ -7,8 +7,10 @@
 
 #include <api/animation/Curve.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/Scene.h>
 
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -22,10 +24,11 @@ namespace v3d::editor::command {
 /**
  * A key on properties of a set of items, at one frame.
  *
- * Each value is the one an evaluation of the current frame shows, so a pending edit is what the
- * key records. A key already on the frame keeps its interpolation and slopes, and a new key takes
- * the interpolation the scene's keying() gives. A rotation's Euler angles are the ones closest to
- * its curves' values at that frame, so a curve does not jump by a turn.
+ * Each value is the one its target gives. Without one it is the one an evaluation of the current
+ * frame shows, so a pending edit is what the key records. A key already on the frame keeps its
+ * interpolation and slopes, and a new key takes the interpolation the scene's keying() gives. A
+ * rotation's Euler angles are the ones closest to its curves' values at that frame, so a curve
+ * does not jump by a turn.
  *
  * Everything is worked out when the command is made, from the scene as it stands then. Undo and
  * redo put each curve back as it was or as the key left it. A pending edit stays pending, so an
@@ -39,6 +42,7 @@ class Key final : public Command {
     struct Target {
         boost::shared_ptr<scene::item::Item> item;
         std::set<std::string> paths;
+        std::optional<scene::Pose> pose{};  /**< the values to key, or none for those the frame shows **/
     };
 
     /**

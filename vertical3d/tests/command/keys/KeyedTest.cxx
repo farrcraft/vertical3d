@@ -90,6 +90,27 @@ BOOST_AUTO_TEST_CASE(keyed_on_test) {
     BOOST_CHECK_EQUAL(keying.mesh->translation().x, 2.0F);
 }
 
+/**
+ * A value the item holds already is keyed when its curve shows another one, so a number can be
+ * keyed from 0 to 2 and back.
+ **/
+BOOST_AUTO_TEST_CASE(keyed_back_to_the_held_value_test) {
+    const Keying keying(true);
+    keying.scene->curve(keying.mesh->id(), "translation.x", v3d::animation::Curve({ { .frame = 1.0F, .value = 2.0F } }));
+    keying.scene->timeline({ .frame = 9, .autoKey = true });
+    const v3d::editor::scene::Pose shown = keying.scene->evaluate().pose(*keying.mesh);
+    BOOST_REQUIRE_EQUAL(shown.placement.position.x, 2.0F);
+    BOOST_REQUIRE_EQUAL(keying.mesh->translation().x, 0.0F);
+
+    const v3d::editor::command::Edit::Values held = v3d::editor::command::Edit::of(*keying.mesh);
+    std::ignore = v3d::editor::command::Keyed::record(keying.scene, boost::make_shared<v3d::editor::command::Edit>(keying.mesh, held, "set"),
+        { { .item = keying.mesh, .before = shown, .after = v3d::editor::scene::pose(*keying.mesh) } });
+    const std::vector<v3d::animation::Curve::Key> keys = keying.scene->curves(keying.mesh->id()).at("translation.x").keys();
+    BOOST_REQUIRE_EQUAL(keys.size(), 2U);
+    BOOST_CHECK_EQUAL(keys[1].frame, 9.0F);
+    BOOST_CHECK_EQUAL(keys[1].value, 0.0F);
+}
+
 BOOST_AUTO_TEST_CASE(keyed_takes_the_new_key_interpolation_test) {
     Keying keying(true);
     keying.scene->keying(v3d::animation::Curve::Interpolation::Step);

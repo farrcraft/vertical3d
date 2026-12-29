@@ -35,7 +35,7 @@ class Keyed final : public Command {
 
     /**
      * Record an edit, keyed when auto key is on. The edit is already made. The key is made here,
-     * at the current frame, on each property the edit changed.
+     * at the current frame, on each property the edit changed, and takes the value the edit left.
      *
      * @return the edit alone when auto key is off or the edit changed nothing a curve can drive,
      *         and otherwise the edit with its key

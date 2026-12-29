@@ -12,8 +12,6 @@
 #include <api/interchange/gltf/Gltf.h>
 #include <api/interchange/Imported.h>
 #include <api/interchange/Mesh.h>
-#include <api/interchange/mesh/Attribute.h>
-#include <api/interchange/mesh/PointKey.h>
 #include <api/interchange/mesh/Target.h>
 #include <api/interchange/Node.h>
 #include <api/interchange/Scene.h>
@@ -29,9 +27,9 @@
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Units.h>
 #include <vertical3d/tests/support/Deformers.h>
+#include <vertical3d/tests/support/Exports.h>
 
 #include <algorithm>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -54,6 +52,7 @@ using scene::exchange::Baking;
 using scene::exchange::Deformation;
 using scene::exchange::Export;
 using v3d::animation::Curve;
+using v3d::editor::exports::play;
 using v3d::editor::test::Bow;
 using v3d::editor::test::Offset;
 using v3d::editor::test::raised;
@@ -102,12 +101,6 @@ struct Bench {
     boost::shared_ptr<scene::item::Mesh> cube = boost::make_shared<scene::item::Mesh>(v3d::brep::cube());
 };
 
-/** A node of a scene, and a time to play it at. **/
-struct Moment {
-    std::size_t node;
-    float time;
-};
-
 /** How far off a played point and a played normal may each be. **/
 struct Within {
     float point;
@@ -149,36 +142,6 @@ float apart(const Points& one, const Points& other) {
         most = std::max(most, glm::distance(one[each], other[each]));
     }
     return most;
-}
-
-/**
- * A node's points and normals at a time as a reader plays them, by its mesh's targets or its keyed
- * points. A time has to be a key's when the points are keyed.
- **/
-std::pair<Points, Points> play(const interchange::Scene& scene, const Moment& moment) {
-    const auto [node, time] = moment;
-    const interchange::Mesh& mesh = scene.meshes[scene.nodes[node].mesh.value_or(0)];
-    if (!mesh.pointKeys.empty()) {
-        const auto key = std::ranges::find_if(mesh.pointKeys, [time](const interchange::mesh::PointKey& each) { return std::fabs(each.time - time) < ROUNDING; });
-        return key == mesh.pointKeys.end() ? std::pair<Points, Points>() : std::pair(key->points, key->normals);
-    }
-    std::vector<float> weights = scene.nodes[node].weights;
-    weights.resize(mesh.targets.size(), 0.0F);
-    if (const auto keys = std::ranges::find(scene.weightKeys, node, &interchange::WeightKeys::node); keys != scene.weightKeys.end()) {
-        BOOST_REQUIRE(interchange::fits(*keys, mesh.targets.size()));
-        weights = interchange::sample(*keys, time);
-    }
-    Points points = mesh.points;
-    Points normals = mesh.normals ? mesh.normals->values : Points();
-    for (std::size_t target = 0; target < mesh.targets.size(); target++) {
-        for (std::size_t each = 0; each < points.size(); each++) {
-            points[each] += mesh.targets[target].points[each] * weights[target];
-        }
-        for (std::size_t each = 0; each < normals.size(); each++) {
-            normals[each] += mesh.targets[target].normals[each] * weights[target];
-        }
-    }
-    return { points, normals };
 }
 
 /**

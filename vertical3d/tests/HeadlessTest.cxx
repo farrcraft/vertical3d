@@ -28,6 +28,7 @@
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/render/Batch.h>
 #include <vertical3d/src/render/Process.h>
+#include <vertical3d/src/scene/deform/Stack.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Item.h>
@@ -614,9 +615,10 @@ BOOST_AUTO_TEST_CASE(the_robot_example_is_laid_out_and_dressed) {
 
 /**
  * The robot example models its parts from primitives, and gives the body hard, creased edges and
- * the antenna's tip a colour. It keys the robot, its head and its camera over two seconds, and
- * saves and exports the scene. Its glTF export is the one the diorama demo places, and its USD
- * export the one the Blender fixtures are made from, each but for the rounding of its numbers.
+ * the antenna's tip a colour. It keys the robot, its head and its camera over two seconds, with a
+ * blend shape of the face and a lattice round the antenna, and saves and exports the scene. Its
+ * glTF export is the one the diorama demo places, and its USD export the one the Blender fixtures
+ * are made from, each but for the rounding of its numbers.
  **/
 BOOST_AUTO_TEST_CASE(the_robot_example_models_keys_and_exports_its_scene) {
     const Scratch scratch("robot");
@@ -626,7 +628,7 @@ BOOST_AUTO_TEST_CASE(the_robot_example_models_keys_and_exports_its_scene) {
 
     const boost::shared_ptr<v3d::editor::document::Document> document = saved(scratch.project());
     const boost::shared_ptr<v3d::editor::scene::Scene>& scene = document->scene();
-    for (const char* const name : { "Robot", "HeadTurn", "Body", "Head", "Antenna", "Tip", "ArmLeft", "ArmRight", "Shot", "Sun" }) {
+    for (const char* const name : { "Robot", "HeadTurn", "Body", "Head", "Antenna", "Tip", "Whip", "ArmLeft", "ArmRight", "Shot", "Sun" }) {
         BOOST_CHECK_MESSAGE(scene->named(name), name);
     }
     BOOST_CHECK_EQUAL(scene->timeline().end, 49);
@@ -647,10 +649,12 @@ BOOST_AUTO_TEST_CASE(the_robot_example_models_keys_and_exports_its_scene) {
     BOOST_CHECK_GE(std::ranges::count(*sharp, true), 12);
     // the head's front is split in two, and one half is set in
     BOOST_CHECK_EQUAL(mesh("Head")->faceCount(), 15U);
+    // the antenna's eight sides are each cut into four lengths
+    BOOST_CHECK_EQUAL(mesh("Antenna")->faceCount(), 32U);
     BOOST_CHECK((v3d::brep::colorOf(*mesh("Tip"), v3d::brep::Domain::Face, { 0 }) == glm::vec4(1.0F, 0.2F, 0.05F, 1.0F)));
 
     // each key, at its frame
-    const auto keys = [&scene](const char* name, const char* path) {
+    const auto keys = [&scene](const char* name, const std::string& path) {
         const boost::shared_ptr<v3d::editor::scene::item::Item> item = scene->named(name);
         BOOST_REQUIRE(item);
         std::vector<std::pair<float, float>> each;
@@ -669,6 +673,16 @@ BOOST_AUTO_TEST_CASE(the_robot_example_models_keys_and_exports_its_scene) {
     check(keys("Robot", "translation.y"), { { 1.0F, 1.0F }, { 25.0F, 1.2F }, { 49.0F, 1.0F } });
     check(keys("HeadTurn", "rotation.y"), { { 1.0F, 0.0F }, { 13.0F, 35.0F }, { 37.0F, -35.0F }, { 49.0F, 0.0F } });
     check(keys("Shot", "lens.fov"), { { 1.0F, 40.0F }, { 49.0F, 28.0F } });
+    // the face changes by its blend shape, and the antenna leans with the lattice's top layer
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> head = v3d::editor::scene::item::as<v3d::editor::scene::item::Mesh>(scene->named("Head"));
+    BOOST_REQUIRE_EQUAL(head->deformers().deformers().size(), 1U);
+    check(keys("Head", v3d::editor::scene::deform::Stack::path(head->deformers().deformers().front().id, "weight")),
+        { { 1.0F, 0.0F }, { 13.0F, 1.0F }, { 37.0F, 0.5F }, { 49.0F, 0.0F } });
+    BOOST_CHECK_EQUAL(scene->curves(head->id()).size(), 1U);
+    for (const char* const point : { "point.6.x", "point.7.x", "point.14.x", "point.15.x" }) {
+        check(keys("Whip", point), { { 1.0F, 0.0F }, { 13.0F, 2.0F }, { 37.0F, -2.0F }, { 49.0F, 0.0F } });
+    }
+    BOOST_CHECK_EQUAL(scene->curves(scene->named("Whip")->id()).size(), 4U);
 
     for (const char* const file : { "robot.glb", "robot.usda" }) {
         BOOST_CHECK_MESSAGE(boost::filesystem::exists(scratch.project() / file), file);
@@ -720,9 +734,7 @@ BOOST_AUTO_TEST_CASE(the_robot_keeps_its_attributes_and_keys_through_blender) {
     const boost::shared_ptr<v3d::editor::document::Document> robot = saved(scratch.project());
 
     const auto geometry = [](const v3d::editor::scene::Scene& scene, const char* name) {
-        const boost::shared_ptr<v3d::editor::scene::item::Mesh> found = boost::dynamic_pointer_cast<v3d::editor::scene::item::Mesh>(scene.named(name));
-        BOOST_REQUIRE_MESSAGE(found, name);
-        return found->geometry();
+        return v3d::editor::headless::onlyMesh(scene, name)->geometry();
     };
     const auto value = [](const v3d::editor::scene::Scene& scene, const char* name, const char* path, float frame) {
         const boost::shared_ptr<v3d::editor::scene::item::Item> item = scene.named(name);

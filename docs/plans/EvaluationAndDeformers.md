@@ -807,6 +807,51 @@ Step 12 builds on these:
 * **The time of a frame's evaluation is measured**, cold, cached and on several threads, and
   recorded here.
 
+**State, 2026-12-29: done, but for the Blender fixtures.** `robot.ts` cuts the antenna into four
+lengths, bends it and its tip by the lattice `Whip`, and narrows the head's visor by the blend shape
+`Squint`. Auto key keys both at frames 1, 13, 37 and 49. The cases are in
+`tests/scene/evaluation/ShotTest.cxx`, `tests/document/RobotFilesTest.cxx`,
+`tests/render/RobotTest.cxx` and `tests/HeadlessTest.cxx`. `tests/support/Evaluations` holds what
+the playback cases share.
+
+* **A defect was fixed.** With auto key on, an edit back to the value the item itself holds keyed
+  the value of the curve instead. `command::Key::Target` now takes the values to key, and
+  `Keyed::record()` gives them.
+* **The glTF export** has the face as the target `Squint`, and the antenna and its tip as fitted
+  targets. **The USD export** has the face as a blend shape, and the points of the other two at each
+  frame. Each matches the editor at all 49 frames.
+* **moya shades the head of the USD export smooth**, because OpenUSD drops the normals of a mesh it
+  deforms. The render case therefore sets `USDSKELIMAGING_ENABLE_NORMAL_COMPUTATIONS`. A user who
+  does not set it sees a head without hard edges.
+* **Left**: run `make_blender_robot.py` and commit the two files it writes. Until then
+  `the_robot_keeps_its_attributes_and_keys_through_blender` fails. It passes with files made in a
+  scratch directory.
+* **Not fixed**: a drag of a lattice's point under auto key, back to exactly the value the lattice
+  holds, still sets no key. `command/lattice/Held.cxx` takes such a number as unmoved.
+
+**Times**, in milliseconds a frame, on a machine of 16 threads. The build is `x64-Release`. Each
+number is the middle of three runs' medians, and the range is of every sample. Other programs kept
+the processors about 17% busy, and no other build ran. Cold is an evaluator that holds nothing, at
+a frame that bends. New is the next frame of playback, and kept is one played before.
+
+| Scene | Threads | Cold | New | Kept |
+|---|---|---|---|---|
+| The robot, 11 items | 1 | 0.106 (0.08 to 0.26) | 0.066 (0.06 to 0.12) | 0.008 (0.007 to 0.015) |
+| | 4 | 0.147 (0.13 to 0.24) | 0.077 (0.07 to 0.10) | 0.008 (0.007 to 0.011) |
+| | 16 | 0.298 (0.25 to 0.49) | 0.080 (0.07 to 0.11) | 0.008 (0.007 to 0.011) |
+| The robot and 2,000 still groups | 1 | 4.30 (4.1 to 6.1) | 0.087 (0.08 to 0.10) | 0.025 (0.024 to 0.028) |
+| | 16 | 4.88 (4.0 to 7.2) | 0.101 (0.09 to 0.14) | 0.027 (0.025 to 0.038) |
+| 16 meshes of 10,000 points, bent by a lattice | 1 | 109 (105 to 177) | 106 (104 to 112) | 0.013 (0.013 to 0.014) |
+| | 2 | 53.6 (52 to 67) | 56.4 (54 to 64) | 0.013 (0.013 to 0.015) |
+| | 4 | 34.0 (27 to 40) | 30.7 (29 to 37) | 0.013 (0.012 to 0.017) |
+| | 8 | 21.4 (18 to 26) | 22.3 (20 to 27) | 0.013 (0.012 to 0.014) |
+| | 16 | 18.8 (15 to 21) | 18.5 (17 to 20) | 0.013 (0.013 to 0.025) |
+
+* **Threads help a heavy scene and not a light one.** Sixteen are about six times as fast as one on
+  the bent meshes. On the robot they are slower, by less than a fifth of a millisecond.
+* **Still items cost little after the first frame.** Two thousand add about 4 ms to the first frame
+  and 0.02 ms to each one after it.
+
 ### Step 14 — The documents
 
 * **[Scene.md](../editor/Scene.md)** states how the scene evaluates and what a deformer is.

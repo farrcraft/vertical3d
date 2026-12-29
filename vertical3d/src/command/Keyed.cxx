@@ -35,8 +35,11 @@ boost::shared_ptr<Command> Keyed::record(const boost::shared_ptr<scene::Scene>& 
             continue;
         }
         const scene::item::Item::Kind kind = change.item->kind();
+        // An edit back to the value the item held when the frame was set is not pending, and the
+        // frame still shows the curve. The key therefore takes the value from the edit
         const Key::Target target{ .item = change.item,
-            .paths = scene::changed(scene::values(kind, change.before, glm::vec3(0.0F)), scene::values(kind, change.after, glm::vec3(0.0F))) };
+            .paths = scene::changed(scene::values(kind, change.before, glm::vec3(0.0F)), scene::values(kind, change.after, glm::vec3(0.0F))),
+            .pose = change.after };
         if (!target.paths.empty()) {
             targets.push_back(target);
         }

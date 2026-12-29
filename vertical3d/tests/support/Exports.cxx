@@ -5,6 +5,11 @@
 
 #include "Exports.h"
 
+#include <api/interchange/Mesh.h>
+#include <api/interchange/mesh/PointKey.h>
+#include <api/interchange/Scene.h>
+#include <api/interchange/WeightKeys.h>
+
 #include <algorithm>
 #include <cctype>
 #include <charconv>
@@ -19,15 +24,20 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 #include <boost/json/parse.hpp>
 #include <boost/json/value.hpp>
 #include <boost/system/error_code.hpp>
+#include <boost/test/unit_test.hpp>
 
 namespace v3d::editor::exports {
 
 namespace {
+
+/** How far a keyed time may be from the one asked for, in seconds. **/
+constexpr float SAME_TIME = 1e-5F;
 
 /** glTF's componentType for a 32-bit float. **/
 constexpr std::int64_t FLOAT = 5126;
@@ -282,6 +292,34 @@ std::optional<std::string> usdaDiffers(const boost::filesystem::path& exported, 
         return std::string(here != ours.size() ? "the export" : "the committed file") + " is longer";
     }
     return std::nullopt;
+}
+
+std::pair<std::vector<glm::vec3>, std::vector<glm::vec3>> play(const v3d::interchange::Scene& scene, const Moment& moment) {
+    using Points = std::vector<glm::vec3>;
+    const auto [node, time] = moment;
+    const v3d::interchange::Mesh& mesh = scene.meshes[scene.nodes[node].mesh.value_or(0)];
+    if (!mesh.pointKeys.empty()) {
+        const auto key = std::ranges::find_if(mesh.pointKeys, [time](const v3d::interchange::mesh::PointKey& each) { return std::fabs(each.time - time) < SAME_TIME; });
+        return key == mesh.pointKeys.end() ? std::pair<Points, Points>() : std::pair(key->points, key->normals);
+    }
+    std::vector<float> weights = scene.nodes[node].weights;
+    weights.resize(mesh.targets.size(), 0.0F);
+    if (const auto keys = std::ranges::find(scene.weightKeys, node, &v3d::interchange::WeightKeys::node); keys != scene.weightKeys.end()) {
+        BOOST_REQUIRE(v3d::interchange::fits(*keys, mesh.targets.size()));
+        weights = v3d::interchange::sample(*keys, time);
+    }
+    Points points = mesh.points;
+    Points normals = mesh.normals ? mesh.normals->values : Points();
+    for (std::size_t target = 0; target < mesh.targets.size(); target++) {
+        for (std::size_t each = 0; each < points.size(); each++) {
+            points[each] += mesh.targets[target].points[each] * weights[target];
+        }
+        // a target that turns no normal holds none
+        for (std::size_t each = 0; each < std::min(normals.size(), mesh.targets[target].normals.size()); each++) {
+            normals[each] += mesh.targets[target].normals[each] * weights[target];
+        }
+    }
+    return { points, normals };
 }
 
 };  // namespace v3d::editor::exports

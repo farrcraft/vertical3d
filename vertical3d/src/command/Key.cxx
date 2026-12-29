@@ -33,7 +33,7 @@ Key::Key(const boost::shared_ptr<scene::Scene>& scene, const std::vector<Target>
         return;
     }
     const scene::evaluation::Evaluation evaluation = scene_->evaluate();
-    for (const auto& [item, paths] : targets) {
+    for (const auto& [item, paths, pose] : targets) {
         if (!item || scene_->item(item->id()) != item) {
             continue;
         }
@@ -47,7 +47,7 @@ Key::Key(const boost::shared_ptr<scene::Scene>& scene, const std::vector<Target>
                 near[axis] = found->second.sample(frame);
             }
         }
-        for (const auto& [path, value] : values(item->kind(), evaluation.pose(*item), near)) {
+        for (const auto& [path, value] : values(item->kind(), pose ? *pose : evaluation.pose(*item), near)) {
             if (!paths.contains(path)) {
                 continue;
             }

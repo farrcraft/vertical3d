@@ -1,5 +1,6 @@
 // Models a hovering service robot, lays out its UVs, dresses it, keys it over two seconds, saves
-// the project and exports the scene as glTF and as USD.
+// the project and exports the scene as glTF and as USD. Its antenna bends by a keyed lattice, and
+// its face changes by a keyed blend shape.
 //
 // It reads the texture set in the folder robot beside this file, so copy that folder into the
 // project first.
@@ -63,9 +64,33 @@ transform.poly.inset_face({ parts: ['Head.f[0]'] });
 pull('Head.f[0]', [0, 0, 0.03]);
 transform.place({ items: ['Head'], translation: [0, 0.775, 0] });
 
-// an antenna on the head, with a tip painted the colour it glows
+/**
+ * Cut a ring round the antenna, whose sides are its first eight faces. Each split edge adds a
+ * vertex at its middle, and a split between two of those cuts the side they are both on.
+ *
+ * @param half the half edge to split of the first side. The next side's is four on
+ * @param first the number the ring's first vertex takes
+ * @param before whether a side is between its own vertex and the one before, not the one after
+ */
+function ring(half: number, first: number, before: boolean): void {
+    for (let side = 0; side < 8; side++) {
+        transform.poly.split_edge({ parts: [`Antenna.e[${4 * side + half}]`] });
+    }
+    for (let side = 0; side < 8; side++) {
+        const other = (side + (before ? 7 : 1)) % 8;
+        transform.poly.split_face({ parts: [`Antenna.v[${first + side}]`, `Antenna.v[${first + other}]`] });
+    }
+}
+
+// An antenna on the head, with a tip painted the colour it glows. A lattice moves points, so the
+// antenna is cut into four lengths to bend. A half edge keeps its number and its start when it is
+// split. On the first side half edge 2 runs up from the bottom, and half edge 0 down from the
+// top. Once both are cut at the middle, they are the lower and the upper half.
 create.poly.cylinder();
 edit.rename({ name: 'Antenna' });
+ring(2, 16, true);
+ring(2, 24, true);
+ring(0, 32, false);
 transform.place({ items: ['Antenna'], translation: [0, 1.05, 0], scale: [0.03, 0.2, 0.03] });
 cube('Tip');
 transform.poly.color({ parts: ['Tip.f[0:5]'], color: [1, 0.2, 0.05] });
@@ -128,7 +153,12 @@ for (const name of ['ArmLeft', 'ArmRight']) {
 }
 // the antenna is too thin to paint at its own size, so its sides are laid out wider
 for (let side = 0; side < 8; side++) {
-    island([`Antenna.f[${side}]`], 0.03, 0.2);
+    // the side's four lengths, as the rings numbered them
+    island(
+        [0, 8, 16, 24].map((first) => `Antenna.f[${first + side}]`),
+        0.03,
+        0.2,
+    );
 }
 for (let side = 0; side < 6; side++) {
     island([`Tip.f[${side}]`], 0.06, 0.06);
@@ -180,10 +210,27 @@ material.assign_faces({ parts: ['Head.f[0]', 'Head.f[11:14]'], material: 'Visor'
 material.assign({ items: ['Antenna'], material: 'Steel' });
 material.assign({ items: ['Tip'], material: 'Beacon' });
 
+// The face narrows its visor. What an edit does since the shape was held becomes a target, and a
+// blend shape adds it by a weight, which starts at 1 and is put back to 0.
+blend.hold({ item: 'Head' });
+transform.poly.move({ parts: ['Head.v[10:11]', 'Head.v[14:15]'], offset: [0, 0.05, 0] });
+blend.add({ item: 'Head', name: 'Squint' });
+deform.set({ item: 'Head', deformer: 'Squint', setting: 'weight', value: 0 });
+
 // The head turns with its antenna, and the whole robot rises and falls. A group goes at the mean
 // of its items' origins, which is on the robot's centre line for both.
 create.group({ items: ['Head', 'Antenna', 'Tip'] });
 edit.rename({ name: 'HeadTurn' });
+
+// The antenna bends by a lattice, which is given the antenna's own parent and so turns with the
+// head. It is made taller to take in the tip, which then bends by it too. It has four layers of
+// four points. They are numbered along x first, then y, then z, so these are the top layer's.
+lattice.fit({ items: ['Antenna'], counts: [2, 4, 2] });
+edit.rename({ item: 'Lattice', name: 'Whip' });
+transform.place({ items: ['Whip'], translation: [0, 1.08, 0], scale: [0.06, 0.26, 0.06], space: 'scene' });
+lattice.use({ item: 'Tip', lattice: 'Whip' });
+const WHIP_TOP = [6, 7, 14, 15];
+
 create.group({ items: ['Body', 'HeadTurn', 'ArmLeft', 'ArmRight'] });
 edit.rename({ name: 'Robot' });
 
@@ -201,6 +248,28 @@ transform.place({ items: ['HeadTurn'], rotation: [0, 35, 0] });
 timeline.set({ items: ['HeadTurn'], frame: 13 });
 transform.place({ items: ['HeadTurn'], rotation: [0, -35, 0] });
 timeline.set({ items: ['HeadTurn'], frame: 37 });
+
+// Auto key keys a number that an edit changes, at the current frame. The face and the antenna are
+// set on the head's own keys. The first is set last, once a key elsewhere has given every frame a
+// value other than the one it starts from.
+timeline.auto_key({ on: true });
+/** Key how narrow the visor is, and how far the antenna leans, in widths of its lattice. */
+function express(squint: number, lean: number): void {
+    deform.set({ item: 'Head', deformer: 'Squint', setting: 'weight', value: squint });
+    for (const point of WHIP_TOP) {
+        edit.set({ items: ['Whip'], path: `point.${point}.x`, value: lean });
+    }
+}
+timeline.playback.first_key({ items: ['HeadTurn'] });
+timeline.playback.next_key({ items: ['HeadTurn'] });
+express(1, 2);
+timeline.playback.next_key({ items: ['HeadTurn'] });
+express(0.5, -2);
+timeline.playback.next_key({ items: ['HeadTurn'] });
+express(0, 0);
+timeline.playback.first_key({ items: ['HeadTurn'] });
+express(0, 0);
+timeline.auto_key({ on: false });
 
 // a camera or a light with no rotation faces +z, so the camera stands at +z and is turned half a
 // turn to face the robot. It closes in on the robot by narrowing its field of view
