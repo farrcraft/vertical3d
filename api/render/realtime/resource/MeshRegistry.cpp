@@ -271,7 +271,7 @@ MeshHandle MeshRegistry::upload(const std::string& key, const model::Model& mode
     slot.key = key;
     slot.entry.mesh = device(context_, model);
     if (!model.skeleton().empty()) {
-        slot.entry.skin = boost::make_shared<const Skin>(Skin{ model.skeleton(), model.clips() });
+        slot.entry.skin = boost::make_shared<const Skin>(Skin{ model.skeleton(), model.clips(), model.events() });
     }
     slot.entry.bound = bound(model);
     MeshHandle handle = pending;

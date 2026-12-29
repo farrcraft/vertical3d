@@ -198,6 +198,8 @@ that section to its version, and the section becomes the release's notes.
 - A glTF export keeps a cut-out rig's mesh that has a point no joint weights, and the point
   follows its slot's joint. A mesh linked to such a one from a slot on another joint is written as
   a mesh of its own, with its deform keys.
+- `MeshRegistry` keeps a skinned model's events beside its clips, in `Skin::events`. A game can look
+  up the event a `Fired` notice names without reading the file again.
 
 ## [0.3.0] - 2026-12-23
 

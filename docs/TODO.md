@@ -102,10 +102,6 @@ editor's `scene/deform/wrap/Nearest` each do it with a tree of boxes. Make one p
 
 ## Animation
 
-[] **A model loaded by path loses its events.** `MeshRegistry` keeps a model's skeleton and clips
-but not `Model::events()`, so a game cannot look up the event a `Fired` notice names without reading
-the file again. The registry should keep the events beside the clips.
-
 [] **A game cannot change an entity's pose before its constraints solve.** `advance()`, `animate()`,
 `solve()` and `realtime::entity::poses()` sample the clips and solve in one call. A game that moves
 an IK target to the ground has to step and solve with `api/animation` itself.

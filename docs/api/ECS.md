@@ -139,8 +139,8 @@ registry().emplace<component::Mixer>(entity, playing);
 - **`clips` are read for their event keys alone.** With none, the mixer plays the same and reports
   no events. The renderer samples the clips of the entity's mesh.
 - **A `Fired` notice names its event by an index** into `Model::events()`. The renderer's
-  `MeshRegistry` keeps a model's clips and not its events, so a game that reads events keeps the
-  model's list itself.
+  `MeshRegistry` keeps them beside the clips, so in the code above the event is
+  `skin->events[notice.event]`.
 - **The component plays a model's clips alone.** [`Figure`](#figure) plays a cut-out rig's.
 - **An empty entry**, whose clip is `animation::Mixer::none`, draws the skeleton's rest pose on the
   lowest layer. Playing it with a fade fades the old clip out into the rest pose.

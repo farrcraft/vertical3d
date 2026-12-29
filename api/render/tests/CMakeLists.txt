@@ -66,6 +66,7 @@ v3d_add_test(render_device
 	"device/renderer/WorldFigureTest.cpp"
 	"device/renderer/WorldTrianglesTest.cpp"
 	"device/renderer/WorldPaintTest.cpp"
+	"device/resource/MeshEventsTest.cpp"
 	"device/resource/MeshRegistryTest.cpp"
 	"device/resource/TextureRequestTest.cpp"
 	"device/resource/TextureUpdateTest.cpp"

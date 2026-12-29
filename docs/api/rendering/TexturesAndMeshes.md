@@ -106,9 +106,10 @@ meshes.release(crate->handle);
   indices and four weights.
 - `clip(handle, name)` returns the index of a skinned entry's animation clip, for the `clip` of an
   `animation::Mixer::Start` ([Animation.md](../Animation.md#mixer)).
-- An entry keeps a model's skeleton and clips, and not its events. A game that reads
-  [events](../Animation.md#events) keeps `Model::events()` itself, from the `model` that
-  `decodeModel()` returns or from its own load of the file.
+- A skinned entry's `skin` keeps the model's `skeleton`, `clips` and
+  [`events`](../Animation.md#events), for whatever plays the model. An event key's `event`, and that
+  of a mixer's `Fired` notice, is an index into `events`. The `skin` of a static model's entry is
+  null.
 
 ### Requesting a mesh
 
