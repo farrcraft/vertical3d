@@ -1,11 +1,13 @@
 add_executable(diorama
 	"src/Diorama.h" "src/Diorama.cxx"
 	"src/Layout.h" "src/Layout.cxx"
+	"src/Playing.h" "src/Playing.cxx"
 	"src/Renderer.h" "src/Renderer.cxx"
 	"src/main.cxx"
 )
 
 target_link_libraries(diorama PRIVATE
+	v3dlib_animation
 	v3dlib_asset
 	v3dlib_asset_media
 	v3dlib_audio

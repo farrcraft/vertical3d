@@ -6,11 +6,14 @@ v3d_add_test(diorama
 	"TestMain.cxx"
 	"BindingsTest.cxx"
 	"LayoutTest.cxx"
+	"PlayingTest.cxx"
 	"../src/Diorama.cxx"
 	"../src/Layout.cxx"
+	"../src/Playing.cxx"
 	"../src/Renderer.cxx")
 
 target_link_libraries(v3dtest_diorama PRIVATE
+	v3dlib_animation
 	v3dlib_asset
 	v3dlib_asset_media
 	v3dlib_audio

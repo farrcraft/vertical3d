@@ -136,13 +136,13 @@ const unsigned char* at(v3d::image::Image& picture, const v3d::type::camera::Cam
 }
 
 /**
- * Draw a registry's strips from above, posed and outlined, with no shadow, and read it back.
+ * Draw a registry's entities from above, posed and outlined, with no shadow, and read it back.
  **/
 boost::shared_ptr<v3d::image::Image> drawStrips(v3d::test::Headless* headless, const entt::registry& registry,
-    const MeshRegistry& meshes, Lit* lit, const boost::shared_ptr<RenderTarget>& target, const std::string& path) {
+    const MeshRegistry& meshes, Lit* lit, const boost::shared_ptr<RenderTarget>& target, const std::string& path, float outline = 0.05F) {
     const v3d::type::camera::Camera view = camera(glm::vec3(0.0F, 0.0F, -1.5F), 6.0F);
     lighting::Settings settings;
-    settings.outline = 0.05F;
+    settings.outline = outline;
 
     const Poses poses = v3d::render::realtime::entity::poses(registry, 1.0F, meshes);
     Frame frame;
@@ -465,6 +465,55 @@ BOOST_AUTO_TEST_CASE(an_object_added_in_a_frame_with_no_scene_is_refused) {
     headless.context->ring()->skip();
     BOOST_CHECK_THROW(lit.object(Lit::Object()), std::runtime_error);
     BOOST_CHECK(headless.silent());
+}
+
+/**
+ * An entity's outline is the scene's times its own. Two cubes that share a mesh, one with half the
+ * scene's outline and one with none, draw what a scene of half the outline and a scene of none draw
+ * of them. Each cube is compared on its own half of the picture.
+ *
+ * The pictures are written to data_out/lit_crowd_outlines.png, _half and _none.
+ **/
+BOOST_AUTO_TEST_CASE(each_entity_sharing_a_mesh_takes_its_own_outline) {
+    v3d::test::Headless headless(colourFormat, width, height);
+    const boost::shared_ptr<RenderTarget> target = boost::make_shared<RenderTarget>(*headless.context,
+        RenderTarget::Spec{.width = width, .height = height, .colour = colourFormat, .depth = true});
+    MeshRegistry meshes(headless.logger, headless.context, assets(headless));
+    Lit lit(headless.context->services(), Lit::Spec{.colour = colourFormat, .depth = target->depthFormat(), .shadow = VK_FORMAT_UNDEFINED});
+    const MeshHandle cube = meshes.add("cube", v3d::test::cube(glm::vec4(1.0F, 0.0F, 0.0F, 1.0F)));
+
+    const glm::vec3 upper(-3.0F, 0.0F, -1.5F);
+    const glm::vec3 lower(3.0F, 0.0F, -1.5F);
+    entt::registry own;
+    own.get<v3d::render::realtime::component::Mesh>(stand(&own, cube, upper, glm::vec3(2.0F), false)).outline = 0.5F;
+    own.get<v3d::render::realtime::component::Mesh>(stand(&own, cube, lower, glm::vec3(2.0F), false)).outline = 0.0F;
+    entt::registry plain;
+    stand(&plain, cube, upper, glm::vec3(2.0F), false);
+    stand(&plain, cube, lower, glm::vec3(2.0F), false);
+
+    const float outline = 0.4F;
+    const boost::shared_ptr<v3d::image::Image> each = drawStrips(&headless, own, meshes, &lit, target, "data_out/lit_crowd_outlines.png", outline);
+    const boost::shared_ptr<v3d::image::Image> half = drawStrips(&headless, plain, meshes, &lit, target, "data_out/lit_crowd_outlines_half.png", outline / 2.0F);
+    const boost::shared_ptr<v3d::image::Image> none = drawStrips(&headless, plain, meshes, &lit, target, "data_out/lit_crowd_outlines_none.png", 0.0F);
+    BOOST_REQUIRE(each && half && none);
+    BOOST_CHECK(headless.silent());
+
+    // how many pixels of a half of one picture differ from another
+    const auto differing = [](v3d::image::Image& one, v3d::image::Image& other, bool below) {
+        const std::size_t texels = static_cast<std::size_t>(width) * height / 2;
+        const std::size_t from = below ? texels : 0;
+        std::size_t count = 0;
+        for (std::size_t texel = from; texel < from + texels; texel++) {
+            count += std::memcmp(one.data() + (texel * 4), other.data() + (texel * 4), 4) != 0 ? 1U : 0U;
+        }
+        return count;
+    };
+    // the camera looks along -x, so the cube at the greater x is the lower one
+    BOOST_CHECK_EQUAL(differing(*each, *half, false), 0U);
+    BOOST_CHECK_EQUAL(differing(*each, *none, true), 0U);
+    // an outline of half the width shows on both cubes, so neither check passes by drawing nothing
+    BOOST_CHECK_GT(differing(*half, *none, false), 100U);
+    BOOST_CHECK_GT(differing(*half, *none, true), 100U);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

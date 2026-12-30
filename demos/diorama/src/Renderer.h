@@ -48,7 +48,8 @@ namespace diorama {
  *
  * The lit scene is built at the first frame, when the window's size is known, and replaced in
  * size whenever the window changes. The shadow map is fitted once, around the casters
- * place() stood up, because none of them moves.
+ * place() stood up, because none of them leaves its place. The cat moves where it stands, and the
+ * fit's margin covers how far its poses reach.
  **/
 class Renderer final {
  public:
@@ -71,7 +72,8 @@ class Renderer final {
 
     /**
      * Load each placement's model and stand an entity for it in the registry, then fit the
-     * shadow map around the ones that cast. A model several placements name is loaded once.
+     * shadow map around the ones that cast. A model several placements name is loaded once. An
+     * entity whose model has a skeleton is given a mixer that loops the model's first clip.
      *
      * @return why a model could not be loaded. A model drawn without part of its file is
      *         loaded, and its notes are logged as warnings
@@ -108,8 +110,8 @@ class Renderer final {
     static constexpr uint32_t SHADOW_TEXELS = 2048;
 
     /**
-     * How far past the casters' models the shadow map reaches, for the length of a tree's shadow,
-     * in world units.
+     * How far past the casters' models the shadow map reaches, in world units. It covers the
+     * length of a tree's shadow, and how far the cat's poses reach past its bind pose.
      **/
     static constexpr float SHADOW_MARGIN = 3.0F;
 

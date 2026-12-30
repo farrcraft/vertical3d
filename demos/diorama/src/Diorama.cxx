@@ -8,6 +8,7 @@
 #include <api/asset/media/Loaders.h>
 #include <api/audio/Play.h>
 #include <api/audio/Player.h>
+#include <api/ecs/component/Mixer.h>
 #include <api/engine/Engine.h>
 #include <api/engine/IsometricController.h>
 #include <api/input/MouseState.h>
@@ -33,6 +34,8 @@ namespace diorama {
 Diorama::Diorama(const std::string& appPath) :
     v3d::engine::Engine(appPath),
     shell_(this, { .menu = true, .statistics = "diorama::toggleStatistics" }), controller_(&orbit_, *this) {
+    // the cat is drawn between two steps of its clip
+    interpolate<v3d::ecs::component::Mixer>();
 }
 
 /**
@@ -98,6 +101,7 @@ bool Diorama::simulate(float step) {
         return false;
     }
     controller_.simulate(step);
+    v3d::ecs::component::advance(registry(), step);
     time_ += step;
     if (time_ >= DAY) {
         time_ -= DAY;

@@ -29,6 +29,14 @@ constexpr float WELL_YAW = 0.4F;
 /** Where the robot hovers, facing the village's front. **/
 constexpr glm::vec3 ROBOT(-0.5F, 0.0F, 2.0F);
 
+/**
+ * Where the cat stands, in front of the well, and which way it is turned. Its file is the size of a
+ * real cat, which is lost beside houses two units wide, so it is drawn larger.
+ **/
+constexpr glm::vec3 CAT(2.9F, 0.0F, 2.6F);
+constexpr float CAT_YAW = -0.3F;
+constexpr float CAT_SCALE = 2.5F;
+
 /** How many trees stand in the ring around the village, and how far out. **/
 constexpr int TREES = 9;
 constexpr float RING = 6.0F;
@@ -42,6 +50,7 @@ std::vector<Placement> layout() {
         {.model = "models/house.glb", .position = EAST_HOUSE, .yaw = EAST_HOUSE_YAW},
         {.model = "models/well.glb", .position = WELL, .yaw = WELL_YAW},
         {.model = "models/robot.glb", .position = ROBOT},
+        {.model = "models/cat.glb", .position = CAT, .yaw = CAT_YAW, .scale = CAT_SCALE},
     };
     for (int tree = 0; tree < TREES; tree++) {
         const float around = (static_cast<float>(tree) + 0.5F) * glm::two_pi<float>() / static_cast<float>(TREES);

@@ -6,6 +6,7 @@
 #include "Renderer.h"
 
 #include <api/asset/Manager.h>
+#include <api/ecs/component/Mixer.h>
 #include <api/ecs/component/Transform.h>
 #include <api/font/face/Face.h>
 #include <api/font/face/Family.h>
@@ -19,6 +20,7 @@
 #include <api/render/realtime/DeviceContext.h>
 #include <api/render/realtime/frame/Frame.h>
 #include <api/render/realtime/resource/Handle.h>
+#include <api/render/realtime/entity/Poses.h>
 #include <api/render/realtime/lighting/LitScene.h>
 #include <api/render/realtime/resource/MeshRegistry.h>
 #include <api/render/realtime/frame/Pass.h>
@@ -38,6 +40,7 @@
 #include <api/ui/shell/Screen.h>
 #include <api/window/Window.h>
 #include <demos/diorama/src/Layout.h>
+#include <demos/diorama/src/Playing.h>
 
 #include <cstdint>
 #include <expected>
@@ -143,9 +146,15 @@ std::expected<void, v3d::type::Failure> Renderer::place(entt::registry* registry
         v3d::ecs::component::Transform transform;
         transform.position = placement.position;
         transform.rotation = v3d::ecs::component::aboutY(placement.yaw);
+        transform.scale = glm::vec3(placement.scale);
         registry->emplace<v3d::ecs::component::Transform>(entity, transform);
+        // the outline grows with the model, so one over the scale keeps it as wide as the others
         registry->emplace<v3d::render::realtime::component::Mesh>(entity,
-            v3d::render::realtime::component::Mesh{loaded[placement.model], placement.castsShadow});
+            v3d::render::realtime::component::Mesh{loaded[placement.model], placement.castsShadow, 1.0F / placement.scale});
+        const v3d::render::realtime::resource::MeshRegistry::Entry* const entry = meshes_->resolve(loaded[placement.model]);
+        if (entry != nullptr && entry->skin) {
+            registry->emplace<v3d::ecs::component::Mixer>(entity, playing(entry->skin));
+        }
     }
     bounds_ = v3d::render::realtime::lighting::fitShadow(*registry, {}, {.margin = SHADOW_MARGIN, .meshes = meshes_.get()});
     return {};
@@ -191,7 +200,7 @@ std::expected<void, v3d::type::Failure> Renderer::draw(const v3d::type::camera::
 
     settings_.light = light;
     v3d::render::realtime::lighting::LitScene::Shot shot{.view = camera_.view(), .projection = camera_.projection(),
-        .settings = settings_, .alpha = alpha};
+        .settings = settings_, .alpha = alpha, .poses = v3d::render::realtime::entity::poses(registry, alpha, *meshes_)};
     if (bounds_) {
         shot.shadows = v3d::render::realtime::lighting::shadowLight(light, *bounds_);
     }

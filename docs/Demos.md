@@ -12,7 +12,7 @@ the best example of.
 | [Tetris](#tetris) | The smallest complete game: an app command on the menu, a text asset, and textures loaded by name |
 | [Voxel](#voxel) | `tick()` beside `simulate()`, mouse look, an app's own pipeline and shaders, timing a frame, and the immediate-mode ui |
 | [Odyssey](#odyssey) | `api/grid`, regions loaded on a worker thread, an app's own document kind, an `ecs::System`, and a game the engine pauses with nothing of its own |
-| [Diorama](#diorama) | A lit scene of glTF models with a shadow map, the isometric camera controller, and a voice placed in the world |
+| [Diorama](#diorama) | A lit scene of glTF models with a shadow map, a skinned cat that plays its clip, the isometric camera controller, and a voice placed in the world |
 
 The editor in `vertical3d/` has its own document, [editor/](editor/README.md). The offline renderer
 `moya` is covered in [offline/](offline/README.md), and the image tool in
@@ -62,7 +62,7 @@ Every demo follows the same pattern:
 | Tetris | `tetris` | 800 × 600 | `binding`, `ui`, `window` | `tetris` suite: board, tetrad, bindings |
 | Voxel | `voxel` | 800 × 600 | `binding`, `ui`, `window` | `voxel` suite: chunks, culling, mesh cache, Morton codes, camera, player, bindings |
 | Odyssey | `odyssey` | 1280 × 768 | `binding`, `ui`, `window`, and the demo's own `world` | `odyssey` suite: map, world, bindings |
-| Diorama | `diorama` | 1280 × 720 | `binding`, `sound`, `ui`, `window` | `diorama` suite: layout, models, sun, bindings |
+| Diorama | `diorama` | 1280 × 720 | `binding`, `sound`, `ui`, `window` | `diorama` suite: layout, models, the cat's clip, sun, bindings |
 
 No suite needs a window or a GPU. The renderers are not covered.
 
@@ -77,7 +77,8 @@ shipped, and is added to this table with its source.
 | Pong's `hit.wav`, `score.wav` and `victory.wav` | Made for pong by the project's author |
 | Tetris's `pieces/<colour>.tga` | Made for tetris by the project's author, from `demos/tetris/assets/pieces.psd` |
 | Odyssey's `sample.png` | A placeholder sprite made in the tree |
-| Diorama's `models/*.glb` and `well.wav` | Made by the scripts in `demos/diorama/assets/` |
+| Diorama's `ground.glb`, `house.glb`, `tree.glb`, `well.glb` and `well.wav` | Made by the scripts in `demos/diorama/assets/` |
+| Diorama's `robot.glb` and `cat.glb` | Exported by the editor's example scripts `robot.ts` and `cat.ts`, in `vertical3d/data/scripts/examples/` |
 | The shared fonts in `data/fonts/` | Each under the SIL Open Font License, with its licence beside it |
 
 ## Pong
@@ -346,14 +347,15 @@ remembered ones that are out of sight.
 
 ## Diorama
 
-A small village seen from above: two houses, a ring of trees, a well and a robot the editor
-modelled, on a square of grass. A sun goes around the sky once every two minutes. A sign
-reading "Village Well" stands over the well, drawn from its glyphs' curves and turned to face
-the camera. It is sharp from every side and at every zoom, and a house in front of it hides it.
-A dark outline and a soft shadow, drawn from its glyphs' distance fields, keep it readable
-against the grass. There is no game. Sources are in `demos/diorama/src/`.
+A small village seen from above: two houses, a ring of trees, a well, a robot and a cat the editor
+modelled, on a square of grass. The cat stretches, sits and lifts a paw, over and over. A sun goes
+around the sky once every two minutes. A sign reading "Village Well" stands over the well, drawn
+from its glyphs' curves and turned to face the camera. It is sharp from every side and at every
+zoom, and a house in front of it hides it. A dark outline and a soft shadow, drawn from its
+glyphs' distance fields, keep it readable against the grass. There is no game. Sources are in
+`demos/diorama/src/`.
 
-![A village of two houses, a ring of trees, a well and a robot, lit and shadowed from above](images/diorama.png)
+![A village of two houses, a ring of trees, a well, a robot and a cat, lit and shadowed from above](images/diorama.png)
 
 *Captured by `node scripts/pictures.ts`, which starts diorama with `--capture`.*
 
@@ -365,7 +367,7 @@ against the grass. There is no game. Sources are in `demos/diorama/src/`.
 | Q, E | `camera::rotate_left`, `camera::rotate_right` | Turn the view a quarter turn |
 | R, F | `camera::zoom_in`, `camera::zoom_out` | Zoom while held |
 | Mouse wheel | (no binding) | Zoom a step a notch |
-| Escape | `ui::showGameMenu` | Show or hide the menu (Resume, Quit), which pauses the sun and the camera |
+| Escape | `ui::showGameMenu` | Show or hide the menu (Resume, Quit), which pauses the sun, the cat and the camera |
 | Up, Down, Return | `ui::menuPrevious`, `ui::menuNext`, `ui::selectMenu` | Navigate the menu |
 | F3 | `diorama::toggleStatistics` | Show or hide the frame statistics |
 | F1 | `ui::fullscreen` | Switch between full screen and a window |
@@ -378,6 +380,7 @@ against the grass. There is no game. Sources are in `demos/diorama/src/`.
 | `sounds.json` | The well's clip, under the id `well` |
 | `models/ground.glb`, `house.glb`, `tree.glb`, `well.glb` | The four models, each one mesh with a material per colour and its origin at the centre of its base |
 | `models/robot.glb` | The hovering robot the editor's example `robot.ts` models, as the editor exports it, facing +z, with the images of its texture set |
+| `models/cat.glb` | The striped cat the editor's example `cat.ts` models, as the editor exports it: one mesh in six materials, on 24 joints, with one clip of four seconds. It faces +z and is 0.43 units high |
 | `well.wav` | Four seconds of running water, which loops without a seam |
 
 The four village models and the sound are generated, and `demos/diorama/assets/` holds what
@@ -388,13 +391,14 @@ generates them. Run either from the root of the tree, and commit what it writes:
 node demos/diorama/assets/make_sounds.ts
 ```
 
-`models/robot.glb` is the editor's export of `vertical3d/data/scripts/examples/robot.ts`. The
-editor's suite runs the example and fails when the export differs from the committed file by more
-than the rounding of its numbers, and leaves the export in `data_out/`. Copy the export over it
-after changing the example, its texture set or the glTF writer.
-[Scripting.md](editor/Scripting.md) says how the set is made. The diorama draws each material's
-base colour and its image, and nothing else of it. The `diorama` suite reads
-it through `api/asset` and checks its normals, UVs and winding.
+`models/robot.glb` and `models/cat.glb` are the editor's exports of `robot.ts` and `cat.ts` in
+`vertical3d/data/scripts/examples/`. The editor's suite runs each example and fails when its
+export differs from the committed file by more than the rounding of its numbers, and leaves the
+export in `data_out/`. Copy the export over the file after changing the example, the robot's
+texture set or the glTF writer. [Scripting.md](editor/Scripting.md) says how the set is made. The
+diorama draws each material's base colour and its image, and nothing else of it. The `diorama`
+suite reads both through `api/asset`. It checks the robot's normals, UVs and winding, and the
+cat's skeleton, clip and influences.
 
 **What the diorama is the reference for:**
 
@@ -406,10 +410,22 @@ it through `api/asset` and checks its normals, UVs and winding.
   loaded once with `MeshRegistry::load()`, and each placement is an entity with an
   `ecs::component::Transform` and a `component::Mesh`. The nine trees draw one model, so they
   are drawn together. See [api/rendering/TexturesAndMeshes.md](api/rendering/TexturesAndMeshes.md).
-- **A shadow map that is fitted once.** Nothing moves, so `lighting::fitShadow()` fits the map
-  around the casters' models when the village is stood up. The ground casts nothing and stays
-  out of the fit. Each frame builds the light's matrix from where the sun is with
-  `lighting::shadowLight()`, so the shadows turn with it.
+- **A skinned model that plays a clip.** An entity whose model has a skeleton gets an
+  `ecs::component::Mixer` that loops the model's first clip, made by `playing()` in `Playing.cxx`.
+  The part that plays starts at the clip's first key, because the export keys frame 1 at 1/24 of a
+  second, and a loop from zero would stand still for a frame each time round. `simulate()` moves
+  the mixer on with `advance()`, and the engine keeps the step before it, since the constructor
+  calls `interpolate<Mixer>()`. Each frame gives the scene the poses of `entity::poses()`, which
+  the shadow map and the lit pass both draw. See
+  [api/rendering/Lighting.md](api/rendering/Lighting.md#skinned-models).
+- **A model drawn at a scale.** A `Placement` has a `scale`. The cat is drawn 2.5 times its size,
+  so that it shows beside the houses, and its `component::Mesh::outline` is one over that, which
+  keeps its outline as wide as the others'.
+- **A shadow map that is fitted once.** Nothing leaves its place, so `lighting::fitShadow()` fits
+  the map around the casters' models when the village is stood up. The ground casts nothing and
+  stays out of the fit. The fit's margin covers how far the cat's poses reach. Each frame builds
+  the light's matrix from where the sun is with `lighting::shadowLight()`, so the shadows turn
+  with it.
 - **The isometric camera controller.** `engine::IsometricController` drives a
   `type::camera::Isometric` from the camera commands and the wheel. The controller is a member
   built in the diorama's constructor, and registers the camera commands as it is built, which

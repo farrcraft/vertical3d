@@ -32,14 +32,18 @@
 #include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
+#include <vertical3d/tests/support/Exports.h>
 #include <vertical3d/tests/support/Headless.h>
 
 #include <algorithm>
 #include <cstddef>
 #include <limits>
+#include <optional>
 #include <string>
 #include <vector>
 
+#include <boost/filesystem/operations.hpp>
+#include <boost/filesystem/path.hpp>
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 #include <boost/test/unit_test.hpp>
@@ -268,6 +272,21 @@ BOOST_AUTO_TEST_CASE(the_cats_exports_play_as_the_editor_shows_it) {
     BOOST_REQUIRE_EQUAL(read->scene.meshes.size(), 1U);
     BOOST_CHECK_EQUAL(read->scene.meshes.front().influences.size(), cat.mesh->geometry()->vertexCount());
     BOOST_CHECK(read->scene.meshes.front().pointKeys.empty());
+}
+
+/**
+ * The cat the diorama demo places is the example's glTF export, but for the rounding of its
+ * numbers. An export that differs is left in data_out/, to copy over the demo's.
+ **/
+BOOST_AUTO_TEST_CASE(the_diorama_places_the_cat_the_example_exports) {
+    const Cat cat("cat_diorama");
+    const boost::filesystem::path exported = cat.scratch.project() / "cat.glb";
+    const std::optional<std::string> differs = v3d::editor::exports::glbDiffers(exported, V3D_DIORAMA_CAT);
+    if (differs) {
+        boost::filesystem::create_directory("data_out");
+        boost::filesystem::copy_file(exported, "data_out/cat.glb", boost::filesystem::copy_options::overwrite_existing);
+    }
+    BOOST_CHECK_MESSAGE(!differs, "the diorama's cat.glb is not what cat.ts exports: " << differs.value_or("") << ". Copy data_out/cat.glb over it");
 }
 
 BOOST_AUTO_TEST_SUITE_END()

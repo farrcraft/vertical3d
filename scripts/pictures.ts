@@ -101,7 +101,7 @@ export const PICTURES: readonly Picture[] = [
     { kind: 'capture', image: 'docs/images/tetris.png', app: 'demos/tetris/tetris', after: 120 },
     { kind: 'capture', image: 'docs/images/voxel.png', app: 'demos/voxel/voxel', after: 300 },
     { kind: 'capture', image: 'docs/images/odyssey.png', app: 'demos/odyssey/odyssey', after: 120 },
-    { kind: 'capture', image: 'docs/images/diorama.png', app: 'demos/diorama/diorama', after: 240 },
+    { kind: 'capture', image: 'docs/images/diorama.png', app: 'demos/diorama/diorama', after: 185 },
 ];
 
 /** A scene with a directory put first on its shader search path, in moya's form of a path. */

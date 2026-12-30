@@ -42,7 +42,7 @@ namespace v3d::render::realtime::entity {
  * @param meshes resolves each entity's component::Mesh to its parts
  * @param lit the renderer whose pipelines draw each part
  * @param outline how far the outline hull is pushed out, from lighting::Settings::outline.
- *        Zero submits no outlines
+ *        Each entity's component::Mesh::outline multiplies it. Zero submits no outlines
  * @param pass the lit pass the draws are added to
  * @param poses this frame's, whose palette the scene the pass names was written with
  **/

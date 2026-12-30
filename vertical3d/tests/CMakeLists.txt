@@ -288,6 +288,8 @@ target_compile_definitions(v3dtest_vertical3d PRIVATE V3D_HEADLESS="$<TARGET_FIL
 # the diorama demo places the robot example's glTF export, and the robot case holds that file
 # to what the example exports now
 target_compile_definitions(v3dtest_vertical3d PRIVATE V3D_DIORAMA_ROBOT="${CMAKE_SOURCE_DIR}/demos/diorama/data/models/robot.glb")
+# it places the cat example's export too, which the cat case holds in the same way
+target_compile_definitions(v3dtest_vertical3d PRIVATE V3D_DIORAMA_CAT="${CMAKE_SOURCE_DIR}/demos/diorama/data/models/cat.glb")
 
 # make_blender_robot.py writes blender_robot.glb and blender_robot.usda in Blender, from the
 # robot's two exports: the diorama's robot.glb and robot.usda beside the script

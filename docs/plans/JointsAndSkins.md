@@ -144,7 +144,7 @@ tools make the choice, and the owner chooses before the record is drafted.
 | [15](#step-15--hdmoya-reads-usdskel) | hdMoya reads UsdSkel | `moya/hydra` | — | done |
 | [16](#step-16--joints-and-skins-in-the-panels) | Joints and skins in the panels | `src/control` | — | done |
 | [17a](#step-17--a-demo-poses-the-cat) | The cat, made by a script | `data/scripts/examples` | — | done |
-| [17b](#step-17--a-demo-poses-the-cat) | A demo poses the cat | `demos/diorama` | — | open |
+| [17b](#step-17--a-demo-poses-the-cat) | A demo poses the cat | `demos/diorama`, `api/render/realtime` | — | done |
 | [18](#step-18--the-milestones-checks) | The milestone's checks | `tests` | — | open |
 | [19](#step-19--the-documents) | The documents | `docs` | — | open |
 
@@ -1324,6 +1324,23 @@ through `ecs::component::Mixer`. Its shadow is skinned as well. The demo's table
 the editor's script as the model's source.
 
 The demo's suite checks that the cat loads with a skeleton, a clip and influences.
+
+**State of 17b, 2026-12-29: done.** The rules are in [Demos.md](../Demos.md#diorama) and
+[Lighting.md](../api/rendering/Lighting.md#the-outline).
+
+- **The cat** stands in front of the well at 2.5 times its size, since at its own it is lost beside
+  the houses. `demos/diorama/data/models/cat.glb` is what `cat.ts` exports, and `cat_files_test`
+  holds it to that, as the robot's case holds `robot.glb`.
+- **The clip** loops from its first key, at 1/24 of a second, to its last. A loop from zero would
+  stand still for a frame each time.
+- **The lit pass had all of a skin.** It lacked one thing the cat needs. An outline is in the
+  model's units, so the cat's was 2.5 times as wide as its neighbours'. `component::Mesh::outline`
+  multiplies the scene's outline for one entity, and is 1 by default.
+- **Files.** `demos/diorama/src/Playing`, `Renderer`, `Layout` and `Diorama`, and
+  `api/render/realtime/entity/Meshes` and `component/Mesh.h`. The cases are in the diorama's
+  `PlayingTest` and `LayoutTest`, `LitCrowdTest`, and `tests/document/CatFilesTest`.
+- **For step 18.** `demos/diorama/tests/PlayingTest` poses the file's cat by the engine's palette,
+  and `CatFilesTest` compares an export of the same script with the editor's points.
 
 ### Step 18 — The milestone's checks
 
