@@ -19,6 +19,7 @@
 #include <vertical3d/src/command/figure/Meshes.h>
 #include <vertical3d/src/command/figure/order/Order.h>
 #include <vertical3d/src/command/figure/Picture.h>
+#include <vertical3d/src/command/image/Change.h>
 #include <vertical3d/src/command/lattice/Change.h>
 #include <vertical3d/src/command/Look.h>
 #include <vertical3d/src/command/Material.h>
@@ -178,6 +179,20 @@ class Document final {
      * made, as one change.
      **/
     Outcome figure(const command::figure::Change::Made& made);
+
+    /**
+     * Do a change to the record of an image file, which one of the functions of command::image
+     * made, as one change.
+     **/
+    Outcome image(const command::image::Change::Made& made);
+
+    /**
+     * Have an image file's record name another file, as one change. A relative one is from the
+     * project's directory. The file is read for its size, but for a record with layers. That file
+     * only has to be there, and the record keeps the size of the painting its layers were read
+     * from.
+     **/
+    Outcome moveImage(const command::image::Change::Subject& subject, const std::string& file);
 
     /**
      * Set whether the scene's lights light a figure in a render, as one change.

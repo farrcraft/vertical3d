@@ -143,7 +143,18 @@ pixels.
 Commands set a record's name, its path, its pixels to a unit and its parts, and remove a record that
 nothing shows. Each has an undo. This closes the entry in [TODO.md](../TODO.md).
 
-**State: not started.**
+**State, 2026-12-30: done.** Step 7 needs step 5 as well.
+
+* **The changes** are in `src/command/image/`, and `Document::image()` does one. `setParts()` sets
+  every part with its layer, for the steps that read a painted file. A part with an id of 0 takes a
+  new one.
+* **The commands** are `image::rename`, `path`, `pixels_per_unit`, `remove`, `add_part`,
+  `rename_part`, `place_part` and `remove_part`, in `src/app/rig/ImageCommands.cxx`. They are on no
+  menu, which step 8 decides.
+* **A record with layers keeps its size** when its path changes, because its file is not read.
+* **The cases** are in `tests/command/image/ImageTest.cxx` and
+  `tests/app/rig/ImageCommandsTest.cxx`.
+* **The manual's page of commands** does not list these yet. Step 9 writes it.
 
 ### Step 5 — A figure from a PSD
 

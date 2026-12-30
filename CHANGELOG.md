@@ -19,6 +19,8 @@ that section to its version, and the section becomes the release's notes.
 - A scene can hold the layers of a painted file, each kept as a PNG in the project's
   `assets/layers/`. Save As takes them to the new project, and a save removes those nothing uses.
   An older build cannot open a scene with figures' images saved by this one.
+- The editor's scripts can change the record of an image file that figures show: its name, its path,
+  its pixels to a unit and its parts. They can also remove one that nothing shows. Each is one undo.
 - `image::outline::trace()` traces the painted parts of an image into simplified outlines, with a
   threshold, a tolerance, a padding and a smallest island. Holes are filled, no outline touches
   another, and with a padding of 0 or more no painted pixel is left outside.

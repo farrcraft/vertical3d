@@ -95,6 +95,17 @@ declare namespace figure {
     function pixels_per_unit(args?: { figure?: string; image?: string; pixels?: number }): void;
 }
 
+declare namespace image {
+    function add_part(args?: { image?: string; name?: string; area?: number[] }): void;
+    function path(args?: { image?: string; file?: string }): void;
+    function pixels_per_unit(args?: { image?: string; pixels?: number }): void;
+    function place_part(args?: { image?: string; part?: string; area?: number[] }): void;
+    function remove(args?: { image?: string }): void;
+    function remove_part(args?: { image?: string; part?: string }): void;
+    function rename(args?: { image?: string; name?: string }): void;
+    function rename_part(args?: { image?: string; part?: string; name?: string }): void;
+}
+
 declare namespace joint {
     function connect(args?: { item?: string; to?: string; to_tip?: boolean }): void;
     function draw(): void;

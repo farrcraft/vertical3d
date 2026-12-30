@@ -1246,10 +1246,13 @@ and how many pixels make a unit. It holds no pixels.
 - **`Scene::layersNamed()`** is the PNG of every layer the scene has had since it was last cleared.
   Saving and Save As keep all of them for the history.
 - **A command that shows an image reads its size.** Each file has one record, however often it is
-  shown. The record of an image that nothing shows any more stays in the scene.
+  shown. The record of an image that nothing shows any more stays in the scene, until
+  `image::remove` takes it out.
 - **An edit replaces the file's record**, as a material's does. `Scene::add()`, `Scene::replace()`
   and `Scene::removeImage()` change the list, and each moves the scene's revision. A part that a
-  region shows cannot be taken out, and `Scene::showing(part)` lists what shows it.
+  region shows cannot be taken out, and `Scene::showing(part)` lists what shows it. The functions of
+  `src/command/image/` make each edit as [one undo](CommandsAndUndo.md#undo), and
+  [commands](Scripting.md#image-files) run them.
 
 **The engine's rig.** `src/scene/figure/` turns a figure into the `animation::rig::Rig` and
 `Pose` that a game plays, as [Animation.md](../api/Animation.md#cut-out-rigs) describes them. It is

@@ -22,6 +22,8 @@
 #include <vertical3d/src/command/figure/Regions.h>
 #include <vertical3d/src/command/figure/Showing.h>
 #include <vertical3d/src/command/figure/Slots.h>
+#include <vertical3d/src/command/image/Change.h>
+#include <vertical3d/src/command/image/Files.h>
 #include <vertical3d/src/command/Insert.h>
 #include <vertical3d/src/command/Remove.h>
 #include <vertical3d/src/command/Together.h>
@@ -54,9 +56,11 @@
 #include <variant>
 #include <vector>
 
+#include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/path.hpp>
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
+#include <boost/system/error_code.hpp>
 #include <glm/vec2.hpp>
 
 namespace v3d::editor::document {
@@ -108,6 +112,36 @@ Outcome Document::figure(const command::figure::Change::Made& made) {
         return Done{ .message = (*made)->said(), .undoable = false };
     }
     return commit(*made, (*made)->said());
+}
+
+Outcome Document::image(const command::image::Change::Made& made) {
+    if (!made) {
+        return std::unexpected(made.error());
+    }
+    if ((*made)->empty()) {
+        return Done{ .message = (*made)->said(), .undoable = false };
+    }
+    return commit(*made, (*made)->said());
+}
+
+Outcome Document::moveImage(const command::image::Change::Subject& subject, const std::string& file) {
+    const scene::Images& images = scene_->images();
+    const auto named = std::ranges::find_if(images, [&subject](const boost::shared_ptr<const scene::image::File>& each) { return each->name == subject.image; });
+    const bool painted = named != images.end() &&
+        std::ranges::any_of((*named)->parts, [](const scene::image::Part& each) { return each.layer.has_value(); });
+    if (painted) {
+        const boost::filesystem::path whole = store::fileOf(file, project_->directory());
+        boost::system::error_code error;
+        if (!boost::filesystem::is_regular_file(whole, error)) {
+            return v3d::type::fail("image path: there is no file " + whole.generic_string());
+        }
+        return image(command::image::moveTo(subject, { .file = whole, .size = (*named)->size }));
+    }
+    const Pictures read = pictures({ file });
+    if (!read) {
+        return v3d::type::fail("image path: " + read.error().reason);
+    }
+    return image(command::image::moveTo(subject, read->front()));
 }
 
 Outcome Document::light(const boost::shared_ptr<scene::item::flat::Figure>& figure, bool lit) {

@@ -17,6 +17,7 @@
 #include <vertical3d/src/app/project/Files.h>
 #include <vertical3d/src/app/RenderCommands.h>
 #include <vertical3d/src/app/rig/FigureCommands.h>
+#include <vertical3d/src/app/rig/ImageCommands.h>
 #include <vertical3d/src/app/rig/JointCommands.h>
 #include <vertical3d/src/app/rig/WeightCommands.h>
 #include <vertical3d/src/app/ToolCommands.h>
@@ -49,6 +50,7 @@ meshes_({ .reporter = parts.reporter, .document = parts.document, .slots = parts
 outlines_({ .reporter = parts.reporter, .document = parts.document, .slots = parts.tools.slots }),
 figureSkins_({ .reporter = parts.reporter, .document = parts.document, .slots = parts.tools.slots }),
 orders_({ .reporter = parts.reporter, .document = parts.document, .slots = parts.tools.slots }),
+images_({ .reporter = parts.reporter, .document = parts.document }),
 workspaces_({ .reporter = parts.reporter, .places = parts.places, .document = parts.document, .choice = choice_ }),
 files_({ .reporter = parts.reporter, .places = parts.places, .document = parts.document, .tools = parts.tools, .choice = choice_, .prompt = parts.prompt },
     &workspaces_),
@@ -76,6 +78,7 @@ void CommandSet::registerCommands(CommandTable* table) {
     outlines_.registerCommands(table);
     figureSkins_.registerCommands(table);
     orders_.registerCommands(table);
+    images_.registerCommands(table);
     tools_.registerCommands(table);
     views_.registerCommands(table);
     areas_.registerCommands(table);

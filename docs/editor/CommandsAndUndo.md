@@ -148,6 +148,16 @@ and records it. An undo takes out the image files the change added. The command 
 its whole path, and the scene names it from the project's directory, so an undo after Save As still
 names the right file. [Scene.md](Scene.md#figures) says what a figure holds.
 
+A change to the record of an [image file](Scene.md#figures) records one `command::image::Change`.
+The functions of `command/image/Files.h` name the record, move it to another file and set its pixels
+to a unit. Those of `Parts.h` set its parts, or add, rename, place or remove one. `Change::remove()`
+takes the record out of the scene. Each leaves the scene as it is, and refuses and reports no change
+as those of `command::Material` do. Whatever would take away a part that a figure shows is refused.
+The command holds the whole record from before the change and from after it, with the layers of its
+parts, and names the file by its whole path. An undo gives a part back under the same id.
+`Document::image()` does the change and records it. `Document::moveImage()` reads the file a record
+is moved to for its size. It does not read one for a record with layers, whose size stays.
+
 The functions of `src/command/chain/` change joints and what follows them. Each makes its change as
 it runs, since a later part is measured from an earlier one, and returns a `command::chain::Made`
 with the one command that holds it all. `Document::link()` records that command. A function that
@@ -271,6 +281,7 @@ what several classes read from a script's arguments: the items, the parts, the k
 | `rig::MeshCommands` | `region::mesh`, `region::link`, `region::source`, `region::bind`, `region::unbind` and `region::weigh` |
 | `rig::OutlineCommands` | `slot::add_clip`, `slot::add_box`, `slot::add_point`, `slot::add_path`, `region::draw`, `region::clip` and `region::path` |
 | `rig::FigureSkinCommands` | `skin::*` |
+| `rig::ImageCommands` | `image::*` |
 | `rig::OrderCommands` | `slot::forward`, `slot::backward`, `slot::to_front` and `slot::to_back` |
 | `ToolCommands` | `select::mask::*`, `select::add`, `camera::*`, `transform::<mode>` and the held `view::camera::*` |
 | `ViewCommands` | How a view draws: `view::shade::*`, `view::cull::*`, `view::rendermode::*`, `view::show::*`, the fixed views and `view::camera::figure` |

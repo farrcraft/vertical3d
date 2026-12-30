@@ -28,6 +28,7 @@
 #include <vertical3d/src/app/rig/ChainCommands.h>
 #include <vertical3d/src/app/rig/FigureCommands.h>
 #include <vertical3d/src/app/rig/FigureSkinCommands.h>
+#include <vertical3d/src/app/rig/ImageCommands.h>
 #include <vertical3d/src/app/rig/JointCommands.h>
 #include <vertical3d/src/app/rig/MeshCommands.h>
 #include <vertical3d/src/app/rig/OrderCommands.h>
@@ -147,6 +148,7 @@ class CommandSet final {
     rig::OutlineCommands outlines_;
     rig::FigureSkinCommands figureSkins_;
     rig::OrderCommands orders_;
+    rig::ImageCommands images_;
     project::WorkspaceSwitcher workspaces_;
     project::Files files_;
     PlaybackCommands playback_;

@@ -336,9 +336,9 @@ the placement it holds, not with the one shown. Where a curve drives one axis, d
 key both. A 2D joint is compared with its shown pose, and is right. Found by reading the code. Write
 a case that fails, and compare every item with what is shown.
 
-[] **No command changes an image file's record.** A figure's regions show image files the scene
-keeps a record of. No command changes a record's name, path, pixels to a unit or parts, or
-removes one that no region shows. Add both, with undo.
+[] **No command shows a rectangle of an image in a region.** `image::add_part` gives a record a part
+that is a rectangle, and `region::images` makes regions of whole files only. Add a command that
+sets the part a region shows, with undo.
 
 [] **The editor once did not exit after its window closed.** One of 66 scripted runs that asked for
 the platform's file dialog was still running 15 seconds after it logged "Shutting down engine...".

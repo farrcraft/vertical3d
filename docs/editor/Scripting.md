@@ -43,11 +43,10 @@ script is told what the command returned, whatever the journal lists.
 
 The commands a script can run are those of `EditCommands`, `MaterialCommands`, `DeformerCommands`,
 `SkinCommands`, `BlendCommands`, `LatticeCommands`, `WrapCommands`, `JointCommands`,
-`WeightCommands`, `BrushCommands`, `FigureCommands`, `PlaybackCommands` and `RenderCommands`, the
-select masks, the transform modes,
-`project::save`, `project::import_scene`, `project::export_scene` and `workspace::open`. A command
-that takes the whole event, such as a held camera move or an area's command, is not one, nor is a
-dialog's button.
+`WeightCommands`, `BrushCommands`, `FigureCommands`, `ImageCommands`, `PlaybackCommands` and
+`RenderCommands`, the select masks, the transform modes, `project::save`,
+`project::import_scene`, `project::export_scene` and `workspace::open`. A command that takes the
+whole event, such as a held camera move or an area's command, is not one, nor is a dialog's button.
 
 | Command | Takes | Described in |
 |---|---|---|
@@ -163,6 +162,14 @@ dialog's button.
 | `region::bind` | `figure`, `slot`, `region`, `joints`, `skin` | [Meshes](#meshes-of-a-figure) |
 | `region::unbind` | `figure`, `slot`, `region`, `skin` | [Meshes](#meshes-of-a-figure) |
 | `region::weigh` | `figure`, `slot`, `region`, `points`, `joint`, `weight`, `normalize`, `skin` | [Meshes](#meshes-of-a-figure) |
+| `image::rename` | `image`, `name` | [Image files](#image-files) |
+| `image::path` | `image`, `file` | [Image files](#image-files) |
+| `image::pixels_per_unit` | `image`, `pixels` | [Image files](#image-files) |
+| `image::remove` | `image` | [Image files](#image-files) |
+| `image::add_part` | `image`, `name`, `area` | [Image files](#image-files) |
+| `image::rename_part` | `image`, `part`, `name` | [Image files](#image-files) |
+| `image::place_part` | `image`, `part`, `area` | [Image files](#image-files) |
+| `image::remove_part` | `image`, `part` | [Image files](#image-files) |
 | `skin::add` | `figure`, `name` | [Skins](#skins-of-a-figure) |
 | `skin::remove`, `skin::wear` | `figure`, `skin` | [Skins](#skins-of-a-figure) |
 | `skin::duplicate`, `skin::rename` | `figure`, `skin`, `name` | [Skins](#skins-of-a-figure) |
@@ -635,6 +642,30 @@ then runs `figure::add_images` with them in the order of their paths, so the jou
 line. The Choose Images button of the properties editor is `region::choose_images`, which no script
 can run either. It runs `region::images` in the same way, for the region that is chosen or that the
 chosen slot shows.
+
+### Image files
+
+These commands change the record the scene keeps of an [image file](Scene.md#figures), for every
+figure that shows it. None changes a file, and a region keeps its size through each. Each is one
+step of the history. The `image` is the record's name. Left out, it is the scene's only one, which
+then fills it. The `part` is a part's name, and the first where several have it. Left out, it is
+the image's only one.
+
+- **`image::rename`** gives the record a `name`, made unique as an item's is.
+- **`image::path`** has the record name another `file`, from the project's directory or by its whole
+  path. The file is read for its size. It is refused when it cannot be read, when another image
+  names it, or when a part's rectangle is not within it. The file of an image with
+  [layers](Files.md#layers-of-painted-files) only has to be there.
+- **`image::pixels_per_unit`** sets the `pixels` to a unit, whether or not a figure shows the image.
+- **`image::remove`** takes the record out of the scene. It is refused while a figure shows a part
+  of the image.
+- **`image::add_part`** adds a part called `name`, or after the image. Its `area` is a rectangle in
+  whole pixels: the left, the top, the width and the height. Left out, the part is the whole image.
+- **`image::rename_part`** gives a part a `name` that no other part of the image has. A layer's name
+  in its painted file stays.
+- **`image::place_part`** gives a part another `area`, or left out makes it the whole image. It is
+  refused for a layer.
+- **`image::remove_part`** takes out a part that no figure shows.
 
 ### Skins of a figure
 
