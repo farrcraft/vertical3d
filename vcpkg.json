@@ -62,7 +62,7 @@
       ]
     },
     "moya": {
-      "description": "What moya alone uses: oneTBB, which its CPU device schedules its work on, OpenEXR and Imath, which it writes pictures through, OpenColorIO, which manages its colour, OpenImageIO with none of its features, which its texture maker and imagetool read images through, OpenSubdiv, which evaluates its subdivision surfaces, MaterialX, which reads its materials, OIDN, which denoises its pictures, OpenVDB, which reads its grids, with NanoVDB, which holds them where kernel code reads them, and OpenUSD with Hydra and no OpenGL, which its render delegate is built against",
+      "description": "What moya alone uses: oneTBB, which its CPU device schedules its work on, OpenEXR and Imath, which it writes pictures through, OpenColorIO, which manages its colour, OpenImageIO with none of its features, which its texture maker and imagetool read images through, zlib, which layered PSDs are read with, OpenSubdiv, which evaluates its subdivision surfaces, MaterialX, which reads its materials, OIDN, which denoises its pictures, OpenVDB, which reads its grids, with NanoVDB, which holds them where kernel code reads them, and OpenUSD with Hydra and no OpenGL, which its render delegate is built against",
       "dependencies": [
         "imath",
         "materialx",
@@ -83,7 +83,8 @@
             "imaging",
             "materialx"
           ]
-        }
+        },
+        "zlib"
       ]
     },
     "osl": {

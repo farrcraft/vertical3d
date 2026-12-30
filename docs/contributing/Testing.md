@@ -443,6 +443,7 @@ makes its parser misbehave. Whether the parser accepts the input does not matter
 |---|---|---|
 | `v3dfuzz_tga` | `image::reader::Tga` | [api/image/tests/data](../../api/image/tests/data) |
 | `v3dfuzz_bmp` | `image::reader::Bmp` | [api/image/tests/data](../../api/image/tests/data) |
+| `v3dfuzz_psd` | `image::production::layer::decode` | [api/image/production/tests/data/layers](../../api/image/production/tests/data/layers) |
 | `v3dfuzz_rib` | `rib::Reader` and its lexer | [api/rib/tests/data](../../api/rib/tests/data) |
 
 **Every build builds the targets, and ctest runs each over its corpus once**, as the ctest entry
@@ -456,10 +457,10 @@ inputs that reach new code.
 
 **A pull request fuzzes each target for 60 seconds**, in the Linux job's `fuzz` stage, under both
 sanitizers. [scripts/portable/build.sh](../../scripts/portable/build.sh) configures the libraries
-that declare a target, image and rib, and builds the targets alone. It keeps the inputs it finds
-under the job's work directory, and `FUZZ_SECONDS` changes the time.
-`scripts\portable.cmd` runs the same script locally and keeps its work in a Docker volume, so
-each local run carries on from the corpus of the last.
+that declare a target, image, image_production and rib, and builds the targets alone. It keeps the
+inputs it finds under the job's work directory, and `FUZZ_SECONDS` changes the time.
+`scripts\portable.cmd` runs the same script locally and keeps its work in a Docker volume, so each
+local run carries on from the corpus of the last.
 
 **A scheduled run fuzzes each target for 90 minutes**, twice a week, from the corpus the last one
 kept. [CI.md](CI.md#the-scheduled-run) describes the run.
@@ -476,8 +477,8 @@ and register it in the suite's `CMakeLists.txt`:
 v3d_add_fuzzer(<name> "fuzz/<Format>Fuzzer.cxx" LIBRARIES <target>... CORPUS <directory>...)
 ```
 
-The corpus is the suite's fixtures, which hold a valid file of the format and the malformed
-ones its tests already check. A target in a library other than image and rib also adds the
+The corpus is the suite's fixtures, which hold a valid file of the format and the malformed ones its
+tests already check. A target in a library other than image, image_production and rib also adds the
 library to the `fuzz` stage's list in `scripts/portable/build.sh`, or CI never fuzzes it.
 
 Background: [ADR-0174](../adr/project/0174-testing-the-hand-written-parsers-are-fuzzed.md)

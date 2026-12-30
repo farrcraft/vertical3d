@@ -10,6 +10,13 @@ that section to its version, and the section becomes the release's notes.
 
 ## [Unreleased]
 
+### Added
+
+- `v3d::image::production::layer::read()` gives the layers of a PSD or PSB file: their pixels,
+  names, ids, places, groups, masks, opacity and blend modes. It names what it cannot give, such as
+  clipping groups, adjustment layers, layer effects and artboards. `v3dlib_image_production` now
+  needs zlib.
+
 ## [0.4.0] - 2026-12-29
 
 ### Added

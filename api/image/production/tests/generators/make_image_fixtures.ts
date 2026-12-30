@@ -12,12 +12,16 @@
  * A grey image holds the red. An image named premultiplied holds the same values, marked so. The
  * hdr holds 0.5 + 0.5x, 4y and 0.125, since its format has no negative value.
  *
+ * The files under data/layers/ are layered, and psd_layers.ts makes them.
+ *
  * Usage: node api/image/production/tests/generators/make_image_fixtures.ts
  */
 
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
+
+import { layeredFiles } from './psd_layers.ts';
 
 const WIDTH = 3;
 const HEIGHT = 2;
@@ -379,9 +383,11 @@ const files: Record<string, Buffer> = {
     'rgb8_gamma22.png': png('byte', RGB, [chunk('gAMA', u32be(45455))]),
     'rgb16_linear.png': png('word', RGB, [chunk('gAMA', u32be(100000))]),
     'rgb16_rec2100_pq.png': png('word', RGB, [chunk('cICP', Buffer.from([9, 16, 0, 1]))]),
+    ...layeredFiles(),
 };
 
 const data = path.join(import.meta.dirname, '..', 'data');
+mkdirSync(path.join(data, 'layers'), { recursive: true });
 for (const [name, bytes] of Object.entries(files)) {
     writeFileSync(path.join(data, name), bytes);
 }

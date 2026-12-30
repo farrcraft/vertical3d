@@ -77,7 +77,7 @@ rows of the libraries it links. Every library also links Boost.
 | `ecs` | animation, type | glm, EnTT |
 | `brep` | type | glm |
 | `colour` | type | **OpenColorIO**, glm |
-| `image_production` | colour, image, type | **OpenImageIO**, glm |
+| `image_production` | colour, image, type | **OpenImageIO**, zlib, glm |
 | `model` | animation | glm |
 | `font` | log, image, type | FreeType, HarfBuzz, ICU, ThorVG, glm |
 | `input` | event, type | **SDL3**, glm, EnTT |

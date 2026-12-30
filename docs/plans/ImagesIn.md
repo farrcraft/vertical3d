@@ -99,7 +99,20 @@ pixels.
 * The fixtures come from `make_image_fixtures.ts`. The cases compare a layer's pixels with
   OpenImageIO's.
 
-**State: not started.**
+**State, 2026-12-30: done, but for three programs' samples.**
+
+* **An artboard is a group with `Omission::Artboard`**, by its `artb` block. `artd` is a block of
+  the whole file, and `abdd` was in no file read, so neither marks a group.
+* **The samples from Krita, GIMP and PhotoCraft are left.** The programs are not installed here.
+* **The reader** is in `api/image/production/layer/`. `layer::read()` and `layer::decode()` give a
+  `Painting`, which [ProductionImages.md](../api/ProductionImages.md#the-layers-of-a-psd) describes.
+* **The manifest names zlib**, in the `moya` feature, for the ZIP channels. CI's package build has
+  to run before its other workflows pass.
+* **The layers' cases** are in `tests/layer/ReadTest.cxx`, and `psd_layers.ts` writes their files.
+  OpenImageIO does not put the bytes of 16 and 32 bit samples from plain ZIP in order. Those layers
+  are checked against the values the fixtures are made from instead.
+* **Two public collections of Photoshop files were read once, outside the tree.** All 487 RGB and
+  grey files read. The 648 layers that OpenImageIO could give were equal.
 
 ### Step 3 — Layers in the scene
 

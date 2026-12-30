@@ -135,7 +135,7 @@ stage_rgb() {
 # stage then fails and names each target that did. The input belongs in the library's tests once
 # the fault is fixed.
 stage_fuzz() {
-    configure "$work/fuzz" -DV3D_BUILD_MOYA=OFF -DV3D_FUZZ=ON "-DV3D_LIBRARIES=image;rib"
+    configure "$work/fuzz" -DV3D_BUILD_MOYA=OFF -DV3D_FUZZ=ON "-DV3D_LIBRARIES=image;image_production;rib"
     # Each ctest entry fuzz_<name> runs the target v3dfuzz_<name> over its corpus. ctest names
     # a target's program only once it is built.
     local names

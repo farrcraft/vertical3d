@@ -89,10 +89,11 @@ set(V3D_API_image_PACKAGES PNG JPEG NanoSVG glm)
 
 # Under api/image but a separate library: the formats production tools exchange, read and written
 # through OpenImageIO, which comes from the manifest's moya feature. The one api library that links
-# OpenImageIO, and no header includes it. colour for the linear spaces an EXR file names.
+# OpenImageIO, and no header includes it. colour for the linear spaces an EXR file names, and zlib
+# for the ZIP channels of a layered PSD.
 set(V3D_API_image_production_PATH "image/production")
 set(V3D_API_image_production_REQUIRES colour image type)
-set(V3D_API_image_production_PACKAGES OpenImageIO glm)
+set(V3D_API_image_production_PACKAGES OpenImageIO ZLIB glm)
 
 set(V3D_API_input_PATH "input")
 set(V3D_API_input_REQUIRES event type)
@@ -215,6 +216,7 @@ set(V3D_PACKAGE_TARGETS
 	"qjs=qjs"
 	"OpenColorIO::OpenColorIO=OpenColorIO"
 	"OpenImageIO::OpenImageIO=OpenImageIO"
+	"ZLIB::ZLIB=ZLIB"
 	"MaterialXCore=MaterialX"
 	"MaterialXFormat=MaterialX"
 	"usd=pxr"

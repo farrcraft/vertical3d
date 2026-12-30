@@ -58,6 +58,7 @@ export const PACKAGE_NAMES: ReadonlyMap<string, string> = new Map([
     ['unofficial-sqlite3', 'SQLite'],
     ['Vulkan', 'Vulkan'],
     ['VulkanMemoryAllocator', 'VulkanMemoryAllocator'],
+    ['ZLIB', 'zlib'],
 ]);
 
 /**

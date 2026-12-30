@@ -19,6 +19,7 @@ const PACKAGE_HEADERS: Array<[string, RegExp]> = [
     ['Freetype::Freetype', /^(ft2build\.h|freetype\/)/],
     ['PNG::PNG', /^png\.h$/],
     ['JPEG::JPEG', /^(jpeglib|jerror|jconfig|jmorecfg)\.h$/],
+    ['ZLIB::ZLIB', /^(zlib|zconf)\.h$/],
     ['Vulkan::Vulkan', /^vulkan\//],
     ['GPUOpen::VulkanMemoryAllocator', /^vk_mem_alloc/],
     ['spdlog::spdlog', /^(spdlog|fmt)\//],
