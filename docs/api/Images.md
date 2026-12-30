@@ -1,7 +1,8 @@
 # Images
 
 This page is for someone writing an app against the api. It covers `api/image`: the image
-type, reading, writing and comparing images, the texture atlas, and packing a sprite sheet.
+type, reading, writing and comparing images, the texture atlas, packing a sprite sheet, and tracing
+outlines.
 Terms are defined in the [glossary](README.md#glossary).
 
 `api/image` (`v3d::image`) reads, writes and compares images. It depends on libpng, libjpeg and
@@ -41,7 +42,7 @@ a height, a format and a channel type.
 
 | Operation | Channel types |
 |---|---|
-| `crop()`, `premultiply()`, `unpremultiply()`, `toColour()` | All |
+| `crop()`, `premultiply()`, `unpremultiply()`, `toColour()`, `outline::trace()` | All |
 | `toBytes()` | `Integer8` and `Integer16`. It gives null for any other |
 | `compare()` | `Integer8` and `Integer16`, both images the same. It gives a reason for any other |
 | The png reader and writer | `Integer8` and `Integer16` |
@@ -218,3 +219,45 @@ v3d::image::Unpacking cut = v3d::image::unpack(*packing.sheet, packing.placement
 - `unpack()` crops each placement out of the sheet. A placement that is empty or not wholly
   inside the sheet refuses the whole call, with a reason, and nothing is cut. Each sprite keeps
   the sheet's alpha mark.
+
+## Outlines
+
+`image::outline::trace()` ([api/image/outline/Trace.h](../../api/image/outline/Trace.h)) draws an
+outline around the painted parts of an image, with few enough points to make a mesh of.
+
+```cpp
+const auto outlines = v3d::image::outline::trace(image, {.tolerance = 3.0F, .padding = 2});
+if (!outlines) {
+    return v3d::type::fail(outlines.error().reason);
+}
+```
+
+Each outline is a `Polygon`: its corners in pixels from the image's top left corner, with y down.
+It runs anticlockwise as the picture is seen, and its last corner joins its first.
+
+`outline::Settings` has these fields:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `threshold` | 0 | A pixel is painted when its alpha is above this, from 0 to 1. |
+| `tolerance` | 2 | How far an outline may stand off from the paint and its padding, in pixels. It sets the detail: a larger one gives fewer points, and 0 follows the side of every pixel. |
+| `padding` | 1 | How many pixels the painted area is grown by first. Below 0 it is shrunk. |
+| `speck` | 16 | An island of fewer pixels than this is dropped. |
+
+- **With a padding of 0 or more, every painted pixel is wholly inside an outline**, other than those
+  of dropped specks. Taking points out only ever makes an outline larger.
+- **Each island has one outline.** Pixels that touch at a side or a corner are one island. Islands
+  whose padding meets are one as well, and so have one outline.
+- **Holes are filled**, together with any paint inside them.
+- **No outline crosses or touches itself or another.** The outlines of one image can therefore be
+  cut into triangles together.
+- **No outline leaves the image.** Padding is cut off at the image's sides, so paint that reaches a
+  side is outlined along it.
+- **Specks are counted before padding is added.** With a padding below 0 they are counted after the
+  islands have shrunk, which can break an island into several.
+- **A notch narrower than about twice the tolerance is filled**, however deep it is, since no part
+  of it is further than the tolerance from paint.
+- An image with nothing painted has no outlines, which is not a failure. An image with no alpha
+  channel is painted all over.
+- `trace()` fails when `threshold` or `tolerance` is out of range, or when the image is longer than
+  524288 pixels a side.

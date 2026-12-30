@@ -34,7 +34,7 @@ is `v3d::type::camera`. Seven libraries sit inside another library's directory: 
 | [`event`](../../api/event/) | Event types, key bindings, and the mapping from a key to a command. |
 | [`font`](../../api/font/) | Rasterizes a typeface with FreeType into a texture atlas and lays out text. |
 | [`grid`](../../api/grid/) | Tile boards: pathfinding, line of sight, terrain from a picture, and overlay geometry. |
-| [`image`](../../api/image/) | Image readers and writers for png, jpeg, tga and bmp, cropping, comparison, the texture atlas and sprite sheet packing. |
+| [`image`](../../api/image/) | Image readers and writers for png, jpeg, tga and bmp, cropping, comparison, the texture atlas, sprite sheet packing and tracing outlines. |
 | [`image_production`](../../api/image/production/) | Images in the formats production tools exchange, among them EXR, TIFF, HDR and PSD, read and written with the colour space each file states. It is the one api library that links OpenImageIO. See [ProductionImages.md](ProductionImages.md). |
 | [`input`](../../api/input/) | Keyboard and mouse devices, and the state of what is held and what changed this frame. |
 | [`interchange`](../../api/interchange/) | Scenes in no format's terms: nodes, polygon meshes, materials, cameras, lights, curves and keys. It opens every glTF file the api reads. See [Interchange.md](Interchange.md). |

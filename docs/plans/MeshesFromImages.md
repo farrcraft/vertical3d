@@ -76,7 +76,13 @@ padding.
 * The cases cover islands, holes, paint that touches the border, and an image with nothing painted.
 * With the padding at zero or more, no pixel above the threshold is left outside.
 
-**State: not started.**
+**State, 2026-12-30: done.** `outline::trace()` in `api/image/outline/` gives the outlines, as
+[Images.md](../api/Images.md#outlines) describes, and `api/image/tests/outline/TraceTest.cxx` checks
+it. For the steps that use it:
+
+* The detail is `Settings::tolerance`, in pixels, and a larger one gives fewer points.
+* The points are in pixels from the image's top left corner, with y down.
+* Islands whose padding meets have one outline, and padding is cut off at the image's sides.
 
 ### Step 3 — Triangles inside an outline
 

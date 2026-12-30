@@ -1,7 +1,7 @@
 # image
 
-Image readers and writers for png, jpeg, tga and bmp, cropping, comparison, the texture atlas
-and sprite sheet packing.
+Image readers and writers for png, jpeg, tga and bmp, cropping, comparison, the texture atlas,
+sprite sheet packing and tracing outlines.
 
 Its CMake target is `v3dlib_image`. A project outside the tree links it as `v3d::image`.
 

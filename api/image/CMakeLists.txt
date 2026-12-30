@@ -7,6 +7,10 @@ v3d_add_api_library(image
 	"reader/internal/Cursor.h"
 	"writer/internal/Destination.h" "writer/internal/Picture.h" "writer/internal/Reporting.h"
 	"writer/internal/TgaFooter.h" "writer/internal/TgaHeader.h"
+	"outline/Settings.h" "outline/Trace.h" "outline/Trace.cxx"
+	"outline/internal/Grid.h" "outline/internal/Grid.cxx" "outline/internal/Loop.h" "outline/internal/Mask.h" "outline/internal/Mask.cxx"
+	"outline/internal/Point.h" "outline/internal/Segment.h" "outline/internal/Segment.cxx" "outline/internal/Simplifier.h" "outline/internal/Simplifier.cxx"
+	"outline/internal/Triangle.h" "outline/internal/Walk.h" "outline/internal/Walk.cxx"
 )
 
 # PUBLIC: TextureAtlas.h and Pack.h name the log, and every read and encode returns a
@@ -16,7 +20,7 @@ target_link_libraries(v3dlib_image PUBLIC v3dlib_log v3dlib_type)
 # PRIVATE: Factory resolves paths through boost::filesystem in its source only.
 target_link_libraries(v3dlib_image PRIVATE Boost::filesystem)
 
-# glm is named by TextureAtlas.h.
+# glm is named by TextureAtlas.h and outline/Trace.h.
 target_link_libraries(v3dlib_image PUBLIC glm::glm)
 
 # PRIVATE: the codecs are reached only from reader/ and writer/. format/JpegError.h includes
