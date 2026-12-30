@@ -40,6 +40,7 @@ export const COMMIT_GATES = [
     'librarytable.ts',
     'readmes.ts',
     'summary.ts',
+    'links.ts',
     'adr.ts',
     'filelocal.ts',
     'filelength.ts',

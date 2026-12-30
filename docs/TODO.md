@@ -29,11 +29,6 @@ with OSL has run on a Mac.
 [] **`ports/hiprt` leaves an empty directory on a release-only triplet.** vcpkg warns of
 `debug/lib` and installs the port. Remove the directory in `portfile.cmake`.
 
-[] **No gate finds a broken link between documents.** Closing a plan moved two files and left ten
-links to their old places, and three links to headings that had been renamed were older. The gates
-and `docs.ts` passed them all. Have a gate check that the file and the heading of each relative link
-exist, outside the `completed/` directories.
-
 ## Tests
 
 [Testing.md](contributing/Testing.md) describes what the suites cover.

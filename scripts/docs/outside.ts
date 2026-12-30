@@ -9,7 +9,7 @@
  *
  * mdBook runs this with "supports <renderer>" first, then with [context, book] as JSON on
  * standard input. The book with its chapters rewritten goes to standard output. Links inside code
- * spans and fenced blocks are left as they are.
+ * spans, fenced blocks and HTML comments are left as they are.
  */
 
 import { existsSync, statSync } from 'node:fs';
@@ -18,6 +18,7 @@ import process from 'node:process';
 import { text } from 'node:stream/consumers';
 
 import { shouldRun } from '../lib/entry.ts';
+import { destination, links } from '../lib/markdown.ts';
 import { ROOT } from '../lib/tree.ts';
 
 /** What the rewrite needs to know about the repository. Paths are relative to its root. */
@@ -39,13 +40,14 @@ export interface Broken {
 
 /** The target a link should have on the site, or null when it names nothing. */
 export function siteTarget(page: string, target: string, site: Site): string | null {
-    if (/^[a-z][a-z0-9+.-]*:/i.test(target) || target.startsWith('#') || target === '') {
+    const to = destination(`docs/${page}`, target);
+    if (to === null || target.startsWith('#') || target === '') {
         return target;
     }
     const hash = target.indexOf('#');
     const file = hash < 0 ? target : target.slice(0, hash);
     const anchor = hash < 0 ? '' : target.slice(hash);
-    const repoPath = path.posix.normalize(path.posix.join('docs', path.posix.dirname(page), file)).replace(/\/$/, '');
+    const repoPath = to.file;
     const kind = site.kind(repoPath);
     if (kind === null) {
         return null;
@@ -64,42 +66,18 @@ export function siteTarget(page: string, target: string, site: Site): string | n
 
 /** A page's Markdown, each link given its site target. A link that names nothing goes in broken. */
 export function rewrite(page: string, content: string, site: Site, broken: Broken[]): string {
-    let fence: string | null = null;
-    return content
-        .split('\n')
-        .map((line) => {
-            const opener = /^\s*(`{3,}|~{3,})/.exec(line);
-            if (opener !== null) {
-                const mark = opener[1] ?? '';
-                if (fence === null) {
-                    fence = mark;
-                } else if (mark.startsWith(fence)) {
-                    fence = null;
-                }
-                return line;
-            }
-            if (fence !== null) {
-                return line;
-            }
-            // the odd parts of the split are code spans, which hold no links
-            return line
-                .split(/(`[^`]*`)/)
-                .map((part, index) => {
-                    if (index % 2 === 1) {
-                        return part;
-                    }
-                    return part.replace(/\]\(([^)\s]+)\)/g, (whole, target: string) => {
-                        const resolved = siteTarget(page, target, site);
-                        if (resolved === null) {
-                            broken.push({ page, target });
-                            return whole;
-                        }
-                        return `](${resolved})`;
-                    });
-                })
-                .join('');
-        })
-        .join('\n');
+    let result = '';
+    let end = 0;
+    for (const { target, start } of links(content)) {
+        const resolved = siteTarget(page, target, site);
+        if (resolved === null) {
+            broken.push({ page, target });
+            continue;
+        }
+        result += content.slice(end, start) + resolved;
+        end = start + target.length;
+    }
+    return result + content.slice(end);
 }
 
 /** A chapter as mdBook's JSON gives it, with the fields this reads and writes. */

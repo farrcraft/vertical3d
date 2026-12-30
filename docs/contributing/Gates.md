@@ -20,8 +20,9 @@ document for its subject, which the table links to.
 |---|---|---|---|
 | `linkrule.ts` | Each app, app library and suite links what it includes, at the right visibility | The tree | [Build.md](Build.md#linking-rules) |
 | `librarytable.ts` | The table of libraries has one row for each library in the manifest, in order, and the table of dependencies one row for each, naming what the manifest lists, below the rows of what it links | The tree | [Build.md](Build.md#the-manifest-is-checked-on-every-configure) |
-| `readmes.ts` | Each component has a README with a heading and links that resolve, and a library's README describes it as the table does | The tree | [Conventions.md](Conventions.md#readmes) |
+| `readmes.ts` | Each component has a README with a heading, and a library's README describes it as the table does | The tree | [Conventions.md](Conventions.md#readmes) |
 | `summary.ts` | `docs/SUMMARY.md` lists each page under `docs/` once, and none of the project record | The tree | [Conventions.md](Conventions.md#the-documentation-site) |
+| `links.ts` | Each relative link in a Markdown file names a file and a heading that exist, outside the frozen records | The tree | [Conventions.md](Conventions.md#links) |
 | `adr.ts` | Each decision record is in its area's folder, numbered, tagged and linked both ways, and the indexes made from the records are current. `--write` writes the indexes | The tree | [adr/README.md](../adr/README.md#how-the-records-are-kept) |
 | `filelocal.ts` | What a source file keeps to itself, and one class per header | The tree | [Conventions.md](Conventions.md#what-a-source-file-keeps-to-itself), [Conventions.md](Conventions.md#one-class-per-header) |
 | `filelength.ts` | No C++ or TypeScript file is over 1000 lines | The tree | [Conventions.md](Conventions.md#size) |
@@ -186,6 +187,7 @@ The gates support one environment:
 | `scripts/lib/diff.ts` | The lines a change adds |
 | `scripts/lib/tree.ts` | The repository root, and which paths are third-party, generated or tests |
 | `scripts/lib/lexer.ts` | The C++ lexer: the code, comments and literals of a C++ file |
+| `scripts/lib/markdown.ts` | The links and the anchors of a Markdown file, for `links.ts` and the documentation site |
 | `scripts/lib/script.ts` | The comments and literals of a TypeScript file |
 | `scripts/lib/entry.ts` | Whether a gate runs, and the version of Node it needs |
 | `scripts/tests/` | One test file for each gate and for each module of `lib/`, in a directory by what it tests: `lib/` for the modules of `lib/` and `gates.test.ts`, `docs/` for the documentation site and its pictures, `tree/` for the gates that read the tree, and `changes/` for those that read a change. The tests of the scripts that are neither, such as `precommit.ts`, are at the top. |

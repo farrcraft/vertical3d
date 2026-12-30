@@ -81,7 +81,7 @@ jobs:
     - name: Library table
       if: ${{ !cancelled() }}
       run: node scripts/librarytable.ts
-    # every component has a README with working links, and a library's README describes it as
+    # every component has a README, and a library's README describes it as
     # the table of libraries does
     - name: READMEs
       if: ${{ !cancelled() }}
@@ -90,6 +90,10 @@ jobs:
     - name: Site summary
       if: ${{ !cancelled() }}
       run: node scripts/summary.ts
+    # each relative link in a Markdown file names a file and a heading that exist
+    - name: Links
+      if: ${{ !cancelled() }}
+      run: node scripts/links.ts
     # each decision record is filed in its area's folder, tagged and linked both ways, and the
     # indexes made from the records are up to date
     - name: Decision records

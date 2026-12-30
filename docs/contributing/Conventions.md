@@ -404,8 +404,28 @@ An api library's README starts with the library's description from the table in
 the README's own directory. It then names the library's CMake target and links its documents.
 When a library's description changes, change it in both places.
 
-`scripts/readmes.ts` checks that each component has a README, that its links resolve, and that a
-library's README starts with the table's description.
+`scripts/readmes.ts` checks that each component has a README, and that a library's README starts
+with the table's description.
+
+### Links
+
+A link to a file in the repository is relative to the document it is in. It names a file or a
+directory that git does not ignore, in the same case. The part after a `#` is the anchor of a
+heading:
+
+- The anchor is the heading in lower case, without its punctuation, and with a hyphen for each
+  space. `## The "tick" and the step` has the anchor `the-tick-and-the-step`.
+- When two headings of a document have the same text, the second anchor ends in `-1` and the third
+  in `-2`.
+- A link to a directory can name a heading of the directory's README.
+
+A change that moves a document or renames a heading also changes the links to it. The documents
+under a `completed/` directory are frozen, so their own links are left as they are. A link from any
+other document into one of them has to be good.
+
+`scripts/links.ts` checks these rules in every Markdown file outside the `completed/` directories.
+It reads inline links, images and links by reference, and leaves out code. It does not check a web
+address.
 
 ### The documentation site
 
@@ -422,7 +442,7 @@ script fetches mdBook at a pinned version and checks it against a pinned SHA-256
 - **A document is written for GitHub, and the site follows it.** Links stay relative. On the
   site, a link to a file outside `docs/`, or to a document of the project record, goes to that
   file on GitHub. A link to a directory goes to its README.
-- **A link that names nothing stops the build.** Anchors are not checked.
+- **A link to a file that does not exist stops the build.** `scripts/links.ts` checks the anchors.
 - **The API reference is built from the public headers**, by Doxygen at a pinned version, into
   `reference/` in the site. A header under `internal/` or `tests/` is left out.
   [scripts/docs/Doxyfile](../../scripts/docs/Doxyfile) holds its settings. A document links the
