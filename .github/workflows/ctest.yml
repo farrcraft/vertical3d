@@ -183,7 +183,7 @@ jobs:
             timeout: 120
           - preset: ci-release
             part: build
-            timeout: 90
+            timeout: 120
           - preset: ci
             part: beside
             timeout: 90
