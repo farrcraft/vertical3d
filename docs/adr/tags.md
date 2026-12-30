@@ -179,6 +179,7 @@ reported, so the table lists only tags in use.
 | [0310](project/0310-ci-macos-builds-on-the-standard-runner-renders-on-lavapipe.md) | CI: macOS builds on the standard runner, renders on lavapipe |
 | [0324](scene/0324-images-production-formats-through-openimageio-colour-apart.md) | Images: production formats through OpenImageIO, colour apart |
 | [0326](scene/0326-interchange-files-carry-the-editors-openpbr-materials.md) | Interchange: files carry the editor's OpenPBR materials |
+| [0358](editor/0358-editor-cdt-triangulates-a-figures-mesh.md) | Editor: CDT triangulates a figure's mesh |
 
 ### camera
 
@@ -338,6 +339,7 @@ reported, so the table lists only tags in use.
 | [0355](editor/0355-editor-each-layer-is-kept-as-a-png-of-the-project.md) | Editor: each layer is kept as a PNG of the project |
 | [0356](editor/0356-editor-layers-match-by-id-name-then-pixels.md) | Editor: layers match by id, name, then pixels |
 | [0357](editor/0357-editor-a-layers-frame-only-grows.md) | Editor: a layer's frame only grows |
+| [0358](editor/0358-editor-cdt-triangulates-a-figures-mesh.md) | Editor: CDT triangulates a figure's mesh |
 
 ### files
 

@@ -53,7 +53,7 @@ The numbers begin with CO, because M and a number names a milestone of
 |---|---|---|---|---|
 | CO1 | [Rigs in the editor's scene](completed/co01-RigsInTheScene.md), done by [CutOutRigs](../plans/completed/CutOutRigs.md) | 2D joints, slots, attachments, skins and a draw order in the scene, the views, the panels, glTF, and moya's renders | Nothing | [M7](completed/m07-JointsAndSkins.md)'s joints and weights |
 | CO2 | [Images in](cutout/co02-ImagesIn.md), started by [ImagesIn](../plans/ImagesIn.md) | A layered image read into a figure's parts, and read again after it is painted | Which layered formats | CO1 |
-| CO3 | [Meshes from images](cutout/co03-MeshesFromImages.md) | Outlines traced from an image, triangles inside them, and meshes edited in the views | Nothing | CO1 |
+| CO3 | [Meshes from images](cutout/co03-MeshesFromImages.md), started by [MeshesFromImages](../plans/MeshesFromImages.md) | Outlines traced from an image, triangles inside them, and meshes edited in the views | Nothing | CO1 |
 | CO4 | [Weights](cutout/co04-Weights.md) | Automatic weights and the weight brush on a figure's mesh, and meshes welded where they meet | Nothing | CO3, and M7's weight painting |
 | CO5 | [Keys a rig needs](cutout/co05-KeysARigNeeds.md) | Keys for attachments, colours, the draw order, deforms, sequences and events, a dopesheet, and onion skin | How a curve holds a value that is not a number | CO1, and CO3 for deforms |
 | CO6 | [Constraints, live](cutout/co06-ConstraintsLive.md) | IK, transform, mapping, path, physics and slider constraints, solved as a rig plays | Nothing | CO1, and [M8](production/m08-ConstraintsIkAndClips.md)'s constraint tools |
