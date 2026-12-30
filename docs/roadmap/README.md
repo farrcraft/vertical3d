@@ -52,6 +52,7 @@ all of these, and what 1.0.0 needs.
 
 | Roadmap | What it covered | Done by |
 |---|---|---|
+| [co01-RigsInTheScene.md](completed/co01-RigsInTheScene.md) | Milestone 1 of [CutOutAuthoring.md](CutOutAuthoring.md): cut-out figures in the editor's scene, built from images, posed and keyed, drawn as the engine draws them, rendered by moya, and read from and written to glTF | [CutOutRigs](../plans/completed/CutOutRigs.md), 2026-12-29 |
 | [m06-EvaluationAndDeformers.md](completed/m06-EvaluationAndDeformers.md) | Milestone 6 of [ProductionSuite.md](ProductionSuite.md): an evaluator that computes one item from others, a stack of deformers on each mesh, blend shapes, a lattice and a wrap, and deformed meshes in every view, render and export | [EvaluationAndDeformers](../plans/completed/EvaluationAndDeformers.md), 2026-12-29 |
 | [m02-Materials.md](completed/m02-Materials.md) | Milestone 2 of [ProductionSuite.md](ProductionSuite.md): OpenPBR materials on items and faces, edited in the Shading workspace, read from texture sets, rendered by moya, and carried through glTF and USD | [Materials](../plans/completed/Materials.md), 2026-12-23 |
 | [m01-MeshAttributesAndExport.md](completed/m01-MeshAttributesAndExport.md) | Milestone 1 of [ProductionSuite.md](ProductionSuite.md): UVs, normals, colours and creases on a mesh, kept by every operation, saved, imported and rendered, and the editor's scene exported as glTF and USD | [MeshAttributesAndExport](../plans/completed/MeshAttributesAndExport.md), 2026-12-20 |

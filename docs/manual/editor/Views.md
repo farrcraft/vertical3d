@@ -46,7 +46,7 @@ camera the view shows.
 The world is right-handed with Y up, as glTF, USD and Maya are. Front looks from +Z with X to the
 right, Right looks from +X, and Top looks down from +Y with X to the right and -Z up the view.
 
-**View > Camera > Face Figure** looks straight at a [cut-out figure](Scene.md#build-a-cut-out-figure),
+**View > Camera > Face Figure** looks straight at a [cut-out figure](CutOutFigures.md),
 wherever it faces. It is the selected one, or the only one in the scene.
 
 To switch a view between orthographic and perspective, press P, or choose

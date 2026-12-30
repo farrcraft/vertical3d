@@ -60,7 +60,7 @@ Move the cursor over an area and press a key to show that editor there:
 | Shift+F11 | Render View |
 | Shift+F12 | Timeline |
 
-The pattern graph has no key. Choose it from the menu in the area's header.
+The draw order and the pattern graph have no key. Choose either from the menu in the area's header.
 
 ## Resize areas
 

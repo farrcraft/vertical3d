@@ -4,7 +4,7 @@ Milestone 1 of the [cut-out authoring roadmap](../CutOutAuthoring.md). The edito
 rig as `api/animation` plays it: 2D joints, slots, attachments, skins and a draw order. An artist
 builds one from images, poses it and keys its joints.
 
-- **Plan**: [CutOutRigs](../../plans/CutOutRigs.md).
+- **Plan**: [CutOutRigs](../../plans/completed/CutOutRigs.md), done on 2026-12-29.
 - **Gated by**: nothing. What a rig is in the editor is decided.
 - **Needs**: the joints and weights of [M7](../production/m07-JointsAndSkins.md).
 - **Leads to**: every other milestone of this roadmap.
@@ -21,20 +21,20 @@ builds one from images, poses it and keys its joints.
   it through the engine, and a click on a part selects its joint.
 - **The panels show a figure.** The outliner lists its joints, slots and attachments, the properties
   editor edits them, and a draw order view reorders its slots.
-- **`api/interchange` reads and writes rigs** in glTF, with the engine's `V3D_rig` extension, as
-  [Interchange.md](../../api/Interchange.md#rigs-in-gltf) describes. The editor's import and
-  export do not use it yet.
-- **moya has what a figure needs**: parts drawn in a set order, blend modes, and surfaces that
-  show their light without lighting the scene.
-
-[The plan's steps](../../plans/CutOutRigs.md#the-steps) say which of the rest is done.
+- **A rig goes in and out as glTF**, with the engine's `V3D_rig` extension, as
+  [Interchange.md](../../api/Interchange.md#rigs-in-gltf) describes. The editor's import makes a
+  figure of each rig, with one of its clips. Its export writes each figure as a rig, with one clip
+  of its joints' keys. A figure made in Blender reads in, and goes out to Blender again.
+- **moya renders a figure** in the render view, in a batch and from the RIB and USD exports. Its
+  parts are in the order the views draw them, whatever their blend modes, and it stands among the
+  scene's 3D items. [editor/Rendering.md](../../editor/Rendering.md) describes it.
+- **An example script makes a figure from images**, with every part this milestone asks for:
+  `vertical3d/data/scripts/examples/lamplighter.ts`.
 
 ## What it needs
 
-- **Rigs read into the editor and exported from it**, so one made in Blender reads in and every
-  rig writes out.
-- **Figures in moya's renders**, interactive and batch, and in the RIB and USD exports, with their
-  parts in their draw order.
+Nothing. The keys, constraints, tracing, painting and atlases a figure still lacks are the work of
+the milestones after this one.
 
 ## Decisions
 
@@ -45,7 +45,7 @@ builds one from images, poses it and keys its joints.
   [ADR-0334](../../adr/editor/0334-editor-a-joint-is-keyed-from-its-rest-each-skin-keeps-its-bind.md).
   The setup pose is the rest each joint holds.
 
-[The plan](../../plans/CutOutRigs.md#decisions) lists the records it adds.
+[The plan](../../plans/completed/CutOutRigs.md#decisions) lists the records it added.
 
 ## Done when
 

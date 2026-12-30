@@ -180,6 +180,7 @@ changes nothing in the project.
   many deformers were baked, and the log lists them. A wrap that has to be bound again is left out,
   and the log says so.
 - **RIB** is the scene format moya reads. A file of the same name ending in `.mtlx`, beside it,
-  holds the materials when a mesh wears one. The file renders the current frame, as a render
-  would, with the same render settings, from the selected camera, else from the view. Rendering it
-  with moya writes a `.png` of the same name beside it. The editor cannot read a RIB file back.
+  holds the materials when a mesh wears one or a figure is shown. The file renders the current
+  frame, as a render would, with the same render settings, from the selected camera, else from the
+  view. Rendering it with moya writes a `.png` of the same name beside it. The editor cannot read a
+  RIB file back.

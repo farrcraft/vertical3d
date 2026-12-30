@@ -310,6 +310,37 @@ AttributeEnd
 
 In USD, put `int primvars:moya:lightless = 1` on the geometry.
 
+### Layers that lie in one plane
+
+A character painted as separate parts is a stack of flat sheets with no distance between them, so
+nothing says which is in front. Give each sheet the number of its figure and its own place in the
+stack:
+
+```
+AttributeBegin
+Attribute "moya" "int figure" [1] "int order" [0]
+Color [0.1 0.4 0.4]
+Polygon "P" [-1 -1 0  1 -1 0  1 1 0  -1 1 0]
+AttributeEnd
+AttributeBegin
+Attribute "moya" "int figure" [1] "int order" [1]
+Color [0.9 0.7 0.5]
+Polygon "P" [-0.4 -0.4 0  0.4 -0.4 0  0.4 0.4 0  -0.4 0.4 0]
+AttributeEnd
+```
+
+- **The highest `order` is in front**, from either side of the plane. Here the small square covers
+  the middle of the large one.
+- **`figure` keeps the stacks of a scene apart.** Use any whole number but 0, and another for each
+  character. An object of no figure covers a layer, or is covered, by its distance.
+- **The layers of a figure cast no shadow on each other.** The figure casts one on the rest of the
+  scene.
+- **A layer can be cut out, [blended](#a-surface-that-glows-or-tints) or
+  [shown in its own colours](#a-surface-that-shows-its-own-colours).** What it lets through is the
+  layer below it.
+
+In USD, put `int primvars:moya:figure = 1` and `int primvars:moya:order = 0` on the geometry.
+
 ### An OSL shader in a network
 
 A `Pattern` or a `Bxdf` can name a shader written in Open Shading Language in place of a MaterialX

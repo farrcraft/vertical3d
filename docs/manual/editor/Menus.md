@@ -24,6 +24,7 @@ This is the cube icon at the left end of the menu bar. The bar shows the icon an
 | Item | Key | What it does |
 |---|---|---|
 | Search Commands | F3 | Opens the command search. [Commands.md](Commands.md#search-for-a-command) |
+| About Vertical\|3D | | Shows the editor's version, which a bug report should name |
 | Quit | Escape | Closes the editor. Asks first if the project has unsaved changes |
 
 ### File
@@ -78,7 +79,8 @@ joint is selected instead of the figure. One undo removes what was made.
 | Figure Images | | Asks for image files, and shows each on the selected joint of a figure |
 | Group | | Puts the selected items under a new group |
 
-[Modelling.md](Modelling.md#add-a-primitive) and [Scene.md](Scene.md) describe them.
+[Modelling.md](Modelling.md#add-a-primitive), [Scene.md](Scene.md) and
+[CutOutFigures.md](CutOutFigures.md) describe them.
 
 ### Select
 
@@ -179,7 +181,7 @@ its weights stay.
 The Figure Slot and Figure Mesh items act on the chosen slot, or on the only one on the selected
 joint. Click a part in a view, or a slot in the outliner, to choose it. With several slots chosen,
 the items that change the draw order move all of them. The Figure Skin items act on the figure the
-selection is in.
+selection is in. [CutOutFigures.md](CutOutFigures.md) describes all of these.
 
 [Deformers.md](Deformers.md) describes the Add Deformer, Blend Shape, Lattice and Wrap items.
 
@@ -199,6 +201,7 @@ Every item acts on one view, and each view keeps its own settings.
 | Camera > Front, Back, Left, Right, Top, Bottom, Perspective | | Shows that fixed view |
 | Camera > Face Figure | | Looks straight at the selected cut-out figure, or the only one |
 | Camera > Orthographic | P | Switches the view between orthographic and perspective |
+| Camera > Lock Camera to View | | Has a view that looks through a scene camera move that camera |
 | Shading > Flat, Smooth, Rendered | | Lights each face evenly, shades each mesh as it is shaded, or shows moya's render |
 | Shading > Front Facing > Points, Lines, Fill | | Draws the outward side of faces as corners, edges, or filled |
 | Shading > Back Facing > Points, Lines, Fill | | Draws the inward side of faces as corners, edges, or filled |
@@ -265,7 +268,6 @@ The key items use the keys of the selected items, or of every item when nothing 
 | Item | Key | What it does |
 |---|---|---|
 | Search Commands | F3 | Opens the command search |
-| About Vertical\|3D | | Shows the editor's version, which a bug report should name |
 
 ## The tool shelf
 
@@ -276,6 +278,7 @@ rests on it. A rule sets the manipulators apart from the modelling operations un
 |---|---|
 | Select, Move, Rotate, Scale | The Modify menu's items of those names. The one in use is checked |
 | Draw Joints | Create > Draw Joints. It is checked while the tool is on |
+| Paint Weights | Modify > Paint Weights > Brush. It is checked while the brush is on |
 | Extrude Face, Inset Face, Split Face, Split Edge, Merge Vertices | The Modify menu's items of those names |
 
 ## An area's header

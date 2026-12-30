@@ -18,6 +18,9 @@ graph editor and the console as tabs. Click its tab at the top of the window to 
 | Mesh | The Weight of each blend shape |
 | Lattice | How far each point is moved, along X, Y and Z |
 
+For a [cut-out figure](CutOutFigures.md#pose-and-key-the-figure), only its own place and its joints
+are keyed. The images its slots show and its draw order are not.
+
 A rotation is keyed as three angles in degrees, turned about X, then Y, then Z, unless you
 choose another order for the item.
 

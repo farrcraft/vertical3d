@@ -217,14 +217,16 @@ its settings prim, its geometry, its materials and its lights.
   ambient light is hidden. One that names no such parameter changes nothing, and the log says so.
 - **A geometry prim's constant primvars in the `moya:` namespace set moya's parameters** that
   UsdGeom has no term for. `int primvars:moya:priority = 1` gives a liquid priority over the glass
-  that holds it. `int primvars:moya:caster = 1` marks a glass whose caustics `int moya:mnee = 1`
-  on the settings prim finds. `string primvars:moya:profile = "flat"` makes curves ribbons that
-  face the camera, as RIB's are unless they ask to be round, where USD's curves without normals
-  are tubes. `int primvars:moya:lightless = 1` shows what a prim emits without lighting the scene,
-  as [Materials.md](Materials.md#a-surface-that-shows-its-own-colours) describes. A primvar sets
-  its instance's parameter when an instance has one, such as `camera`, `shadow` or `indirect`, and
-  otherwise its geometry's. One that names no such parameter, or one the prim's transform,
-  material or shape gives, changes nothing, and the log says so.
+  that holds it. `int primvars:moya:caster = 1` marks a glass whose caustics `int moya:mnee = 1` on
+  the settings prim finds. `string primvars:moya:profile = "flat"` makes curves ribbons that face
+  the camera, as RIB's are unless they ask to be round, where USD's curves without normals are
+  tubes. `int primvars:moya:lightless = 1` shows what a prim emits without lighting the scene, as
+  [Materials.md](Materials.md#a-surface-that-shows-its-own-colours) describes.
+  `int primvars:moya:figure = 1` and `int primvars:moya:order = 3` make a prim a layer of a figure,
+  as [Materials.md](Materials.md#layers-that-lie-in-one-plane) describes. A primvar sets its
+  instance's parameter when an instance has one, such as `camera`, `shadow` or `indirect`, and
+  otherwise its geometry's. One that names no such parameter, or one the prim's transform, material
+  or shape gives, changes nothing, and the log says so.
 - **A surface shader's `bool inputs:moya:blend = 1`** makes its material a blend mode, as
   [Materials.md](Materials.md#a-surface-that-glows-or-tints) describes.
 - **A volume reads its OpenVDB fields**, each `field:` relationship naming an `OpenVDBAsset` by

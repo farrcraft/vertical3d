@@ -1,8 +1,8 @@
 # Cut-Out Rigs — 2D Figures in the Editor's Scene
 
 Drafted 2026-12-24 against `9db517640`. This plan takes up
-[CO1](../roadmap/cutout/co01-RigsInTheScene.md), the first milestone of the
-[cut-out authoring roadmap](../roadmap/CutOutAuthoring.md). A name such as CO5 is a milestone of
+[CO1](../../roadmap/completed/co01-RigsInTheScene.md), the first milestone of the
+[cut-out authoring roadmap](../../roadmap/CutOutAuthoring.md). A name such as CO5 is a milestone of
 it. When it closes, the editor's scene holds a cut-out rig: 2D joints, slots, attachments,
 skins and a draw order. An artist builds one from images, poses it and keys its joints. The views
 draw it with the engine's own code, so it looks as a game will show it. A rig made in Blender reads
@@ -15,20 +15,20 @@ mesh, skin, panel or file. [What blocks what](#what-blocks-what) shows the short
 
 The plan starts from these accepted records:
 
-* [ADR-0332](../adr/editor/0332-editor-rigs-are-scene-items-translated-for-the-engine.md): a joint
+* [ADR-0332](../../adr/editor/0332-editor-rigs-are-scene-items-translated-for-the-engine.md): a joint
   is an item, 3D or 2D. Slots, attachments and skins are records with ids of their own. The editor
   translates them into the engine's rig, which its preview, its constraints and its glTF export
   use, and back again on import.
-* [ADR-0334](../adr/editor/0334-editor-a-joint-is-keyed-from-its-rest-each-skin-keeps-its-bind.md):
+* [ADR-0334](../../adr/editor/0334-editor-a-joint-is-keyed-from-its-rest-each-skin-keeps-its-bind.md):
   a joint holds a rest, and its values and keys are measured from it. The setup pose of a figure
   is the rest of its joints. Each skinned mesh keeps its own bind.
-* [ADR-0335](../adr/editor/0335-editor-weights-are-an-attribute-listing-each-points-groups.md):
+* [ADR-0335](../../adr/editor/0335-editor-weights-are-an-attribute-listing-each-points-groups.md):
   weights are one point attribute that lists each point's groups.
-* [ADR-0313](../adr/scene/0313-animation-cut-out-rigs-are-gltf-with-an-engine-extension.md): what a
+* [ADR-0313](../../adr/scene/0313-animation-cut-out-rigs-are-gltf-with-an-engine-extension.md): what a
   rig holds, and its form in glTF.
 
 What a 2D joint is was settled by [step 1 of
-JointsAndSkins](JointsAndSkins.md#step-1--the-record-rest-and-bind-poses). It is a kind of item of
+JointsAndSkins](../JointsAndSkins.md#step-1--the-record-rest-and-bind-poses). It is a kind of item of
 its own, and shares `item::Bone` with the 3D joint. Its numbers are x and y translation, one angle,
 x and y scale and x and y shear, with a choice of what it inherits. Its bone runs along +x.
 
@@ -38,9 +38,9 @@ x and y scale and x and y shear, with a choice of what it inherits. Its bone run
 
 * **Figure**: one cut-out rig in a scene, with its joints, slots, attachments and skins.
 * **Slot, attachment, region, skin, draw order**: as
-  [Animation.md](../api/Animation.md#cut-out-rigs) describes them. A skin here is a set of
+  [Animation.md](../../api/Animation.md#cut-out-rigs) describes them. A skin here is a set of
   attachments. The deformer that moves a mesh with its joints is the skin of
-  [JointsAndSkins](JointsAndSkins.md), and this plan calls it the skin deformer.
+  [JointsAndSkins](../JointsAndSkins.md), and this plan calls it the skin deformer.
 * **Figure's space**: the plane the figure lies in, with x right and y up.
 * **Setup pose**: the figure with every joint at its rest and every slot showing its first choice.
 * **Translation**: the engine's `animation::rig::Rig` and `Pose` made from the editor's records.
@@ -209,8 +209,8 @@ All seven are accepted. Each record's step holds what its research found.
 | [19b](#step-19--figures-rendered) | Figures in RIB and the batch | `src/render` | 0342 | done |
 | [20a](#step-20--figures-in-usd) | Figures written to USD | `src/scene/exchange`, `api/interchange/usd` | 0333, 0342 | done |
 | [20b](#step-20--figures-in-usd) | The stage rendered through Hydra | `moya/hydra` | 0342 | done |
-| [21](#step-21--the-sections-checks) | The section's checks | `tests`, `data/scripts/examples` | — | open |
-| [22](#step-22--the-documents) | The documents | `docs` | — | open |
+| [21](#step-21--the-sections-checks) | The section's checks | `tests`, `data/scripts/examples` | — | done |
+| [22](#step-22--the-documents) | The documents | `docs` | — | done |
 
 Paths without a root are under `vertical3d/`.
 
@@ -261,18 +261,18 @@ Paths without a root are under `vertical3d/`.
 * **Steps 19a, 19b and 20a need 17 and all of 18.** Step 19b follows 19a, which it is compared
   with. Step 20a also needs 7c, 8 and 15. Step 20b needs 20a.
 
-**Steps of [JointsAndSkins](JointsAndSkins.md) this plan needs:**
+**Steps of [JointsAndSkins](../JointsAndSkins.md) this plan needs:**
 
 | Here | Needs there | For |
 |---|---|---|
-| [3b](#step-3--the-2d-joint) | [3b](JointsAndSkins.md#step-3--joints-as-items) | The shape of a bone, its picking, and a manipulator that writes a placement measured from a rest |
-| [7b](#step-7--mesh-attachments) | [5](JointsAndSkins.md#step-5--weight-groups-in-the-document) | Weight groups saved with a geometry, where record 0340 has a mesh attachment use one |
-| [12](#step-12--rigs-read-from-gltf), [14](#step-14--rigs-written-as-gltf) | [10](JointsAndSkins.md#step-10--skins-in-the-neutral-scene-and-gltf) | A weighted attachment is a standard glTF skin |
-| [13](#step-13--rigs-read-into-the-editor) | [12](JointsAndSkins.md#step-12--skins-read-into-the-editor) | Influences of a file made into named groups |
-| [20a](#step-20--figures-in-usd) | [11](JointsAndSkins.md#step-11--usdskel), [13](JointsAndSkins.md#step-13--skins-exported) | A weighted attachment written as a skin where USD can hold it |
-| [20b](#step-20--figures-in-usd) | [15](JointsAndSkins.md#step-15--hdmoya-reads-usdskel) | That skin rendered through Hydra |
+| [3b](#step-3--the-2d-joint) | [3b](../JointsAndSkins.md#step-3--joints-as-items) | The shape of a bone, its picking, and a manipulator that writes a placement measured from a rest |
+| [7b](#step-7--mesh-attachments) | [5](../JointsAndSkins.md#step-5--weight-groups-in-the-document) | Weight groups saved with a geometry, where record 0340 has a mesh attachment use one |
+| [12](#step-12--rigs-read-from-gltf), [14](#step-14--rigs-written-as-gltf) | [10](../JointsAndSkins.md#step-10--skins-in-the-neutral-scene-and-gltf) | A weighted attachment is a standard glTF skin |
+| [13](#step-13--rigs-read-into-the-editor) | [12](../JointsAndSkins.md#step-12--skins-read-into-the-editor) | Influences of a file made into named groups |
+| [20a](#step-20--figures-in-usd) | [11](../JointsAndSkins.md#step-11--usdskel), [13](../JointsAndSkins.md#step-13--skins-exported) | A weighted attachment written as a skin where USD can hold it |
+| [20b](#step-20--figures-in-usd) | [15](../JointsAndSkins.md#step-15--hdmoya-reads-usdskel) | That skin rendered through Hydra |
 
-**What this plan opens.** In [Cut-Out Authoring](../roadmap/CutOutAuthoring.md#the-milestones), CO2,
+**What this plan opens.** In [Cut-Out Authoring](../../roadmap/CutOutAuthoring.md#the-milestones), CO2,
 images in, can start after step 4b. CO3, meshes from images, can start after 7b, and CO4, weights,
 needs CO3. CO5, keys a rig needs, can start after step 8. CO6 needs step 5a and M8, and CO8 needs
 step 15.
@@ -282,7 +282,7 @@ step 15.
 * **The build and the gates.** Everything compiles at `/W4 /WX`, and cpplint, `/analyze`,
   clang-tidy and every review gate stay clean. Each step builds the objects of the files it
   changes in the `verify` tree, and the whole tree is analysed before the branch is pushed, as
-  [Linting.md](../contributing/Linting.md#analysing-a-change) has it.
+  [Linting.md](../../contributing/Linting.md#analysing-a-change) has it.
 * **The suites.** `v3dtest_vertical3d` and `v3dtest_vertical3d_device` pass for a step in the
   editor. A step in `api/animation`, `api/asset` or `api/interchange` runs that library's suites.
   A step in `src/render`, `moya/libmoya` or `moya/hydra` runs moya's suites.
@@ -309,8 +309,8 @@ step 15.
 
 ### JointsAndSkins and EvaluationAndDeformers
 
-[JointsAndSkins](JointsAndSkins.md) and
-[EvaluationAndDeformers](completed/EvaluationAndDeformers.md) run beside this plan. The three change
+[JointsAndSkins](../JointsAndSkins.md) and
+[EvaluationAndDeformers](EvaluationAndDeformers.md) run beside this plan. The three change
 these files, so no two steps in one row run at once:
 
 | Files | Here | JointsAndSkins | EvaluationAndDeformers |
@@ -345,13 +345,13 @@ also writes its own section of `docs/editor/`, and names the section in its stat
 
 ### The rest
 
-* **[MacosHomebrew](MacosHomebrew.md)** changes the editor's render process and controller in its
+* **[MacosHomebrew](../MacosHomebrew.md)** changes the editor's render process and controller in its
   steps 8 and 11, and `api` in step 6. Steps 3a, 4b, 5b, 6 and 19 here do not run beside
   those. Its step 7 changes moya's CPU device, and step 18 here does not run beside it.
-* **[MoyaOptix](MoyaOptix.md)** has every device step written, and its cases need an NVIDIA GPU. If
+* **[MoyaOptix](../MoyaOptix.md)** has every device step written, and its cases need an NVIDIA GPU. If
   step 18 here changes traversal and shading, it changes the CUDA back end as well. It compiles
   that in the CUDA tree and adds its case to those that plan runs on a GPU.
-* **[MoyaGpuReleases](MoyaGpuReleases.md) and [CiPackagesAndTiers](CiPackagesAndTiers.md)** share no
+* **[MoyaGpuReleases](../MoyaGpuReleases.md) and [CiPackagesAndTiers](../CiPackagesAndTiers.md)** share no
   source with this plan.
 * **Numbers.** This plan takes ADR-0338 to ADR-0344. A schema version, or a kind's type version,
   is the next free one when the step that needs it starts. The step names it in its state note.
@@ -361,7 +361,7 @@ also writes its own section of `docs/editor/`, and names the section in its stat
 
 * **Keys of anything but a joint's numbers.** The attachment a slot shows, colours, deforms,
   sequences, the draw order and what a joint inherits are held and shown at their setup values.
-  [CO5](../roadmap/cutout/co05-KeysARigNeeds.md) keys them. An import notes each
+  [CO5](../../roadmap/cutout/co05-KeysARigNeeds.md) keys them. An import notes each
   such key that it leaves out.
 * **Constraints and events.** CO5 and CO6 add them. An import notes them.
 * **Tracing and painting.** A mesh's shape and weights come from a script or a file until CO3
@@ -391,7 +391,7 @@ The criteria:
 * where the figure's space is, since a joint can refuse what it inherits only within that space
 * several figures in one scene, a figure parented to a 3D item, and one duplicated or deleted
 * one slot edited, undone, keyed by a path and overridden from a shot, as
-  [ADR-0322](../adr/editor/0322-editor-shots-reference-published-documents-and-override-them.md)
+  [ADR-0322](../../adr/editor/0322-editor-shots-reference-published-documents-and-override-them.md)
   proposes
 * what a file gives and takes, since a rig in `V3D_rig` has a name and lists its joints
 * how an artist selects, hides, renames and moves a whole figure
@@ -406,7 +406,7 @@ The record also settles:
 
 **State: done 2026-12-24, and the owner approved the text.** The owner chose the first option: a
 figure is an item of its own kind.
-[ADR-0338](../adr/editor/0338-editor-a-cut-out-figure-is-an-item-that-holds-its-rig.md)
+[ADR-0338](../../adr/editor/0338-editor-a-cut-out-figure-is-an-item-that-holds-its-rig.md)
 is accepted. It also rejects a figure item that shows a shared rig record. What the research found:
 
 * **`V3D_rig` allows several root joints.** They share one parent node, which is the rig's space.
@@ -487,7 +487,7 @@ length, and whether that belongs to the figure or the image.
 
 **State: done 2026-12-24, and the owner approved the text.** The owner chose a form of the second
 option: one record for each file, which holds the file's parts.
-[ADR-0339](../adr/editor/0339-editor-one-record-for-each-image-file-holds-its-parts.md)
+[ADR-0339](../../adr/editor/0339-editor-one-record-for-each-image-file-holds-its-parts.md)
 is accepted. It also rejects a record for each picture, a folder searched by name, and ids kept
 beside the files. What the research found:
 
@@ -565,7 +565,7 @@ mirrored parents and a figure turned in the world. They reparent, undo, save and
 an angle through more than a full turn.
 
 **State, 2026-12-24: 3a is done.** The rules are under 2D joints in
-[Scene.md](../editor/Scene.md#2d-joints). `v3dtest_animation`, `v3dtest_vertical3d` and
+[Scene.md](../../editor/Scene.md#2d-joints). `v3dtest_animation`, `v3dtest_vertical3d` and
 `v3dtest_vertical3d_device` pass. What later steps need to know:
 
 * **The joint is `item::flat::Joint`**, in `src/scene/item/flat/`, of `Item::Kind::Joint2D`. The
@@ -605,7 +605,7 @@ both. They check a joint that ignores its parent's turn, and that nothing moves 
 
 **State, 2026-12-24: 3b is done.** `v3dtest_vertical3d` and `v3dtest_vertical3d_device` pass, and
 its objects are clean in the `verify` tree. The rules are under A 2D joint in
-[PickingAndManipulators.md](../editor/PickingAndManipulators.md#a-2d-joint). The step changed
+[PickingAndManipulators.md](../../editor/PickingAndManipulators.md#a-2d-joint). The step changed
 `src/manipulator/`, `src/tool/Transform`, their cases in `tests/manipulator/` and `tests/tool/`, the
 two CMake lists, and the 2D joint parts of `docs/editor/`. What later steps need to know:
 
@@ -640,8 +640,8 @@ and refuse each kind of broken document.
 
 **State, 2026-12-24: 4a is done.** `v3dtest_vertical3d` and `v3dtest_vertical3d_device` pass, and
 its objects are clean in the `verify` tree. The scene document is at schema version 9. The rules are
-under [Figures](../editor/Scene.md#figures), and the tables are in
-[Files.md](../editor/Files.md#scene-documents). The step added `src/scene/item/flat/`'s `Figure`,
+under [Figures](../../editor/Scene.md#figures), and the tables are in
+[Files.md](../../editor/Files.md#scene-documents). The step added `src/scene/item/flat/`'s `Figure`,
 `Setup`, `Slot`, `Region`, `Attachment`, `Skin` and `Blend`, `src/scene/image/`,
 `src/scene/Figures`, `src/scene/Images.cxx`, the codec `FigureCodec`, and `Figures`, `Images` and
 `Migrations` in `src/store/internal/`. What later steps need to know:
@@ -680,8 +680,8 @@ and hold the menu to the same history.
 
 **State, 2026-12-25: 4b is done.** `v3dtest_vertical3d`, `v3dtest_vertical3d_device` and
 `v3dtest_ui` pass, and its objects are clean in the `verify` tree. The rules are in
-[Scene.md](../editor/Scene.md#figures) and the commands in
-[Scripting.md](../editor/Scripting.md#figures). The step added `src/command/figure/`, whose `Change`
+[Scene.md](../../editor/Scene.md#figures) and the commands in
+[Scripting.md](../../editor/Scripting.md#figures). The step added `src/command/figure/`, whose `Change`
 is the one command for a figure's records, and `Insert`, `Duplicate` and `Remove` beside it. It
 added `src/scene/Slots`, `src/scene/item/Copy`, `src/store/Paths`, `src/document/Figures.cxx`, and
 `FigureCommands` and `FigureParts` in `src/app/rig/`. `Parent` takes a joint's slots to another
@@ -689,10 +689,10 @@ figure. `script::Type::Texts` is a list of text, and `FileDialog::openSeveral()`
 chooses several files. What later steps need to know:
 
 * **For step 5b.** The menu makes a figure with Create > Figure, and Create > Figure Images puts
-  images on the selected joint. [Commands.md](../manual/editor/Commands.md#build-a-cut-out-figure)
+  images on the selected joint. [Commands.md](../../manual/editor/Commands.md#build-a-cut-out-figure)
   has a script that makes one. An image's file is `store::fileOf(file.path, project directory)`.
   Nothing watches the files, and only `region::images` with `resize` reads one again. The manual's
-  [scene page](../manual/editor/Scene.md#build-a-cut-out-figure) says that the views draw no parts
+  [scene page](../../manual/editor/CutOutFigures.md) says that the views draw no parts
   yet, which 5b changes.
 * **For step 7b.** `Change::make()` checks a whole setup, so a command for a mesh is another edit of
   a `Draft`. `command::figure::moveSlot()` keeps the place of regions only, and has to learn a mesh.
@@ -718,7 +718,7 @@ is made over a playback, a pose and a new slot.
 
 **State, 2026-12-25: 5a is done.** `v3dtest_vertical3d` and `v3dtest_vertical3d_device` pass, and
 its objects are clean in the `verify` tree. The rules are under The engine's rig in
-[Scene.md](../editor/Scene.md#figures). The step added `src/scene/figure/`, with `Places`, `Source`,
+[Scene.md](../../editor/Scene.md#figures). The step added `src/scene/figure/`, with `Places`, `Source`,
 `Translation` and `Rigs`, and `tests/scene/figure/`. It changed `flatJoints()`, which now reads the
 scene once, and `flat/Placement`, whose `engine()` is public. What later steps need to know:
 
@@ -761,8 +761,8 @@ owner can try it while the later steps go on.
 
 **State, 2026-12-25: 5b is done.** `src/view/figure/` holds the figures as the views show them, and
 the renderer and the picker read them there. The rules are in
-[Scene.md](../editor/Scene.md#figures-in-a-view) and
-[PickingAndManipulators.md](../editor/PickingAndManipulators.md#picking). The cases are in
+[Scene.md](../../editor/Scene.md#figures-in-a-view) and
+[PickingAndManipulators.md](../../editor/PickingAndManipulators.md#picking). The cases are in
 `tests/view/figure/`, `tests/device/FigurePassTest.cxx`, `tests/tool/FigurePickTest.cxx` and
 `tests/app/rig/FigureViewTest.cxx`. `tests/support/CutOut.h` makes a figure with image files.
 
@@ -799,7 +799,7 @@ poses. `figure.glb` and `effects.glb` give the parts they gave before.
 
 **State, 2026-12-24: done.** `Vertices::binds` holds one matrix for each joint that weights a
 point, as glTF does and as ADR-0334 has a skin keep it. The rules are in
-[Animation.md](../api/Animation.md#cut-out-rigs) and [Models.md](../api/Models.md#reading-a-rig).
+[Animation.md](../../api/Animation.md#cut-out-rigs) and [Models.md](../../api/Models.md#reading-a-rig).
 The reader's part is in `api/asset/media/internal/attachment/Skinning`, and `RigReader.cpp` is at
 886 lines. The cases are in `rig/BindTest.cxx` and `GltfRigBindTest.cpp`. What the two forms cost:
 
@@ -852,7 +852,7 @@ editor can key them.
 **State, 2026-12-24: done. The owner approved the text of the record.**
 The owner chose the first option: a mesh attachment names a geometry record, as a mesh item does,
 and the edges an artist set are marked on it.
-[ADR-0340](../adr/editor/0340-editor-a-figures-mesh-is-a-geometry-as-a-mesh-items-is.md) is
+[ADR-0340](../../adr/editor/0340-editor-a-figures-mesh-is-a-geometry-as-a-mesh-items-is.md) is
 accepted. It also rejects an outline whose triangles are worked out.
 
 **What the research for 0340 found, 2026-12-24:**
@@ -918,8 +918,8 @@ Cases bend a weighted strip of an image and hold each point to `rig::parts()`. T
 that is not the setup pose, change the source of a linked mesh, and save and undo each.
 
 **State, 2026-12-26: 7b is done.** An attachment can be a `flat::Mesh` or a `flat::LinkedMesh`. The
-rules are in [Scene.md](../editor/Scene.md#meshes-of-a-figure), and the commands in
-[Scripting.md](../editor/Scripting.md#meshes-of-a-figure). The code is in `src/scene/item/flat/`,
+rules are in [Scene.md](../../editor/Scene.md#meshes-of-a-figure), and the commands in
+[Scripting.md](../../editor/Scripting.md#meshes-of-a-figure). The code is in `src/scene/item/flat/`,
 `src/scene/figure/Shape`, `src/command/figure/Meshes`, `src/store/internal/` and
 `src/app/rig/MeshCommands`. The cases are in `tests/command/figure/MeshesTest.cxx` and beside the
 code of each part.
@@ -954,8 +954,8 @@ Cases clip a part from its slot to its end slot, move a point of each kind with 
 them all.
 
 **State, 2026-12-26: 7c is done.** An attachment can be a clip, a bounding box, a point or a path.
-The rules are in [Scene.md](../editor/Scene.md#clips-boxes-points-and-paths), and the commands in
-[Scripting.md](../editor/Scripting.md#clips-boxes-points-and-paths-of-a-figure). The code is in
+The rules are in [Scene.md](../../editor/Scene.md#clips-boxes-points-and-paths), and the commands in
+[Scripting.md](../../editor/Scripting.md#clips-boxes-points-and-paths-of-a-figure). The code is in
 `src/scene/item/flat/outline/`, `src/scene/figure/Shape` and `Translation`,
 `src/store/internal/Figures`, `src/command/figure/Outlines`, `src/app/rig/OutlineCommands`,
 `src/view/figure/Traced`, `src/manipulator/FigurePart`, `src/tool/Picker` and `Transform`, and
@@ -996,9 +996,9 @@ Cases show a figure in two skins that share a mesh through a linked mesh. They c
 a joint owned by a skin, and undo of a removed skin.
 
 **State, 2026-12-27: 8 is done.** The rules are in
-[Scene.md](../editor/Scene.md#skins-of-a-figure), the stored form in
-[Files.md](../editor/Files.md), and the commands in
-[Scripting.md](../editor/Scripting.md#skins-of-a-figure). The code is in `src/scene/item/flat/Setup`
+[Scene.md](../../editor/Scene.md#skins-of-a-figure), the stored form in
+[Files.md](../../editor/Files.md), and the commands in
+[Scripting.md](../../editor/Scripting.md#skins-of-a-figure). The code is in `src/scene/item/flat/Setup`
 and `Skin`, `src/scene/Slots`, `Figures` and `Scene`, `src/scene/figure/Translation`,
 `src/store/internal/Figures`, `src/command/figure/Skins` and `Change`, `src/document`,
 `src/app/rig/FigureSkinCommands` and `src/view/figure`. The cases are in
@@ -1032,7 +1032,7 @@ What later steps need to know:
 
 **State, 2026-12-27: 9a is done.** `v3dtest_vertical3d` and `v3dtest_vertical3d_device` pass. Its
 objects are clean in the `verify` tree. The rules are under The outliner and [Chosen
-slots](../editor/Scene.md#chosen-slots) in Scene.md. The step added `src/control/figure/`,
+slots](../../editor/Scene.md#chosen-slots) in Scene.md. The step added `src/control/figure/`,
 `src/selection/ChosenSlots` and twelve icons. It changed `src/control/Outliner`, `src/PanelSet`,
 `src/tool/Select`, `src/app/Tools`, the figure commands in `src/app/rig/` and their lines in
 `CommandSet`, and the Modify menu. The cases are in `tests/control/figure/`, `tests/selection/`,
@@ -1096,7 +1096,7 @@ order after each.
 
 **State, 2026-12-28: done.** The panel is `figure::order::OrderPanel` in
 `src/control/figure/order/`, of the kind `draw-order`. Its rules are under [The draw order
-view](../editor/Scene.md#the-draw-order-view) in Scene.md. The functions that order slots are in
+view](../../editor/Scene.md#the-draw-order-view) in Scene.md. The functions that order slots are in
 `src/command/figure/order/Order.h`, and the commands in `src/app/rig/OrderCommands`. The cases are
 in `tests/control/figure/OrderPanelTest.cxx`, `tests/app/rig/OrderCommandsTest.cxx` and
 `tests/command/figure/OrderTest.cxx`.
@@ -1115,7 +1115,7 @@ in `tests/control/figure/OrderPanelTest.cxx`, `tests/app/rig/OrderCommandsTest.c
 ### Step 11 — The record: rigs in files
 
 ADR-0332 has the export write the engine's rig, and an import translate one back.
-[ADR-0123](../adr/scene/0123-interchange-file-readers-fill-a-neutral-scene.md) has every reader fill
+[ADR-0123](../../adr/scene/0123-interchange-file-readers-fill-a-neutral-scene.md) has every reader fill
 the neutral scene. This record says how the two meet. The options:
 
 * **The neutral scene holds the engine's `rig::Rig` and its clips**, with the node of each joint
@@ -1142,7 +1142,7 @@ The record also settles what a file's several clips become in a scene with one t
 **State, 2026-12-24: done. The owner approved the text of the record.**
 The owner chose the first option, with one library that reads and writes `V3D_rig` for games and the
 editor.
-[ADR-0341](../adr/scene/0341-interchange-an-imported-scene-holds-the-engines-rigs.md)
+[ADR-0341](../../adr/scene/0341-interchange-an-imported-scene-holds-the-engines-rigs.md)
 is accepted, and amends ADR-0123 and ADR-0313.
 
 **What the research for 0341 found, 2026-12-24:**
@@ -1218,7 +1218,7 @@ is accepted, and amends ADR-0123 and ADR-0313.
   the rig's clips alone. An attachment's node is not also a mesh or a group.
 * **Images keep their pixels or their file**, with the rectangle each part shows.
 * **A broken rig refuses the file** for the reasons
-  [Models.md](../api/Models.md#reading-a-rig) lists, in the same words as the asset library gives.
+  [Models.md](../../api/Models.md#reading-a-rig) lists, in the same words as the asset library gives.
 * **Code goes in files of its own**, in subdirectories, since both readers are near their limits.
 
 Cases read `figure.glb` and `effects.glb` and compare each with what `asset::media` loads. They read
@@ -1226,8 +1226,8 @@ a file with a figure and a 3D mesh, and each refusal.
 
 **State, 2026-12-25: done.** `v3dlib_interchange_rig`, in `api/interchange/rig`, reads
 `V3D_rig`. The model loader reads a skeleton's constraints and events through it too. The rules
-are in [Interchange.md](../api/Interchange.md#rigs-in-gltf) and
-[Models.md](../api/Models.md#reading-a-rig). What the glTF reader takes for a figure is in
+are in [Interchange.md](../../api/Interchange.md#rigs-in-gltf) and
+[Models.md](../../api/Models.md#reading-a-rig). What the glTF reader takes for a figure is in
 `gltf/internal/Figures`, and `Scene::figures` holds each `figure::Figure`. The cases are in
 `rig/tests/RigsTest.cxx`, `gltf/tests/FigureTest.cxx` and `tests/RescaleFigureTest.cxx`.
 
@@ -1270,7 +1270,7 @@ library's rig gives, at the setup pose and at frames of the clip. One case impor
 into one scene.
 
 **State, 2026-12-29: done.** An import makes a figure of each cut-out rig in a glTF file. The rules
-are in [Files.md](../editor/Files.md#importing).
+are in [Files.md](../../editor/Files.md#importing).
 
 * **The code is in `src/scene/exchange/cutout/`**, which `Importer` calls through its `Figures`.
   `command::Import` puts the figures and their images into the scene, `document/Import.cxx` holds
@@ -1291,7 +1291,7 @@ are in [Files.md](../editor/Files.md#importing).
 ### Step 14 — Rigs written as glTF
 
 * **The library that reads `V3D_rig` writes it**, and the glTF writer calls it. It also makes the
-  standard nodes under it, as [Models.md](../api/Models.md#cut-out-rigs-in-gltf) states: quads for
+  standard nodes under it, as [Models.md](../../api/Models.md#cut-out-rigs-in-gltf) states: quads for
   regions, skinned triangles for meshes, rest visibility, and shear, inheritance and length on the
   joints.
 * **A viewer without the extension** shows the figure at its setup pose with the parts it shows at
@@ -1305,7 +1305,7 @@ Cases write a rig with every kind of attachment and read it with `asset::media`,
 They pass the Khronos validator, and read each fixture, write it and read it again.
 
 **State, 2026-12-26: done.** `gltf::write()` writes a scene's figures.
-[Interchange.md](../api/Interchange.md#rigs-written-as-gltf) has the rules, and what is left out
+[Interchange.md](../../api/Interchange.md#rigs-written-as-gltf) has the rules, and what is left out
 with a note.
 
 * **The writer is `api/interchange/rig/write`**, and `writeFigures()` in its `Figures.h` is what
@@ -1350,7 +1350,7 @@ moved to `src/scene/exchange/motion/`, since a joint's keys are made as any item
 * **The clip is called `animation`.** A joint posed off its rest with no curve has one key at frame
   0. Keys before frame 0 are cut there.
 * **Not written:** the skin a figure wears, with a note, and what the editor's records hold beyond a
-  rig. [Files.md](../editor/Files.md#figures-in-an-export) lists it.
+  rig. [Files.md](../../editor/Files.md#figures-in-an-export) lists it.
 * **The cases** are `ExportedTest`, `ExportFiguresTest` and one in `HeadlessTest`. Blender's reads
   are `blender_puppet.json` and `blender_figure.json` in `vertical3d/tests/fixtures/`.
 * **For step 19.** `Document::exportRib()` counts the figures it leaves out and logs each. That note
@@ -1395,7 +1395,7 @@ The criteria:
 
 **State, 2026-12-24: done. The owner approved the text of the record.**
 The owner chose the second option: moya reads an order number within a figure and ignores distance
-there. [ADR-0342](../adr/offline/0342-offline-a-figures-parts-are-ordered-by-number.md) is
+there. [ADR-0342](../../adr/offline/0342-offline-a-figures-parts-are-ordered-by-number.md) is
 accepted.
 
 **What the research for 0342 found, 2026-12-24:**
@@ -1481,7 +1481,7 @@ The criteria:
 The owner chose a switch on each figure, off for a new one, so it shows its own colours. The owner
 also chose that a figure in its own colours is seen and does not light the scene, and that an
 additive part keeps its own colour on a lit figure.
-[ADR-0343](../adr/editor/0343-editor-a-figure-shows-its-own-colours-unless-lit.md) is accepted.
+[ADR-0343](../../adr/editor/0343-editor-a-figure-shows-its-own-colours-unless-lit.md) is accepted.
 
 **What the research for 0343 found, 2026-12-24:**
 
@@ -1568,7 +1568,7 @@ whether that is left as it is.
 **State, 2026-12-24: done. The owner approved the text of the record.**
 The owner chose the first option: a render shows what each mode says, over the figure's parts and
 over the scene, by a surface moya gains.
-[ADR-0344](../adr/offline/0344-offline-a-blend-mode-adds-light-and-passes-each-colour.md) is
+[ADR-0344](../../adr/offline/0344-offline-a-blend-mode-adds-light-and-passes-each-colour.md) is
 accepted.
 
 **What the research for 0344 found, 2026-12-24:**
@@ -1668,7 +1668,7 @@ Cases give it rigs written by hand with every kind of drawn part. They hold each
 it came from, count the materials, and check a clip of each side and a figure turned in the world.
 
 **State, 2026-12-26: done.** Nothing is left. The rules are in
-[Scene.md](../editor/Scene.md#a-figure-as-surfaces). `PolygonClip` is now
+[Scene.md](../../editor/Scene.md#a-figure-as-surfaces). `PolygonClip` is now
 `v3d::animation::rig::PolygonClip`, in `api/animation/rig/`, with its cases in that library's suite.
 The rest is `Surfaces`, `Surface`, `Shown`, `Look` and `Paint` in `src/scene/figure/`. The cases are
 in `tests/scene/figure/SurfacesTest.cxx` and `tests/render/FigureLookTest.cxx`, which renders each
@@ -1706,8 +1706,8 @@ What records 0342, 0343 and 0344 ask of moya, and nothing else.
 
 **State, 2026-12-24: 18a is done.** An instance has a `figure` and an `order`, in the scene, in RIB
 as `Attribute "moya" "int figure" [1] "int order" [3]`, and in USD as `primvars:moya:figure` and
-`primvars:moya:order`. [Traversal.md](../offline/Traversal.md#figures) and
-[Integrator.md](../offline/Integrator.md#through-the-parts-of-a-figure) state the rules.
+`primvars:moya:order`. [Traversal.md](../../offline/Traversal.md#figures) and
+[Integrator.md](../../offline/Integrator.md#through-the-parts-of-a-figure) state the rules.
 
 * **`kernel/geometry/figure`** holds `Part` and `Front`, which keep the hit in front for the CPU,
   brute force, HIP and CUDA. The CPU compiles its search twice, so a scene without a figure does
@@ -1744,8 +1744,8 @@ colour.
 **State, 2026-12-24: 18b is done.** A marked thin surface passes a tinted ray, on the CPU, HIP and
 CUDA. moya's suites pass on the CPU and the RX 6600, and CUDA is compiled and not run. The rules are
 in
-[Integrator.md](../offline/Integrator.md#blended-surfaces) and
-[Materials.md](../offline/Materials.md#a-blended-material).
+[Integrator.md](../../offline/Integrator.md#blended-surfaces) and
+[Materials.md](../../offline/Materials.md#a-blended-material).
 
 * **The mark is `blend` on the scene's material.** RIB says `Attribute "moya" "int blend" [1]`, a
   MaterialX document `moyablend="true"` on its material node, and USD
@@ -1758,7 +1758,7 @@ in
   `renders/transport/BlendTest.cxx`.
 * **A scene without a mark** renders to the same bytes, in 33 references on the CPU and the RX 6600,
   and takes no longer. A GPU compiles the surface stage twice for that, as
-  [Devices.md](../offline/Devices.md#the-gpu-layer) says.
+  [Devices.md](../../offline/Devices.md#the-gpu-layer) says.
 * **The cost for 200 parts, about fifty deep**, against opaque ones: a figure of glows takes 27
   times as long on the CPU, since a path passes them all. With one glow in ten parts it takes the
   same.
@@ -1784,7 +1784,7 @@ colours and for every additive part.
 * **RIB names it** by an attribute moya's client reads, and a constant primvar in the `moya:`
   namespace names it in USD.
 
-**State, 2026-12-25: 18c is done.** [Lights.md](../offline/Lights.md#surfaces-that-light-nothing)
+**State, 2026-12-25: 18c is done.** [Lights.md](../../offline/Lights.md#surfaces-that-light-nothing)
 has the rules.
 
 * **The mark is `lightless` on an instance**, and it reaches into what the instance places. RIB
@@ -1850,8 +1850,8 @@ Cases compare the description the translator gives with the one moya's client ma
 batch three frames of a keyed figure in a headless run, and hold a frame to the interactive picture.
 
 **State, 2026-12-29: 19a is done.** The rules are in
-[Rendering.md](../editor/Rendering.md#figures-in-a-render) and
-[A rendered view](../editor/Rendering.md#a-rendered-view). The code is
+[Rendering.md](../../editor/Rendering.md#figures-in-a-render) and
+[A rendered view](../../editor/Rendering.md#a-rendered-view). The code is
 `src/scene/figure/Rendered`, `src/render/SceneTranslator` and `MoyaDelegate`,
 `src/view/figure/DepthPass` with its two shaders, `src/command/figure/light/Lit` and
 `Document::light()`. The cases are in `tests/render/FigureRenderTest.cxx`,
@@ -1869,9 +1869,9 @@ What step 19b needs to know:
   tools hold the `Images`, so a run with no window may have to make one.
 
 **State, 2026-12-29: 19b is done.** Nothing is left. The rules are in
-[Rendering.md](../editor/Rendering.md#figures-in-a-render),
-[Batch Render](../editor/Rendering.md#batch-render) and
-[RIB export](../editor/Files.md#rib-export). The code is `src/render/RIBExportVisitor`, `Shot`,
+[Rendering.md](../../editor/Rendering.md#figures-in-a-render),
+[Batch Render](../../editor/Rendering.md#batch-render) and
+[RIB export](../../editor/Files.md#rib-export). The code is `src/render/RIBExportVisitor`, `Shot`,
 `Looks`, `Networks` and `Batch`, `src/scene/figure/Pictures` and `Document::exportRib()`. The cases
 are in `tests/render/FigureExportTest.cxx` and `tests/document/ExportFiguresTest.cxx`.
 
@@ -1908,8 +1908,8 @@ Cases pass the UsdGeom, UsdShade and UsdSkel validators, and read each point bac
 against `rig::parts()`. Blender opens one stage through `read_exports.py`, with the parts and
 images where the editor has them.
 
-**State, 2026-12-29: done.** The rules are in [Files.md](../editor/Files.md#figures-as-meshes) and
-[Interchange.md](../api/Interchange.md#writing-usd).
+**State, 2026-12-29: done.** The rules are in [Files.md](../../editor/Files.md#figures-as-meshes) and
+[Interchange.md](../../api/Interchange.md#writing-usd).
 
 * **The editor's part** is `src/scene/exchange/drawn/`. `Frames` poses the figures at each frame,
   `Clips` and `Cutting` find what a clip leaves, `Form` and `Placements` choose how a part moves,
@@ -1942,8 +1942,8 @@ Cases hold the stage's picture to the RIB export's of the same frame, in which a
 an open shutter. The figure has a soft edge, a clip, each blend mode and a weighted part.
 
 **State, 2026-12-29: 20b is done.** Nothing is left. The rules are in
-[Hydra.md](../offline/Hydra.md#motion-over-the-shutter), under motion and under
-[Blender](../offline/Hydra.md#blender). The code is `moya/hydra/prim/figure/Pose`, which `Shape`
+[Hydra.md](../../offline/Hydra.md#motion-over-the-shutter), under motion and under
+[Blender](../../offline/Hydra.md#blender). The code is `moya/hydra/prim/figure/Pose`, which `Shape`
 calls. The cases are in `moya/hydra/tests/FiguresTest.cxx` and
 `vertical3d/tests/render/FigureStageTest.cxx`.
 
@@ -2029,15 +2029,55 @@ view's thread waits about 9 for a render to start.
 
 Each step states its own rules in the reference documents. This one reads them together.
 
-* **[Scene.md](../editor/Scene.md)** states what a figure, a slot, an attachment and a skin are, and
-  how the views draw them. **[Files.md](../editor/Files.md)** states what is saved, read and
-  written, and **[Animation.md](../editor/Animation.md)** what of a figure is keyed.
-* **[api/Animation.md](../api/Animation.md)**, **[Models.md](../api/Models.md)** and
-  **[Interchange.md](../api/Interchange.md)** state the bind, the reader and the writer.
-* **[Rendering.md](../editor/Rendering.md)** states how a figure is rendered, and
-  **[offline/](../offline/README.md)** what moya, RIB and the Hydra delegate gained.
+* **[Scene.md](../../editor/Scene.md)** states what a figure, a slot, an attachment and a skin are, and
+  how the views draw them. **[Files.md](../../editor/Files.md)** states what is saved, read and
+  written, and **[Animation.md](../../editor/Animation.md)** what of a figure is keyed.
+* **[api/Animation.md](../../api/Animation.md)**, **[Models.md](../../api/Models.md)** and
+  **[Interchange.md](../../api/Interchange.md)** state the bind, the reader and the writer.
+* **[Rendering.md](../../editor/Rendering.md)** states how a figure is rendered, and
+  **[offline/](../../offline/README.md)** what moya, RIB and the Hydra delegate gained.
 * **The user manual** gains a page on building, posing and rendering a figure from images, with no
   mention of another tool as a need. Its menus and bindings are current.
 * **The changelog** has an entry for each change a user sees.
-* **[The roadmap](../roadmap/CutOutAuthoring.md)** describes the tree as it then is, and marks
-  [CO1](../roadmap/cutout/co01-RigsInTheScene.md) done.
+* **[The roadmap](../../roadmap/CutOutAuthoring.md)** describes the tree as it then is, and marks
+  [CO1](../../roadmap/completed/co01-RigsInTheScene.md) done.
+
+**State, 2026-12-29: step 22 is done.** Nothing is left. The new page of the manual is
+[CutOutFigures.md](../../manual/editor/CutOutFigures.md). It takes over the sections on figures that
+the manual's `Scene.md` held.
+
+* **The reference documents** of the editor, the libraries and moya were read against the code, and
+  no rule about figures was wrong.
+* **The manual** was wrong in places. Its menus lacked Lock Camera to View and the Paint Weights
+  tool, and About was under the wrong menu. `Scene.md` gave a 2D joint the numbers of a 3D item.
+  `Commands.md` lacked `joint.rest()`, `joint.inherit()` and `joint.rig_name()`. moya's pages
+  lacked the `figure` and `order` attributes, which `Materials.md` now explains.
+* **The changelog's** entries on figures stand together. Two fixes of things no release had are
+  gone.
+* **The roadmap** marks CO1 done, and describes the tree as it is.
+* **The page's steps** were run by script in the headless editor, with the page's own console lines.
+  Nobody has tried them with the mouse.
+* **The page's picture** is `lamplighter.ts`'s RIB export, rendered by `moya.exe` at 800 by 600 with
+  `PixelSamples 16 16`. `scripts/pictures.ts` does not make it.
+
+## Outcome
+
+Closed on 2026-12-29, with every step done. The editor's scene holds cut-out figures: 2D joints,
+slots, attachments, skins and a draw order. An artist builds one from images, poses it and keys its
+joints. The views draw it with the engine's own code. Rigs are read from glTF and written to it with
+the engine's `V3D_rig` extension. moya renders figures in the render view, in batches and from the
+RIB and USD exports, with the parts in one draw order.
+
+* **How the section was held.** The example `lamplighter.ts` makes a figure with every blend mode, a
+  weighted sleeve, a second skin and keys. The game's figure matches the editor's point by point.
+  The view and the three renders agree on which part is in front. A figure from Blender is edited
+  and goes back to it.
+* **What it costs.** A figure of 100 joints and 200 slots is posed and drawn in a view in about
+  7.5 ms a frame.
+* **What was left open.** These are in [TODO.md](../../TODO.md): a moving clip keeps one frame's cut
+  in USD, a linked mesh on another slot loses its deform keys in glTF, the Blender add-on renders
+  figures without their marks, no command changes an image file's record, posing a large figure for
+  the views is slow, and `region.weigh()` gives a misleading message.
+* **What the roadmap holds.** Keys for anything but joints, constraints, traced meshes, painted
+  weights, layered images and atlases are CO2 to CO8 of
+  [Cut-Out Authoring](../../roadmap/CutOutAuthoring.md).

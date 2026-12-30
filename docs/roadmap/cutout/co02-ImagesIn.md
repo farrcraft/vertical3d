@@ -4,13 +4,13 @@ Milestone 2 of the [cut-out authoring roadmap](../CutOutAuthoring.md). A painted
 becomes a figure's parts, each at its place and in its order.
 
 - **Gated by**: which layered formats are read, and by what.
-- **Needs**: [CO1](co01-RigsInTheScene.md).
+- **Needs**: [CO1](../completed/co01-RigsInTheScene.md).
 - **Leads to**: nothing. [CO3](co03-MeshesFromImages.md) can start without it.
 
 ## What exists
 
 - **Plain images become parts.** Create > Figure Images gives each chosen file a slot and a region
-  on the selected joint, in the order given.
+  on the selected joint, in the order of the files' names. A script's come in the order it gives.
 - **An image file is a record of the scene**, and a region shows a part of it: the whole image or
   a rectangle. [editor/Scene.md](../../editor/Scene.md#figures) describes the record. No part is a
   layer yet.

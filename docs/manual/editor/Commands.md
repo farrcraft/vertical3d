@@ -142,6 +142,9 @@ own each. The command is not on a menu.
 
 ## Build a cut-out figure
 
+[CutOutFigures.md](CutOutFigures.md) says how to make a figure from the menus, and when to use these
+commands.
+
 A figure's images stand in **slots**. A slot is on one joint, and shows one of its **regions**, a
 rectangle with an image. The slots are drawn from the back to the front. These lines make a figure
 of two joints and three images:
@@ -164,7 +167,11 @@ is the only one on the selected joint.
 | `figure.add_images()` | Gives each of the `files` a slot and a region on the `joint`, in front of the others |
 | `figure.lit()` | Lights the figure by the scene's lights in a render, or shows its images' own colours. Without `lit` it changes to the other state |
 | `figure.pixels_per_unit()` | Sets the `pixels` to a unit of an `image`, or of every image of the figure. New regions take their size from it |
+| `create.joint_2d()` | Makes a 2D joint beneath `parent`, resting at a `translation` whose z is 0 |
 | `joint.length()` | Sets the `length` of the bones of the `items` |
+| `joint.rest()` | Makes the pose shown the rest of the `items` |
+| `joint.inherit()` | Sets what the `items` `inherit` from the joint above: `"normal"` for all of it, `"only_translation"`, `"no_rotation_or_reflection"`, `"no_scale"` or `"no_scale_or_reflection"`. With `keep_place: true` they stay where they are |
+| `joint.rig_name()` | Gives the 2D joint `item` the `name` a game finds it by. Without one, it has the item's |
 | `select.figure()` | Selects the figures that the `items` are in |
 | `slot.add()` | Adds an empty slot of a `name` to a `joint` |
 | `slot.duplicate()`, `slot.remove()` | Copies the `slot` with its regions, or deletes it |
@@ -183,7 +190,7 @@ is the only one on the selected joint.
 | `region.images()` | Shows other `files`, sets which is `shown`, or with `resize: true` takes the image's size |
 | `region.mesh()` | Makes the `region` a mesh, from `points`, `uvs` and `triangles`, or as its own rectangle |
 | `region.bind()`, `region.unbind()` | Binds the mesh to `joints` where they stand now, or lets it follow the joint of its slot alone |
-| `region.weigh()` | Sets the `weight` of `points` of the mesh for a `joint` |
+| `region.weigh()` | Sets the `weight` of `points` of the mesh for a `joint`. Their other joints share the rest, so a point that follows one joint alone stays with it. Give the weight to another joint to change that |
 | `region.link()` | Adds a mesh that shares the shape of the `region` to the slot `to`, with other `files` |
 | `region.source()` | Links a linked mesh to another mesh, `source`, in `source_slot` |
 | `slot.add_clip()` | Adds a clip through `points` to the `slot`. It hides what is outside it in the slots up to `end`, or what is inside it with `outside: true` |

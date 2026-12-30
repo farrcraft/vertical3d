@@ -2,7 +2,8 @@
 
 How to find and name items, hide them, group them, add cameras, lights and curves, and edit their
 values. [Concepts.md](Concepts.md) defines items and parents, [Materials.md](Materials.md) says how
-to give a mesh a material, and [Deformers.md](Deformers.md) how to bend one.
+to give a mesh a material, [Deformers.md](Deformers.md) how to bend one, and
+[CutOutFigures.md](CutOutFigures.md) how to make a character from images.
 
 ## Find an item in the outliner
 
@@ -70,8 +71,8 @@ Select one item. The properties editor shows it under three tabs:
   - **Rest**, for a joint, holds the placement it is posed from. A 3D joint has **Rest
     Translation**, **Rest Rotation** and **Rest Scale**, the **Length** of its bone, and the
     **Axis** the bone runs along. A mesh bound to the joint moves with its rest.
-  - **Rest** for a 2D joint, and **Figure** for a cut-out figure, are described under
-    [Change a figure in the properties editor](#change-a-figure-in-the-properties-editor).
+  - **Rest** for a 2D joint, and **Figure** for a cut-out figure, are described in
+    [CutOutFigures.md](CutOutFigures.md#make-the-joints).
   - **Deformers**, for a mesh, and **Lattice**, for a lattice, are described in
     [Deformers.md](Deformers.md#change-a-meshs-deformers).
   - **Item** holds its name, its parent and **Shown in renders**.
@@ -87,10 +88,11 @@ The Item tab shows these values:
 
 | Heading | Fields | Shown for |
 |---|---|---|
-| Translation | X, Y, Z, in the scene's unit of length | Every item |
-| Rotation | X, Y, Z, in degrees | Every item |
-| Order | The order the rotation turns in, XYZ to ZYX | Every item |
-| Scale | X, Y, Z | Every item |
+| Translation | X, Y, Z, in the scene's unit of length. X and Y for a 2D joint | Every item |
+| Rotation | X, Y, Z, in degrees. One Angle for a 2D joint | Every item |
+| Order | The order the rotation turns in, XYZ to ZYX | Every item but a 2D joint |
+| Scale | X, Y, Z. X and Y for a 2D joint | Every item |
+| Shear | X and Y, in degrees | A 2D joint |
 | Lens | Field of View in degrees, Extent, Near and Far | A camera |
 | Projection | Perspective or Orthographic | A camera |
 | Emission | Intensity, Red, Green, Blue, and Cone and Soft Edge in radians | A light |
@@ -140,104 +142,14 @@ item itself and everything under it. One undo takes the change back.
   key alone deletes keys on the timeline, and the chosen slots of a figure.
 
 While a slot of a figure is chosen, both act on the slot and not on its joint.
-[Change a figure in the outliner](#change-a-figure-in-the-outliner) says more.
+[CutOutFigures.md](CutOutFigures.md#work-with-slots-in-the-outliner) says more.
 
 Each is one step of the history, and one undo brings back everything a delete took.
 
-## Build a cut-out figure
+## Add a cut-out figure
 
-A cut-out figure is a character made of flat images on 2D joints.
-
-1. Choose **Create > Figure**. The figure has one joint, and the joint is selected.
-2. Choose **Create > 2D Joint** for each further joint. It goes under the selected one.
-3. Select the joint that should carry some images, and only that joint.
-4. Choose **Create > Figure Images**, and choose the image files. Each becomes a part on the joint,
-   named after its file and centred on the joint, 100 pixels to a unit. The parts are added in the
-   order of their names, each in front of the one before.
-
-To see the figure straight on, choose **View > Camera > Face Figure**. The views draw the parts as a
-game does. When you save an image again in another program, the views show the new picture. A part
-whose image is missing is a plain rectangle, and the console names the file.
-
-To pose the figure:
-
-1. Click a part. That chooses its slot and selects the joint it is on, and outlines the parts of
-   that joint. Where a part is clear, the click goes to what is behind it.
-2. Choose **Modify > Rotate**, or press E, and drag the ring. Move and Scale work the same way.
-   Everything under the joint follows.
-
-To select the whole figure, choose **Select > Whole Figure** with one of its joints selected, or
-click the small box at its origin. Then you can move it.
-
-### Change a figure in the outliner
-
-Each image stands in a **slot** on a joint. The outliner lists a joint's slots under it, the front
-one first, and under each slot what it can show. The figure's skins are under its **Skins** row.
-
-- **Click a slot** to choose it. Its joint is selected too. Hold Left Shift to choose several.
-- **Drag a slot onto a joint** to put it on that joint. Its parts stay where they are.
-- **Click the eye of a part** to show that part in its slot, in place of the one there. Click an
-  open eye to show nothing.
-- **Click the eye of a slot** to hide what it shows, or show it again.
-- **Click the eye of a skin** to put the skin on the figure, or to take it off.
-- **Double-click** a slot, a part or a skin to rename it.
-- **Modify > Figure Slot** adds a slot, and copies or removes the chosen one.
-- **Edit > Duplicate** copies the chosen slots, and the copies are then chosen.
-- **Edit > Delete** (Ctrl+Delete), or the **Delete** key, deletes the chosen slots. Their joints
-  stay, and so do the other slots. Other items you selected with a slot are deleted with it.
-- **To delete a joint**, click its own row or its bone, so that no slot is chosen, and choose
-  **Edit > Delete**. Every slot on the joint goes with it. After you delete a slot, its joint is
-  still selected, so a second **Edit > Delete** deletes the joint. The Delete key does not.
-- **Modify > Figure Skin** adds a skin, and copies or removes the one the figure wears.
-
-### Change the draw order
-
-The slot at the front of the draw order hides what is behind it. To change the order, show the draw
-order view: on an area's header, choose **Editor > Draw Order**. It lists the slots of the selected
-figure, the front one at the top.
-
-- **Drag a row** up to bring its slot forward, or down to send it back. The views follow the drag.
-- **To move several slots**, hold Left Shift and click each one, then drag one of them. They come
-  together where you drop them.
-- **Modify > Figure Slot** has **Bring Forward** (Ctrl+]), **Send Backward** (Ctrl+[),
-  **Bring to Front** (Ctrl+Shift+]) and **Send to Back** (Ctrl+Shift+[). They move the chosen slots
-  whatever editor is shown.
-- **Click the eye** of a row to hide what the slot shows, or show it again.
-
-Each row names how its slot blends. The slots a clip cuts are indented, between **clip starts** and
-**clip ends**.
-
-### Change a figure in the properties editor
-
-Click a part in a view, or a slot in the outliner. The properties editor shows the slot at the top
-of its **Item** tab, and what the slot shows under it.
-
-- **Slot** holds its name, its joint, what it **Shows**, how it blends and its colour. Drag
-  **Alpha** to fade it. **Two-Colour Tint** adds a dark colour, which the darkest pixels take.
-- **Region** holds where the image stands on the joint, its angle, its scale and its size.
-- **Mesh**, **Linked mesh**, **Clip**, **Bounding box**, **Point** and **Path** take the place of
-  Region for a part of that kind. A clip has the slot it **Ends At**, and **Keeps** what is inside
-  it or outside.
-- **Images** lists the images of the part. Click one to show it. **Choose Images** asks for others,
-  and shows them in the order of their names. **Take Image Size** makes a region as large as its
-  image at the **Pixels per Unit** under the list.
-
-To show another part of the slot here, click that part in the outliner.
-
-Select a joint of the figure to change its **Rest**, the pose it stands in when nothing moves it.
-The **Length** of its bone and what it **Inherits** from the joint above it are there too. Select
-the whole figure to choose the **Skin** it wears, and to set the pixels per unit of each of its
-images. Its **Lit by the Scene** is off at first, so a render shows the images' own colours
-whatever the lights. Turn it on to have the scene's lights shade the figure.
-
-You can also change a figure with script commands, which
-[Commands.md](Commands.md#build-a-cut-out-figure) lists.
-
-A figure can have several **skins**, such as outfits, and wears one at a time.
-[Commands.md](Commands.md#build-a-cut-out-figure) shows how to make one and put it on.
-
-Copying or deleting a joint takes its parts along. A joint moved to another figure takes them there.
-An image inside the project's directory is found again wherever the project goes.
+A cut-out figure is a character made of flat images on 2D joints. **Create > Figure** adds one.
+[CutOutFigures.md](CutOutFigures.md) says how to build, pose and render it.
 
 ## Group items
 

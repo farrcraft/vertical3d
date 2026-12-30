@@ -4,7 +4,7 @@ Milestone 3 of the [cut-out authoring roadmap](../CutOutAuthoring.md). A region 
 that follows its image's outline, and the artist shapes it in the views.
 
 - **Gated by**: nothing.
-- **Needs**: [CO1](co01-RigsInTheScene.md).
+- **Needs**: [CO1](../completed/co01-RigsInTheScene.md).
 - **Leads to**: [CO4](co04-Weights.md), and the deform keys of [CO5](co05-KeysARigNeeds.md).
 
 ## What exists

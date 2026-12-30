@@ -25,28 +25,70 @@ that section to its version, and the section becomes the release's notes.
 - The editor's views draw a joint as a ball, with a bone to each joint beneath it, over the meshes.
   A click on either selects the joint. View > Show and the Overlays menu can hide joints, or let
   meshes hide them.
-- The editor has 2D joints, for cut-out figures. One lies in its figure's plane, and holds one
-  angle, a scale and a shear, measured from a rest. It has a choice of what it inherits from its
-  parent, and a name in its rig. Create > 2D Joint and `create::joint_2d` make one, and
-  `joint::inherit` and `joint::rig_name` set the last two.
-- moya draws the parts of a cut-out figure in the order of their numbers, whatever their distances.
-  `Attribute "moya" "int figure" [1] "int order" [3]` names them in RIB, and `primvars:moya:figure`
-  and `primvars:moya:order` in USD.
-- The editor's manipulators move, turn and scale a 2D joint in its figure's plane, whatever it
-  inherits. Auto key keys only the numbers a drag changed.
 - The editor builds cut-out figures: slots on 2D joints, regions that show parts of image files, a
   draw order and a default skin. Create > Figure makes one with a root joint, and Create > Figure
   Images gives each chosen image a slot and a region on the selected joint. The `create.figure`,
   `figure`, `slot` and `region` commands do the same from a script. An older build does not open a
-  document saved by this one. A 2D joint's name in its rig is unique only within a figure.
+  document that holds a figure. The manual's page "Making a cut-out figure" goes through it all.
+- The editor has 2D joints, for cut-out figures. One lies in its figure's plane, and holds one
+  angle, a scale and a shear, measured from a rest. It has a choice of what it inherits from its
+  parent, and a name in its rig that is unique within the figure. Create > 2D Joint and
+  `create::joint_2d` make one, and `joint::inherit` and `joint::rig_name` set the last two.
+- The editor's manipulators move, turn and scale a 2D joint in its figure's plane, whatever it
+  inherits. Auto key keys only the numbers a drag changed.
+- The editor's views draw cut-out figures as a game does, and a click on a part selects its joint.
+  View > Camera > Face Figure looks straight at one, View > Show > Figure hides the parts, and
+  Select > Whole Figure selects the figure. An image saved again is shown again.
+- An image of a cut-out figure can become a mesh that bends with the figure's joints. Modify >
+  Figure Mesh makes, binds and unbinds one. Scripts also set its points and weights and link meshes,
+  with `region.mesh()`, `region.bind()`, `region.weigh()`, `region.link()` and `region.source()`.
+- A slot of a cut-out figure can show a clip, a bounding box, a point or a path. A clip shows the
+  parts from its slot to its end slot on one side of a polygon alone. The `slot.add_clip`,
+  `slot.add_box`, `slot.add_point`, `slot.add_path`, `region.draw`, `region.clip` and `region.path`
+  commands make and change them, and all but a point bind to joints as a mesh does. Their points are
+  picked and moved in the views, and View > Show > Figure Outline hides them.
+- A cut-out figure can have several skins and wears one. The `skin.*` script commands add, copy,
+  rename, order, remove and wear them, put regions in them, and give them joints that show only
+  while the skin is worn. The commands of a region take a `skin`.
+- The editor's outliner shows a cut-out figure's slots, what each can show, and its skins. An eye
+  shows or hides a slot or a part, or puts on a skin, and a slot is dragged onto another joint. A
+  click on a part in a view chooses its slot, and the slot and region commands act on the chosen
+  one. Modify > Figure Slot and Modify > Figure Skin add, copy and remove them. A double click on
+  any item's row renames it.
+- While slots of a figure are chosen, Edit > Delete, Edit > Duplicate and the Delete key act on the
+  slots and not on their joints. `edit.remove` and `edit.duplicate` take `slots`.
+- The editor's properties editor shows and changes a cut-out figure. It has the skin the figure
+  wears, a 2D joint's rest, length and inheritance, and the chosen slot. What the slot shows has its
+  image, place, size and colour. A drag is one change. `joint.length()` and
+  `figure.pixels_per_unit()` set two of the values from a script.
+- The editor has a draw order view, which lists a cut-out figure's slots from the front to the back.
+  A drag moves a slot or every chosen one, and the views follow it. Bring Forward, Send Backward,
+  Bring to Front and Send to Back do the same from Modify > Figure Slot, from keys, and from a
+  script with `slot.forward()`, `slot.backward()`, `slot.to_front()` and `slot.to_back()`.
+- The editor imports cut-out rigs from glTF. Each becomes a figure, with its joints, slots,
+  attachments, skins and images, and one clip on the timeline. `project.import_scene()` takes a
+  `clip` that names which.
+- The editor's glTF export writes each cut-out figure as a rig a game can play, with its joints,
+  slots, images, meshes, skins, light switch and one clip of its joints' keys.
+- The editor's USD export writes each cut-out figure as a mesh for each part it shows, with its
+  images, colours, clips and motion. A weighted mesh is a skin where USD can hold it. moya reads
+  the draw order from each part, and other programs see it by a small gap between the parts.
+- The render view and the rendered views show cut-out figures, with their parts in the order the
+  shaded views draw them. A figure shows its images' own colours, or is lit by the scene with
+  **Lit by the Scene** or `figure.lit()`.
+- **Batch Render** and the editor's RIB export show cut-out figures as the render view does, posed
+  at each frame.
+- The example script `lamplighter.ts` makes a cut-out figure from the images beside it. It has
+  joints, slots that blend, a sleeve that bends, a second skin and keys. It stands the figure in a
+  3D scene, saves, exports it as glTF, USD and RIB, and renders a frame.
+- moya draws the parts of a cut-out figure in the order of their numbers, whatever their distances.
+  `Attribute "moya" "int figure" [1] "int order" [3]` names them in RIB, and `primvars:moya:figure`
+  and `primvars:moya:order` in USD.
 - `v3d::interchange::gltf::read()` reads the cut-out figures of a glTF file into `Scene::figures`,
   with their clips and the node of each joint, and `rescale()` scales them. The new library
   `v3dlib_interchange_rig` reads `V3D_rig` for it and for a game's loader. `V3D_rig` takes two
   optional fields, `lit` on a rig and `rectangle` on a mesh, and a mesh keeps the names of its
   deform targets.
-- The editor's views draw cut-out figures as a game does, and a click on a part selects its joint.
-  View > Camera > Face Figure looks straight at one, View > Show > Figure hides the parts, and
-  Select > Whole Figure selects the figure. An image saved again is shown again.
 - Edit > Duplicate, on Ctrl+D, and Edit > Delete, on Ctrl+Delete, copy and delete the selected
   items with everything beneath them.
 - `v3d::ui::shell::FileDialog::openSeveral()` lets a person choose several files to open.
@@ -68,9 +110,6 @@ that section to its version, and the section becomes the release's notes.
   change them with undo. Modify > Weights has Add Group, Normalize and Smooth. Select > Unweighted
   Points and `select::weight_group` select points by their groups. An older build does not open a
   document saved by this one.
-- An image of a cut-out figure can become a mesh that bends with the figure's joints. Modify >
-  Figure Mesh makes, binds and unbinds one. Scripts also set its points and weights and link meshes,
-  with `region.mesh()`, `region.bind()`, `region.weigh()`, `region.link()` and `region.source()`.
 - `v3d::interchange::gltf::write()` writes a scene's cut-out figures as `V3D_rig`, with a node for
   each attachment, standard skins and an animation for each clip. A viewer without the extension
   shows the figure at rest. What a file cannot hold has a note.
@@ -89,21 +128,6 @@ that section to its version, and the section becomes the release's notes.
 - The editor has a brush that paints a mesh's weights by a drag in a view, from Modify > Paint
   Weights or B. [ and ] change its radius, Shift+[ and Shift+] its strength, and `brush.set()` its
   locks, limit and mirror.
-- The editor's outliner shows a cut-out figure's slots, what each can show, and its skins. An eye
-  shows or hides a slot or a part, or puts on a skin, and a slot is dragged onto another joint. A
-  click on a part in a view chooses its slot, and the slot and region commands act on the chosen
-  one. Modify > Figure Slot and Modify > Figure Skin add, copy and remove them. A double click on
-  any item's row renames it.
-- While slots of a figure are chosen, Edit > Delete, Edit > Duplicate and the Delete key act on the
-  slots and not on their joints. `edit.remove` and `edit.duplicate` take `slots`.
-- The editor's properties editor shows and changes a cut-out figure. It has the skin the figure
-  wears, a 2D joint's rest, length and inheritance, and the chosen slot. What the slot shows has its
-  image, place, size and colour. A drag is one change. `joint.length()` and
-  `figure.pixels_per_unit()` set two of the values from a script.
-- The editor has a draw order view, which lists a cut-out figure's slots from the front to the back.
-  A drag moves a slot or every chosen one, and the views follow it. Bring Forward, Send Backward,
-  Bring to Front and Send to Back do the same from Modify > Figure Slot, from keys, and from a
-  script with `slot.forward()`, `slot.backward()`, `slot.to_front()` and `slot.to_back()`.
 - The editor's View > Show > Skins as in a Game shows skinned meshes with four joints to a point,
   blended linearly, and says how far that is from the editor's shape.
 - The editor exports skins to glTF and USD, with their joints, keys and weights. What does not move
@@ -112,19 +136,10 @@ that section to its version, and the section becomes the release's notes.
   a note says how far the two differ.
 - `v3d::interchange::usd::write()` writes a skin's method, and `gltf::write()` notes a dual
   quaternion skin that it writes as linear.
-- A cut-out figure can have several skins and wears one. The `skin.*` script commands add, copy,
-  rename, order, remove and wear them, put regions in them, and give them joints that show only
-  while the skin is worn. The commands of a region take a `skin`.
 - Importing a glTF or USD file keeps its skins. The nodes a skin names become joints with their
   keys, the mesh gets a weight group for each joint, and its item gets a skin with the file's bind.
   `interchange::skin::Skin` has a `method`, linear or dual quaternion, which the USD reader fills
   from `skinningMethod`.
-- A slot of a cut-out figure can show a clip, a bounding box, a point or a path. A clip shows the
-  parts from its slot to its end slot on one side of a polygon alone. The `slot.add_clip`,
-  `slot.add_box`, `slot.add_point`, `slot.add_path`, `region.draw`, `region.clip` and `region.path`
-  commands make and change them, and all but a point bind to joints as a mesh does. Their points are
-  picked and moved in the views, and View > Show > Figure Outline hides them. An older build does
-  not open a document that holds one.
 - moya renders UsdSkel characters. A mesh bent by a skeleton, by blend shapes or by both renders
   deformed from a USD stage, with motion blur, in `moya.exe`, in Blender and in any Hydra host.
 - On macOS, the install builds an app bundle for the editor and for each demo, with the Vulkan
@@ -153,21 +168,8 @@ that section to its version, and the section becomes the release's notes.
   `"constant string profile" ["round"]`. A request that names no profile still makes flat ones.
 - The editor's robot example bends its antenna by a keyed lattice and narrows its visor by a keyed
   blend shape.
-- The editor imports cut-out rigs from glTF. Each becomes a figure, with its joints, slots,
-  attachments, skins and images, and one clip on the timeline. `project.import_scene()` takes a
-  `clip` that names which.
-- The editor's glTF export writes each cut-out figure as a rig a game can play, with its joints,
-  slots, images, meshes, skins, light switch and one clip of its joints' keys.
 - moya warns when two render products of a USD stage write one file, and names both products and
   the file. The file holds the one written last.
-- The editor's USD export writes each cut-out figure as a mesh for each part it shows, with its
-  images, colours, clips and motion. A weighted mesh is a skin where USD can hold it. moya reads
-  the draw order from each part, and other programs see it by a small gap between the parts.
-- The render view and the rendered views show cut-out figures, with their parts in the order the
-  shaded views draw them. A figure shows its images' own colours, or is lit by the scene with
-  **Lit by the Scene** or `figure.lit()`.
-- **Batch Render** and the editor's RIB export show cut-out figures as the render view does, posed
-  at each frame.
 - The editor draws chains of joints. **Create > Draw Joints**, or D, adds a joint with each click,
   in the middle of the mesh under the cursor or on the construction plane. **Modify > Joints**
   inserts, removes, connects, turns and mirrors joints, and returns them to their rest or bind
@@ -181,9 +183,6 @@ that section to its version, and the section becomes the release's notes.
   skeleton.
 - The example script `cat.ts` models a striped cat, gives it joints and automatic weights, keys it
   stretching, sitting and lifting a paw, and exports `cat.glb` and `cat.usda`.
-- The example script `lamplighter.ts` makes a cut-out figure from the images beside it. It has
-  joints, slots that blend, a sleeve that bends, a second skin and keys. It stands the figure in a
-  3D scene, saves, exports it as glTF, USD and RIB, and renders a frame.
 - The diorama has a cat, which stretches, sits and lifts a paw in front of the well. It is the glTF
   export of the editor's example `cat.ts`, drawn as a skinned mesh with a shadow that follows its
   pose.
@@ -257,15 +256,11 @@ that section to its version, and the section becomes the release's notes.
   and of a render var are read at each frame too.
 - moya no longer logs a warning for each `velocities`, `accelerations` or `angularVelocities` that
   a USD point instancer never had.
-- The editor binds a cut-out figure's mesh to its joints at any angle of them. Some angles were
-  refused, with a matrix that cannot be used.
 - moya no longer logs a warning that the `sourceColorSpace` of a USD texture has no value. The
   colour space was read all along.
 - moya renders that first read one image at the same time all read it, in one process or in
   several. On Windows, one of them could lose the image. `moya.exe --maketexture` succeeds on a
   texture that a render holds open, if the texture would not change.
-- moya keeps the parts of a cut-out figure from a USD file in their plane, and its weighted parts
-  in shape, while the shutter is open.
 
 ## [0.3.0] - 2026-12-23
 

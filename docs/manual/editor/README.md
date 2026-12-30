@@ -27,6 +27,7 @@ word in a guide is new to you.
 | [Modelling.md](Modelling.md) | How-to | Add primitives, select objects and their parts, move them, and split, extrude, inset and merge |
 | [Scene.md](Scene.md) | How-to | Name items, group them, add cameras, lights and curves, and edit their properties |
 | [Deformers.md](Deformers.md) | How-to | Bend a mesh with a lattice, blend it between shapes, and have it follow another |
+| [CutOutFigures.md](CutOutFigures.md) | How-to | Make a character from flat images: join them, bend them, pose and key them, and render them |
 | [Materials.md](Materials.md) | How-to | Give meshes and faces materials, change their values, use images on them, and build patterns |
 | [Views.md](Views.md) | How-to | Move a view's camera, choose a fixed view, and change what a view draws |
 | [Animation.md](Animation.md) | How-to | Key properties, edit keys in the timeline and the graph editor, and play the animation |

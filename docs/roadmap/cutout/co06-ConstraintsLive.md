@@ -4,7 +4,7 @@ Milestone 6 of the [cut-out authoring roadmap](../CutOutAuthoring.md). The artis
 to a rig and sees them solve as it plays, through the solvers a game uses.
 
 - **Gated by**: nothing.
-- **Needs**: [CO1](co01-RigsInTheScene.md), and the constraint tools of
+- **Needs**: [CO1](../completed/co01-RigsInTheScene.md), and the constraint tools of
   [M8](../production/m08-ConstraintsIkAndClips.md).
 - **Leads to**: nothing.
 

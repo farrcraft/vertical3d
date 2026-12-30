@@ -29,7 +29,7 @@ An **item** is one thing in the scene. These are the kinds:
 | Joint | A bone of a skeleton, posed and keyed from its rest |
 | 2D Joint | A bone of a cut-out figure, which stays in one plane and can be sheared |
 | Lattice | A box of control points that bends the meshes that name it |
-| Figure | A cut-out figure: the 2D joints under it, and the images they carry |
+| Figure | A cut-out figure: the 2D joints under it, and their images. See [CutOutFigures.md](CutOutFigures.md) |
 
 Every item has a name, a translation, a rotation and a scale. No two items in a scene share a
 name.
@@ -112,10 +112,10 @@ over before you moved to the menu.
 Animation happens over **frames**. The timeline has a frame rate and a range of frames that
 plays. A new scene runs at 24 frames a second over frames 1 to 120.
 
-A **key** fixes the value of one property at one frame. The properties that can be keyed are
-the translation, rotation and scale of any item, a camera's lens, and a light's emission. The
-keys of one property make a **curve**. Between keys, the curve gives the value in between. The
-graph editor draws each curve.
+A **key** fixes the value of one property at one frame. The placement of any item can be keyed, and
+so can other numbers such as a camera's lens, a light's emission and the weight of a blend shape.
+[Animation.md](Animation.md#what-can-be-keyed) lists them. The keys of one property make a
+**curve**. Between keys, the curve gives the value in between. The graph editor draws each curve.
 
 A property with a curve shows the curve's value at the current frame. If you change a keyed
 property and then change the frame, the property goes back to its curve. Your change is kept

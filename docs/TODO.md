@@ -29,6 +29,11 @@ with OSL has run on a Mac.
 [] **`ports/hiprt` leaves an empty directory on a release-only triplet.** vcpkg warns of
 `debug/lib` and installs the port. Remove the directory in `portfile.cmake`.
 
+[] **No gate finds a broken link between documents.** Closing a plan moved two files and left ten
+links to their old places, and three links to headings that had been renamed were older. The gates
+and `docs.ts` passed them all. Have a gate check that the file and the heading of each relative link
+exist, outside the `completed/` directories.
+
 ## Tests
 
 [Testing.md](contributing/Testing.md) describes what the suites cover.
@@ -409,3 +414,12 @@ first mesh it is used on, and the properties editor shows it before that.
 [] **Posing a large figure for the views is slower than for a render.** A figure of 200 slots takes
 about 4.7 ms a frame beyond the evaluation, where making the surfaces for a render takes 2.3. Find
 what `view::figure::Figures` does more.
+
+[] **`region.weigh()` gives a misleading message.** Where a point's only joint is the one named, a
+weight such as 0.75 changes nothing, and the command says that everything is as asked already. Have
+it say that the point has no other joint to share with. The message is made in
+`command/figure/Change.cxx`.
+
+[] **`scripts/pictures.ts` cannot make the manual's `lamplighter.png`.** It has no kind for a
+picture rendered from an editor's script. That one was made by running `lamplighter.ts` headless,
+then rendering its RIB file in `moya.exe` with `Format 800 600 1` and `PixelSamples 16 16`.

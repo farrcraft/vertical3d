@@ -29,11 +29,11 @@ decisions that gate it and a check that says when it is done.
   [Animation.md](../api/Animation.md#cut-out-rigs) describes it.
 - **The editor's scene holds a rig as a figure**, which commands build from images. The views draw
   it through the engine, and its joints are posed and keyed there. The outliner, the properties
-  editor and a draw order view show it and change it.
+  editor and a draw order view show it and change it. moya renders it beside the scene's 3D items.
   [editor/Scene.md](../editor/Scene.md#figures) describes it.
 - **glTF carries a rig** with the engine's `V3D_rig` extension, as
-  [Models.md](../api/Models.md#cut-out-rigs-in-gltf) states. `api/interchange` reads and writes
-  it.
+  [Models.md](../api/Models.md#cut-out-rigs-in-gltf) states. The editor imports a rig as
+  a figure and exports a figure as a rig.
 - **Blender makes the engine's fixtures.** A script writes what its exporter does not: node
   visibility and `V3D_rig`. It is `api/asset/tests/generators/make_rig_fixtures.py`.
 
@@ -51,7 +51,7 @@ The numbers begin with CO, because M and a number names a milestone of
 
 | # | Milestone | What it builds | Gated by | Needs |
 |---|---|---|---|---|
-| CO1 | [Rigs in the editor's scene](cutout/co01-RigsInTheScene.md), started by [CutOutRigs](../plans/CutOutRigs.md) | 2D joints, slots, attachments, skins and a draw order in the scene, the views, the panels, glTF, and moya's renders | Nothing | [M7](production/m07-JointsAndSkins.md)'s joints and weights |
+| CO1 | [Rigs in the editor's scene](completed/co01-RigsInTheScene.md), done by [CutOutRigs](../plans/completed/CutOutRigs.md) | 2D joints, slots, attachments, skins and a draw order in the scene, the views, the panels, glTF, and moya's renders | Nothing | [M7](production/m07-JointsAndSkins.md)'s joints and weights |
 | CO2 | [Images in](cutout/co02-ImagesIn.md) | A layered image read into a figure's parts, and read again after it is painted | Which layered formats | CO1 |
 | CO3 | [Meshes from images](cutout/co03-MeshesFromImages.md) | Outlines traced from an image, triangles inside them, and meshes edited in the views | Nothing | CO1 |
 | CO4 | [Weights](cutout/co04-Weights.md) | Automatic weights and the weight brush on a figure's mesh, and meshes welded where they meet | Nothing | CO3, and M7's weight painting |
@@ -62,7 +62,7 @@ The numbers begin with CO, because M and a number names a milestone of
 
 ## The order
 
-CO1 comes first. CO2, CO3 and the first keys of CO5 can follow it at once. CO6 and CO7 also wait
+CO1 is done. CO2, CO3 and the first keys of CO5 can start at once. CO6 and CO7 also wait
 for M8 of the production roadmap.
 
 ```

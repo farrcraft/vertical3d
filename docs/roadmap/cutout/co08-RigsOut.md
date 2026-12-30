@@ -4,14 +4,15 @@ Milestone 8 of the [cut-out authoring roadmap](../CutOutAuthoring.md). A finishe
 as glTF with its images packed into one atlas, by hand or by a script for a whole project.
 
 - **Gated by**: nothing.
-- **Needs**: [CO1](co01-RigsInTheScene.md) and [CO5](co05-KeysARigNeeds.md).
+- **Needs**: [CO1](../completed/co01-RigsInTheScene.md) and [CO5](co05-KeysARigNeeds.md).
 - **Leads to**: nothing.
 
 ## What exists
 
 - **`gltf::write()` writes a figure** as a rig of `V3D_rig`, with an animation for each clip, as
   [Interchange.md](../../api/Interchange.md#rigs-written-as-gltf) describes.
-  [CO1](co01-RigsInTheScene.md) has the editor export through it.
+  The editor exports through it, with each image in a file of its own beside a
+  `.gltf`, or within a `.glb`.
 - **`image::pack()` packs named images into one square sheet**, with a gutter of one texel, and
   premultiplies it, as [Images.md](../../api/Images.md#packing-a-sprite-sheet) describes.
   imagetool's `--pack` writes one with its table. A sprite is not turned or trimmed, and has no
