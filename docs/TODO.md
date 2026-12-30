@@ -423,3 +423,16 @@ it say that the point has no other joint to share with. The message is made in
 [] **`scripts/pictures.ts` cannot make the manual's `lamplighter.png`.** It has no kind for a
 picture rendered from an editor's script. That one was made by running `lamplighter.ts` headless,
 then rendering its RIB file in `moya.exe` with `Format 800 600 1` and `PixelSamples 16 16`.
+
+[] **A shaded view is slow to draw a large mesh that changes shape.** A skin of 50,000 points takes
+160 to 230 ms a frame after its evaluation, and the same shape drawn again takes 0.6 ms. Only the
+points and normals change, so find what of making and uploading the triangles can be kept.
+
+[] **A kept shape has its own copy of the skin's weights.** At 52 joints a point that is about 20 MB
+a frame, so a range of 99 frames does not fit in what is kept for playback, and is evaluated again.
+Have the shapes share the layers that a deformer does not change.
+
+[] **moya shades an exported skin a little differently from the editor.** The editor finds the
+normals of the bent points. `moya.exe` turns the USD file's rest normals with the joints, and one
+pixel of the cat's frame 73 differs by 8.7 standard errors. Without normals in the file the two
+agree. Leave the normals of a skinned mesh out of the USD export where the editor would find them.

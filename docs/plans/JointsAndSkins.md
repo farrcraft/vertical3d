@@ -7,7 +7,7 @@ bound to them, with weights set by command, by a brush and automatically. Skins 
 and USD and written to both. A skinned mesh renders deformed in moya, from the editor and from a
 USD stage. A demo poses the character as the editor does.
 
-[CO1](../roadmap/cutout/co01-RigsInTheScene.md), the first milestone of [Cut-Out
+[CO1](../roadmap/completed/co01-RigsInTheScene.md), the first milestone of [Cut-Out
 Authoring](../roadmap/CutOutAuthoring.md), needs joints as items, and its later milestones need
 weights as named groups. Those come first here. [What blocks what](#what-blocks-what) says which
 milestone can start after which step.
@@ -145,7 +145,7 @@ tools make the choice, and the owner chooses before the record is drafted.
 | [16](#step-16--joints-and-skins-in-the-panels) | Joints and skins in the panels | `src/control` | — | done |
 | [17a](#step-17--a-demo-poses-the-cat) | The cat, made by a script | `data/scripts/examples` | — | done |
 | [17b](#step-17--a-demo-poses-the-cat) | A demo poses the cat | `demos/diorama`, `api/render/realtime` | — | done |
-| [18](#step-18--the-milestones-checks) | The milestone's checks | `tests` | — | open |
+| [18](#step-18--the-milestones-checks) | The milestone's checks | `tests` | — | done |
 | [19](#step-19--the-documents) | The documents | `docs` | — | open |
 
 Paths without a root are under `vertical3d/`.
@@ -352,7 +352,8 @@ What follows for later steps:
 * **The engine**: a game sees only the first of two binds, which step 14 has to note.
 * **Cut-out rigs**: `rig::attachment::Vertices` holds points at the setup pose alone. A mesh bound
   at another pose was off by 0.04 to 0.08 of a bone's length, so Cut-Out Authoring has to give
-  those points a bind. [Step 6 of CutOutRigs](CutOutRigs.md#step-6--points-with-a-bind) does so.
+  those points a bind.
+  [Step 6 of CutOutRigs](completed/CutOutRigs.md#step-6--points-with-a-bind) does so.
 * **Placing a joint by value**: ADR-0219's command takes values in the parent's space or the
   scene's, and a joint's own numbers are in neither. Step 3a has to say what the command sets on a
   joint.
@@ -1357,6 +1358,68 @@ The demo's suite checks that the cat loads with a skeleton, a clip and influence
   drawn in a shaded view, and recorded here. The time of a brush stroke is recorded as well.
 * **Cached playback equals evaluation from scratch** with a skin in the scene, on one thread and
   on many. This check needs steps 7 and 8 of EvaluationAndDeformers.
+
+**State, 2026-12-29: step 18 is done.** Nothing is left. These cases meet the checks:
+
+* **The demo's cat**: `the_dioramas_cat_is_the_editors_point_by_point` in `CatFilesTest`. It holds
+  every point to the editor's on all 97 frames. The furthest is 1.5e-7 of a unit off, on a cat
+  0.43 high, which is rounding. No point has more than four joints, so four influences leave
+  nothing out.
+* **The translation**: `a_game_loads_the_skeleton_the_editor_makes` in `CatFilesTest`. It holds
+  each joint's parent, rest, bind and pose, and the joints each vertex follows.
+* **UsdSkel in moya**: `the_cats_skeleton_renders_as_the_editors_skin_does` in `CatTest`, at
+  frames 25 and 73.
+* **A character of Blender's**: `a_character_of_blender_is_painted_and_goes_back` in
+  `CharacterFilesTest`.
+* **Cached playback**: `a_kept_skin_equals_one_from_scratch` and
+  `any_number_of_threads_bends_a_skin_alike` in `SkinnedTest`. The second has none, 1, 3 and 8
+  threads.
+* **Earlier steps' cases** compare imported and exported skins with the engine and OpenUSD, in
+  `ImportSkinTest` and `ExportSkinTest`, and moya's skins with `BakeSkinning`, in `SkinsTest`.
+
+What was found:
+
+* **A bent mesh is shaded two ways.** The editor finds normals from the bent points. A USD export
+  holds the normals at rest, and moya.exe turns those with the joints. The cat's shape is the same
+  in both, and its shading is not where it bends far. On frame 73 a pixel is 8.7 standard errors
+  off, where 5 are allowed, and on frame 25 it is 2.2. The case takes the normals out of the
+  stage, so that moya.exe finds them as the editor does. The furthest pixel is then 3.0 off on
+  frame 25, and 2.3 on frame 73.
+* **Blender's USD exporter writes `Thigh.L` as `Thigh_L`.** Such a name has no side for a mirrored
+  stroke. The glTF one keeps the dot.
+* **A shaded view is slow to draw a large mesh that changes shape**, as the table below shows.
+
+Notes on what was added:
+
+* **`tests/support/render/Framed`** holds what `RobotTest` had for comparing renders, for
+  `CatTest` to share.
+* **`fixtures/make_blender_character.py`** makes the character in Blender 5.3. The comment on the
+  case says how `fixtures/blender_painted.json` is recorded.
+
+**The times**, in milliseconds, in `x64-Release` on 16 threads, with nothing building. Each number
+is the middle of three runs' medians, over 99 frames a run, or 21 strokes, or 41 moves of the
+brush. The mesh is a tube of 50,000 points, and 100 keyed joints in one chain bend it. Automatic
+weights give a point 52 joints there, since the chain is dense. The first column has them limited
+to four.
+
+| Work | Four joints a point | 52 joints a point |
+|---|---|---|
+| Evaluate a frame, blended linearly | 45 | 56 |
+| Evaluate a frame, blended by dual quaternions | 63 | 139 |
+| Show a frame that is kept | 0.1 | not kept |
+| Evaluate a frame and draw it shaded at 1280 by 720 | 248 | 217 |
+| Draw a frame that is evaluated already | 221 | 160 |
+| Draw the same frame again, where an empty view takes 0.5 | 0.6 | 0.6 |
+| Find the shape a game shows, on an evaluated frame | 92 | 131 |
+| A stroke of 20 places by command | 193 | 209 |
+| Move the brush 4 pixels in a stroke | 16 | 32 |
+| The same, with the mesh evaluated and drawn | 262 | 307 |
+
+Drawing an evaluated frame took 170 to 228 ms with four joints a point, and 159 to 161 with 52. Why
+it varies was not looked into. A view plays such a mesh at about 4 frames a second. Most of that
+goes into handing the renderer a new shape, since drawing the same shape again takes 0.6 ms. With 52
+joints a point, the frames of a range of 99 do not fit in the gigabyte the evaluator keeps, since
+each shape has a copy of the weights. A range played again is then evaluated again.
 
 ### Step 19 — The documents
 

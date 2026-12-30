@@ -15,6 +15,8 @@ v3d_add_test(vertical3d
 	"support/Exports.h" "support/Exports.cxx"
 	"support/Evaluations.h" "support/Evaluations.cxx"
 	"support/Headless.h" "support/Headless.cxx"
+	"support/Limb.h"
+	"support/render/Framed.h" "support/render/Framed.cxx"
 
 	"view/AreaLayoutTest.cxx"
 	"view/AreaViewsTest.cxx"
@@ -59,6 +61,7 @@ v3d_add_test(vertical3d
 	"scene/evaluation/EvaluatorTest.cxx"
 	"scene/evaluation/PlaybackTest.cxx"
 	"scene/evaluation/ShotTest.cxx"
+	"scene/evaluation/SkinnedTest.cxx"
 	"scene/evaluation/ThreadsTest.cxx"
 	"scene/PropertiesTest.cxx"
 	"scene/CreateItemTest.cxx"
@@ -113,6 +116,7 @@ v3d_add_test(vertical3d
 	"command/ModellingTest.cxx"
 
 	"document/CatFilesTest.cxx"
+	"document/CharacterFilesTest.cxx"
 	"document/DocumentTest.cxx"
 	"document/ExportFiguresTest.cxx"
 	"document/FiguresTest.cxx"
@@ -209,6 +213,7 @@ v3d_add_test(vertical3d
 
 	"render/DelegateTest.cxx"
 	"render/BatchTest.cxx"
+	"render/CatTest.cxx"
 	"render/FigureExportTest.cxx"
 	"render/FigurePicturesTest.cxx"
 	"render/FigureRenderTest.cxx"
