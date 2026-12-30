@@ -181,6 +181,9 @@ that section to its version, and the section becomes the release's notes.
   skeleton.
 - The example script `cat.ts` models a striped cat, gives it joints and automatic weights, keys it
   stretching, sitting and lifting a paw, and exports `cat.glb` and `cat.usda`.
+- The example script `lamplighter.ts` makes a cut-out figure from the images beside it. It has
+  joints, slots that blend, a sleeve that bends, a second skin and keys. It stands the figure in a
+  3D scene, saves, exports it as glTF, USD and RIB, and renders a frame.
 - The diorama has a cat, which stretches, sits and lifts a paw in front of the well. It is the glTF
   export of the editor's example `cat.ts`, drawn as a skinned mesh with a shadow that follows its
   pose.

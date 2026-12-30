@@ -473,6 +473,7 @@ and copy from:
 | `pillars.ts` | Imports `pillars.glb`, one mesh that two pillars share, places them, turns one on linear keys in an order of its own, adds a camera and a light, saves, and renders the timeline |
 | `robot.ts` | Models a hovering robot from cubes and a cylinder, with extrudes, insets and a split, gives its body hard, creased edges and its antenna a coloured tip, lays out its UVs, dresses it in a texture set and four materials of its own, keys it rising and falling, its head turning, its antenna bending by a lattice, its visor narrowing by a blend shape and its camera closing in, then saves and exports `robot.glb` and `robot.usda` |
 | `cat.ts` | Models a striped cat as one mesh, gives it joints and automatic weights, keys it stretching, sitting and lifting a paw, then saves and exports `cat.glb` and `cat.usda` |
+| `lamplighter.ts` | Makes a cut-out figure from the images beside it, with joints, slots that blend, a sleeve that bends, a second skin and keys, stands it in a 3D scene, saves, exports it as glTF, USD and RIB, and renders a frame |
 
 The console runs one line at a time. To run an example there, type its statements into the
 console's line. A statement such as a loop has to fit on one line.
@@ -483,7 +484,7 @@ small picture size render it quickly.
 
 `robot.ts` reads its texture set from a folder named `robot` in the project's directory. Copy the
 `robot` folder from beside the script into the project first. Without it the script stops where it
-reads the set.
+reads the set. `lamplighter.ts` needs its folder of images, `lamplighter`, copied in the same way.
 
 ## Run a script file when the editor starts
 

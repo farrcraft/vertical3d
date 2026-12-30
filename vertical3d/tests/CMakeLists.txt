@@ -9,6 +9,7 @@ v3d_add_test(vertical3d
 	"support/Deformers.h"
 	"support/Dialogs.h"
 	"support/Figures.h"
+	"support/figure/Fan.h"
 	"support/Look.h"
 	"support/Pictures.h"
 	"support/Exports.h" "support/Exports.cxx"
@@ -117,6 +118,7 @@ v3d_add_test(vertical3d
 	"document/FiguresTest.cxx"
 	"document/ImportFiguresTest.cxx"
 	"document/ImportMaterialsTest.cxx"
+	"document/LamplighterFilesTest.cxx"
 	"document/RobotFilesTest.cxx"
 	"document/TexturesTest.cxx"
 
@@ -208,6 +210,7 @@ v3d_add_test(vertical3d
 	"render/DelegateTest.cxx"
 	"render/BatchTest.cxx"
 	"render/FigureExportTest.cxx"
+	"render/FigurePicturesTest.cxx"
 	"render/FigureRenderTest.cxx"
 	"render/FigureStageTest.cxx"
 
@@ -325,6 +328,7 @@ v3d_add_test(vertical3d_device
 	"device/RenderedViewTest.cxx"
 	"device/ShadedPassTest.cxx"
 	"support/CutOut.h"
+	"support/figure/Fan.h"
 	"support/Deformers.h"
 
 	"../../api/render/tests/device/support/Headless.cpp")

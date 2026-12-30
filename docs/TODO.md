@@ -405,3 +405,7 @@ by name, so both stay on the name that is gone, and the group is not locked.
 
 [] **The weight brush's Radius reads 1 until the brush meets a mesh.** Its first size comes from the
 first mesh it is used on, and the properties editor shows it before that.
+
+[] **Posing a large figure for the views is slower than for a render.** A figure of 200 slots takes
+about 4.7 ms a frame beyond the evaluation, where making the surfaces for a render takes 2.3. Find
+what `view::figure::Figures` does more.

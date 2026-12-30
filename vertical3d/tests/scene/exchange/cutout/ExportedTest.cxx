@@ -19,6 +19,7 @@
 #include <vertical3d/src/command/figure/Change.h>
 #include <vertical3d/src/command/figure/Meshes.h>
 #include <vertical3d/src/command/figure/Skins.h>
+#include <vertical3d/src/command/figure/Slots.h>
 #include <vertical3d/src/command/figure/Tracing.h>
 #include <vertical3d/src/command/Import.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
@@ -432,6 +433,55 @@ BOOST_AUTO_TEST_CASE(blender_shows_an_imported_figure) {
     BOOST_REQUIRE_MESSAGE(file.has_value(), (file ? std::string() : file.error().describe()));
     const boost::shared_ptr<scene::Scene> held = imported(file->scene);
     asBlenderHas("blender_figure.json", *held, *figureIn(*held, "figure"));
+}
+
+/**
+ * A figure made in Blender is edited and goes back to Blender. The editor poses and keys it, puts
+ * its back slot in front, and gives it a skin with a mesh of its own. A file holds all of that, and
+ * Blender shows its parts where the editor has them. blender_edited.json is recorded of
+ * written/blender_edited.glb as blender_puppet.json is of its file.
+ *
+ * Covers the base: 6eaadff04 exports figures. Checked by leaving the keys of the joints out of the
+ * export, and by writing the slots in the reverse order, each of which fails this case.
+ **/
+BOOST_AUTO_TEST_CASE(a_figure_of_blender_is_edited_and_goes_back) {
+    const interchange::Read read = interchange::gltf::read((boost::filesystem::path(V3D_RIG_DATA) / "figure.glb").string(), {});
+    BOOST_REQUIRE_MESSAGE(read.has_value(), (read ? std::string() : read.error().describe()));
+    const boost::shared_ptr<scene::Scene> held = imported(read->scene);
+    const boost::shared_ptr<flat::Figure> figure = figureIn(*held, "figure");
+    const auto jointIn = [&held](const std::string& name) {
+        const boost::shared_ptr<flat::Joint> joint = scene::item::as<flat::Joint>(held->named(name));
+        BOOST_REQUIRE_MESSAGE(joint, name);
+        return joint;
+    };
+
+    // the head is posed with its keys taken away, and the far arm keyed on each frame that is
+    // recorded
+    const boost::shared_ptr<flat::Joint> head = jointIn("head");
+    BOOST_REQUIRE(held->curve(head->id(), "rotation", v3d::animation::Curve()));
+    head->pose({ .own = { .rotation = 25.0F }, .rest = head->pose().rest, .inherit = head->pose().inherit });
+    BOOST_REQUIRE(held->curve(jointIn("farUpper")->id(), "rotation", v3d::animation::Curve({ { .frame = 0.0F, .value = 10.0F }, { .frame = 18.0F, .value = -50.0F },
+        { .frame = 24.0F, .value = -35.0F } })));
+    Made::run(change::reorderSlot({ .scene = held, .figure = figure, .slot = "body" }, figure->setup().slots.size() - 1));
+    Made::run(change::addSkin({ .scene = held, .figure = figure }, "winter"));
+    Made::run(change::linkMesh({ .scene = held, .figure = figure, .slot = "sleeve", .region = "sleeve" }, {}, { .slot = "sleeve", .name = "sleeve", .skin = "winter" }));
+
+    const interchange::Scene file = through(scene::exchange::exportScene(*held, { .motion = Baking::Motion::Targets }, Made::located), "blender_edited.glb");
+    const rig::Rig& written = file.figures.front().rig;
+    BOOST_CHECK_EQUAL(written.slots.front().name, "head");
+    BOOST_CHECK_EQUAL(written.slots.back().name, "body");
+    BOOST_REQUIRE_EQUAL(written.skins.size(), 3U);
+    BOOST_CHECK_EQUAL(written.skins.back().name, "winter");
+    const boost::shared_ptr<scene::Scene> again = imported(file);
+    const boost::shared_ptr<flat::Figure> back = figureIn(*again, "figure");
+    for (const float frame : FRAMES) {
+        for (std::size_t skin = 0; skin < written.skins.size(); skin++) {
+            BOOST_TEST_CONTEXT("frame " << frame << " in skin " << written.skins[skin].name) {
+                sameParts(partsAt(*again, *back, frame, skin), partsAt(*held, *figure, frame, skin));
+            }
+        }
+    }
+    asBlenderHas("blender_edited.json", *held, *figure);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

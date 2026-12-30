@@ -881,6 +881,21 @@ does the following:
   feet on the ground.
 - **It saves**, and exports `cat.glb` and `cat.usda`.
 
+`lamplighter.ts` makes a cut-out figure from the images in the folder `lamplighter` beside it. A man
+lifts a lantern on a misty night. The script does the following:
+
+- **It makes nine joints and eleven slots.** Three of the slots blend with what is behind them:
+  the shade multiplies, the glow of the lantern adds and the mist screens. The others are
+  normal.
+- **It bends a sleeve.** The sleeve is a mesh of nine columns, and the points at the elbow follow
+  both joints of the arm.
+- **It adds the skin `winter`**, with another coat and head. Its sleeve is a linked mesh, which
+  takes its shape and weights from the first.
+- **It keys five poses** over two seconds, and stands the figure among 3D boxes, with a wall behind
+  it and a crate in front.
+- **It saves**, exports `lamplighter.glb`, `lamplighter.usda` and `lamplighter.rib`, and renders the
+  frame where the lantern is highest.
+
 The examples ship with the editor. CI checks each against `editor.d.ts`. The editor suite runs each
 headless, in its own process. The project it runs on holds a cube, a timeline of three frames
 and renders of 32 by 24 pixels at one sample, and every file and folder beside the examples is
@@ -890,7 +905,15 @@ that its batch wrote every frame, and the project
 `robot.ts` saved, with its parts, attributes, UVs, materials, keys, deformers and both exports. It
 checks that the cat of `cat.ts` is one closed mesh on one skeleton, that no frame tears it or folds
 it flat, and that its feet keep to the ground. The engine's model loader then has to load its glTF
-export, and play it as the editor shows it.
+export, and play it as the editor shows it. The suite holds the diorama's `cat.glb` to what `cat.ts`
+exports.
+
+It checks the slots, skins, weights and keys of the lamplighter, its exports and its one picture.
+The engine's rig loader then has to load its glTF export. On each frame checked and in both skins, a
+game has the same parts as the views, in the same order and at the same points.
+
+**The lamplighter's images** are drawn by `tests/fixtures/make_lamplighter_images.ts`, whose header
+says how to run it.
 
 **The robot's texture set** is baked by Blender onto the robot's UVs, by
 `tests/fixtures/make_robot_textures.py`, which reads the UVs from the diorama's `robot.glb`. Its

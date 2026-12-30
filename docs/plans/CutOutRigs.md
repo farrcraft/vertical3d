@@ -1979,6 +1979,52 @@ calls. The cases are in `moya/hydra/tests/FiguresTest.cxx` and
 * **The time of a frame is measured** for a figure of 100 joints and 200 slots, posed and drawn in
   one view, and rendered. The figures are recorded here.
 
+**State, 2026-12-29: step 21 is done.** Nothing is left. These cases meet the checks:
+
+* **The example**: `LamplighterFilesTest`, and `HeadlessTest`, which runs every example.
+* **The game's figure**: `a_game_plays_the_figure_the_views_draw` in `LamplighterFilesTest`.
+* **The view and the engine**, from earlier steps, in `FigurePassTest`:
+  `a_figure_is_drawn_as_the_engine_draws_it`, `a_bent_mesh_is_drawn_as_the_engine_draws_it` and
+  `a_clip_runs_from_its_slot_to_its_end`.
+* **Blender**: `a_figure_of_blender_is_edited_and_goes_back` in `ExportedTest`.
+* **The four pictures**: `FigurePicturesTest` for the three renders, and
+  `a_view_has_the_part_in_front_that_a_click_finds` in `FigurePassTest` for the view. All four are
+  held to `figure::partAt()`.
+* **The 3D scene**: `a_figure_in_a_scene_casts_its_shadow_and_lights_nothing` in `FigureRenderTest`.
+  `a_cube_covers_a_figure_and_is_covered` of step 19a and
+  `a_mesh_and_a_figure_hide_each_other_by_depth` of step 5b hold the rest of it.
+
+Notes on what was added:
+
+* **The example is `data/scripts/examples/lamplighter.ts`.** Its images are drawn by
+  `tests/fixtures/make_lamplighter_images.ts`.
+* **The figure of the four pictures is `tests/support/figure/Fan.h`**, which both suites build. Each
+  part has a colour of its own, so a pixel says which part it shows. A picture is read only at
+  points with the same part in front for 0.12 units around.
+* **`fixtures/blender_edited.json` is recorded by hand.** Run the case, and copy
+  `written/blender_edited.glb` to a directory as `blender_skins.glb`. Then run Blender 5.3 on that
+  directory with a copy of `api/interchange/tests/data/read_exports.py`, which writes beside itself.
+  Blender keeps no draw order, so the order and the skins are held to the file read back.
+* **No check found a defect** in the editor, the engine or moya.
+
+**The time of a frame**, in milliseconds, in `x64-Release` on 16 threads. Each number is the middle
+of three runs' medians, over 99 frames a run for a view, and 39 and 11 for the two rows of a render.
+Nothing was building, and other programs kept the processors about 16% busy. The figure has 100
+keyed joints in ten chains, and 200 slots, of which 40 are meshes bound to two joints. Half of each
+image is clear. Every frame poses it anew.
+
+| Work | Time |
+|---|---|
+| Evaluate the scene | 0.41 |
+| Evaluate, and pose the figure's 200 parts for the views | 5.1 |
+| The same, and submit the parts to a view's pass | 6.0 |
+| The same, drawn at 1280 by 720 and read back, where an empty view takes 0.52 | 7.5 |
+| Evaluate, and make the parts' surfaces for a render | 2.7 |
+| Render at 640 by 480 with 4 samples a pixel on the CPU, where a figure of 3 parts takes 880 | 3500 |
+
+A view plays the figure at more than 100 frames a second. Most of that time poses it. The render
+view's thread waits about 9 for a render to start.
+
 ### Step 22 — The documents
 
 Each step states its own rules in the reference documents. This one reads them together.

@@ -24,6 +24,7 @@
 #include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/item/flat/Slot.h>
+#include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/RenderSettings.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -48,6 +49,7 @@
 #include <boost/test/unit_test.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <glm/gtc/type_precision.hpp>
+#include <glm/mat2x2.hpp>
 #include <glm/trigonometric.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
@@ -440,6 +442,64 @@ BOOST_AUTO_TEST_CASE(a_cube_covers_a_figure_and_is_covered) {
         through += !v3d::editor::view::figure::partAt(posed, glm::vec2(point), &doll.figures->images()) && shows(*after, doll, point) == "cube" ? 1U : 0U;
     }
     BOOST_CHECK_GT(through, 0U);
+}
+
+/**
+ * A figure stands in a 3D scene, with a cube before it and a wall behind it. It casts its shadow on
+ * the wall, and none from the clear half of its arm. In its own colours it shows in the dark and
+ * lights nothing. Lit by the scene, it is dark without a light.
+ *
+ * Covers the base: cab471ba5 renders figures and has their light switch. Checked by leaving out the
+ * lightless mark of an unlit part, which lights the wall in the dark.
+ **/
+BOOST_AUTO_TEST_CASE(a_figure_in_a_scene_casts_its_shadow_and_lights_nothing) {
+    namespace item = v3d::editor::scene::item;
+    Doll doll("render_stage");
+    doll.view.orthographic(false);
+    doll.view.fov(45.0F);
+    doll.settings.samples = 6;
+    const auto box = [&doll](const glm::vec3& at, const glm::vec3& size) {
+        const boost::shared_ptr<item::Mesh> made = boost::make_shared<item::Mesh>(v3d::brep::cube());
+        made->translation(at);
+        made->scale(size);
+        doll.scene.add(made);
+    };
+    // the wall's face, far enough back that the camera sees the shadow beside the figure
+    constexpr float WALL = -1.6F;
+    box(glm::vec3(0.0F, 0.0F, WALL - 0.5F), glm::vec3(20.0F, 20.0F, 1.0F));
+    box(glm::vec3(-0.3F, -0.6F, 1.0F), glm::vec3(0.3F));
+    // it shines straight back and to the left, so a shadow on the wall is as far left as it is back
+    const boost::shared_ptr<item::Light> light = boost::make_shared<item::Light>();
+    light->rotation(glm::angleAxis(glm::radians(-135.0F), glm::vec3(0.0F, 1.0F, 0.0F)));
+    doll.scene.add(light);
+    const auto shine = [&light](float intensity) { light->emission({ .type = item::Light::Type::Distant, .intensity = intensity }); };
+    /** Where the shadow of a point of the figure's plane is on the wall. **/
+    const auto shadowed = [](const glm::vec2& point) { return glm::vec3(point.x + WALL, point.y, WALL); };
+    /** A point of the clear half of the arm, given from the joint it is on. **/
+    const glm::vec2 clear = glm::vec2(0.4F, 0.3F) + (glm::mat2(glm::mat3_cast(glm::angleAxis(glm::radians(30.0F), glm::vec3(0.0F, 0.0F, 1.0F)))) * glm::vec2(0.35F, 0.32F));
+    const glm::vec3 beside(1.2F, -1.2F, WALL);
+    const glm::vec3 body(-0.3F, 0.4F, 0.0F);
+
+    shine(3.0F);
+    boost::shared_ptr<v3d::image::Image> picture = rendered(doll);
+    BOOST_CHECK_EQUAL(shows(*picture, doll, body), "body.png");
+    BOOST_CHECK_EQUAL(shows(*picture, doll, glm::vec3(-0.3F, -0.6F, 1.15F)), "cube");
+    BOOST_CHECK_EQUAL(shows(*picture, doll, beside), "cube");
+    BOOST_CHECK_EQUAL(shows(*picture, doll, shadowed(glm::vec2(-0.35F, 0.5F))), "nothing");
+    BOOST_CHECK_EQUAL(shows(*picture, doll, shadowed(glm::vec2(-0.35F, -0.3F))), "nothing");
+    BOOST_CHECK_EQUAL(shows(*picture, doll, shadowed(clear)), "cube");
+
+    shine(0.0F);
+    picture = rendered(doll);
+    BOOST_CHECK_EQUAL(shows(*picture, doll, body), "body.png");
+    for (const glm::vec3& point : { beside, glm::vec3(-0.85F, 0.0F, WALL), shadowed(clear) }) {
+        BOOST_CHECK_EQUAL(shows(*picture, doll, point), "nothing");
+    }
+
+    doll.figure->lit(true);
+    BOOST_CHECK_EQUAL(shows(*rendered(doll), doll, body), "nothing");
+    shine(3.0F);
+    BOOST_CHECK_EQUAL(shows(*rendered(doll), doll, body), "body.png");
 }
 
 /**

@@ -38,6 +38,7 @@
 #include <vertical3d/src/view/ShadedPass.h>
 #include <vertical3d/src/view/ViewPort.h>
 #include <vertical3d/tests/support/CutOut.h>
+#include <vertical3d/tests/support/figure/Fan.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -222,6 +223,25 @@ BOOST_AUTO_TEST_CASE(a_figure_is_drawn_as_the_engine_draws_it) {
             BOOST_CHECK_GT(different(*pictures[one], *pictures[two]), 20U);
         }
     }
+}
+
+/**
+ * A view's picture shows the part that a click there finds, at each point well inside a part. The
+ * renders are held to the same parts in FigurePicturesTest.
+ *
+ * Covers the base: 36eb38bc0 has the view's pass and the picker. Checked by having partAt() take
+ * the first part it hits rather than the last, which fails this case.
+ **/
+BOOST_AUTO_TEST_CASE(a_view_has_the_part_in_front_that_a_click_finds) {
+    v3d::test::Headless headless(colourFormat, size, size);
+    v3d::editor::test::Fan fan("fan");
+    v3d::editor::view::figure::Pass parts(headless.context, [](const std::string& message) { BOOST_ERROR(message); });
+    for (const bool orthographic : { true, false }) {
+        BOOST_TEST_CONTEXT((orthographic ? "orthographic" : "perspective")) {
+            fan.held(*drawn(&headless, "figure_fan", { views(&parts, fan) }, orthographic), camera(orthographic));
+        }
+    }
+    BOOST_CHECK(fan.reports.empty());
 }
 
 /**
