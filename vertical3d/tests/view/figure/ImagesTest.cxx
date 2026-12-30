@@ -4,6 +4,8 @@
  */
 
 #include <vertical3d/src/scene/figure/Paint.h>
+#include <vertical3d/src/scene/image/File.h>
+#include <vertical3d/src/scene/image/Layer.h>
 #include <vertical3d/src/view/figure/Images.h>
 #include <vertical3d/tests/support/CutOut.h>
 
@@ -116,6 +118,22 @@ BOOST_FIXTURE_TEST_CASE(a_file_no_longer_named_is_let_go, Shown) {
     const std::uint64_t first = figures->images().of("body.png").revision;
     figures->images().refresh({});
     BOOST_CHECK(figures->images().of("body.png").revision != first);
+}
+
+/**
+ * A layer's PNG is kept while the scene has the layer, and let go after it.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_layers_image_is_kept_while_the_scene_has_it, Shown) {
+    image("layer.png", plain(glm::u8vec4(40U, 0U, 0U, 255U)));
+    const auto held = scene.add(v3d::editor::scene::image::File{ .id = {}, .name = "cat", .path = "cat.psd",
+        .parts = { { .name = "hat", .layer = v3d::editor::scene::image::Layer{ .image = "layer.png" } } } });
+    BOOST_REQUIRE(held.has_value());
+    const std::uint64_t first = figures->images().of("layer.png").revision;
+    look();
+    BOOST_CHECK_EQUAL(figures->images().of("layer.png").revision, first);
+    BOOST_REQUIRE(scene.removeImage((*held)->id));
+    look();
+    BOOST_CHECK(figures->images().of("layer.png").revision != first);
 }
 
 /**

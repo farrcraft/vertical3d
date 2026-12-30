@@ -334,6 +334,13 @@ class Scene final {
     boost::shared_ptr<const image::File> imageOf(std::int64_t part) const;
 
     /**
+     * The PNG of every layer the image files have had since the scene was made or last cleared, by
+     * its path from the project's directory. A layer that has gone stays in it, because undoing a
+     * change can put the layer back.
+     **/
+    const std::set<std::string>& layersNamed() const noexcept;
+
+    /**
      * Hold an image file, under a name no other has, made as a material's is. An empty name is
      * "Image". One with the nil id is given a new id, and a part with an id of 0 the next document
      * id.
@@ -732,6 +739,7 @@ class Scene final {
     Materials materials_;
     // in the order of their names
     Images images_;
+    std::set<std::string> layersNamed_;
     deform::Kinds kinds_;
     Timeline timeline_;
     v3d::animation::Curve::Interpolation keying_ = v3d::animation::Curve::Interpolation::Bezier;

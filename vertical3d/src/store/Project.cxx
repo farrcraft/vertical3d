@@ -14,12 +14,15 @@
 #include <vertical3d/src/scene/Scene.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <expected>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
+#include "Layers.h"
 #include "Scene.h"
 
 #include <boost/filesystem.hpp>
@@ -144,6 +147,16 @@ std::expected<void, v3d::type::Failure> Project::save(const boost::shared_ptr<sc
     }
     // the document holds everything the recovery database did
     discardRecovery();
+    std::set<boost::filesystem::path> others;
+    for (const std::string& entry : scenes_) {
+        others.insert(directory_ / entry);
+    }
+    // the scene is saved whether or not the files it no longer needs can be removed
+    if (const std::expected<std::size_t, v3d::type::Failure> removed = Layers(logger_, directory_).removeUnused(*scene, this->scene(), others); !removed) {
+        logger_->get()->warn("Unused layers are kept: {}", removed.error().describe());
+    } else if (*removed > 0) {
+        logger_->get()->info("removed {} unused layers", *removed);
+    }
     return {};
 }
 
@@ -153,6 +166,12 @@ std::expected<void, v3d::type::Failure> Project::saveAs(const boost::filesystem:
     boost::system::error_code error;
     if (boost::filesystem::exists(directory, error)) {
         return v3d::type::fail("A new project cannot go at " + directory.string() + ", which is already there");
+    }
+    if (!scene) {
+        throw std::invalid_argument("a project writes a scene");
+    }
+    if (std::expected<void, v3d::type::Failure> copied = Layers(logger_, directory_).copyTo(scene->layersNamed(), directory); !copied) {
+        return copied;
     }
     if (std::expected<void, v3d::type::Failure> written = write(directory, scene); !written) {
         return written;

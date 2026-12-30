@@ -29,6 +29,9 @@ namespace v3d::editor::store {
  * The editor edits the first scene. A save makes every directory of the layout that is
  * missing, writes the scene, and then the manifest.
  *
+ * A save that succeeds then removes the PNGs of layers that neither the scene, its history nor any
+ * other document of the project names, as Layers::removeUnused() does.
+ *
  * Reading replaces everything the scene holds. The history describes a scene that is being
  * thrown away, so the caller clears it.
  *
@@ -80,7 +83,8 @@ class Project final {
     [[nodiscard]] std::expected<void, v3d::type::Failure> save(const boost::shared_ptr<scene::Scene>& scene);
 
     /**
-     * Write the scene as a new project, which becomes this project if the write succeeds.
+     * Write the scene as a new project, which becomes this project if the write succeeds. The PNG
+     * of each layer the scene and its history name is copied into it.
      *
      * @param directory where the new project goes. It must not exist yet
      **/

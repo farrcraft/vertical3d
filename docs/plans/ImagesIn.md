@@ -123,7 +123,20 @@ pixels.
 * `figure::Source` gives the engine a layer's PNG as the image.
 * PNGs that neither the document nor its history names are removed. The step decides when.
 
-**State: not started.**
+**State, 2026-12-30: done.** Steps 4 and 5 can start.
+
+* **The records** are `Layer` and `Frame` in `src/scene/image/`. A layer names its PNG by its path
+  from the project's directory, so a command and its undo name it alike in every project.
+* **`store/Layers.cxx` copies and removes the PNGs.** They are in `assets/layers/`, which
+  `store::Layers::DIRECTORY` names. Step 5 writes them there. Each needs a name of at least 32
+  hexadecimal digits in lower case, or no save removes it.
+* **A save removes the unused PNGs.** `Scene::layersNamed()` holds each layer the scene has had
+  since it was opened, and a save keeps all of them for the history. The first save after a
+  project is opened again therefore removes what the last session left. It also keeps what the
+  project's other scenes and recovery databases name, and removes nothing when one of them cannot
+  be read.
+* **The files changed** are in `vertical3d/` and `docs/editor/`. The new cases are in
+  `tests/store/LayersTest.cxx` and beside those of the code each tests.
 
 ### Step 4 — Commands for an image's record
 

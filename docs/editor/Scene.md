@@ -1219,12 +1219,19 @@ the figure's component selection.
 their own as materials are. It has a UUID, a name no other has, the file's path, its size in pixels
 and how many pixels make a unit. It holds no pixels.
 
-- **Its parts** are what an attachment shows. An `image::Part` is the whole image or a rectangle of
-  it, in pixels from the top left corner, with a document id and a name. A region names the part by
-  its id, so a file that moves is changed in one place.
+- **Its parts** are what an attachment shows. An `image::Part` is the whole image, a rectangle of
+  it in pixels from the top left corner, or a layer of a painted file. It has a document id and a
+  name. A region names the part by its id, so a file that moves is changed in one place.
 - **The path** is relative to the project's directory for a file inside it, and whole for any other.
   `store::entryOf()` makes it and `store::fileOf()` finds the file again. Save As changes the paths
   so that they name the same files from the new project.
+- **A layer** is an `image::Layer`: its id and its name in the painted file, its frame, its PNG and
+  whether the painted file no longer had it. The frame is the rectangle of the painting the PNG
+  covers, and can reach past the canvas. The PNG is
+  [a file of the project](Files.md#layers-of-painted-files), and shows the part. A layer that is
+  missing keeps its PNG, and what shows it. A region of a layer takes its size from the frame.
+- **`Scene::layersNamed()`** is the PNG of every layer the scene has had since it was last cleared.
+  Saving and Save As keep all of them for the history.
 - **A command that shows an image reads its size.** Each file has one record, however often it is
   shown. The record of an image that nothing shows any more stays in the scene.
 - **An edit replaces the file's record**, as a material's does. `Scene::add()`, `Scene::replace()`
@@ -1242,7 +1249,8 @@ no device.
   into the source.
 - **`Translation::of(source)` makes the rig.** The setup pose is the rest of the joints and what the
   slots show at rest. Angles become radians. An image's texture is its file's path as the scene
-  holds it, which `store::fileOf()` finds. It fails when a record names what is not there, which
+  holds it, or the path of a layer's PNG, all of which the layer fills. `store::fileOf()` finds
+  either. It fails when a record names what is not there, which
   `Scene::setup()` never lets into a scene, or when a figure has more than 65536 joints, slots or
   names of one slot.
 - **A `figure::Places` for each kind of record** gives a record's place in the rig from its id, and
@@ -1365,7 +1373,8 @@ made orthographic. A saved layout keeps the name of the view and not its place, 
 Background: [ADR-0332](../adr/editor/0332-editor-rigs-are-scene-items-translated-for-the-engine.md),
 [ADR-0338](../adr/editor/0338-editor-a-cut-out-figure-is-an-item-that-holds-its-rig.md),
 [ADR-0340](../adr/editor/0340-editor-a-figures-mesh-is-a-geometry-as-a-mesh-items-is.md),
-[ADR-0339](../adr/editor/0339-editor-one-record-for-each-image-file-holds-its-parts.md)
+[ADR-0339](../adr/editor/0339-editor-one-record-for-each-image-file-holds-its-parts.md),
+[ADR-0355](../adr/editor/0355-editor-each-layer-is-kept-as-a-png-of-the-project.md)
 
 ### Copying and deleting
 

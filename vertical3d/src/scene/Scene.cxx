@@ -466,6 +466,11 @@ Scene::Imaged Scene::hold(const image::File& file) {
     }
     held->name = unused(held->name.empty() ? "Image" : held->name, taken);
     images_.insert(std::ranges::find_if(images_, [&held](const boost::shared_ptr<const image::File>& each) { return each->name > held->name; }), held);
+    for (const image::Part& part : held->parts) {
+        if (part.layer) {
+            layersNamed_.insert(part.layer->image);
+        }
+    }
     nextDocumentId_ = next;
     revise();
     return held;
@@ -838,6 +843,7 @@ void Scene::clear() noexcept {
     evaluator_.clear();
     materials_.clear();
     images_.clear();
+    layersNamed_.clear();
     timeline_ = Timeline();
     renderSettings_ = RenderSettings();
     nextDocumentId_ = 1;

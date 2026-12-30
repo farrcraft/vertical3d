@@ -27,7 +27,8 @@ namespace v3d::editor::command::figure {
  * The image files of a scene as a change leaves them, worked out without changing the scene.
  *
  * Each names its file by the whole path here, so that what a command keeps still names the file
- * once the project is saved in another place.
+ * once the project is saved in another place. A layer's PNG keeps its path from the project's
+ * directory, because each project has its own copy.
  **/
 class Records final {
  public:
@@ -48,8 +49,9 @@ class Records final {
     Records(const scene::Scene& scene, const boost::filesystem::path& project);
 
     /**
-     * The part that is the whole of a picture. The record of its file is used if there is one, and
-     * takes the size the picture has now. Otherwise one is added, named as the file is.
+     * The part that is the whole of a picture, and no layer of it. The record of its file is used
+     * if there is one, and takes the size the picture has now. Otherwise one is added, named as the
+     * file is.
      *
      * @param next the next document id to give, which is moved past one given
      * @return the part's id, or a failure when a rectangle of the file is no longer within it

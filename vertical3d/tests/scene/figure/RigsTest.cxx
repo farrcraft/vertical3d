@@ -4,15 +4,18 @@
  */
 
 #include <api/animation/Curve.h>
+#include <api/animation/rig/Image.h>
 #include <vertical3d/src/scene/figure/Rigs.h>
 #include <vertical3d/src/scene/figure/Translation.h>
 #include <vertical3d/src/scene/image/File.h>
+#include <vertical3d/src/scene/image/Layer.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/tests/support/Figures.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -117,6 +120,38 @@ BOOST_AUTO_TEST_CASE(a_rig_is_made_again_when_the_structure_changes) {
     BOOST_CHECK_EQUAL(last->rig.slots.size(), 3U);
     BOOST_CHECK_EQUAL(last->rig.joints.size(), 3U);
     BOOST_CHECK_EQUAL(last->rig.images.front().texture, "assets/other.png");
+}
+
+/**
+ * A layer is shown by the whole of its own PNG, wherever its frame lies on the painting. Other
+ * pixels are another PNG, and so another rig. A layer marked missing shows what it did.
+ **/
+BOOST_AUTO_TEST_CASE(a_layer_is_shown_by_its_own_image) {
+    const Puppet puppet;
+    Rigs rigs;
+    v3d::editor::scene::image::File file = *puppet.atlas;
+    file.path = "art/cat.psd";
+    file.parts[1].area.reset();
+    v3d::editor::scene::image::Layer layer{ .name = "torso", .frame = { .corner = glm::ivec2(-8, 4), .size = glm::uvec2(16U, 32U) }, .image = "assets/layers/a.png" };
+    const auto torso = [&]() {
+        file.parts[1].layer = layer;
+        BOOST_REQUIRE(puppet.scene->replace(file).has_value());
+        const boost::shared_ptr<const Translation> made = rigOf(puppet, &rigs);
+        const auto& images = made->rig.images;
+        const auto found = std::ranges::find_if(images, [](const auto& each) { return each.texture.starts_with("assets/layers/"); });
+        BOOST_REQUIRE(found != images.end());
+        BOOST_CHECK(found->min == glm::vec2(0.0F));
+        BOOST_CHECK(found->max == glm::vec2(1.0F));
+        // the parts that are not layers are still on the file itself
+        BOOST_CHECK_EQUAL(std::ranges::count(images, "art/cat.psd", &v3d::animation::rig::Image::texture), 2);
+        return found->texture;
+    };
+    BOOST_CHECK_EQUAL(torso(), "assets/layers/a.png");
+    layer.image = "assets/layers/b.png";
+    BOOST_CHECK_EQUAL(torso(), "assets/layers/b.png");
+    layer.missing = true;
+    BOOST_CHECK_EQUAL(torso(), "assets/layers/b.png");
+    BOOST_CHECK_EQUAL(rigs.made(), 2U);
 }
 
 /**

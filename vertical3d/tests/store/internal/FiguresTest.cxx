@@ -11,6 +11,7 @@
 #include <vertical3d/src/command/figure/Regions.h>
 #include <vertical3d/src/scene/Figures.h>
 #include <vertical3d/src/scene/image/File.h>
+#include <vertical3d/src/scene/image/Layer.h>
 #include <vertical3d/src/scene/item/flat/Attachment.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
@@ -112,6 +113,58 @@ BOOST_AUTO_TEST_CASE(store_saves_a_figure_test) {
     BOOST_REQUIRE(puppet.scene->removeImage(puppet.atlas->id));
     saved(0U, 1U);
     BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM image_parts"), 0);
+}
+
+/**
+ * The layers of a painted file come back as they were, and a change to one writes its file again.
+ * A part of version 1 is a part of the image itself, and is written as it is now with its file.
+ **/
+BOOST_AUTO_TEST_CASE(store_saves_the_layers_of_an_image) {
+    namespace image = v3d::editor::scene::image;
+    const Scratch scratch("figure_layers");
+    const Puppet puppet;
+    v3d::editor::store::Scene store(logger());
+    BOOST_REQUIRE(store.write(scratch.path(), *puppet.scene).has_value());
+    alter(scratch, "UPDATE image_parts SET type_version = 1, payload = json_remove(payload, '$.layer')");
+    readsBack(scratch, *puppet.scene);
+
+    image::File file = *puppet.atlas;
+    file.parts[1].area.reset();
+    image::Layer torso{ .id = 4294967295U, .name = "T\xC3\xB6rso", .frame = { .corner = glm::ivec2(-2147483647, -7), .size = glm::uvec2(16U, 300000U) },
+        .image = "assets/layers/a.png" };
+    file.parts[1].layer = torso;
+    file.parts[2].area.reset();
+    file.parts[2].layer = image::Layer{ .frame = { .corner = glm::ivec2(900, 12) }, .image = "assets/layers/b.png", .missing = true };
+    BOOST_REQUIRE(puppet.scene->replace(file).has_value());
+    BOOST_REQUIRE(store.write(scratch.path(), *puppet.scene).has_value());
+    BOOST_CHECK_EQUAL(store.written().images, 1U);
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM image_parts WHERE type_version = 2"), 3);
+    readsBack(scratch, *puppet.scene);
+
+    torso.id.reset();
+    file.parts[1].layer = torso;
+    BOOST_REQUIRE(puppet.scene->replace(file).has_value());
+    BOOST_REQUIRE(store.write(scratch.path(), *puppet.scene).has_value());
+    BOOST_CHECK_EQUAL(store.written().images, 1U);
+    readsBack(scratch, *puppet.scene);
+
+    const std::vector<std::pair<std::string, std::string>> broken{ { "its layer is not an object", "'$.layer', 3" },
+        { "its layer's id is not one", "'$.layer.id', -1" }, { "its layer's id is not one", "'$.layer.id', 4294967296" },
+        { "its layer's frame is not four", "'$.layer.frame', json('[1, 2, 3]')" }, { "its layer's frame is not four", "'$.layer.frame', json('[1, 2, -3, 4]')" },
+        { "its layer's frame is not four", "'$.layer.frame', json('[2147483648, 2, 3, 4]')" }, { "are not text", "'$.layer.name', 3" },
+        { "are not text", "'$.layer.missing', 1" }, { "no image of its own within the project", "'$.layer.image', '../a.png'" },
+        { "is both a rectangle and a layer", "'$.area', json('[0, 0, 1, 1]')" }, { "a field its version does not define", "'$.layer.extra', 1" } };
+    for (const auto& [reason, change] : broken) {
+        BOOST_TEST_CONTEXT(change) {
+            const Scratch other("figure_layers_broken");
+            BOOST_REQUIRE(boost::make_shared<v3d::editor::store::Scene>(logger())->write(other.path(), *puppet.scene).has_value());
+            alter(other, "UPDATE image_parts SET payload = json_set(payload, " + change + ") WHERE name = 'torso'");
+            v3d::editor::scene::Scene kept;
+            const std::expected<void, v3d::type::Failure> read = boost::make_shared<v3d::editor::store::Scene>(logger())->read(other.path(), &kept);
+            BOOST_REQUIRE(!read.has_value());
+            BOOST_CHECK_MESSAGE(read.error().reason.find(reason) != std::string::npos, read.error().reason);
+        }
+    }
 }
 
 /**
@@ -448,6 +501,7 @@ BOOST_AUTO_TEST_CASE(store_refuses_a_broken_figure_test) {
         { "its area is not four whole numbers", "UPDATE image_parts SET payload = json_set(payload, '$.area', json('[1, 2, 3]'))" },
         { "not one the document has given", "UPDATE image_parts SET id = 900 WHERE name = 'whole'" },
         { "written by a later build", "UPDATE images SET type_version = 2" },
+        { "written by a later build", "UPDATE image_parts SET type_version = 3" },
     };
     for (const auto& [reason, sql] : broken) {
         BOOST_TEST_CONTEXT(sql) {

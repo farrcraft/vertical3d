@@ -10,6 +10,7 @@
 #include <api/image/Reader.h>
 #include <vertical3d/src/scene/figure/Paint.h>
 #include <vertical3d/src/scene/image/File.h>
+#include <vertical3d/src/scene/image/Part.h>
 #include <vertical3d/src/scene/Scene.h>
 
 #include <cstdint>
@@ -60,6 +61,11 @@ void Images::refresh(const scene::Images& named) {
     std::set<boost::filesystem::path> kept;
     for (const boost::shared_ptr<const scene::image::File>& each : named) {
         kept.insert(locate_(each->path));
+        for (const scene::image::Part& part : each->parts) {
+            if (part.layer) {
+                kept.insert(locate_(part.layer->image));
+            }
+        }
     }
     std::erase_if(files_, [&kept](const auto& each) { return !kept.contains(each.first); });
     for (auto& [path, file] : files_) {

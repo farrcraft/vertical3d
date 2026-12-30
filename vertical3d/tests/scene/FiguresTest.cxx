@@ -6,6 +6,7 @@
 #include <vertical3d/src/scene/Figures.h>
 #include <vertical3d/src/scene/image/Area.h>
 #include <vertical3d/src/scene/image/File.h>
+#include <vertical3d/src/scene/image/Layer.h>
 #include <vertical3d/src/scene/image/Part.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
@@ -16,6 +17,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -145,6 +147,11 @@ BOOST_AUTO_TEST_CASE(an_image_file_is_a_record_of_the_scene) {
  **/
 BOOST_AUTO_TEST_CASE(an_image_file_out_of_range_is_refused) {
     const Puppet puppet;
+    // makes the whole image a layer, which is sound until it is changed
+    const auto hat = [](image::File* file) {
+        file->parts[0].layer = image::Layer{ .name = "hat", .image = "assets/layers/hat.png" };
+        return &*file->parts[0].layer;
+    };
     const std::vector<std::function<void(image::File*)>> wrongs{
         [](image::File* file) { file->path.clear(); },
         [](image::File* file) { file->size.x = 0U; },
@@ -155,6 +162,14 @@ BOOST_AUTO_TEST_CASE(an_image_file_out_of_range_is_refused) {
         [](image::File* file) { file->parts[1].area = image::Area{ .corner = glm::uvec2(4294967295U, 0U), .size = glm::uvec2(2U, 1U) }; },
         [](image::File* file) { file->parts[1].area = image::Area{ .size = glm::uvec2(0U, 1U) }; },
         [](image::File* file) { file->parts.pop_back(); },
+        [&hat](image::File* file) { file->parts[1].layer = *hat(file); },
+        [&hat](image::File* file) { hat(file)->frame.size.y = 0U; },
+        [&hat](image::File* file) { hat(file)->frame = { .corner = glm::ivec2(2147483647, 0), .size = glm::uvec2(1U) }; },
+        [&hat](image::File* file) { hat(file)->image.clear(); },
+        [&hat](image::File* file) { hat(file)->image = "C:/art/hat.png"; },
+        [&hat](image::File* file) { hat(file)->image = "/art/hat.png"; },
+        [&hat](image::File* file) { hat(file)->image = "assets/../../hat.png"; },
+        [&hat](image::File* file) { hat(file)->image = "assets/layers/"; },
     };
     const v3d::editor::scene::Scene::Revision revision = puppet.scene->revision();
     for (const std::function<void(image::File*)>& wrong : wrongs) {
@@ -166,6 +181,32 @@ BOOST_AUTO_TEST_CASE(an_image_file_out_of_range_is_refused) {
     BOOST_CHECK(!puppet.scene->add(image::File{ .id = {}, .name = "b", .path = "b.png", .parts = { puppet.atlas->parts[0] } }).has_value());
     BOOST_CHECK(puppet.scene->revision() == revision);
     BOOST_CHECK(puppet.scene->image(puppet.atlas->id) == puppet.atlas);
+}
+
+/**
+ * A layer can reach past its canvas on any side. The scene goes on knowing the PNG of each layer it
+ * had until it is cleared, one that was replaced and one whose file was taken out included.
+ **/
+BOOST_AUTO_TEST_CASE(a_layers_image_is_known_until_the_scene_is_cleared) {
+    v3d::editor::scene::Scene scene;
+    image::Layer hat{ .id = 4294967295U, .name = "hat", .frame = { .corner = glm::ivec2(-40, 90), .size = glm::uvec2(300U, 20U) }, .image = "assets/layers/a.png" };
+    const auto held = scene.add(image::File{ .id = {}, .name = "cat", .path = "cat.psd", .size = glm::uvec2(100U), .parts = { { .name = "hat", .layer = hat } } });
+    BOOST_REQUIRE_MESSAGE(held.has_value(), (held ? std::string() : held.error().reason));
+    BOOST_CHECK((*held)->parts.front().size((*held)->size) == glm::uvec2(300U, 20U));
+
+    image::File painted = **held;
+    hat.image = "assets/layers/b.png";
+    painted.parts.front().layer = hat;
+    BOOST_REQUIRE(scene.replace(painted).has_value());
+    image::File refused = painted;
+    hat.image = "assets/layers/c.png";
+    refused.parts.front().layer = hat;
+    refused.size.x = 0U;
+    BOOST_REQUIRE(!scene.replace(refused).has_value());
+    BOOST_REQUIRE(scene.removeImage(painted.id));
+    BOOST_CHECK(scene.layersNamed() == (std::set<std::string>{ "assets/layers/a.png", "assets/layers/b.png" }));
+    scene.clear();
+    BOOST_CHECK(scene.layersNamed().empty());
 }
 
 /**

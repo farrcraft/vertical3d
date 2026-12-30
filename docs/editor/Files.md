@@ -13,6 +13,7 @@ A project is a directory, held by `v3d::editor::store::Project`:
   scenes/          scene documents; the first one listed is the one the editor edits
   assets/          textures and imported source files, as ordinary files
     textures/      images an import found within a file, which a save does not make
+    layers/        the layers of painted files as PNGs, which a save does not make
   cache/           data that can be rebuilt; safe to delete
   renders/         pictures the renderer writes
   autosave/        recovery data
@@ -99,13 +100,13 @@ program wrote is refused. Its `user_version` is the version of the tables,
 | | `data` | The entries, little-endian |
 | `images` | `id` | The image file's id, a UUID as text in lower case, the primary key |
 | | `name` | What the image file is called |
-| | `type_version` | The version of its payload, which is 1, as is that of each table below but `skins`, which is 2 |
+| | `type_version` | The version of its payload, which is 1, as is that of each table below but `image_parts` and `skins`, which are 2 |
 | | `payload` | `path`, `size` as two whole numbers of pixels, and `pixels_per_unit`, above zero |
 | `image_parts` | `image` | The image file it is a part of. Deleting the file's row deletes its parts |
 | | `id` | The part's document id, which with `image` is the primary key |
 | | `position` | Its place among the file's parts, from 0 |
 | | `name`, `type_version` | What it is called, and the version of its payload |
-| | `payload` | `area`: `null` for the whole image, or the left, the top, the width and the height of a rectangle in pixels |
+| | `payload` | `area`: `null` for the whole image or a layer, or the left, the top, the width and the height of a rectangle in pixels. `layer`: `null` for a part of the image itself, or a layer of a painted file, whose fields are [below](#layers-of-painted-files). Version 1 has `area` alone, and reads as a part that is no layer |
 | `slots` | `figure` | The figure item it is in. Deleting the item deletes its slots, and so its attachments, and its skins |
 | | `id` | Its document id, which with `figure` is the primary key |
 | | `position` | Its place in the setup draw order, from 0 at the back |
@@ -258,6 +259,8 @@ caller's bug and throws `std::invalid_argument`.
 - an image file's id is not a UUID in lower case, or its path is empty
 - an image file's size or its pixels to a unit are not above zero, or a part's rectangle is not
   within the size
+- a part is both a rectangle and a layer, a layer's frame has no pixels, or its PNG is not named by
+  a path within the project
 - a figure's slot stands on an item that is not one of the figure's joints
 - a slot, an attachment or a skin breaks one of [the rules of a figure](Scene.md#figures), such as a
   region that shows an image part the document does not hold
@@ -340,9 +343,11 @@ document has no materials, and no mesh of a version 1 to 7 document is deformed.
 write to it adds what it lacks and sets the version to 10, in the same transaction as the rest of
 the write.
 
-The geometry is at version 4, and a mesh and a figure at version 3. The other kinds, the materials
-and the deformers are at version 2, and the curves, the image files and a figure's records at
-version 1. A skin at version 1 has no `skinning`, and reads as one that follows no joint. A material
+The geometry is at version 4, and a mesh and a figure at version 3. The other kinds, the materials,
+the deformers, the image parts and the skins are at version 2. The curves, the image files and the
+rest of a figure's records are at version 1. An image part at version 1 has no
+`layer`, and its row is written at version 2 when its image file changes. A skin at version 1 has no
+`skinning`, and reads as one that follows no joint. A material
 at version 1 has no `position` on its shaders and nodes, and reads with none. Its row is written at
 version 2 when the material changes. A geometry at version 1 has its three blobs alone, and reads
 with no attributes, so every face is flat. One at version 2 has no `slots` blob, and reads with no
@@ -368,6 +373,38 @@ Background: [ADR-0101](../adr/editor/0101-editor-a-scene-document-is-a-sqlite-da
 [ADR-0218](../adr/editor/0218-editor-shared-geometry-is-a-record-mesh-items-refer-to.md),
 [ADR-0339](../adr/editor/0339-editor-one-record-for-each-image-file-holds-its-parts.md)
 
+### Layers of painted files
+
+A part of an image file can be a layer of a painted file. Its pixels are in a PNG of the project, in
+`assets/layers/`, and whatever shows the part reads that PNG. The painted file is not needed to
+show, render or export the scene. The payload's `layer` holds what the painted file said of the
+layer when it was last read:
+
+| Field | Holds |
+|---|---|
+| `id` | The number the painted file gives the layer, or `null` when it gives none |
+| `name` | The layer's name in the painted file |
+| `frame` | The rectangle of the painting its PNG covers: the left, the top, the width and the height in pixels. The left and the top are below zero for one that starts before the canvas |
+| `image` | The PNG, by its path from the project's directory. It cannot be a whole path, nor climb out of the directory |
+| `missing` | `true` when the painted file no longer had the layer |
+
+- **A PNG is named by its content**, as at least 32 hexadecimal digits in lower case. A layer
+  painted again therefore has another PNG, and an undo finds the pixels it had.
+- **Save As copies the PNGs to the new project**: those of every layer the scene has had since it
+  was opened. An undo after it therefore finds them. A PNG that is not there is left out, and the
+  log names it. The painted files stay where they are.
+- **A save removes the PNGs that nothing uses.** It runs once the scene is saved. An autosave, an
+  open and a render remove nothing.
+- **What a save keeps** is the PNG of every layer the scene has had since it was opened, because the
+  history can put any of them back. One whose layer has gone is therefore removed by the first save
+  after the project is opened again. It also keeps each that a material or an image file names
+  directly, and each that another document in `scenes/` or `autosave/`, or in the manifest, names.
+- **Nothing is removed when one of those documents cannot be read.** The save still succeeds, and
+  the log says why the PNGs are kept.
+- **A file in `assets/layers/` with any other kind of name** is never removed.
+
+Background: [ADR-0355](../adr/editor/0355-editor-each-layer-is-kept-as-a-png-of-the-project.md)
+
 ## Open, Save and Save As
 
 - The current project starts as the directory `Vertical3D/project` in the user's documents
@@ -378,7 +415,8 @@ Background: [ADR-0101](../adr/editor/0101-editor-a-scene-document-is-a-sqlite-da
 - **Save** (Ctrl+S, or File > Save) writes to the current project without asking.
 - **Save As** (File > Save As) shows the platform's save dialog. The name typed is a new project
   directory, which must not exist yet. A successful write makes it the current project. The images
-  a figure shows stay where they are, and the scene names them from the new project.
+  a figure shows stay where they are, and the scene names them from the new project. The PNGs of
+  [layers](#layers-of-painted-files) are copied to it.
 - **A save that fails is refused**, Save, Save As and the Save answer alike. `Project` and
   `Document` return the store's `type::Failure`. The notice gives its reason, which names the
   file or directory that could not be written, and a script that saved stops there. The project

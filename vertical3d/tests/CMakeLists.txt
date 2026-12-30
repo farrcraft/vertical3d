@@ -95,6 +95,7 @@ v3d_add_test(vertical3d
 	"render/MaterialsTest.cxx"
 	"render/PatternReferenceTest.cxx"
 	"render/RobotTest.cxx"
+	"store/LayersTest.cxx"
 	"store/PathsTest.cxx"
 	"store/ProjectTest.cxx"
 	"store/codec/CodecTest.cxx"

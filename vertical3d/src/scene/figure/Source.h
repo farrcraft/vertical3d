@@ -48,8 +48,8 @@ struct Source final {
      **/
     struct Image final {
         std::int64_t part = 0;      /**< the id of the image::Part **/
-        std::string path;           /**< the image::File's **/
-        glm::vec2 min{ 0.0F };      /**< the part's top left corner on the image, from 0 to 1 with y running down **/
+        std::string path;           /**< the image::File's, or the PNG of a layer **/
+        glm::vec2 min{ 0.0F };      /**< the part's top left corner on that image, from 0 to 1 with y running down **/
         glm::vec2 max{ 1.0F };      /**< its bottom right corner **/
 
         bool operator==(const Image& other) const = default;

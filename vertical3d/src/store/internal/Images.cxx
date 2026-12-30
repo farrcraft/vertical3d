@@ -13,6 +13,8 @@
 #include <api/type/Failure.h>
 #include <vertical3d/src/scene/image/Area.h>
 #include <vertical3d/src/scene/image/File.h>
+#include <vertical3d/src/scene/image/Frame.h>
+#include <vertical3d/src/scene/image/Layer.h>
 #include <vertical3d/src/scene/image/Part.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/store/internal/Loaded.h>
@@ -70,8 +72,9 @@ bool pixels(const boost::json::value& value, glm::uint* const (&out)[N]) {
 /**
  * A row's payload, once its version and its keys are checked.
  **/
-std::expected<boost::json::object, v3d::type::Failure> parse(std::int64_t version, const std::string& text, std::initializer_list<const char*> keys) {
-    if (version > IMAGE_VERSION) {
+std::expected<boost::json::object, v3d::type::Failure> parse(std::int64_t version, std::int64_t latest, const std::string& text,
+    std::initializer_list<const char*> keys) {
+    if (version > latest) {
         return v3d::type::fail("it was written by a later build");
     }
     if (version < 1) {
@@ -96,7 +99,7 @@ std::expected<scene::image::File, v3d::type::Failure> readFile(const std::string
         return v3d::type::fail("its id is not a UUID in lower case");
     }
     file.id = *named;
-    const std::expected<boost::json::object, v3d::type::Failure> payload = parse(version, text, { "path", "size", "pixels_per_unit" });
+    const std::expected<boost::json::object, v3d::type::Failure> payload = parse(version, IMAGE_VERSION, text, { "path", "size", "pixels_per_unit" });
     if (!payload) {
         return std::unexpected(payload.error());
     }
@@ -108,10 +111,81 @@ std::expected<scene::image::File, v3d::type::Failure> readFile(const std::string
 }
 
 /**
+ * A whole number of a type, or nothing for a value that is not one it can hold.
+ **/
+template <typename Number>
+std::optional<Number> whole(const boost::json::value& value) {
+    const std::int64_t* const number = value.if_int64();
+    return number != nullptr && std::in_range<Number>(*number) ? std::optional<Number>(static_cast<Number>(*number)) : std::nullopt;
+}
+
+/**
+ * The layer of a painted file that a part's payload describes.
+ **/
+std::expected<scene::image::Layer, v3d::type::Failure> readLayer(const boost::json::value& value) {
+    if (!value.is_object()) {
+        return v3d::type::fail("its layer is not an object");
+    }
+    const boost::json::object& fields = value.as_object();
+    if (const auto keys = exactly(fields, { "id", "name", "frame", "image", "missing" }); !keys) {
+        return std::unexpected(keys.error());
+    }
+    scene::image::Layer layer;
+    layer.id = whole<std::uint32_t>(fields.at("id"));
+    if (!layer.id && !fields.at("id").is_null()) {
+        return v3d::type::fail("its layer's id is not one a painted file can give");
+    }
+    const boost::json::array* const frame = fields.at("frame").if_array();
+    if (frame == nullptr || frame->size() != 4) {
+        return v3d::type::fail("its layer's frame is not four whole numbers");
+    }
+    const std::optional<glm::int32> left = whole<glm::int32>((*frame)[0]);
+    const std::optional<glm::int32> top = whole<glm::int32>((*frame)[1]);
+    const std::optional<glm::uint> width = whole<glm::uint>((*frame)[2]);
+    const std::optional<glm::uint> height = whole<glm::uint>((*frame)[3]);
+    if (!left || !top || !width || !height) {
+        return v3d::type::fail("its layer's frame is not four whole numbers");
+    }
+    layer.frame = { .corner = { *left, *top }, .size = { *width, *height } };
+    if (!fields.at("name").is_string() || !fields.at("image").is_string() || !fields.at("missing").is_bool()) {
+        return v3d::type::fail("its layer's name and image are not text, or whether it is missing is not a boolean");
+    }
+    layer.name = word(fields.at("name"));
+    layer.image = word(fields.at("image"));
+    layer.missing = fields.at("missing").as_bool();
+    return layer;
+}
+
+/**
+ * A layer as readLayer() reads it.
+ **/
+boost::json::object layerFields(const scene::image::Layer& layer) {
+    const scene::image::Frame& frame = layer.frame;
+    return { { "id", layer.id ? boost::json::value(*layer.id) : boost::json::value(nullptr) }, { "name", layer.name },
+        { "frame", boost::json::array{ frame.corner.x, frame.corner.y, frame.size.x, frame.size.y } }, { "image", layer.image }, { "missing", layer.missing } };
+}
+
+/**
+ * A part's payload, as readPart() reads it.
+ **/
+boost::json::object partFields(const scene::image::Part& part) {
+    boost::json::object fields{ { "area", nullptr }, { "layer", nullptr } };
+    if (part.area) {
+        const scene::image::Area& area = *part.area;
+        fields["area"] = boost::json::array{ area.corner.x, area.corner.y, area.size.x, area.size.y };
+    }
+    if (part.layer) {
+        fields["layer"] = layerFields(*part.layer);
+    }
+    return fields;
+}
+
+/**
  * The part of an image file one row describes, without its id and its name.
  **/
 std::expected<scene::image::Part, v3d::type::Failure> readPart(std::int64_t version, const std::string& text) {
-    const std::expected<boost::json::object, v3d::type::Failure> payload = parse(version, text, { "area" });
+    const std::expected<boost::json::object, v3d::type::Failure> payload = version == 1 ? parse(version, PART_VERSION, text, { "area" })
+        : parse(version, PART_VERSION, text, { "area", "layer" });
     if (!payload) {
         return std::unexpected(payload.error());
     }
@@ -122,6 +196,13 @@ std::expected<scene::image::Part, v3d::type::Failure> readPart(std::int64_t vers
             return v3d::type::fail("its area is not four whole numbers");
         }
         part.area = area;
+    }
+    if (version > 1 && !payload->at("layer").is_null()) {
+        std::expected<scene::image::Layer, v3d::type::Failure> layer = readLayer(payload->at("layer"));
+        if (!layer) {
+            return std::unexpected(layer.error());
+        }
+        part.layer = std::move(*layer);
     }
     return part;
 }
@@ -229,13 +310,8 @@ std::expected<void, v3d::type::Failure> storeImages(v3d::database::Database* dat
         }
         std::int64_t position = 0;
         const bool parts = std::ranges::all_of(file->parts, [&](const scene::image::Part& part) {
-            boost::json::object fields{ { "area", nullptr } };
-            if (part.area) {
-                const scene::image::Area& area = *part.area;
-                fields["area"] = boost::json::array{ area.corner.x, area.corner.y, area.size.x, area.size.y };
-            }
-            return v3d::database::Binder(&insertPart).text(id).integer(part.id).integer(position++).text(part.name).integer(IMAGE_VERSION)
-                .text(boost::json::serialize(fields)).run();
+            return v3d::database::Binder(&insertPart).text(id).integer(part.id).integer(position++).text(part.name).integer(PART_VERSION)
+                .text(boost::json::serialize(partFields(part))).run();
         });
         if (!parts) {
             return v3d::type::fail(insertPart.error());

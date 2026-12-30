@@ -4,12 +4,15 @@
  */
 
 #include <api/log/Logger.h>
+#include <vertical3d/src/command/figure/Regions.h>
 #include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/document/Outcome.h>
 #include <vertical3d/src/scene/image/File.h>
+#include <vertical3d/src/scene/image/Layer.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
+#include <vertical3d/src/scene/item/flat/Region.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/tests/support/Figures.h>
@@ -20,6 +23,7 @@
 #include <fstream>
 #include <string>
 #include <tuple>
+#include <variant>
 
 #include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/path.hpp>
@@ -127,6 +131,55 @@ BOOST_FIXTURE_TEST_CASE(a_failed_save_leaves_the_images, Desk) {
     std::ofstream((directory / "taken").string()) << "a file";
     BOOST_CHECK(!document.saveAs(directory / "taken").has_value());
     BOOST_CHECK_EQUAL(look(*document.scene()), before);
+}
+
+/**
+ * Saving in another place takes the PNGs of the layers with it, those an undo brings back included.
+ * The painted file is not taken. A region that takes its layer's size has its frame's.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_saved_copy_has_its_layers, Desk) {
+    namespace image = v3d::editor::scene::image;
+    const std::string first = "assets/layers/" + std::string(40, 'a') + ".png";
+    const std::string second = "assets/layers/" + std::string(40, 'b') + ".png";
+    for (const std::string& each : { first, second }) {
+        picture(directory / "first" / each, glm::uvec2(8U));
+    }
+    done(document.addImages(root, { "assets/arm.png" }));
+    const boost::shared_ptr<v3d::editor::scene::Scene> scene = document.scene();
+    image::File file = *scene->images().front();
+    const auto paint = [&](const std::string& png) {
+        file.parts.front().layer = image::Layer{ .name = "arm", .frame = { .corner = glm::ivec2(-5, 0), .size = glm::uvec2(50U, 200U) }, .image = png };
+        BOOST_REQUIRE(scene->replace(file).has_value());
+    };
+    paint(first);
+    // the command keeps the first layer to put it back
+    const boost::shared_ptr<item::flat::Figure> figure = item::as<item::flat::Figure>(scene->parent(root->id()));
+    done(document.showImages({ .scene = scene, .figure = figure, .slot = "arm", .region = "arm" }, { .resize = true }));
+    BOOST_CHECK(std::get<item::flat::Region>(figure->setup().attachments.front().shape).size == glm::vec2(0.5F, 2.0F));
+    done(document.figure(v3d::editor::command::figure::scaleImages({ .scene = scene, .figure = figure }, document.project(), "", 20.0F)));
+    paint(second);
+
+    BOOST_REQUIRE(document.saveAs(directory / "second").has_value());
+    BOOST_CHECK(boost::filesystem::is_regular_file(directory / "second" / first));
+    BOOST_CHECK(boost::filesystem::is_regular_file(directory / "second" / second));
+    BOOST_CHECK(!boost::filesystem::exists(directory / "second" / "assets" / "arm.png"));
+    std::ignore = document.undo();
+    BOOST_CHECK_EQUAL(scene->images().front()->parts.front().layer.value_or(image::Layer()).image, first);
+    // the history may still need the second, so a save removes neither
+    BOOST_REQUIRE(document.save().has_value());
+    BOOST_CHECK(boost::filesystem::is_regular_file(directory / "second" / second));
+
+    // the whole of the painted file is another part than its layer
+    done(document.addImages(root, { (directory / "first" / "assets" / "arm.png").string() }));
+    BOOST_REQUIRE_EQUAL(scene->images().size(), 1U);
+    BOOST_REQUIRE_EQUAL(scene->images().front()->parts.size(), 2U);
+    BOOST_CHECK(!scene->images().front()->parts.back().layer.has_value());
+
+    // once it is opened there is nothing to undo, and the next save removes what is not used
+    BOOST_REQUIRE(document.open(directory / "second" / "project.json").has_value());
+    BOOST_REQUIRE(document.save().has_value());
+    BOOST_CHECK(boost::filesystem::is_regular_file(directory / "second" / first));
+    BOOST_CHECK(!boost::filesystem::exists(directory / "second" / second));
 }
 
 /**

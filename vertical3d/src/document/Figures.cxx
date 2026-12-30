@@ -27,6 +27,7 @@
 #include <vertical3d/src/command/Together.h>
 #include <vertical3d/src/scene/Figures.h>
 #include <vertical3d/src/scene/image/File.h>
+#include <vertical3d/src/scene/image/Part.h>
 #include <vertical3d/src/scene/item/flat/Attachment.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
@@ -171,9 +172,11 @@ Outcome Document::showImages(const command::figure::Change::Subject& subject, co
             : scene::attachmentNamed(&setup, slot->id, subject.region, skin == nullptr ? 0 : skin->id);
         if (const auto* const region = attachment == nullptr ? nullptr : std::get_if<scene::item::flat::Region>(&attachment->shape)) {
             for (const std::int64_t part : region->images) {
-                const std::string file = scene_->imageOf(part)->path;
-                if (std::ranges::find(files, file) == files.end()) {
-                    files.push_back(file);
+                const boost::shared_ptr<const scene::image::File> file = scene_->imageOf(part);
+                // a layer's size is its frame's, which only reading its painted file again changes
+                const bool layer = std::ranges::find(file->parts, part, &scene::image::Part::id)->layer.has_value();
+                if (!layer && std::ranges::find(files, file->path) == files.end()) {
+                    files.push_back(file->path);
                 }
             }
         }
