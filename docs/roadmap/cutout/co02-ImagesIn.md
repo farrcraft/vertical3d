@@ -3,6 +3,7 @@
 Milestone 2 of the [cut-out authoring roadmap](../CutOutAuthoring.md). A painted, layered image
 becomes a figure's parts, each at its place and in its order.
 
+- **Plan**: [ImagesIn](../../plans/ImagesIn.md).
 - **Gated by**: which layered formats are read, and by what.
 - **Needs**: [CO1](../completed/co01-RigsInTheScene.md).
 - **Leads to**: nothing. [CO3](co03-MeshesFromImages.md) can start without it.

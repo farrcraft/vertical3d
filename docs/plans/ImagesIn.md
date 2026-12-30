@@ -1,0 +1,169 @@
+# Images In — A Layered PSD Becomes a Figure
+
+Drafted 2026-12-30 against `c8827a6cd`. This plan takes up [CO2](../roadmap/cutout/co02-ImagesIn.md)
+of [Cut-Out Authoring](../roadmap/CutOutAuthoring.md), for release 0.5.0. When it closes, a figure
+painted in layers reads into the editor with each layer in its own slot. The file can be painted
+over and read again, and the poses, the keys and the regions the artist moved are kept.
+
+The plan follows these records:
+
+* [ADR-0339](../adr/editor/0339-editor-one-record-for-each-image-file-holds-its-parts.md): one
+  record for each image file holds its parts, and a part keeps its id when the file is read again.
+* [ADR-0338](../adr/editor/0338-editor-a-cut-out-figure-is-an-item-that-holds-its-rig.md): a figure
+  is an item that holds its rig.
+* [ADR-0324](../adr/scene/0324-images-production-formats-through-openimageio-colour-apart.md):
+  production formats are read through OpenImageIO. [Step 1](#step-1--the-records) amends it.
+
+## What the survey found
+
+The tree was read at `c8827a6cd`, and OpenImageIO's PSD reader at 3.2.1.2, the version installed.
+
+* **OpenImageIO gives part of a layer.** Each layer is an image of its own, with its pixels, its
+  place and its short name. The reader drops groups, visibility, opacity, the blend mode, masks,
+  Unicode names and layer ids.
+* **Whatever shows a figure expects an image file and a rectangle of it.** That holds for the
+  engine's rig, the views, moya, and the glTF, USD and RIB exports. None can show a layer of a PSD.
+* **A layer's bounds usually follow its paint**, so most repaints change them. ADR-0339 has a region
+  keep its size, which would squeeze or move the art.
+* **An `image::Area` cannot be negative**, and a layer can start outside its canvas.
+* **No command changes an image file's record**, as [TODO.md](../TODO.md) lists.
+
+**What writes a layer's id.** The exporters' sources were read on 2026-12-30. No file was opened.
+
+* **Krita** writes a layer's Unicode name and its group, and no id. A layer renamed there can only
+  be matched by its pixels, or by hand.
+* **GIMP** writes an id, which is the one it holds for the layer.
+* **PhotoCraft** keeps the ids of a file it opened, and gives new layers ids of their own.
+* **Photoshop** cannot be run here. The PhotoCraft Corpus holds 258 PSD files made by it, under MIT
+  or Apache 2.0.
+
+## Decisions
+
+The owner approved these on 2026-12-30. Step 1 writes them as records.
+
+* **PSD and PSB are read.** OpenRaster and layered TIFF are not.
+* **The layers are read by a reader of the tree's own**, in `api/image/production`, for RGB and grey
+  files. The rival reads the layer records itself and takes the pixels from OpenImageIO. It loses
+  the masks.
+* **Each layer is written as a PNG** in a folder of the project, named by its content. The PSD stays
+  the source. What shows a figure is unchanged, and an undo finds the pixels it had.
+* **A layer is matched in four passes**: by its id and name together, by a name that one layer has,
+  by its id, and by pixels identical to those of one missing layer. This allows for a renamed layer,
+  for a program that numbers its layers again at each save, and for one that writes no ids. A
+  command corrects a wrong match.
+* **A layer's frame grows and never shrinks.** When it grows, the regions that show it and the UVs
+  of its meshes are changed so that the art stays where it was.
+
+## What blocks what
+
+* **Steps 2 and 3 need step 1.** Step 4 needs nothing.
+* **Step 5 needs 2 and 3**, step 6 needs 5, and step 7 needs 4 and 5.
+* **Step 8 needs 6 and 7**, and step 9 needs all of them.
+
+Lane 2 takes step 2, and lane 1 takes the rest.
+
+## How every step is verified
+
+* `ctest`, the changed objects in the `verify` tree and the review gates pass, as
+  [Testing.md](../contributing/Testing.md) and [Linting.md](../contributing/Linting.md) describe.
+* Each new case fails without its change.
+* A command has a case for its undo, and one that runs it from a script.
+
+## The steps
+
+### Step 1 — The records
+
+Write the records for the decisions above: the formats and their reader, where a layer's pixels
+are kept, and how a layer is matched and framed. The first amends ADR-0324.
+
+Read files saved by Krita, GIMP and PhotoCraft, each before and after a layer is renamed. Read
+Photoshop's files from the PhotoCraft Corpus. Confirm what the survey found of their ids. A finding
+that goes against the matching rule goes to the owner.
+
+**State: not started.** The owner chose the programs on 2026-12-30. The files are not made yet.
+
+### Step 2 — The layer reader
+
+The reader gives the canvas and its layers in order, with the groups they are in. A layer has its
+id, its Unicode name, its bounds, its visibility, its opacity, its blend mode, its mask and its
+pixels.
+
+* It reads 8, 16 and 32 bit channels, stored raw, in RLE or in ZIP.
+* It names what it cannot give: clipping groups, adjustment layers and layer effects.
+* A damaged file is refused with a reason. A fuzz target covers the reader.
+* The fixtures come from `make_image_fixtures.ts`. The cases compare a layer's pixels with
+  OpenImageIO's.
+
+**State: not started.**
+
+### Step 3 — Layers in the scene
+
+`image::Part` gains a layer's id, its name, its frame, its PNG and a mark for a missing one.
+
+* The document saves them, and reads one saved before them.
+* Save As takes the PNGs to the new project.
+* `figure::Source` gives the engine a layer's PNG as the image.
+* PNGs that neither the document nor its history names are removed. The step decides when.
+
+**State: not started.**
+
+### Step 4 — Commands for an image's record
+
+Commands set a record's name, its path, its pixels to a unit and its parts, and remove a record that
+nothing shows. Each has an undo. This closes the entry in [TODO.md](../TODO.md).
+
+**State: not started.**
+
+### Step 5 — A figure from a PSD
+
+One command makes a slot and a region for each layer on one root joint, at the layer's place and in
+its order. It is one undo.
+
+* A hidden layer has its slot, which shows nothing.
+* A layer's opacity, with that of its groups, goes to the colour's alpha.
+* A blend mode the engine does not have becomes Normal, and the console names the layer.
+* The figure is compared with the PSD's merged picture, in a view and in moya, within a tolerance
+  the step sets. The fixture uses blend modes the engine has.
+
+**State: not started.**
+
+### Step 6 — Tags in a layer's name
+
+`[slot:name]`, `[skin:name]`, `[mesh]` and `[ignore]` are read from the names of layers and groups,
+after [Spine's import](https://esotericsoftware.com/spine-import-psd). A tag on a group applies to
+the layers in it.
+
+**State: not started.**
+
+### Step 7 — The file read again
+
+A command reads the file again as one undo. The console says when a PSD has changed on disk.
+
+* A layer that is matched keeps its part, and what shows it.
+* A new layer gains a slot beside its neighbours in the order.
+* A layer that is gone is marked missing, and its attachments are kept.
+* A figure is posed, keyed and has regions moved. Its file is then painted over, given a new layer
+  and a renamed one, and read again. The poses, the keys and the moves are kept.
+
+**State: not started.**
+
+### Step 8 — Panels and scripts
+
+The menu makes a figure from a PSD and reads one again. The properties editor shows a part's layer
+and whether it is missing, and matches a layer by hand. Every command runs headless.
+
+**State: not started.**
+
+### Step 9 — The documents
+
+An example script, the manual's page on figures, the reference documents and the changelog. The
+roadmap's check for CO2 is run from start to finish.
+
+**State: not started.**
+
+## What this plan leaves out
+
+* **The tags `[bone]` and `[merge]`.** A figure's joints are drawn in the editor.
+* **Drawing clipping groups, adjustment layers and layer effects.** They are reported, and a file
+  that uses them does not match its picture.
+* **CMYK, Lab and indexed files.** They are refused with a reason.
