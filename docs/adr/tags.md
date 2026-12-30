@@ -334,6 +334,10 @@ reported, so the table lists only tags in use.
 | [0342](offline/0342-offline-a-figures-parts-are-ordered-by-number.md) | Offline: a figure's parts are ordered by number |
 | [0343](editor/0343-editor-a-figure-shows-its-own-colours-unless-lit.md) | Editor: a figure shows its own colours unless lit |
 | [0352](editor/0352-editor-a-shape-after-the-skin-is-exported-beneath-it.md) | Editor: a shape after the skin is exported beneath it |
+| [0354](scene/0354-images-layered-psds-through-a-reader-of-our-own.md) | Images: layered PSDs through a reader of our own |
+| [0355](editor/0355-editor-each-layer-is-kept-as-a-png-of-the-project.md) | Editor: each layer is kept as a PNG of the project |
+| [0356](editor/0356-editor-layers-match-by-id-name-then-pixels.md) | Editor: layers match by id, name, then pixels |
+| [0357](editor/0357-editor-a-layers-frame-only-grows.md) | Editor: a layer's frame only grows |
 
 ### files
 
@@ -351,6 +355,8 @@ reported, so the table lists only tags in use.
 | [0335](editor/0335-editor-weights-are-an-attribute-listing-each-points-groups.md) | Editor: weights are an attribute listing each point's groups |
 | [0339](editor/0339-editor-one-record-for-each-image-file-holds-its-parts.md) | Editor: one record for each image file holds its parts |
 | [0340](editor/0340-editor-a-figures-mesh-is-a-geometry-as-a-mesh-items-is.md) | Editor: a figure's mesh is a geometry, as a mesh item's is |
+| [0354](scene/0354-images-layered-psds-through-a-reader-of-our-own.md) | Images: layered PSDs through a reader of our own |
+| [0355](editor/0355-editor-each-layer-is-kept-as-a-png-of-the-project.md) | Editor: each layer is kept as a PNG of the project |
 
 ### frames
 
@@ -373,6 +379,10 @@ reported, so the table lists only tags in use.
 |---|---|
 | [0324](scene/0324-images-production-formats-through-openimageio-colour-apart.md) | Images: production formats through OpenImageIO, colour apart |
 | [0339](editor/0339-editor-one-record-for-each-image-file-holds-its-parts.md) | Editor: one record for each image file holds its parts |
+| [0354](scene/0354-images-layered-psds-through-a-reader-of-our-own.md) | Images: layered PSDs through a reader of our own |
+| [0355](editor/0355-editor-each-layer-is-kept-as-a-png-of-the-project.md) | Editor: each layer is kept as a PNG of the project |
+| [0356](editor/0356-editor-layers-match-by-id-name-then-pixels.md) | Editor: layers match by id, name, then pixels |
+| [0357](editor/0357-editor-a-layers-frame-only-grows.md) | Editor: a layer's frame only grows |
 
 ### includes
 

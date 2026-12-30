@@ -1,8 +1,9 @@
 # ADR-0339: Editor: one record for each image file holds its parts
 
-**Status**: accepted
+**Status**: amended
 **Date**: 2026-12-24
 **Tags**: editor, images, files
+**Amended by**: [ADR-0357](0357-editor-a-layers-frame-only-grows.md)
 **Documented in**: [editor/Files.md](../../editor/Files.md#scene-documents)
 
 ## Context

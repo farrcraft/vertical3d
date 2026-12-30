@@ -80,7 +80,12 @@ Read files saved by Krita, GIMP and PhotoCraft, each before and after a layer is
 Photoshop's files from the PhotoCraft Corpus. Confirm what the survey found of their ids. A finding
 that goes against the matching rule goes to the owner.
 
-**State: not started.** The owner chose the programs on 2026-12-30. The files are not made yet.
+**State, 2026-12-30: the records are accepted.** They are
+[ADR-0354](../adr/scene/0354-images-layered-psds-through-a-reader-of-our-own.md),
+[ADR-0355](../adr/editor/0355-editor-each-layer-is-kept-as-a-png-of-the-project.md),
+[ADR-0356](../adr/editor/0356-editor-layers-match-by-id-name-then-pixels.md) and
+[ADR-0357](../adr/editor/0357-editor-a-layers-frame-only-grows.md), which amends ADR-0339. The
+samples from Krita, GIMP and PhotoCraft are still to be made and read. Steps 2 and 3 can start.
 
 ### Step 2 — The layer reader
 
