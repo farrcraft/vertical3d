@@ -281,10 +281,23 @@ the layers. A face painted the colour its points hold already moves nothing. Wit
 one is made on the domain painted, points or corners, with every part opaque white.
 
 **Geometry only.** A `BRep` has no id and no placement. It is described about its own origin,
-and the scene item that holds it places it. `v3dlib_brep` depends on `v3dlib_type` alone. A
-`BRep` can be copied, and the copy is a separate mesh with the same parts. A `BRep` holds no
-selection; [PickingAndManipulators.md](PickingAndManipulators.md#component-selection) describes
+and the scene item that holds it places it. `v3dlib_type` is the only api library `v3dlib_brep`
+links. A `BRep` can be copied, and the copy is a separate mesh with the same parts. A `BRep` holds
+no selection; [PickingAndManipulators.md](PickingAndManipulators.md#component-selection) describes
 where it lives.
+
+**Cutting a flat area.** `brep::flat::cut()` in `api/brep/flat/Cut.h` cuts a `flat::Shape` into
+triangles. A shape is a list of points, its outlines, and its fixed edges, which name points by
+place. An outline inside another is a hole. No triangle crosses an outline or a fixed edge. The
+shape's points keep their places in the result. A spacing adds even points inside, each at least
+half the spacing from every outline, fixed edge and point of the shape. `Cut::edges` gives the
+fixed edges as sides of the triangles, in parts where one runs through a point. Triangles wind from
+x toward y. A shape is refused, with a reason, when:
+
+- its outlines cross or touch, or it has none
+- a fixed edge leaves the outlines, or crosses another where no point is
+- a point is outside the outlines, or in the same place as another
+- the spacing is not above 0, or is too small for the shape's size
 
 ### Weights
 

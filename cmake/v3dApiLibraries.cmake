@@ -41,9 +41,10 @@ set(V3D_API_audio_PATH "audio")
 set(V3D_API_audio_REQUIRES log event asset type)
 set(V3D_API_audio_PACKAGES SDL3_mixer EnTT glm)
 
+# CDT cuts a flat mesh into triangles between fixed edges. No public header includes it.
 set(V3D_API_brep_PATH "brep")
 set(V3D_API_brep_REQUIRES type)
-set(V3D_API_brep_PACKAGES glm)
+set(V3D_API_brep_PACKAGES CDT glm)
 
 # Colour spaces, by OpenColorIO, which comes from the manifest's moya feature. The one api library
 # that links OpenColorIO, and no header includes it.
@@ -209,6 +210,7 @@ set(V3D_PACKAGE_TARGETS
 	"JPEG::JPEG=JPEG"
 	"NanoSVG::nanosvg=NanoSVG"
 	"NanoSVG::nanosvgrast=NanoSVG"
+	"CDT::CDT=CDT"
 	"glm::glm=glm"
 	"EnTT::EnTT=EnTT"
 	"spdlog::spdlog=spdlog"

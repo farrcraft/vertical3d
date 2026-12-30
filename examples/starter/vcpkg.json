@@ -12,6 +12,7 @@
     "boost-system",
     "boost-test",
     "boost-unordered",
+    "cdt",
     "cgltf",
     "entt",
     "freetype",

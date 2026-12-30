@@ -56,6 +56,7 @@ libraries with moya, as the Linux clang job is, names the feature with
 | Port | Notes |
 |---|---|
 | boost-filesystem, boost-foreach, boost-headers, boost-json, boost-lexical-cast, boost-optional, boost-program-options, boost-smart-ptr, boost-system, boost-test, boost-unordered | One port per boost library the tree uses. The manifest does not use the `boost` metapackage. See [Adding a boost library](#adding-a-boost-library) |
+| cdt | CDT, which cuts an area into triangles by constrained Delaunay triangulation. `v3dlib_brep` cuts flat meshes through it, as the `CDT::CDT` target of the `CDT` config package, linked PRIVATE because no public header includes it. It is headers alone, with none of its features, so it is compiled into the library. It is under the MPL 2.0, so its notice says where its source is. The Flatpak builds it as a module |
 | cgltf | A single header with no CMake config. [Build.md](Build.md#traps) says how it is found and where its implementation is compiled |
 | entt | |
 | freetype | |
@@ -726,7 +727,9 @@ A release shows a licence for everything it ships, in one notices file.
 2. each font family's licence from `data/fonts/`;
 3. the notice of each third-party data table the tree carries in its source, from the file
    `DATA` in `notices.ts` names for it;
-4. the copyright file of each vcpkg package that ships code;
+4. the copyright file of each vcpkg package that ships code. Where a licence asks a release to
+   say where the source is, as the MPL does, `SOURCES` in `notices.ts` gives it and the notice
+   starts with it;
 5. when the install holds moya's HIP back end, the notices in `scripts/notices/` of what is
    compiled into it: ROCm's device libraries, HIP, Clang's wrapper headers, Orochi and HIPEW;
 6. when the install holds KosmicKrisp, its notice, `scripts/notices/KosmicKrisp.txt`.

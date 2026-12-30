@@ -12,6 +12,7 @@ const PACKAGE_HEADERS: Array<[string, RegExp]> = [
     ['Boost::program_options', /^boost\/program_options/],
     ['Boost::unit_test_framework', /^boost\/test\//],
     ['Boost::headers', /^boost\//],
+    ['CDT::CDT', /^CDT(Utils)?\.h$/],
     ['glm::glm', /^glm\//],
     ['EnTT::EnTT', /^entt\//],
     ['SDL3_mixer::SDL3_mixer', /^SDL3_mixer\//],

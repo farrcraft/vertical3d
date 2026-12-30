@@ -93,7 +93,18 @@ given, adds points inside. The `cdt` port joins the manifest and
 * No triangle crosses a fixed edge.
 * Fixed edges that cross each other, or leave the outline, are refused with a reason.
 
-**State: not started.**
+**State, 2026-12-30: done.** `flat::cut()` in [api/brep/flat/Cut.h](../../api/brep/flat/Cut.h) takes
+a `flat::Shape` and an optional spacing, and `api/brep/tests/flat/CutTest.cxx` checks it. `cdt`
+2.0.2 is in the manifests and is a module of the Flatpak, and its notice says where its source is.
+For the steps that use it:
+
+* `Shape::of()` takes the outlines `outline::trace()` gives. Points and edges are added by place.
+* The shape's points keep their places in the cut, and points a spacing adds come after them.
+* `Cut::edges` holds the fixed edges as sides of triangles. One that runs through a point is in
+  parts there, so an attribute on edges is set from `Cut::edges` and not from the shape's own.
+* An outline inside another is a hole. A point placed on an outline becomes a point of it.
+* A spacing adds no point to an outline, so a long side with no points on it has thin triangles.
+* Triangles wind from x toward y, which is `Winding::CounterClockwise` where y points up.
 
 ### Step 4 — A mesh cut again
 

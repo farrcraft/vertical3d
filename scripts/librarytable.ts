@@ -37,6 +37,7 @@ const GATE = 'scripts/librarytable.ts';
  * by its project's name, and the manifest names it as find_package does.
  */
 export const PACKAGE_NAMES: ReadonlyMap<string, string> = new Map([
+    ['CDT', 'CDT'],
     ['cgltf', 'cgltf'],
     ['EnTT', 'EnTT'],
     ['Freetype', 'FreeType'],

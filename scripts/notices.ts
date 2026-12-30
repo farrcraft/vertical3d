@@ -53,6 +53,12 @@ export const DATA: ReadonlyArray<{ heading: string; notice: string }> = [
 ];
 
 /**
+ * Where the source of a package is, for each whose licence asks a release to say so. The Mozilla
+ * Public License does.
+ */
+export const SOURCES: ReadonlyMap<string, string> = new Map([['cdt', 'https://github.com/artem-ogre/CDT']]);
+
+/**
  * What moya's HIP back end ships that no vcpkg package gives a notice for. ROCm's device libraries
  * are linked into every code object, and HIP's headers and Clang's wrappers are compiled into them.
  * Orochi and HIPEW are compiled into HIP RT's library, and its port's copyright file names Orochi
@@ -251,6 +257,13 @@ export function compose(notices: readonly Notice[]): string {
     return [opening, ...notices.map((notice) => section(notice.heading, notice.text))].join('\n');
 }
 
+/** A package's notice: its copyright file, after where its source is when its licence asks. */
+export function packageNotice(item: Package, copyright: string): Notice {
+    const source = SOURCES.get(item.name);
+    const text = source === undefined ? copyright : `The source of version ${item.version} is at ${source}\n\n${copyright}`;
+    return { heading: `${item.name} ${item.version}`, text };
+}
+
 /** The file list vcpkg wrote for a package, as lines, or null when there is none. */
 function fileList(info: string, item: Package): string[] | null {
     const suffix = `_${item.triplet}.list`;
@@ -299,7 +312,7 @@ function readPackages(root: string): Read & { names: string[] } {
             });
             continue;
         }
-        read.notices.push({ heading: `${item.name} ${item.version}`, text: readFileSync(copyright, 'utf8') });
+        read.notices.push(packageNotice(item, readFileSync(copyright, 'utf8')));
     }
     return read;
 }
