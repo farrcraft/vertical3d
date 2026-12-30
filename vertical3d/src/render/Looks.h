@@ -6,6 +6,9 @@
 #pragma once
 
 #include <api/brep/BRep.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
+#include <vertical3d/src/scene/evaluation/Shape.h>
+#include <vertical3d/src/scene/figure/Surfaces.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 
@@ -17,12 +20,15 @@
 namespace v3d::editor::render {
 
 /**
- * What the mesh items a render of a scene shows wear, and which of them can be one shape.
+ * What the mesh items and the figures a render of a scene shows wear, and which of the items can be
+ * one shape.
  *
  * **An item is dressed when one of its faces has a material.** A dressed item's colour layer is
  * not its colour, since its materials say that, and any other item's is. The two send a renderer
  * different values, so two items that show one geometry are one shape only when both are dressed
- * or neither is.
+ * or neither is. An item its deformers change shows a geometry no other item does.
+ *
+ * It names the geometries of the evaluation it was made from, which it does not keep alive.
  **/
 class Looks final {
  public:
@@ -37,14 +43,29 @@ class Looks final {
     /** The looks of a scene of no mesh, in which no item is dressed. **/
     Looks() = default;
 
-    static Looks of(const scene::Scene& scene);
+    static Looks of(const scene::Scene& scene, const scene::evaluation::Evaluation& evaluation);
 
     /**
-     * The materials the items wear, in the order of their names.
+     * Add the materials of the figures' parts. One of a name that is held already is left out.
+     **/
+    void add(const scene::figure::Surfaces::Made& figures);
+
+    /**
+     * The materials the items wear, in the order of their names, then each that a figure's part
+     * wears, in the order they are first worn.
      **/
     const scene::Materials& materials() const noexcept;
 
-    Shape shape(const scene::item::Mesh& item) const;
+    /**
+     * @return whether the material of a name is one a figure's part wears that blends with what is
+     *         behind it
+     **/
+    bool blended(const std::string& material) const;
+
+    /**
+     * @param shown what the evaluation says the item shows
+     **/
+    Shape shape(const scene::item::Mesh& item, const scene::evaluation::Shape& shown) const;
 
     /**
      * The name of each slot's material on an item, in the order of the slots. A slot that has none,
@@ -64,6 +85,7 @@ class Looks final {
 
  private:
     scene::Materials materials_;
+    std::set<std::string> blended_;
     /** The names worn() gives each dressed item. **/
     std::map<const scene::item::Mesh*, std::vector<std::string>> worn_;
     std::map<Shape, unsigned int> counts_;

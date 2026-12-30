@@ -31,8 +31,7 @@ Surface "plastic" "Ks" [0.6] "roughness" [0.05]
 | `glass` | `Ka` 0, `Ks` 0.5, `Kr` 1, `Kt` 1, `roughness` 0.05, `eta` 1.5 | Smooth glass. It reflects with weight `Kr`, transmits `Kt` in the colour, and bends light by the index `eta` |
 | `constant` | None | Emits the colour, and reflects nothing |
 
-- **The colour is `Color`**, or a `"Cs"` the geometry gives at each vertex. `constant` takes
-  `Color` alone.
+- **The colour is `Color`**, or a `"Cs"` the geometry gives at each vertex.
 - **`roughness` is RI's**, where a small value gives a small, sharp highlight. 0.1 is a broad
   highlight, and 0.01 a tight one. `glass` is always sharp, and reads neither `roughness` nor `Ks`.
 - **`Ka` is read and not used.** The ambient light lights a surface as every other light does.
@@ -184,8 +183,8 @@ The graph can use MaterialX's standard nodes: maths, mixing, comparisons, the te
 coordinates, a primvar by name, positions and normals, noises and other patterns, and images. A
 node moya cannot run gives its output's default, and the log names it.
 
-- **What a surface emits is one value over the surface.** An emission input that a pattern or an
-  image feeds gives its default, and the log says so.
+- **What a surface emits can vary over the surface.** A pattern or an image can feed an emission
+  input, and the surface lights the scene with it.
 - **A document MaterialX cannot read** is reported in the log.
 
 ## When moya cannot find a surface
@@ -243,6 +242,104 @@ Bxdf "materialx" "painted" "string file" ["C:/renders/painted.mtlx"] "string mat
   [Displacement.md](Displacement.md) describes.
 - A document moya cannot read, or one without the material, is reported. The surface is then the
   one `Surface` names.
+
+### A surface that glows or tints
+
+A painted glow, a shadow layer or a light effect is often a flat sheet that adds light to what is
+behind it, or darkens it. Mark a thin sheet as a blend mode and moya draws it that way:
+
+```
+AttributeBegin
+Attribute "moya" "int blend" [1]
+Bxdf "ND_open_pbr_surface_surfaceshader" "glow" "int geometry_thin_walled" [1]
+    "float transmission_weight" [1] "color transmission_color" [1 1 1]
+    "float specular_ior" [1] "float specular_weight" [0]
+    "float emission_luminance" [1] "color emission_color" [0.4 0.2 0.05]
+Polygon "P" [-1 -1 0  1 -1 0  1 1 0  -1 1 0]
+AttributeEnd
+```
+
+- `emission_color` is the light the sheet adds, and `transmission_color` the share of each colour
+  it lets through.
+
+| To draw a layer of a colour | `emission_color` | `transmission_color` |
+|---|---|---|
+| Additive | the colour | 1 1 1 |
+| Multiply | 0 0 0 | the colour |
+| Screen | the colour | one less the colour |
+
+- **It works like a transparent layer and not like glass.** You can stack any number of sheets. A
+  glow casts no shadow, a multiply casts a tinted one, and both show in reflections.
+- **Without the mark the sheet is thin glass.** Its shadow is black, and each sheet uses up a
+  bounce.
+- **The picture's alpha is what the sheet hides**, as one number. A glow over nothing keeps its
+  light and has no alpha, so it still adds when you lay the picture over another. A coloured
+  multiply over nothing is saved as grey.
+- **moya blends linear light.** A paint program or a game often blends the values of the display
+  instead. The same glow then looks weaker in moya, and the soft edge of a light shape looks
+  wider.
+- **Only a thin sheet blends.** A closed surface with the mark is reported, and renders as it does
+  without it.
+
+In a MaterialX document, put `moyablend="true"` on the `surfacematerial` node. In USD, put
+`bool inputs:moya:blend = 1` on the material's surface shader.
+
+### A surface that shows its own colours
+
+A painted figure or a backdrop often has its light and shade painted in already. Give it a material
+that only emits, and mark the object with `lightless`:
+
+```
+AttributeBegin
+Attribute "moya" "int lightless" [1]
+Bxdf "ND_open_pbr_surface_surfaceshader" "paint" "color base_color" [0 0 0]
+    "float specular_weight" [0]
+    "float emission_luminance" [1] "color emission_color" [0.8 0.3 0.1]
+Polygon "P" [-1 -1 0  1 -1 0  1 1 0  -1 1 0]
+AttributeEnd
+```
+
+- **The colours are the same under any light**, and with no light at all.
+- **It lights nothing.** Without the mark the object is a lamp in the shape of the picture, and
+  lights the floor beside it. Add a light of your own where a glow should fall on the scene.
+- **It shows in mirrors, in shiny floors and through glass**, as a blur where they are rough. A
+  matte surface takes no light from it.
+- **It still casts a shadow**, by its opacity.
+- **It works with a [blend mode](#a-surface-that-glows-or-tints).** Mark an additive sheet with
+  both, and its glow adds to what is behind it and lights nothing.
+
+In USD, put `int primvars:moya:lightless = 1` on the geometry.
+
+### Layers that lie in one plane
+
+A character painted as separate parts is a stack of flat sheets with no distance between them, so
+nothing says which is in front. Give each sheet the number of its figure and its own place in the
+stack:
+
+```
+AttributeBegin
+Attribute "moya" "int figure" [1] "int order" [0]
+Color [0.1 0.4 0.4]
+Polygon "P" [-1 -1 0  1 -1 0  1 1 0  -1 1 0]
+AttributeEnd
+AttributeBegin
+Attribute "moya" "int figure" [1] "int order" [1]
+Color [0.9 0.7 0.5]
+Polygon "P" [-0.4 -0.4 0  0.4 -0.4 0  0.4 0.4 0  -0.4 0.4 0]
+AttributeEnd
+```
+
+- **The highest `order` is in front**, from either side of the plane. Here the small square covers
+  the middle of the large one.
+- **`figure` keeps the stacks of a scene apart.** Use any whole number but 0, and another for each
+  character. An object of no figure covers a layer, or is covered, by its distance.
+- **The layers of a figure cast no shadow on each other.** The figure casts one on the rest of the
+  scene.
+- **A layer can be cut out, [blended](#a-surface-that-glows-or-tints) or
+  [shown in its own colours](#a-surface-that-shows-its-own-colours).** What it lets through is the
+  layer below it.
+
+In USD, put `int primvars:moya:figure = 1` and `int primvars:moya:order = 0` on the geometry.
 
 ### An OSL shader in a network
 

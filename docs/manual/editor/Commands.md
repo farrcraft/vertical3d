@@ -7,7 +7,7 @@ as making a cube or setting a key. Each menu item and each key runs one.
 ## Search for a command
 
 1. Press F3, or click **Search** at the right end of the top bar. **Search Commands** on the
-   Vertical3D menu and the Help menu does the same.
+   Vertical|3D menu and the Help menu does the same.
 2. Type words from the command's menu path, such as `cube` or `poly cone`.
 3. Press the up and down arrows to choose a row, then press Enter. Or click the row.
 
@@ -108,7 +108,9 @@ its `count`, in every project.
 
 `project.import_scene()` adds the scene of the glTF or USD file its `file` names, as File >
 Import does with a file you choose. A relative path is read from the project's
-directory, such as `project.import_scene({ file: "pillars.glb" })`.
+directory, such as `project.import_scene({ file: "pillars.glb" })`. `clip` names the clip that keys
+the file's cut-out figures, such as `project.import_scene({ file: "dog.glb", clip: "walk" })`.
+Without it, each figure's first clip is used. A clip that no figure has is refused.
 
 `project.export_scene()` writes the scene to the file its `file` names, as File > Export does
 with a file you choose. The extension chooses the format: `.glb` or `.gltf` for glTF, `.usda`,
@@ -137,6 +139,287 @@ transform.poly.project_uvs({ parts: ["Cube.f[2]"], min: [0, 0], max: [0.5, 0.5] 
 
 Faces that hide one another overlap in the texture, so name the sides of a box in a line of their
 own each. The command is not on a menu.
+
+## Build a cut-out figure
+
+[CutOutFigures.md](CutOutFigures.md) says how to make a figure from the menus, and when to use these
+commands.
+
+A figure's images stand in **slots**. A slot is on one joint, and shows one of its **regions**, a
+rectangle with an image. The slots are drawn from the back to the front. These lines make a figure
+of two joints and three images:
+
+```
+create.figure({ name: "Puppet" });
+create.joint_2d({ parent: "root" });
+figure.add_images({ joint: "root", files: ["images/body.png", "images/head.png"] });
+figure.add_images({ joint: "Joint", files: ["images/arm.png"] });
+region.place({ slot: "arm", translation: [0.5, 0], rotation: 30 });
+```
+
+A relative file is read from the project's directory. Add `figure` when neither the figure nor a
+joint of it is selected. The `slot` can be left out when it is chosen in the outliner or a view, or
+is the only one on the selected joint.
+
+| Command | What it does |
+|---|---|
+| `create.figure()` | Makes a figure of a `name` with one joint |
+| `figure.add_images()` | Gives each of the `files` a slot and a region on the `joint`, in front of the others |
+| `figure.lit()` | Lights the figure by the scene's lights in a render, or shows its images' own colours. Without `lit` it changes to the other state |
+| `figure.pixels_per_unit()` | Sets the `pixels` to a unit of an `image`, or of every image of the figure. New regions take their size from it |
+| `create.joint_2d()` | Makes a 2D joint beneath `parent`, resting at a `translation` whose z is 0 |
+| `joint.length()` | Sets the `length` of the bones of the `items` |
+| `joint.rest()` | Makes the pose shown the rest of the `items` |
+| `joint.inherit()` | Sets what the `items` `inherit` from the joint above: `"normal"` for all of it, `"only_translation"`, `"no_rotation_or_reflection"`, `"no_scale"` or `"no_scale_or_reflection"`. With `keep_place: true` they stay where they are |
+| `joint.rig_name()` | Gives the 2D joint `item` the `name` a game finds it by. Without one, it has the item's |
+| `select.figure()` | Selects the figures that the `items` are in |
+| `slot.add()` | Adds an empty slot of a `name` to a `joint` |
+| `slot.duplicate()`, `slot.remove()` | Copies the `slot` with its regions, or deletes it |
+| `slot.rename()` | Gives the `slot` a new `name` |
+| `slot.move()` | Puts the `slot` on another `joint`. With `keep_place: true` its image stays where it is |
+| `slot.reorder()` | Moves the `slot` to a `place` in the draw order, 0 for the back |
+| `slot.forward()`, `slot.backward()` | Moves the chosen slots, or the `slots` named as `"Puppet/arm"`, one place toward the front or the back |
+| `slot.to_front()`, `slot.to_back()` | Moves them all the way to the front or the back |
+| `slot.color()`, `slot.dark_color()` | Tints the `slot` with a `color`, or sets what its darkest pixels become |
+| `slot.blend()` | Sets how the `slot` blends: `"normal"`, `"additive"`, `"multiply"` or `"screen"` |
+| `slot.show()` | Shows another `region` in the `slot`, or nothing |
+| `region.add()` | Adds a region that shows the `files` in turn to the `slot` |
+| `region.rename()`, `region.remove()` | Renames or deletes the `region` |
+| `region.place()` | Sets the `translation`, `rotation`, `scale` and `size` of the `region` on its joint |
+| `region.color()` | Tints the `region` with a `color` |
+| `region.images()` | Shows other `files`, sets which is `shown`, or with `resize: true` takes the image's size |
+| `region.mesh()` | Makes the `region` a mesh, from `points`, `uvs` and `triangles`, or as its own rectangle |
+| `region.bind()`, `region.unbind()` | Binds the mesh to `joints` where they stand now, or lets it follow the joint of its slot alone |
+| `region.weigh()` | Sets the `weight` of `points` of the mesh for a `joint`. Their other joints share the rest, so a point that follows one joint alone stays with it. Give the weight to another joint to change that |
+| `region.link()` | Adds a mesh that shares the shape of the `region` to the slot `to`, with other `files` |
+| `region.source()` | Links a linked mesh to another mesh, `source`, in `source_slot` |
+| `slot.add_clip()` | Adds a clip through `points` to the `slot`. It hides what is outside it in the slots up to `end`, or what is inside it with `outside: true` |
+| `slot.add_box()` | Adds a bounding box through `points`, which a game tests for a hit |
+| `slot.add_point()` | Adds a point at a `translation` with a `rotation`, where a game puts something |
+| `slot.add_path()` | Adds a curve through `points`, with `handles` or smooth, open or `closed: true` |
+| `region.draw()` | Gives a clip, a bounding box or a path other `points`, and a path other `handles` |
+| `region.clip()` | Sets the `end` slot of a clip and whether it shows what is `outside` it |
+| `region.path()` | Sets whether a path is `closed`, and its `constant_speed` |
+| `skin.add()` | Adds an empty skin of a `name` |
+| `skin.wear()` | Puts a `skin` on the figure, or the default one |
+| `skin.duplicate()`, `skin.rename()`, `skin.remove()` | Copies the `skin`, gives it a new `name`, or deletes it with the regions only it has |
+| `skin.reorder()` | Moves the `skin` to a `place` in the list, from 1 |
+| `skin.put()`, `skin.take()` | Puts the `region` in the skin `into` as well, or takes it out of the `skin` |
+| `skin.own()`, `skin.disown()` | Shows `joints` only while the figure wears the `skin`, or always again |
+
+A mesh has no place or size of its own, so `region.place()` and `resize` do not work on one.
+
+A **skin** is a set of regions that the figure wears together, such as an outfit. Every figure has
+the skin `default`, and shows its region wherever the skin it wears has none of that name. These
+lines make a skin with another image for the arm, and put it on:
+
+```
+skin.add({ name: "armor" });
+region.add({ slot: "arm", name: "arm", skin: "armor", files: ["images/steel_arm.png"] });
+skin.wear({ skin: "armor" });
+```
+
+The commands of a region act on the one the figure shows. Add `skin` to name another skin's.
+
+These lines show the part in the slot `face` only inside a square. The clip has a slot of its own,
+which is first in the draw order:
+
+```
+slot.add({ joint: "Joint", name: "mask" });
+slot.reorder({ slot: "mask", place: 0 });
+slot.add_clip({ slot: "mask", points: [[-1, -1], [1, -1], [1, 1], [-1, 1]], end: "face" });
+```
+
+To move the points of a clip, a bounding box, a point or a path by hand, select the joint of its
+slot, choose Select > Vertex and drag its points as a mesh's. Select > Handle does the same for the
+handles of a path. `region.bind()`, `region.unbind()` and `region.weigh()` work on a clip, a
+bounding box and a path as on a mesh.
+
+## Blend a mesh between shapes
+
+These lines keep the shape of the mesh `Face`, move a point, make a target of the change and show
+half of it:
+
+```
+blend.hold({ item: "Face" });
+transform.poly.move({ parts: ["Face.v[0]"], offset: [0, 0.1, 0] });
+blend.add({ item: "Face", name: "Smile" });
+deform.set({ item: "Face", deformer: "Smile", setting: "weight", value: 0.5 });
+```
+
+| Command | What it does |
+|---|---|
+| `blend.hold()` | Keeps the shape of the mesh `item` before an edit |
+| `blend.release()` | Lets go of the kept shape. The points stay where they are |
+| `blend.add()` | Makes a target called `name` from the edit, or from the mesh `source` |
+| `blend.use()` | Has the blend shape `deformer` add a `target`, or adds a new blend shape for it |
+| `blend.rename()` | Gives a `target` another `name` |
+| `blend.remove()` | Removes a `target` and the blend shapes that add it |
+
+## Add and change deformers
+
+[Deformers.md](Deformers.md) says what a deformer does. These commands change the deformers of the
+mesh `item`, or of the selected mesh:
+
+| Command | What it does |
+|---|---|
+| `deform.add()` | Adds a deformer of a `kind`: `"blendshape"`, `"lattice"`, `"skin"` or `"wrap"`. `name` is what it is called |
+| `deform.set()` | Gives a `setting` of the `deformer` a `value`, such as a blend shape's `"weight"` |
+| `deform.enable()` | Switches the `deformer` on or off, as `on` says |
+| `deform.reorder()` | Moves the `deformer` to a `place` in the order, 0 for the first to run |
+| `deform.rename()` | Gives the `deformer` another `name` |
+| `deform.remove()` | Takes the `deformer` out |
+
+These add one to several meshes at once:
+
+| Command | What it does |
+|---|---|
+| `deform.add_blend_shape()` | Adds a blend shape to each of the meshes `items`, or to the selected ones |
+| `deform.add_skin()` | Adds a skin with no joints to each |
+| `deform.add_wrap()` | Adds a wrap to each |
+
+Each is one step of the history. A new deformer does nothing until it has a target, a lattice,
+joints or a surface.
+
+## Bend a mesh with a lattice
+
+These lines put a lattice of eight points round the mesh `Cube`, move one of its corners, and set
+another point's height by number:
+
+```
+lattice.fit({ items: ["Cube"], counts: [2, 2, 2] });
+transform.poly.move({ parts: ["Lattice.v[7]"], offset: [0.5, 0, 0] });
+edit.set({ items: ["Lattice"], path: "point.0.y", value: -0.25 });
+```
+
+| Command | What it does |
+|---|---|
+| `create.lattice()` | Makes a lattice with `counts` points along x, y and z, from 2 to 16 each. `interpolation` is `"bspline"` or `"trilinear"` |
+| `lattice.fit()` | Puts a lattice round the meshes `items`, and has each bend by it. It takes `counts` and `interpolation` too |
+| `lattice.use()` | Has the mesh `item` bend by a `lattice`, through a new deformer or the `deformer` named |
+| `lattice.resize()` | Gives the lattice `item` other `counts`. Its points must have no keys |
+| `lattice.interpolate()` | Sets how the lattice `item` bends between its points |
+
+## Have a mesh follow another
+
+This line has the mesh `Coat` follow the surface of the mesh `Body`, however `Body` bends:
+
+```
+wrap.bind({ item: "Coat", surface: "Body" });
+```
+
+| Command | What it does |
+|---|---|
+| `wrap.bind()` | Binds the mesh `item` to the surface of the mesh `surface`, as both show. With no `surface`, it binds the item's wrap again. `deformer` names one of several wraps |
+
+[Deformers.md](Deformers.md#have-a-mesh-follow-another) says when a wrap has to be bound again.
+
+## Bind a mesh to a skeleton
+
+[Characters.md](Characters.md) says how to rig a character from the menus.
+
+These lines make two joints, bind the mesh `Body` to them and turn one, which bends the mesh:
+
+```
+create.joint({ parent: "", translation: [0, 0, 0] });
+create.joint({ parent: "Joint", translation: [1, 0, 0] });
+deform.bind({ item: "Body", joints: ["Joint", "Joint.001"] });
+edit.set({ items: ["Joint.001"], path: "rotation.z", value: 45 });
+```
+
+| Command | What it does |
+|---|---|
+| `deform.bind()` | Binds the mesh `item` to `joints` where they stand now, with a weight group for each |
+| `weight.automatic()` | Weighs the points of the mesh `item` again by its joints. `parts` or `groups` weighs only some, and `locked` names the groups to leave alone |
+| `weight.paint()` | Paints the weights of a `group` with a stroke of a brush |
+| `brush.set()` | Sets the brush that [a drag paints with](Characters.md#paint-weights) |
+| `view.weights()` | Chooses the `group` whose weights View > Show > Weights shows, and the brush paints |
+| `deform.unbind()` | Lets the mesh go from its joints. It keeps its weights |
+| `deform.map_group()` | Has a weight `group` of the mesh follow another `joint`, or none with `joint: ""` |
+| `deform.skin_method()` | Sets how the joints blend: `"linear"`, as a game does it, or `"dual_quaternion"`, which keeps the volume of a twist |
+
+Binding weighs the points by the joints near them. Only the points in no group of the skin are
+weighed. `weight.automatic()` weighs the others again. `deform.bind()` and `weight.automatic()` take
+a `resolution`, which is 128. Raise it, up to 256, when fingers that are close together share
+weights. A `falloff` below 4 blends the joints over a wider part of the mesh.
+
+A mesh with several skins needs the `deformer` too, which is the name of one.
+
+A stroke is a list of places on the mesh as it is posed. These lines add to the weight of `Joint`
+along a line, and to the other side of the mesh at once:
+
+```
+view.weights({ group: "Joint" });
+weight.paint({ item: "Body", stroke: [[0, 0, 1], [1, 0, 1]], radius: 0.25, mirror: "x" });
+```
+
+`brush` is `"add"`, `"remove"`, `"replace"` or `"smooth"`, and `strength` is from 0 to 1. `locked`
+names the groups to leave alone, and `limit` is how many groups a point may be in. Undo takes a
+whole stroke back. The brush follows the surface. Give `through: true` to reach every point in its
+radius.
+
+`brush.set()` takes the same settings for the brush you drag in a view, and keeps those you leave
+out. This one paints both sides, and leaves the group `Joint` alone:
+
+```
+brush.set({ brush: "smooth", strength: 0.3, mirror: "x", locked: ["Joint"] });
+```
+
+The mirror `""` turns the mirror off, and the limit 0 the limit.
+
+These change weights by number. Each acts on the points in `parts`, or on the selected ones, or on
+all of them when none is selected. The first line gives half the weight of two points to the group
+`Joint`, and the second leaves every point the four groups it has most weight in, which is all a
+game reads:
+
+```
+weight.set({ parts: ["Body.v[0:1]"], group: "Joint", weight: 0.5 });
+weight.limit({ item: "Body", count: 4 });
+```
+
+| Command | What it does |
+|---|---|
+| `weight.set()` | Gives the points a `weight` in the `group`, from 0 to 1 |
+| `weight.add()`, `weight.scale()` | Adds an `amount` to the weights of the `group`, or multiplies them by a `factor` |
+| `weight.normalize()` | Scales the weights of each point to sum to one |
+| `weight.limit()` | Leaves each point the `count` groups it has most weight in |
+| `weight.prune()` | Takes each point out of the groups its weight is `below` a number in |
+| `weight.smooth()` | Moves the weights toward those of the points around, by a `strength` from 0 to 1 |
+| `weight.mirror()` | Gives the points the weights of the group `from` across the mesh, in the group `to` or the one of the opposite name |
+| `weight.copy()` | Gives the points the weights of the mesh `from`, at the nearest place on it |
+| `weight.add_group()`, `weight.rename_group()`, `weight.remove_group()` | Adds a group of a `name`, gives the `group` another, or takes it out |
+| `weight.reorder_group()` | Moves the `group` to a `place` in the list, 0 for the first |
+| `select.weight_group()`, `select.unweighted()` | Selects the points in the `group`, or those in none |
+
+Except in `weight.normalize()`, the other groups of each point give or take the difference, unless
+they are `locked`.
+
+## Change a chain of joints
+
+These lines put a joint in the middle of an arm, then make the other arm:
+
+```
+joint.insert({ item: "wrist.L" });
+joint.mirror({ items: ["shoulder.L"] });
+```
+
+| Command | What it does |
+|---|---|
+| `joint.draw()` | Turns the tool that draws joints on or off |
+| `joint.insert()` | Puts a joint between `item` and the joint above it, `at` a share of the way down, or half way |
+| `joint.remove()` | Removes `items`, and keeps what is beneath them where it is |
+| `joint.connect()` | Puts `item` beneath the joint `to`, where it stands. With `to_tip` it moves to the end of that joint's bone |
+| `joint.orient()` | Turns each of `items` so that its `axis` runs along its bone |
+| `joint.mirror()` | Makes the other side of `items` and all beneath them, `across` x, y or z |
+| `joint.move()` | Moves `items` by a `translation` and a `rotation`. What is beneath them stays, unless `beneath` is true |
+| `joint.to_rest()` | Returns `items` to their rest pose |
+| `joint.to_bind()` | Returns `items` to where they were when a mesh was bound to them. It asks for the `mesh` when two of them differ |
+| `select.skeleton()` | Selects every joint of the skeletons that `items` are in |
+
+Items left out are the selected joints. `joint.orient()`, `joint.to_rest()` and `joint.to_bind()`
+take `whole: true` to act on each joint's whole skeleton. A bound mesh stays as it shows when its
+joints are changed, and only the last two pose it. Mirrored joints have no keys, and no mesh
+follows them until you bind one.
 
 ## Build a material
 
@@ -225,7 +508,9 @@ and copy from:
 | `primitives.ts` | Makes a plane, a cylinder and a cone, then undoes the cone |
 | `refusals.ts` | Keys a list of items, and catches the refusal for each item the scene lacks |
 | `pillars.ts` | Imports `pillars.glb`, one mesh that two pillars share, places them, turns one on linear keys in an order of its own, adds a camera and a light, saves, and renders the timeline |
-| `robot.ts` | Models a hovering robot from cubes and a cylinder, with extrudes, insets and a split, gives its body hard, creased edges and its antenna a coloured tip, lays out its UVs, dresses it in a texture set and four materials of its own, keys it rising and falling, its head turning and its camera closing in, then saves and exports `robot.glb` and `robot.usda` |
+| `robot.ts` | Models a hovering robot from cubes and a cylinder, with extrudes, insets and a split, gives its body hard, creased edges and its antenna a coloured tip, lays out its UVs, dresses it in a texture set and four materials of its own, keys it rising and falling, its head turning, its antenna bending by a lattice, its visor narrowing by a blend shape and its camera closing in, then saves and exports `robot.glb` and `robot.usda` |
+| `cat.ts` | Models a striped cat as one mesh, gives it joints and automatic weights, keys it stretching, sitting and lifting a paw, then saves and exports `cat.glb` and `cat.usda` |
+| `lamplighter.ts` | Makes a cut-out figure from the images beside it, with joints, slots that blend, a sleeve that bends, a second skin and keys, stands it in a 3D scene, saves, exports it as glTF, USD and RIB, and renders a frame |
 
 The console runs one line at a time. To run an example there, type its statements into the
 console's line. A statement such as a loop has to fit on one line.
@@ -236,7 +521,7 @@ small picture size render it quickly.
 
 `robot.ts` reads its texture set from a folder named `robot` in the project's directory. Copy the
 `robot` folder from beside the script into the project first. Without it the script stops where it
-reads the set.
+reads the set. `lamplighter.ts` needs its folder of images, `lamplighter`, copied in the same way.
 
 ## Run a script file when the editor starts
 
@@ -248,7 +533,8 @@ vertical3d.exe --script C:\scenes\primitives.ts
 
 The editor starts, then runs the whole file once, in the scope the console's lines share. The
 console lists the commands it ran. A file that cannot be read, or a script that stops on a
-problem, is written to the log with the line it stopped at, and the editor closes.
+problem, is written to the log with the line it stopped at, and the editor closes. A file may run
+for 10 minutes, and is stopped after that.
 
 ## Run a script with no window
 

@@ -57,7 +57,8 @@ std::optional<Shape> shapeOf(const Request & request, const Options & options);
  * - **A tiled EXR file of every level rounded down is read as it is**, when it is read as data or
  *   its chromaticities are ACEScg's. Any other image is made into one by texture::make(), in the
  *   options' directory, named by a hash of its bytes, its colour space and whether it is data. A
- *   texture made before from the same image is read again.
+ *   texture made before from the same image is read again, and so is one that another render makes
+ *   at the same time.
  * - **An image that is not found, or cannot be made or opened, is logged**, and reads as nothing,
  *   so its node gives its default.
  *

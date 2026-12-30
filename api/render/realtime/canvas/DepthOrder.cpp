@@ -5,7 +5,8 @@
 
 #include "DepthOrder.h"
 
-#include "PolygonClip.h"
+#include <api/animation/rig/PolygonClip.h>
+
 #include "World.h"
 
 #include <algorithm>
@@ -98,8 +99,8 @@ void DepthOrder::close() noexcept {
 
 /**
  **/
-bool DepthOrder::clip(std::span<const glm::vec2> polygon, PolygonClip::Keep keep, const glm::mat4& plane) {
-    PolygonClip check;
+bool DepthOrder::clip(std::span<const glm::vec2> polygon, animation::rig::PolygonClip::Keep keep, const glm::mat4& plane) {
+    animation::rig::PolygonClip check;
     if (!open_ || glm::determinant(plane) == 0.0F || !check.set(polygon, keep)) {
         return false;
     }

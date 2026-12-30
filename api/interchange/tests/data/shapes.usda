@@ -1,0 +1,145 @@
+#usda 1.0
+(
+    defaultPrim = "root"
+    doc = "Blender v5.3.0"
+    endTimeCode = 5
+    framesPerSecond = 24
+    metersPerUnit = 1
+    startTimeCode = 1
+    timeCodesPerSecond = 24
+    upAxis = "Z"
+)
+
+def Xform "root" (
+    prepend apiSchemas = ["ColorSpaceAPI"]
+    customData = {
+        dictionary Blender = {
+            bool generated = 1
+        }
+    }
+)
+{
+    uniform token colorSpace:name = "lin_rec709_scene"
+
+    def SkelRoot "Face"
+    {
+        def Mesh "FaceMesh" (
+            active = true
+            prepend apiSchemas = ["SkelBindingAPI"]
+        )
+        {
+            float3[] extent = [(-1, -1, 0), (1, 1, 0)]
+            int[] faceVertexCounts = [4]
+            int[] faceVertexIndices = [0, 1, 3, 2]
+            normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)] (
+                interpolation = "vertex"
+            )
+            point3f[] points = [(-1, -1, 0), (1, -1, 0), (-1, 1, 0), (1, 1, 0)]
+            int[] primvars:skel:jointIndices = [0, 0, 0, 0] (
+                elementSize = 1
+                interpolation = "vertex"
+            )
+            float[] primvars:skel:jointWeights = [1, 1, 1, 1] (
+                elementSize = 1
+                interpolation = "vertex"
+            )
+            texCoord2f[] primvars:st = [(0, 0), (1, 0), (0, 1), (1, 1)] (
+                interpolation = "faceVarying"
+            )
+            int[] primvars:st:indices.timeSamples = {
+                1: [0, 1, 3, 2],
+            }
+            uniform token[] skel:blendShapes = ["Smile", "Frown"]
+            rel skel:blendShapeTargets = [
+                </root/Face/FaceMesh/Smile>,
+                </root/Face/FaceMesh/Frown>,
+            ]
+            prepend rel skel:skeleton = </root/Face/Skel>
+            uniform token subdivisionScheme = "none"
+
+            def BlendShape "Smile"
+            {
+                uniform vector3f[] offsets = [(0, 0, 0.5), (0, 0, 0), (0, 0, 0), (0, 0, 0)]
+                uniform int[] pointIndices = [0, 1, 2, 3]
+            }
+
+            def BlendShape "Frown"
+            {
+                uniform vector3f[] offsets = [(0, 0, 0), (0, 0, 0), (0, 0, 0), (0, 0, -0.25)]
+                uniform int[] pointIndices = [0, 1, 2, 3]
+            }
+        }
+
+        def Skeleton "Skel" (
+            prepend apiSchemas = ["SkelBindingAPI"]
+        )
+        {
+            uniform matrix4d[] bindTransforms = [( (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1) )]
+            uniform token[] joints = ["joint1"]
+            uniform matrix4d[] restTransforms = [( (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1) )]
+            prepend rel skel:animationSource = </root/Face/Skel/Anim>
+
+            def SkelAnimation "Anim"
+            {
+                uniform token[] blendShapes = ["Smile", "Frown"]
+                float[] blendShapeWeights.timeSamples = {
+                    1: [0, 0.5],
+                    2: [0.25, 0.5],
+                    3: [0.5, 0.5],
+                    4: [0.75, 0.5],
+                    5: [1, 0.5],
+                }
+            }
+        }
+    }
+
+    def Xform "Flag"
+    {
+        float3 xformOp:rotateXYZ = (0, -0, 0)
+        float3 xformOp:scale = (1, 1, 1)
+        double3 xformOp:translate = (4, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+
+        def Mesh "FlagMesh" (
+            active = true
+        )
+        {
+            float3[] extent = [(-1, -1, 0), (1, 1, 0)]
+            float3[] extent.timeSamples = {
+                1: [(-1, -1, 0), (1, 1, 0)],
+                2: [(-1, -1, 0), (1, 1, 0.25)],
+                3: [(-1, -1, 0), (1, 1, 0.5)],
+                4: [(-1, -1, 0), (1, 1, 0.75)],
+                5: [(-1, -1, 0), (1, 1, 1)],
+            }
+            int[] faceVertexCounts = [4]
+            int[] faceVertexIndices = [0, 1, 3, 2]
+            normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)] (
+                interpolation = "vertex"
+            )
+            normal3f[] normals.timeSamples = {
+                1: [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)],
+                2: [(0, -0.12403473, 0.99227786), (0, -0.12403473, 0.99227786), (0, -0.12403473, 0.99227786), (0, -0.12403473, 0.99227786)],
+                3: [(0, -0.2425356, 0.9701424), (0, -0.2425356, 0.9701424), (0, -0.2425356, 0.9701424), (0, -0.2425356, 0.9701424)],
+                4: [(0, -0.3511234, 0.9363291), (0, -0.3511234, 0.9363291), (0, -0.3511234, 0.9363291), (0, -0.3511234, 0.9363291)],
+                5: [(0, -0.44721362, 0.89442724), (0, -0.44721362, 0.89442724), (0, -0.44721362, 0.89442724), (0, -0.44721362, 0.89442724)],
+            }
+            point3f[] points = [(-1, -1, 0), (1, -1, 0), (-1, 1, 0), (1, 1, 0)]
+            point3f[] points.timeSamples = {
+                1: [(-1, -1, 0), (1, -1, 0), (-1, 1, 0), (1, 1, 0)],
+                2: [(-1, -1, 0), (1, -1, 0), (-1, 1, 0.25), (1, 1, 0.25)],
+                3: [(-1, -1, 0), (1, -1, 0), (-1, 1, 0.5), (1, 1, 0.5)],
+                4: [(-1, -1, 0), (1, -1, 0), (-1, 1, 0.75), (1, 1, 0.75)],
+                5: [(-1, -1, 0), (1, -1, 0), (-1, 1, 1), (1, 1, 1)],
+            }
+            texCoord2f[] primvars:st = [(0, 0), (1, 0), (0, 1), (1, 1)] (
+                interpolation = "faceVarying"
+            )
+            int[] primvars:st:indices.timeSamples = {
+                1: [0, 1, 3, 2],
+            }
+            uniform token subdivisionScheme = "none"
+        }
+    }
+}
+

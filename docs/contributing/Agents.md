@@ -24,6 +24,7 @@ The orchestrator does these things:
 - It writes the step agent's brief and starts the agent itself, in the background. The owner
   watches one session, not one for each lane.
 - It runs one step of each lane at the same time, when the steps change different files.
+- It watches each agent, and looks at one that falls silent.
 - It takes each decision an agent raises to the owner.
 - It commits each finished step.
 - It keeps the files every lane edits: the changelog, the indexes and the plan table.
@@ -61,6 +62,40 @@ uncommitted files are for lets another agent finish the step.
    or records why the step is blocked.
 6. While a lane waits on the owner, the orchestrator gives it a step that does not depend on the
    answer.
+
+A lane is not left empty for long. When one lane's step ends and the other's still runs, the
+finished step waits to be committed. After 30 minutes the orchestrator starts the lane's next step,
+if that step changes none of the files the running step changes. Both finished steps are committed
+at the next time no step is running. Where the next step edits a file the finished one changed, the
+orchestrator [splits the file between the commits](#committing).
+
+### A silent agent
+
+An agent can wait for something that never comes, such as a file another step was going to add. It
+then does nothing, and nothing tells the orchestrator.
+
+- **Every agent is watched.** The orchestrator starts this in the background as soon as it has
+  started or resumed an agent, and stops it when the agent reports:
+
+  ```
+  node scripts/watchagent.ts <agent id>
+  ```
+
+  It ends once the agent has done nothing for 15 minutes. The orchestrator then looks at the
+  agent's last actions, the build lock and the times of the step's files. It resumes an agent that
+  is stuck, with what it needs to go on. It watches again an agent that waits for a long command of
+  its own, with `--minutes`.
+- **A step is running only if it was looked at.** Before the orchestrator tells the owner that a
+  step is running, it checks when the agent last did something.
+- **When a step ends, the other agents are told.** The orchestrator sends each running agent what
+  the finished step added or left out that bears on its work. A report that names a failure in
+  another step's files is sent to that step's agent at once.
+- **An agent never waits on another step's files.** It does not wait for a file, a name or a test
+  that another step is expected to add. It builds again a few times over 10 minutes. If the other
+  step's files still stop it, it finishes what it can without a build and reports that it is
+  blocked, naming the file.
+- **Every wait ends by itself.** A loop that waits for something has a limit of 10 minutes, and
+  fails when it reaches it.
 
 ### The brief
 
@@ -102,9 +137,10 @@ answers, the orchestrator removes the entry. The ADR is drafted after the owner 
 ## ADR numbers
 
 A plan reserves a block of ADR numbers when it is drafted, and lists them in its Decisions table.
-A step takes numbers only from its own plan's block. The "next record" line of the
-[ADR index](../adr/README.md) gives the first number after every reserved block. A reserved number
-that a later step shows is not needed stays in the index as a number with no record.
+A step takes numbers only from its own plan's block. The "next record" line of the [ADR
+index](../adr/README.md) counts only the records that are written, so a new plan starts its block
+after the last number any open plan reserves. A reserved number that a later step shows is not
+needed stays in the index as a number with no record.
 
 ## The shared tree
 
@@ -128,7 +164,8 @@ tree and a vcpkg install of its own.
   so is a lock with no record once it is a minute old and nothing is building. A whole-tree
   build, the analysis trees and `failsfirst.ts` run only when no step is running, and through the
   lock as well.
-- **An error in another lane's files is that lane mid-edit.** The agent waits and builds again.
+- **An error in another lane's files is that lane mid-edit.** The agent builds again after a minute,
+  for up to [10 minutes](#a-silent-agent).
   It never edits a file outside its brief.
 - **No agent changes the index or the checkout.** A step agent runs no `git stash`, `checkout`,
   `reset`, `restore`, `add` or `commit`.
@@ -139,15 +176,19 @@ The orchestrator commits, one step at a time, while no step is running. The pre-
 unstaged edits off the disk while it runs, so an edit made during a commit is lost. The hook's
 gates check the whole tree, so another lane's open finding fails the commit.
 
-- The orchestrator commits only the step's files, with `git commit -- <paths>`.
+- The orchestrator commits only the step's files, with `git commit -- <paths>`. Where two steps
+  changed one file, it stages only the first step's lines of it, and commits what is staged.
 - A step that adds files is committed before one that only edits. The hook leaves untracked files
   on the disk while it stashes edits.
+- A step that changes C++ is committed once `scripts\portable.cmd syntax HEAD` passes, which
+  [checks its files with GCC and Clang](Build.md#building-off-msvc). It checks every uncommitted
+  file, so a failure in another step's file is sent to that step's agent.
 - The message follows [sdlc.md](../sdlc.md#3-build), and names the plan's step and the ADRs it
   implements.
 
 Pushing and CI belong to the owner. The orchestrator asks before each push, after
-`failsfirst.ts` and the whole analysis tree pass. It never starts, reruns or cancels a CI run
-unasked.
+`failsfirst.ts`, the whole analysis tree and `scripts\portable.cmd syntax "@{u}"` pass. It never
+starts, reruns or cancels a CI run unasked.
 
 ## Context
 

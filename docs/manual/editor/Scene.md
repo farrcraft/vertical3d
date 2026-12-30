@@ -1,8 +1,10 @@
 # Working with the scene
 
 How to find and name items, hide them, group them, add cameras, lights and curves, and edit their
-values. [Concepts.md](Concepts.md) defines items and parents, and [Materials.md](Materials.md) says
-how to give a mesh a material.
+values. [Concepts.md](Concepts.md) defines items and parents, [Materials.md](Materials.md) says how
+to give a mesh a material, [Deformers.md](Deformers.md) how to bend one,
+[Characters.md](Characters.md) how to give one joints, and [CutOutFigures.md](CutOutFigures.md) how
+to make a character from images.
 
 ## Find an item in the outliner
 
@@ -15,14 +17,19 @@ its name.
   folds every item.
 - **Type in the Filter field** at the top to show only the rows whose names hold every word you
   type, in any case. Each row that matches is shown with the rows above it.
-- **Click the eye** at the end of a row to hide its item from the views, or show it again.
+- **Click the eye** at the end of a row to hide its item from the views, or show it again. The eye
+  of a deformer switches that deformer off, or on again.
+- **Double-click a row** to rename what it names. Type the name, and press Return or click away.
 
 The scene's materials are listed by name under a **Materials** row beneath the items. A click on one
 selects nothing.
 
-Each row has an icon for its item's kind. A mesh is orange, a curve green, a camera grey, a
-light yellow and a group a darker grey. A mesh that shares its shape with other items says how
-many share it, counting itself, as in `Cube (shared by 3)`.
+Each row has an icon for its item's kind. A mesh is orange, a curve green, a camera grey, a light
+yellow, a figure violet, a joint blue, a lattice teal and a group a darker grey. A mesh that shares
+its shape with other items says how many share it, counting itself, as in `Cube (shared by 3)`.
+
+A mesh's [deformers](Deformers.md) are listed beneath it, before its child items, in the order they
+run. Their icons are pink. A click on one selects the mesh.
 
 To show an outliner in an area, move the cursor over it and press Shift+F9.
 
@@ -45,6 +52,8 @@ a hidden node comes in hidden, and a guide or a proxy comes in left out of rende
 
 ## Rename an item
 
+Double-click the item's row in the outliner, or:
+
 1. Select the item, and only that item.
 2. In the properties editor, click the **Item** tab.
 3. Click the **Name** field, type the new name, and press Return or click away.
@@ -57,24 +66,34 @@ No two items in a scene share a name. If the name is taken, the editor adds a nu
 
 Select one item. The properties editor shows it under three tabs:
 
-- **Item** holds the item's values under three headings. Click a heading to fold it.
+- **Item** holds the item's values under headings. Click a heading to fold it.
   - **Transform** holds the translation, rotation and scale.
   - **Camera**, **Light** or **Curve** holds what that kind of item has of its own.
+  - **Rest**, for a joint, holds the placement it is posed from. A 3D joint has **Rest
+    Translation**, **Rest Rotation** and **Rest Scale**, the **Length** of its bone, and the
+    **Axis** the bone runs along. A mesh bound to the joint moves with its rest.
+  - **Rest** for a 2D joint, and **Figure** for a cut-out figure, are described in
+    [CutOutFigures.md](CutOutFigures.md#make-the-joints).
+  - **Deformers**, for a mesh, and **Lattice**, for a lattice, are described in
+    [Deformers.md](Deformers.md#change-a-meshs-deformers).
   - **Item** holds its name, its parent and **Shown in renders**.
 - **Mesh**, for a mesh, counts its vertices and faces. For a mesh that shares its shape with
   other items, it says how many share it and has a **Make Unique** button, which gives the mesh
   a copy of its own. Under the counts it shows the crease and the colour of the selected parts,
-  as [Modelling.md](Modelling.md#crease-edges-and-vertices) describes.
+  as [Modelling.md](Modelling.md#crease-edges-and-vertices) describes. Below those are **Weight
+  Groups**, **Point Weights** and **Weight Brush**, which
+  [Characters.md](Characters.md#paint-weights) describes.
 - **Keys** lists each property that has keys, with how many it has.
 
 The Item tab shows these values:
 
 | Heading | Fields | Shown for |
 |---|---|---|
-| Translation | X, Y, Z, in the scene's unit of length | Every item |
-| Rotation | X, Y, Z, in degrees | Every item |
-| Order | The order the rotation turns in, XYZ to ZYX | Every item |
-| Scale | X, Y, Z | Every item |
+| Translation | X, Y, Z, in the scene's unit of length. X and Y for a 2D joint | Every item |
+| Rotation | X, Y, Z, in degrees. One Angle for a 2D joint | Every item |
+| Order | The order the rotation turns in, XYZ to ZYX | Every item but a 2D joint |
+| Scale | X, Y, Z. X and Y for a 2D joint | Every item |
+| Shear | X and Y, in degrees | A 2D joint |
 | Lens | Field of View in degrees, Extent, Near and Far | A camera |
 | Projection | Perspective or Orthographic | A camera |
 | Emission | Intensity, Red, Green, Blue, and Cone and Soft Edge in radians | A light |
@@ -114,6 +133,29 @@ imported file is scaled into the scene's unit.
 
 The item stays where it is, and from then on moves with its new parent. The list leaves out the
 item itself and everything under it. One undo takes the change back.
+
+## Copy and delete items
+
+- **Edit > Duplicate** (Ctrl+D) copies the selected items and everything under them. Each copy is
+  where its original is, and the copies become the selection. A copy has a shape of its own, and
+  wears the same materials.
+- **Edit > Delete** (Ctrl+Delete) deletes the selected items and everything under them. The Delete
+  key alone deletes keys on the timeline, and the chosen slots of a figure.
+
+While a slot of a figure is chosen, both act on the slot and not on its joint.
+[CutOutFigures.md](CutOutFigures.md#work-with-slots-in-the-outliner) says more.
+
+Each is one step of the history, and one undo brings back everything a delete took.
+
+## Add joints
+
+**Create > Joint** and **Create > Draw Joints** make the skeleton of a character.
+[Characters.md](Characters.md) says how to draw one and bind a mesh to it.
+
+## Add a cut-out figure
+
+A cut-out figure is a character made of flat images on 2D joints. **Create > Figure** adds one.
+[CutOutFigures.md](CutOutFigures.md) says how to build, pose and render it.
 
 ## Group items
 

@@ -45,8 +45,8 @@ inline constexpr std::uint32_t kMostMaterialClosures = 8;
  * every device.
  *
  * A layered or flattened material is cut out when its opacity may fall below one: when its
- * program gives the opacity, or the opacity it holds is less than one. A traversal asks about a
- * hit on a surface only when its material is cut out.
+ * program gives the opacity, or the opacity it holds is less than one. A blended material is cut
+ * out too. A traversal asks about a hit on a surface only when its material is cut out.
  *
  * A material encloses a medium when a path may cross its surface into it. A layered material
  * does when it is not thin-walled and its transmission's or its subsurface's weight may be more
@@ -128,6 +128,13 @@ struct Material {
     std::uint32_t transmits { 0 };
 
     /**
+     * One when what the material transmits passes as light passes a cut-out, straight on and
+     * tinted, rather than as light passes glass. Only a thin-walled layered or flattened material
+     * that transmits is blended.
+     **/
+    std::uint32_t blended { 0 };
+
+    /**
      * One when the material may walk a subsurface. A layered material may when the subsurface's
      * weight may be more than zero, from its value or a node. A flattened one may when its tree
      * holds a subsurface node, and a closured one when its group may give a subsurface closure.
@@ -165,9 +172,9 @@ struct Material {
     program::Program mediumProgram;
     std::uint32_t mediumBounded { 1 };
 
-    /** Whether a surface of this material may be cut out anywhere, or is a boundary. **/
+    /** Whether a surface of this material may let a ray on through it as no bounce. **/
     MOYA_KERNEL bool cutOut() const {
-        return boundary != 0U || ((layered != 0U || flattened != 0U) && (programmedOpacity != 0U || surface.geometryOpacity < 1.0F));
+        return boundary != 0U || blended != 0U || ((layered != 0U || flattened != 0U) && (programmedOpacity != 0U || surface.geometryOpacity < 1.0F));
     }
 
     /** Whether a path may cross a surface of this material into a medium it encloses. **/

@@ -22,9 +22,11 @@
 #include <pxr/usd/usd/relationship.h>
 #include <pxr/usd/usd/stage.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <fstream>
 #include <ios>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -153,6 +155,32 @@ def RenderSettings "settings" {
     holds(described, "instance \"/bound/ball\"", "material handle[1] = material \"/Looks/Other\"");
 }
 
+// a surface node's parameter moya:blend marks its material, and is no input of the node. Another
+// node's marks nothing, and neither does one of another type
+BOOST_AUTO_TEST_CASE(hydra_a_surface_nodes_parameter_marks_a_blended_material_test) {
+    const auto material = [](const std::string & name, const std::string & surface, const std::string & disp) {
+        return "    def Material \"" + name + "\" {\n        token outputs:mtlx:surface.connect = </Looks/" + name +
+            "/Surface.outputs:out>\n        token outputs:mtlx:displacement.connect = </Looks/" + name +
+            "/Disp.outputs:out>\n        def Shader \"Surface\" {\n            uniform token info:id = \"ND_open_pbr_surface_surfaceshader\"\n" +
+            "            float inputs:specular_ior = 1\n            " + surface +
+            "\n            token outputs:out\n        }\n        def Shader \"Disp\" {\n            uniform token info:id = \"ND_displacement_float\"\n            " +
+            disp + "\n            token outputs:out\n        }\n    }\n";
+    };
+    const std::string described = Host(stageOf("def Scope \"Looks\" {\n" + material("Marked", "bool inputs:moya:blend = 1", "") +
+                                           material("Counted", "int inputs:moya:blend = 1", "") + material("Off", "bool inputs:moya:blend = 0", "") +
+                                           material("Beside", "", "bool inputs:moya:blend = 1") + material("Float", "float inputs:moya:blend = 1", "") + "}\n"),
+        4, 2)
+                                      .describe();
+    for (const char * const marked : { "Marked", "Counted" }) {
+        holds(described, std::string("material \"/Looks/") + marked + "\"", "blend integer = 1");
+    }
+    for (const char * const plain : { "Off", "Beside", "Float" }) {
+        holds(described, std::string("material \"/Looks/") + plain + "\"", "blend integer = 0");
+    }
+    holds(described, "shader \"/Looks/Marked/Surface\"", "specular_ior float = 1");
+    BOOST_TEST(described.find("moya:blend") == std::string::npos, described);
+}
+
 // a UsdPreviewSurface network takes MaterialX's definitions of its nodes, its textures their
 // resolved files in the spaces their sources name, and its displacement a node of its own
 BOOST_AUTO_TEST_CASE(hydra_a_preview_surface_reads_its_textures_test) {
@@ -236,6 +264,58 @@ BOOST_AUTO_TEST_CASE(hydra_a_preview_surface_reads_its_textures_test) {
 
     boost::system::error_code ignored;
     boost::filesystem::remove_all(directory, ignored);
+}
+
+/** The nodes' inputs a host's delegate logged that it left out, by name, sorted. **/
+std::vector<std::string> inputsLeftOut(const Host & host) {
+    const std::string lead = ", whose input ";
+    std::vector<std::string> names;
+    std::istringstream lines(host.logged());
+    for (std::string line; std::getline(lines, line);) {
+        if (const std::size_t at = line.find(lead); at != std::string::npos) {
+            const std::size_t start = at + lead.size();
+            names.push_back(line.substr(start, line.find(' ', start) - start));
+        }
+    }
+    std::ranges::sort(names);
+    return names;
+}
+
+// a node's input of no value is left out unlogged, whether it is declared with none or its value
+// is blocked. OpenUSD names a texture's sourceColorSpace with no value once it has given it to the
+// file, and that is left out unlogged too. An authored input moya cannot hold is logged
+BOOST_AUTO_TEST_CASE(hydra_a_nodes_input_of_no_value_is_left_out_unlogged_test) {
+    Host host(stageOf(R"(def Scope "Looks" {
+    def Material "Preview" {
+        token outputs:surface.connect = </Looks/Preview/Surface.outputs:surface>
+        def Shader "Surface" {
+            uniform token info:id = "UsdPreviewSurface"
+            color3f inputs:diffuseColor.connect = </Looks/Preview/Wood.outputs:rgb>
+            float inputs:roughness = 0.3
+            float inputs:metallic
+            float inputs:clearcoat = None
+            quatf inputs:turned = (1, 0, 0, 0)
+            quatf inputs:unturned
+            token outputs:surface
+        }
+        def Shader "Wood" {
+            uniform token info:id = "UsdUVTexture"
+            asset inputs:file = @wood.png@
+            token inputs:sourceColorSpace = "raw"
+            float3 outputs:rgb
+        }
+    }
+}
+)"),
+        4, 2);
+    const std::string described = host.describe();
+    const std::string surface = "shader \"/Looks/Preview/Surface\"";
+    holds(described, surface, "roughness float = 0.3");
+    for (const char * const left : { "metallic", "clearcoat", "turned" }) {
+        BOOST_TEST(objectIn(described, surface).find(left) == std::string::npos, left << " is in: " << described);
+    }
+    BOOST_TEST(objectIn(described, "shader \"/Looks/Preview/Wood\"").find("wood.png\" in \"Raw\"\n") != std::string::npos, described);
+    BOOST_TEST(inputsLeftOut(host) == std::vector<std::string> { "turned" }, boost::test_tools::per_element());
 }
 
 /** The text of a string parameter of an object of a description, or empty when it has none. **/
@@ -507,6 +587,119 @@ def Material "Glow" {
         BOOST_TEST(values[(pixel * 4) + 3] == 1.0F);
         BOOST_TEST(values[pixel * 4] == 0.0F);
     }
+}
+
+/** The picture of a wall that fills the view, of RI's constant surface in a colour. **/
+std::vector<float> constantWall(const std::string & colour, const std::string & primvars) {
+    const PXR_NS::UsdStageRefPtr stage = stageOf(R"(def Camera "camera" {
+}
+def Mesh "wall" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+) {
+    uniform token subdivisionScheme = "none"
+    point3f[] points = [(-100, -100, -10), (100, -100, -10), (100, 100, -10), (-100, 100, -10)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+    rel material:binding = </Constant>
+    )" + primvars + R"(
+}
+def Material "Constant" {
+    token outputs:mtlx:surface.connect = </Constant/Surface.outputs:out>
+    def Shader "Surface" {
+        uniform token info:id = "ND_ri_constant_surfaceshader"
+        color3f inputs:Cs = )" + colour + R"(
+        token outputs:out
+    }
+}
+)");
+    Host host(stage, 4, 3);
+    host.choose("", "/camera");
+    host.fill(0.5F);
+    BOOST_REQUIRE(host.converge());
+    return host.floats();
+}
+
+// a mesh's displayColor is the colour its RI constant surface emits, in place of the material's Cs
+BOOST_AUTO_TEST_CASE(hydra_a_constant_surface_emits_the_meshs_display_colour_test) {
+    const std::vector<float> given = constantWall("(0.9, 0.1, 0.1)", "color3f[] primvars:displayColor = [(0.2, 0.6, 0.4)]");
+    const std::vector<float> coloured = constantWall("(0.2, 0.6, 0.4)", "");
+    BOOST_TEST_REQUIRE(given.size() == coloured.size());
+    for (std::size_t i = 0; i < given.size(); i++) {
+        BOOST_TEST(given[i] == coloured[i], boost::test_tools::tolerance(0.01F));
+    }
+    BOOST_TEST(given[1] > 2.0F * given[0]);
+}
+
+/**
+ * A stage takes a material from a MaterialX document it references, with the node graph that feeds
+ * its surface. An input the stage sets on the material replaces the surface's.
+ *
+ * Covers the base: cd00f6bcc made the delegate read material prims. Checked by leaving out the
+ * connections in readNode(), which fails this case, since the wall loses its node graph's orange.
+ **/
+BOOST_AUTO_TEST_CASE(hydra_a_stage_references_a_materialx_document_test) {
+    const boost::filesystem::path directory = boost::filesystem::temp_directory_path() / "v3d_moya_hydra_document";
+    boost::filesystem::create_directories(directory / "looks");
+    std::ofstream((directory / "looks/glow.mtlx").string(), std::ios::binary) << R"(<?xml version="1.0"?>
+<materialx version="1.39">
+  <nodegraph name="tint">
+    <constant name="orange" type="color3">
+      <input name="value" type="color3" value="1, 0.5, 0.25" />
+    </constant>
+    <output name="colour" type="color3" nodename="orange" />
+  </nodegraph>
+  <open_pbr_surface name="lamp" type="surfaceshader">
+    <input name="base_weight" type="float" value="0" />
+    <input name="specular_weight" type="float" value="0" />
+    <input name="emission_luminance" type="float" value="1" />
+    <input name="emission_color" type="color3" nodegraph="tint" output="colour" />
+  </open_pbr_surface>
+  <surfacematerial name="glow" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="lamp" />
+  </surfacematerial>
+</materialx>
+)";
+    const boost::filesystem::path layer = directory / "document.usda";
+    std::ofstream(layer.string(), std::ios::binary) << "#usda 1.0\n" << R"(def Camera "camera" {
+}
+def Mesh "wall" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+) {
+    uniform token subdivisionScheme = "none"
+    point3f[] points = [(-100, -100, -10), (100, -100, -10), (100, 100, -10), (-100, 100, -10)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+    rel material:binding = </Glow>
+}
+def Material "Glow" (
+    references = @looks/glow.mtlx@</MaterialX/Materials/glow>
+) {
+    float inputs:emission_luminance = 2
+}
+)";
+    const PXR_NS::UsdStageRefPtr stage = PXR_NS::UsdStage::Open(layer.string());
+    BOOST_REQUIRE(stage);
+    Host host(stage, 4, 3);
+    host.choose("", "/camera");
+    const std::string described = host.describe();
+    holds(described, "material \"/Glow\"", "surface handle = shader \"/Glow/lamp\"");
+    holds(described, "shader \"/Glow/lamp\"", "shader string = \"ND_open_pbr_surface_surfaceshader\"");
+    holds(described, "shader \"/Glow/lamp\"", "language string = \"materialx\"");
+    holds(described, "shader \"/Glow/lamp\"", "base_weight float = 0");
+    holds(described, "shader \"/Glow/lamp\"", "emission_luminance float = 2");
+
+    // the wall gives the document's orange, which only its node graph holds
+    host.fill(0.5F);
+    BOOST_REQUIRE(host.converge());
+    const std::vector<float> values = host.floats();
+    for (std::size_t pixel = 0; pixel < values.size() / 4; pixel++) {
+        BOOST_TEST(values[pixel * 4] > 0.0F);
+        BOOST_TEST(values[(pixel * 4) + 1] < values[pixel * 4]);
+        BOOST_TEST(values[(pixel * 4) + 2] < values[(pixel * 4) + 1]);
+    }
+
+    boost::system::error_code ignored;
+    boost::filesystem::remove_all(directory, ignored);
 }
 
 // moya:materialSpace names the space of a material's colour that names none, and a legacy

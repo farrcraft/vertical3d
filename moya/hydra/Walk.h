@@ -106,7 +106,8 @@ namespace v3d::moya::hydra {
  * camera, geometry prim, light and instancer is read again when the interval changes.
  *
  * **The active settings prim's products and vars are outputs and channels**, as `Products` makes
- * them, and so are the AOVs a pass binds.
+ * them, and so are the AOVs a pass binds. Every settings prim is read again when the globals' frame
+ * changes, since a product's file may have a value for each frame.
  *
  * **A parameter is set only when its value changed**, so a prim read again with nothing new edits
  * nothing.

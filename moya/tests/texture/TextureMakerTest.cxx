@@ -15,6 +15,8 @@
 #include <api/rib/Sampling.h>
 #include <api/rib/Reader.h>
 #include <api/type/Failure.h>
+#include <moya/libmoya/device/CpuDevice.h>
+#include <moya/libmoya/kernel/texture/Texture.h>
 #include <moya/libmoya/ri/SceneClient.h>
 #include <moya/libmoya/scene/Kinds.h>
 #include <moya/libmoya/scene/Scene.h>
@@ -26,6 +28,7 @@
 #include <moya/libmoya/texture/Shape.h>
 #include <moya/libmoya/texture/Textures.h>
 #include <moya/tests/support/Heard.h>
+#include <moya/tests/support/Runs.h>
 #include <Imath/ImathVec.h>
 #include <Imath/half.h>
 #include <OpenEXR/ImfChannelList.h>
@@ -38,20 +41,35 @@
 #include <OpenEXR/ImfStringAttribute.h>
 #include <OpenEXR/ImfTileDescription.h>
 #include <OpenEXR/ImfTiledInputFile.h>
+#include <spdlog/common.h>
+#include <spdlog/details/log_msg.h>
+#include <spdlog/details/null_mutex.h>
+#include <spdlog/sinks/base_sink.h>
+#include <spdlog/spdlog.h>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <expected>
+#include <fstream>
+#include <functional>
+#include <ios>
+#include <iterator>
+#include <memory>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
+#include <thread>
+#include <utility>
 #include <vector>
 
+#include <boost/filesystem/directory.hpp>
 #include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/path.hpp>
 #include <boost/make_shared.hpp>
@@ -65,6 +83,9 @@ namespace {
 
 namespace film = v3d::rib;
 namespace texture = v3d::moya::texture;
+
+/** What the maker logs of the image oddImage() writes, before it writes the texture. **/
+constexpr const char * kOdd = "has an unrecognized colour space";
 
 /**
  * A directory of its own per case, removed with everything under it, so a case that leaves a file
@@ -90,8 +111,76 @@ class Sandbox {
         return (path_ / name).string();
     }
 
+    /** The names of what lies in the directory, or in one under it, in order. **/
+    std::vector<std::string> names(const std::string & under = {}) const {
+        std::vector<std::string> out;
+        for (const boost::filesystem::directory_entry & entry : boost::filesystem::directory_iterator(path_ / under)) {
+            out.push_back(entry.path().filename().string());
+        }
+        std::ranges::sort(out);
+        return out;
+    }
+
  private:
     boost::filesystem::path path_;
+};
+
+/**
+ * Does something once, on another thread, while a logger writes the first line that holds a text.
+ * The thread that logs waits for it. A case steps in with it at one point of a texture's making.
+ **/
+class Meanwhile {
+ public:
+    Meanwhile(std::shared_ptr<spdlog::logger> logger, const std::string & text, std::function<void()> action) :
+        logger_(std::move(logger)), sink_(std::make_shared<Sink>(text, std::move(action))) {
+        logger_->sinks().push_back(sink_);
+    }
+
+    ~Meanwhile() {
+        std::erase(logger_->sinks(), sink_);
+    }
+
+    Meanwhile(const Meanwhile &) = delete;
+    Meanwhile & operator=(const Meanwhile &) = delete;
+
+    /** Whether the line was logged and the action is done. **/
+    bool done() const {
+        return sink_->done();
+    }
+
+ private:
+    /** It takes no lock, since the action logs through the same logger. **/
+    class Sink final : public spdlog::sinks::base_sink<spdlog::details::null_mutex> {
+     public:
+        Sink(std::string text, std::function<void()> action) : text_(std::move(text)), action_(std::move(action)) {
+        }
+
+        bool done() const {
+            return done_;
+        }
+
+     protected:
+        void sink_it_(const spdlog::details::log_msg & message) override {
+            const std::string_view line(message.payload.data(), message.payload.size());
+            if (line.find(text_) == std::string_view::npos || begun_.exchange(true)) {
+                return;
+            }
+            std::thread(action_).join();
+            done_ = true;
+        }
+
+        void flush_() override {
+        }
+
+     private:
+        std::string text_;
+        std::function<void()> action_;
+        std::atomic<bool> begun_ { false };
+        std::atomic<bool> done_ { false };
+    };
+
+    std::shared_ptr<spdlog::logger> logger_;
+    std::shared_ptr<Sink> sink_;
 };
 
 /** A texture file read back: its header, and each level's values in the order the names give. **/
@@ -436,8 +525,7 @@ BOOST_AUTO_TEST_CASE(moya_texture_make_refuses_what_it_cannot_read_test) {
     texture::Making unknown;
     unknown.colourSpace = "no such space";
     BOOST_TEST(refusedFor(texture::make(picture, made, unknown, config, logOf()), "no colour space no such space"));
-    BOOST_TEST(!boost::filesystem::exists(made));
-    BOOST_TEST(!boost::filesystem::exists(made + ".partial"));
+    BOOST_TEST(sandbox.names() == std::vector<std::string>({ "colour.exr" }), boost::test_tools::per_element());
 }
 
 // a texture that cannot be written gives why, naming it, and leaves no partial file
@@ -448,7 +536,7 @@ BOOST_AUTO_TEST_CASE(moya_texture_make_says_why_a_texture_cannot_be_written_test
     writeSource(picture, 1, 1, { "R", "G", "B" }, { 1.0F, 1.0F, 1.0F }, Imf::HALF, std::nullopt);
     const std::string unwritten = sandbox.file("absent/refused.tx");
     BOOST_TEST(refusedFor(texture::make(picture, unwritten, texture::Making(), config, logOf()), "cannot write the texture " + unwritten));
-    BOOST_TEST(!boost::filesystem::exists(unwritten + ".partial"));
+    BOOST_TEST(sandbox.names() == std::vector<std::string>({ "colour.exr" }), boost::test_tools::per_element());
 }
 
 // a texture another program holds open for a moment is replaced once that program closes it, and
@@ -468,10 +556,163 @@ BOOST_AUTO_TEST_CASE(moya_texture_make_replaces_a_texture_held_for_a_moment_test
         const std::expected<void, v3d::type::Failure> written = texture::make(picture, made, making, config, logOf());
         BOOST_TEST_REQUIRE(written.has_value(), (written ? std::string() : written.error().reason));
     }
-    BOOST_TEST(!boost::filesystem::exists(made + ".partial"));
+    BOOST_TEST(sandbox.names() == std::vector<std::string>({ "height.exr", "height.tx" }), boost::test_tools::per_element());
     const Made read = readMade(made, { "Y" });
     BOOST_TEST_REQUIRE(read.levels.size() == 1U);
     BOOST_TEST(read.levels[0].values == std::vector<float>({ 0.75F }), boost::test_tools::per_element());
+}
+
+/** A file's bytes. **/
+std::string bytesOf(const std::string & path) {
+    std::ifstream stream(path, std::ios::binary);
+    return { std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>() };
+}
+
+/** Writes a colour image whose chromaticities are those of no space with an ID. **/
+void oddImage(const std::string & path) {
+    const Imf::Chromaticities odd(Imath::V2f(0.6F, 0.3F), Imath::V2f(0.2F, 0.6F), Imath::V2f(0.1F, 0.1F), Imath::V2f(0.3F, 0.3F));
+    writeSource(path, 2, 1, { "R", "G", "B" }, { 1.0F, 0.0F, 0.0F, 0.0F, 0.0F, 1.0F }, Imf::HALF, odd);
+}
+
+/** The textures a render opens for one colour image, made into a directory. **/
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the image, then the directory
+boost::shared_ptr<texture::Textures> texturesOf(const std::string & picture, const std::string & directory, const v3d::colour::Config & config) {
+    texture::Options options;
+    options.directory = directory;
+    v3d::moya::device::CpuDevice device;
+    const std::vector<texture::Request> requests { texture::Request { .file = picture, .colourSpace = "", .colour = true } };
+    return boost::make_shared<texture::Textures>(device, requests, options, config, logOf());
+}
+
+/** Whether the one image of a render's textures was opened. **/
+bool opened(const texture::Textures & textures) {
+    return textures.catalog().tiles[0] != v3d::moya::kernel::texture::kNoTexture;
+}
+
+// a maker leaves alone a file another maker of the same texture is writing beside it
+BOOST_AUTO_TEST_CASE(moya_texture_make_leaves_another_makers_partial_file_test) {
+    const Sandbox sandbox("partial");
+    const std::string picture = sandbox.file("height.exr");
+    const std::string made = sandbox.file("height.tx");
+    writeSource(picture, 1, 1, { "Y" }, { 0.25F }, Imf::FLOAT, std::nullopt);
+    BOOST_REQUIRE(v3d::asset::writeFile(made + ".partial", "half of another maker's"));
+    texture::Making making;
+    making.data = true;
+    {
+        const v3d::asset::test::HeldFile held(made + ".partial");
+        const std::expected<void, v3d::type::Failure> written = texture::make(picture, made, making, v3d::colour::Config(), logOf());
+        BOOST_TEST(written.has_value(), (written ? std::string() : written.error().reason));
+    }
+    BOOST_TEST(bytesOf(made + ".partial") == "half of another maker's");
+    BOOST_TEST(sandbox.names() == std::vector<std::string>({ "height.exr", "height.tx", "height.tx.partial" }), boost::test_tools::per_element());
+}
+
+// a texture that is held open and would not change counts as made, also by another process. One
+// that would change is refused, and stays as it was
+BOOST_AUTO_TEST_CASE(moya_texture_make_keeps_a_held_texture_of_the_same_bytes_test) {
+    const Sandbox sandbox("same");
+    const v3d::colour::Config config;
+    const std::string picture = sandbox.file("height.exr");
+    const std::string made = sandbox.file("height.tx");
+    // more than one block of a file that does not compress away
+    constexpr std::uint32_t kSide = 200;
+    std::vector<float> values;
+    values.reserve(static_cast<std::size_t>(kSide) * kSide);
+    for (std::uint32_t i = 0; i < kSide * kSide; ++i) {
+        values.push_back(std::sin(static_cast<float>(i) * 12.9898F));
+    }
+    writeSource(picture, kSide, kSide, { "Y" }, values, Imf::FLOAT, std::nullopt);
+    BOOST_TEST_REQUIRE(texture::make(picture, made, texture::Making(), config, logOf()).has_value());
+    const std::string bytes = bytesOf(made);
+    BOOST_TEST_REQUIRE(bytes.size() > 100000U);
+    boost::filesystem::last_write_time(made, 1000000000);
+
+    const v3d::asset::test::HeldFile held(made);
+    const std::expected<void, v3d::type::Failure> again = texture::make(picture, made, texture::Making(), config, logOf());
+    BOOST_TEST(again.has_value(), (again ? std::string() : again.error().reason));
+    BOOST_TEST(boost::filesystem::last_write_time(made) > 1000000000);
+    const v3d::moya::tracing::runs::Run run = v3d::moya::tracing::runs::moya("--maketexture \"" + picture + "\" \"" + made + "\"");
+    BOOST_TEST(run.succeeded, run.printed);
+    BOOST_TEST((bytesOf(made) == bytes));
+#ifdef _WIN32
+    // another system replaces a file that is open
+    texture::Making other;
+    other.swrap = texture::Wrap::Periodic;
+    BOOST_TEST(refusedFor(texture::make(picture, made, other, config, logOf()), "cannot write the texture " + made));
+    BOOST_TEST((bytesOf(made) == bytes));
+#endif
+    BOOST_TEST(sandbox.names() == std::vector<std::string>({ "height.exr", "height.tx" }), boost::test_tools::per_element());
+}
+
+// two renders on two threads that both begin to make one image's texture both read it
+BOOST_AUTO_TEST_CASE(moya_texture_two_renders_making_one_texture_both_read_it_test) {
+    const Sandbox sandbox("two_threads");
+    const v3d::colour::Config config;
+    const std::string picture = sandbox.file("odd.exr");
+    oddImage(picture);
+    boost::shared_ptr<texture::Textures> other;
+    const v3d::moya::handling::Heard heard(logOf()->get());
+    // the other render makes the texture and holds it open, once this one has found none
+    const Meanwhile meanwhile(logOf()->get(), kOdd, [&]() { other = texturesOf(picture, sandbox.file("made"), config); });
+    const boost::shared_ptr<texture::Textures> one = texturesOf(picture, sandbox.file("made"), config);
+    BOOST_TEST_REQUIRE(meanwhile.done());
+    BOOST_TEST(opened(*other));
+    BOOST_TEST(opened(*one));
+    BOOST_TEST(!heard.said("could not read image"));
+    BOOST_TEST(sandbox.names("made").size() == 1U);
+}
+
+// a render reads the texture another process makes of its image meanwhile, also when that is
+// another version of moya, whose file has other bytes
+BOOST_AUTO_TEST_CASE(moya_texture_a_render_reads_the_texture_another_process_makes_test) {
+    const Sandbox sandbox("two_processes");
+    const v3d::colour::Config config;
+    const std::string picture = sandbox.file("odd.exr");
+    oddImage(picture);
+    // a texture's name does not depend on its directory
+    BOOST_TEST_REQUIRE(opened(*texturesOf(picture, sandbox.file("first"), config)));
+    BOOST_TEST_REQUIRE(sandbox.names("first").size() == 1U);
+    const std::string name = sandbox.names("first").front();
+
+    for (const std::string wrap : { "black", "clamp" }) {
+        const std::string directory = sandbox.file(wrap);
+        const std::string made = (boost::filesystem::path(directory) / name).string();
+        std::string arguments = "--maketexture \"";
+        arguments.append(picture).append("\" \"").append(made).append("\" --swrap ").append(wrap);
+        v3d::moya::tracing::runs::Run run;
+        std::unique_ptr<v3d::asset::test::HeldFile> held;
+        const v3d::moya::handling::Heard heard(logOf()->get());
+        const Meanwhile meanwhile(logOf()->get(), kOdd, [&]() {
+            run = v3d::moya::tracing::runs::moya(arguments);
+            held = std::make_unique<v3d::asset::test::HeldFile>(made);
+        });
+        const boost::shared_ptr<texture::Textures> one = texturesOf(picture, directory, config);
+        BOOST_TEST_REQUIRE(meanwhile.done());
+        BOOST_TEST_REQUIRE(run.succeeded, run.printed);
+        BOOST_TEST(opened(*one), wrap);
+        BOOST_TEST(!heard.said("could not read image"), wrap);
+        BOOST_TEST(sandbox.names(wrap) == std::vector<std::string>({ name }), boost::test_tools::per_element());
+    }
+}
+
+/**
+ * A render whose texture cannot be written, with none there to read, says so and names it.
+ *
+ * Covers the base: c8f607bb0 gave the message its words. Checked by having madeFrom() return the
+ * path when make() fails, which fails this case because the reason is then the cache's.
+ **/
+BOOST_AUTO_TEST_CASE(moya_texture_a_render_says_why_a_texture_cannot_be_written_test) {
+    const Sandbox sandbox("unwritable");
+    const v3d::colour::Config config;
+    const std::string picture = sandbox.file("odd.exr");
+    oddImage(picture);
+    const v3d::moya::handling::Heard heard(logOf()->get());
+    const Meanwhile meanwhile(logOf()->get(), kOdd, [&]() { boost::filesystem::remove_all(sandbox.file("made")); });
+    const boost::shared_ptr<texture::Textures> one = texturesOf(picture, sandbox.file("made"), config);
+    BOOST_TEST_REQUIRE(meanwhile.done());
+    BOOST_TEST(!opened(*one));
+    BOOST_TEST(heard.said("could not read image " + picture));
+    BOOST_TEST(heard.said("cannot write the texture"));
 }
 
 // RIB's MakeTexture makes the texture through the scene client, with its colour space parameter

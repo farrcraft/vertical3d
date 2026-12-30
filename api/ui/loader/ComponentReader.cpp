@@ -279,7 +279,7 @@ void ComponentReader::readLengths(const boost::json::object& entry, const std::s
         return;
     }
     if (values->size() != 2) {
-        logger_->get()->warn("The ui member [{}] is not two lengths, so it is ignored", key);
+        logger_->get()->warn("Ignoring ui member [{}]: expected two lengths", key);
         return;
     }
     Length* const into[] = { first, second };
@@ -288,7 +288,7 @@ void ComponentReader::readLengths(const boost::json::object& entry, const std::s
         if (read) {
             *into[index] = *read;
         } else {
-            logger_->get()->warn("A length in the ui member [{}] is not pixels or a percentage, so it is ignored", key);
+            logger_->get()->warn("Ignoring a length in ui member [{}]: expected pixels or a percentage", key);
         }
     }
 }
@@ -577,7 +577,7 @@ void ComponentReader::readSetting(const boost::json::object& entry, component::m
     if (const std::optional<std::string> binds = optionalString(*logger_, entry, "binds")) {
         const std::size_t split = binds->find("::");
         if (split == std::string::npos || split == 0 || split + 2 >= binds->size()) {
-            logger_->get()->warn("A menu item binds [{}], which is not a context and a command", *binds);
+            logger_->get()->warn("Invalid menu item binding [{}]: expected context::command", *binds);
         } else {
             item->binds(v3d::event::Event(binds->substr(split + 2), router_->resolveContext(binds->substr(0, split))));
         }
@@ -600,7 +600,7 @@ v3d::event::Event ComponentReader::readCommand(const boost::json::object& entry)
         } else if (data->is_string()) {
             event.data(std::string(data->as_string()));
         } else {
-            logger_->get()->warn("A command's data is a whole number, a flag or a string, so it is ignored");
+            logger_->get()->warn("Ignoring command data: expected an integer, boolean or string");
         }
     }
     return event;

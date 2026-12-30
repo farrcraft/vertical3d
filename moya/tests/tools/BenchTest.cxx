@@ -4,6 +4,7 @@
  */
 
 #include <moya/tests/support/Benched.h>
+#include <moya/tests/support/Traced.h>
 
 #include <array>
 #include <cstddef>
@@ -27,9 +28,13 @@ std::vector<std::vector<std::string>> rowsOf(const std::string & printed, const 
 /**
  * One short pass at the oldest instruction set, run by the first case that asks for it. Each
  * case that reads the short pass's table reads this one, since every run prints the same rows.
+ * OpenUSD traces it, for the case that looks at how it ends.
  **/
 const Run & shortPass() {
-    static const Run run = tracing::benched::bench(V3D_MOYA_BENCH_EXECUTABLE, "--quick --isa " + tracing::benched::oldestIsa());
+    static const Run run = [] {
+        const tracing::Traced traced;
+        return tracing::benched::bench(V3D_MOYA_BENCH_EXECUTABLE, "--quick --isa " + tracing::benched::oldestIsa());
+    }();
     return run;
 }
 
@@ -38,7 +43,7 @@ const Run & shortPass() {
 BOOST_AUTO_TEST_CASE(moya_bench_a_short_pass_times_every_scene_test) {
     const Run & run = shortPass();
     BOOST_TEST_REQUIRE(run.succeeded, run.printed);
-    for (const char * scene : { "small triangles", "large triangles", "curves", "instances", "motion" }) {
+    for (const char * scene : { "small triangles", "large triangles", "curves", "instances", "cards", "figure", "motion" }) {
         const std::vector<std::vector<std::string>> rows = rowsOf(run.printed, scene);
         BOOST_TEST_REQUIRE(rows.size() == 1U, scene);
         // the cells after the leading bar: scene, isa, primitives, gather, build, bytes, coherent
@@ -200,7 +205,7 @@ BOOST_AUTO_TEST_CASE(moya_bench_a_short_pass_times_the_delegate_over_stages_test
         }
         return out;
     };
-    for (const char * scene : { "small triangles", "large triangles", "curves", "instances", "motion", "painted room" }) {
+    for (const char * scene : { "small triangles", "large triangles", "curves", "instances", "cards", "figure", "motion", "painted room" }) {
         const std::vector<std::vector<std::string>> rows = ofSize(scene, true);
         BOOST_TEST_REQUIRE(rows.size() == 1U, scene << " has " << rows.size() << " rows in:\n" << run.printed);
         BOOST_TEST(std::stod(rows.front()[2]) > 0.0, scene);
@@ -256,6 +261,14 @@ BOOST_AUTO_TEST_CASE(moya_bench_a_short_pass_times_guiding_and_walks_test) {
         BOOST_TEST(rows[0][9] == rows[0][8], scene);
         BOOST_TEST(rows[0][8] != rows[1][8], scene);
     }
+}
+
+// the short pass ends without the teardown of the libraries it loaded, which can wait for ever on
+// Windows. It would print the trace's report
+BOOST_AUTO_TEST_CASE(moya_bench_ends_without_the_libraries_teardown_test) {
+    const Run & run = shortPass();
+    BOOST_TEST_REQUIRE(run.succeeded, run.printed);
+    BOOST_TEST(!tracing::Traced::reported(run.printed), run.printed);
 }
 
 // an instruction set the processor does not run, or one that has no such name, is refused

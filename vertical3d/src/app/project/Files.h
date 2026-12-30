@@ -11,8 +11,8 @@
 #include <vertical3d/src/app/project/FileChoice.h>
 #include <vertical3d/src/app/Places.h>
 #include <vertical3d/src/app/Reporter.h>
+#include <vertical3d/src/app/Tools.h>
 #include <vertical3d/src/document/Document.h>
-#include <vertical3d/src/tool/Transform.h>
 #include <vertical3d/src/app/project/WorkspaceSwitcher.h>
 #include <vertical3d/src/script/Arguments.h>
 
@@ -40,8 +40,8 @@ class Files final {
         // the active view, which an export is seen from
         const Places& places;
         const boost::shared_ptr<document::Document>& document;
-        // the gesture under way, which is cancelled before the document is replaced
-        const boost::shared_ptr<tool::Transform>& transform;
+        // whose gesture under way is cancelled before the document is replaced
+        const Tools& tools;
         // asks which file a command reads or writes
         const FileChoice& choice;
         const boost::shared_ptr<v3d::ui::shell::Prompt>& prompt;

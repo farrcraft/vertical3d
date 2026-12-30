@@ -53,7 +53,8 @@ namespace v3d::render::realtime::resource {
  *
  * The vertex layout is model::Model::Vertex: a position, a normal and a uv, 32 bytes. A pipeline
  * that draws an entry declares that layout. A model with a skeleton is uploaded as a
- * SkinnedVertex instead, and keeps its skeleton and clips on the CPU for whatever poses it.
+ * SkinnedVertex instead, and keeps its skeleton, clips and events on the CPU for whatever
+ * plays it.
  *
  * A handle is released explicitly, and resolves to nothing at once. An albedo is released with
  * the last entry naming it. Items queued before a release are still drawn by their frame, with
@@ -92,6 +93,7 @@ class MeshRegistry final {
     struct Skin final {
         animation::Skeleton skeleton;
         std::vector<animation::Clip> clips;
+        std::vector<animation::Event> events{};  /**< what the clips' event keys name, by index **/
     };
 
     /**

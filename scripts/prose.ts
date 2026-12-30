@@ -26,6 +26,16 @@
  *                    paragraph, in a paragraph of at least three lines that is wrapped at 70
  *                    columns or more.
  *
+ * It also reads the messages a C++ file logs, where a literal of one is on an added line. A
+ * message is checked as a sentence is, and for:
+ *
+ *   long-message         a message of more than 25 words. A value put into it counts as one.
+ *   message-consequence  "X, so Y", as in "is not found, so it holds zero".
+ *   message-negative     "is no material" for "is not a material", or a clause that ends in "has
+ *                        not".
+ *
+ * A message built before the call that logs it is not seen, and neither is a failure's reason.
+ *
  * Code fences, code spans, tables, headings, URLs and front matter are not checked.
  *
  * Usage:
@@ -47,6 +57,7 @@ import { type Added, changeSince } from './lib/diff.ts';
 import { mergeBase } from './lib/git.ts';
 import { ROOT } from './lib/tree.ts';
 import { columns, excluded, fileKind, readLines } from './prose/files.ts';
+import { checkMessages } from './prose/messages.ts';
 import { commentParagraphs, markdownParagraphs } from './prose/paragraphs.ts';
 import { type Finding, checkParagraph } from './prose/rules.ts';
 
@@ -113,6 +124,9 @@ export function checkLines(path: string, lines: string[], added: Added): Finding
                 }
             }
         }
+    }
+    if (kind === 'slash') {
+        findings.push(...checkMessages(path, lines, added));
     }
     const unique = new Map<string, Finding>();
     for (const finding of findings) {

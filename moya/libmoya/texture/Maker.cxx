@@ -38,8 +38,11 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <ctime>
 #include <exception>
 #include <expected>
+#include <fstream>
+#include <ios>
 #include <iterator>
 #include <numeric>
 #include <stdexcept>
@@ -48,6 +51,7 @@
 #include <vector>
 
 #include <boost/filesystem/operations.hpp>
+#include <boost/filesystem/path.hpp>
 #include <boost/shared_ptr.hpp>
 
 #include <glm/vec2.hpp>
@@ -159,7 +163,7 @@ std::expected<std::string, v3d::type::Failure> spaceOf(const internal::Picture &
     std::string id = picture.space;
     if (id.empty()) {
         if (picture.unnamedSpace) {
-            logger->get()->warn("the image {} has chromaticities of no space moya knows, so it is read as linear Rec. 709", path);
+            logger->get()->warn("image {} has an unrecognized colour space, assuming linear Rec. 709", path);
         }
         id = picture.linear ? v3d::colour::LINEAR_IDS[v3d::colour::REC709] : kSrgb;
     }
@@ -341,6 +345,53 @@ void write(const std::string & path, const std::vector<Level> & levels, std::uin
     }
 }
 
+/** Whether two files hold the same bytes. A file that cannot be read is the same as none. **/
+bool sameBytes(const boost::filesystem::path & left, const boost::filesystem::path & right) {
+    constexpr std::size_t kBlock = std::size_t { 1 } << 16U;
+    std::ifstream one(left.c_str(), std::ios::binary);
+    std::ifstream other(right.c_str(), std::ios::binary);
+    if (!one || !other) {
+        return false;
+    }
+    std::vector<char> ofOne(kBlock);
+    std::vector<char> ofOther(kBlock);
+    while (one && other) {
+        one.read(ofOne.data(), static_cast<std::streamsize>(kBlock));
+        other.read(ofOther.data(), static_cast<std::streamsize>(kBlock));
+        if (one.gcount() != other.gcount() || !std::equal(ofOne.begin(), ofOne.begin() + one.gcount(), ofOther.begin())) {
+            return false;
+        }
+    }
+    return one.eof() && other.eof();
+}
+
+/**
+ * Moves a finished partial file to its texture's path, or removes it.
+ *
+ * Another maker may have made the same texture meanwhile, and a render may hold that file open,
+ * which on Windows stops it from being replaced. A file at the path that holds the partial file's
+ * bytes is the texture asked for, so it stays, and only its time is set.
+ **/
+std::expected<void, v3d::type::Failure> place(const boost::filesystem::path & partial, const boost::filesystem::path & texture) {
+    boost::system::error_code ignored;
+    bool there = sameBytes(partial, texture);
+    if (!there) {
+        const std::expected<void, v3d::type::Failure> replaced = asset::replaceFile(partial, texture);
+        if (replaced) {
+            return {};
+        }
+        // the other maker's file may have come while this one waited to replace it
+        there = sameBytes(partial, texture);
+        if (!there) {
+            boost::filesystem::remove(partial, ignored);
+            return std::unexpected(replaced.error());
+        }
+    }
+    boost::filesystem::last_write_time(texture, std::time(nullptr), ignored);
+    boost::filesystem::remove(partial, ignored);
+    return {};
+}
+
 };  // namespace
 
 bool wrapNamed(const std::string & name, Wrap * wrap) {
@@ -433,13 +484,12 @@ std::expected<void, v3d::type::Failure> make(const std::string & picture, const 
     }
     const std::vector<Level> levels = mipmap(read.level, read.channels, making);
 
-    const std::string partial = texture + ".partial";
+    // a name of its own, so that two makers of one texture never write into one file
+    const std::string partial = texture + "." + boost::filesystem::unique_path("%%%%-%%%%-%%%%").string() + ".partial";
     try {
         write(partial, levels, read.channels, read.floats, colour, making);
-        if (const std::expected<void, v3d::type::Failure> replaced = asset::replaceFile(partial, texture); !replaced) {
-            boost::system::error_code ignored;
-            boost::filesystem::remove(partial, ignored);
-            return v3d::type::fail("cannot write the texture " + texture + ": " + replaced.error().reason);
+        if (const std::expected<void, v3d::type::Failure> placed = place(partial, texture); !placed) {
+            return v3d::type::fail("cannot write the texture " + texture + ": " + placed.error().reason);
         }
     } catch (const std::logic_error &) {
         boost::system::error_code ignored;

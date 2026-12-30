@@ -9,11 +9,12 @@
 #include <api/brep/Layer.h>
 #include <api/brep/Operations.h>
 #include <api/brep/Primitives.h>
+#include <api/brep/weight/Influence.h>
 #include <api/type/Failure.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
 #include <vertical3d/src/scene/item/Curve.h>
-#include <vertical3d/src/scene/Evaluation.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
@@ -87,13 +88,13 @@ BOOST_AUTO_TEST_CASE(store_written_form_test) {
     BOOST_CHECK_EQUAL(query(scratch, "PRAGMA user_version"), v3d::editor::store::Scene::SCHEMA_VERSION);
 
     // a row per item, each at its kind's version, and a geometry for each mesh, which the mesh
-    // refers to. The geometry holds its three blobs, one for its texture coordinates and one for
-    // its slots. Its counts match the mesh, and the mesh has none
+    // refers to. The geometry holds its three blobs, one for its texture coordinates, one for its
+    // slots and one for its weight groups. Its counts match the mesh, and the mesh has none
     BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM items"), 4);
     BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM items WHERE kind = 'mesh' AND type_version = 3"), 2);
-    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry WHERE type_version = 3"), 2);
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry WHERE type_version = 4"), 2);
     BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM buffers"), 0);
-    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry_buffers"), 10);
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry_buffers"), 12);
     BOOST_CHECK_EQUAL(query(scratch,
         "SELECT count FROM geometry_buffers JOIN items ON items.payload ->> '$.geometry' = geometry_buffers.geometry "
         "WHERE position = 0 AND role = 'edges'"),
@@ -163,8 +164,8 @@ BOOST_AUTO_TEST_CASE(store_hierarchy_round_trip_test) {
 
     // every item comes back with its parent, and so where it was in the world
     BOOST_REQUIRE_EQUAL(read.count(), 5U);
-    const v3d::editor::scene::Evaluation before = written->evaluate();
-    const v3d::editor::scene::Evaluation after = read.evaluate();
+    const v3d::editor::scene::evaluation::Evaluation before = written->evaluate();
+    const v3d::editor::scene::evaluation::Evaluation after = read.evaluate();
     for (std::size_t index = 0; index < read.count(); index++) {
         same(written->items()[index], read.items()[index]);
         const boost::shared_ptr<v3d::editor::scene::item::Item> parent = written->parent(written->items()[index]->id());
@@ -260,7 +261,7 @@ BOOST_AUTO_TEST_CASE(store_shared_geometry_round_trip_test) {
     BOOST_REQUIRE(store.write(scratch.path(), written).has_value());
     BOOST_CHECK_EQUAL(store.written().geometries, 2U);
     BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry"), 2);
-    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry_buffers"), 10);
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry_buffers"), 12);
     BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry_buffers WHERE role = 'attribute 0'"), 2);
     BOOST_CHECK_EQUAL(query(scratch, "SELECT count(DISTINCT payload ->> '$.geometry') FROM items"), 2);
 
@@ -305,7 +306,7 @@ BOOST_AUTO_TEST_CASE(store_shared_geometry_round_trip_test) {
     BOOST_REQUIRE(store.write(scratch.path(), read).has_value());
     BOOST_CHECK_EQUAL(store.written().geometries, 1U);
     BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry"), 2);
-    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry_buffers"), 10);
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry_buffers"), 12);
 }
 
 /**
@@ -337,7 +338,7 @@ BOOST_AUTO_TEST_CASE(store_attributes_round_trip_test) {
                     values[part] = static_cast<std::int32_t>(part) - 7;
                 } else if constexpr (std::is_same_v<Element, float>) {
                     values[part] = value;
-                } else {
+                } else if constexpr (!std::is_same_v<Element, v3d::brep::weight::Influences>) {
                     values[part] = Element(value);
                     values[part][0] = -value;
                 }
@@ -361,7 +362,7 @@ BOOST_AUTO_TEST_CASE(store_attributes_round_trip_test) {
     written.add(item(mesh));
     v3d::editor::store::Scene store(logger());
     BOOST_REQUIRE(store.write(scratch.path(), written).has_value());
-    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry_buffers"), 15);
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry_buffers"), 16);
 
     v3d::editor::scene::Scene read;
     BOOST_REQUIRE(store.read(scratch.path(), &read).has_value());
@@ -442,7 +443,7 @@ BOOST_AUTO_TEST_CASE(store_animation_round_trip_test) {
     BOOST_CHECK(read.curves(read.items()[0]->id()).at("translation.y") == shaped);
     BOOST_CHECK(read.curves(read.items()[2]->id()).at("emission.intensity") == fade);
     BOOST_CHECK(read.items()[0]->translation() == kinds[0]->translation());
-    const v3d::editor::scene::Evaluation evaluation = read.evaluate();
+    const v3d::editor::scene::evaluation::Evaluation evaluation = read.evaluate();
     BOOST_CHECK_EQUAL(evaluation.pose(*read.items()[0]).placement.position.y, 0.0F);
     BOOST_CHECK_CLOSE(evaluation.pose(*read.items()[2]).emission.intensity, fade.sample(7.0F), 0.001F);
 

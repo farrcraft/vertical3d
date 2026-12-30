@@ -6,6 +6,8 @@
 #pragma once
 
 #include <vertical3d/src/document/Document.h>
+#include <vertical3d/src/scene/item/Mesh.h>
+#include <vertical3d/src/scene/Scene.h>
 
 #include <string>
 
@@ -69,5 +71,11 @@ Ran robotIn(const boost::filesystem::path& project);
  * Read a project a run saved.
  **/
 boost::shared_ptr<v3d::editor::document::Document> saved(const boost::filesystem::path& project);
+
+/**
+ * The mesh an item of a name is, or the only one beneath it. Blender's USD puts a mesh that has a
+ * blend shape beneath a skeleton's root, so the item of its name is a group that holds it.
+ **/
+boost::shared_ptr<v3d::editor::scene::item::Mesh> onlyMesh(const v3d::editor::scene::Scene& scene, const std::string& name);
 
 };  // namespace v3d::editor::headless

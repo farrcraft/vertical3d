@@ -6,9 +6,13 @@
 #include <api/animation/Curve.h>
 #include <api/type/Failure.h>
 
+#include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <limits>
+#include <random>
 #include <stdexcept>
 #include <vector>
 
@@ -93,6 +97,90 @@ BOOST_AUTO_TEST_CASE(curve_automatic_slopes_test) {
     Curve fixed(keys);
     fixed.set(5.0F, 3.0F);
     BOOST_CHECK_EQUAL(fixed.keys()[0].out, 2.0F);
+}
+
+/**
+ * A key that differs from the next one in the last bit alone plays as one that holds its value,
+ * whichever way the bit goes. The same holds for a key that differs so from the one before it.
+ **/
+BOOST_AUTO_TEST_CASE(curve_all_but_held_test) {
+    constexpr float HELD = 12.0F;
+    const auto furthest = [](const Curve& one, const Curve& other) {
+        float most = 0.0F;
+        for (int tenth = 0; tenth <= 300; tenth++) {
+            const float frame = static_cast<float>(tenth) / 10.0F;
+            most = std::max(most, std::fabs(one.sample(frame) - other.sample(frame)));
+        }
+        return most;
+    };
+    for (const float start : { 0.0F, 30.0F }) {
+        for (const float toward : { 0.0F, 30.0F }) {
+            BOOST_TEST_CONTEXT("from " << start << ", with the last bit toward " << toward) {
+                const float nearly = std::nextafter(HELD, toward);
+                const Curve held({ { .frame = 0.0F, .value = start }, { .frame = 10.0F, .value = HELD }, { .frame = 16.0F, .value = HELD },
+                    { .frame = 30.0F, .value = start } });
+                const Curve after({ { .frame = 0.0F, .value = start }, { .frame = 10.0F, .value = HELD }, { .frame = 16.0F, .value = nearly },
+                    { .frame = 30.0F, .value = start } });
+                const Curve before({ { .frame = 0.0F, .value = start }, { .frame = 10.0F, .value = nearly }, { .frame = 16.0F, .value = HELD },
+                    { .frame = 30.0F, .value = start } });
+                BOOST_CHECK_LT(furthest(after, held), 1e-5F);
+                BOOST_CHECK_LT(furthest(before, held), 1e-5F);
+            }
+        }
+    }
+}
+
+/**
+ * An automatic key's slope is held to three times that of the flatter line beside it, rising and
+ * falling. A key within that limit takes the slope through its neighbours.
+ **/
+BOOST_AUTO_TEST_CASE(curve_automatic_slope_limit_test) {
+    for (const float sign : { 1.0F, -1.0F }) {
+        // the lines beside the middle key slope by 0.1 and 2.9, and the line past it by 1.5
+        const Curve arrivesFlat({ { .frame = 0.0F, .value = 0.0F }, { .frame = 10.0F, .value = sign * 1.0F }, { .frame = 20.0F, .value = sign * 30.0F } });
+        BOOST_CHECK_CLOSE(arrivesFlat.keys()[1].in, sign * 0.3F, 0.001F);
+        BOOST_CHECK_CLOSE(arrivesFlat.keys()[1].out, sign * 0.3F, 0.001F);
+        const Curve leavesFlat({ { .frame = 0.0F, .value = 0.0F }, { .frame = 10.0F, .value = sign * 29.0F }, { .frame = 20.0F, .value = sign * 30.0F } });
+        BOOST_CHECK_CLOSE(leavesFlat.keys()[1].in, sign * 0.3F, 0.001F);
+        BOOST_CHECK_CLOSE(leavesFlat.keys()[1].out, sign * 0.3F, 0.001F);
+        // 1 and 2 beside it, and 1.5 past it
+        const Curve within({ { .frame = 0.0F, .value = 0.0F }, { .frame = 10.0F, .value = sign * 10.0F }, { .frame = 20.0F, .value = sign * 30.0F } });
+        BOOST_CHECK_CLOSE(within.keys()[1].out, sign * 1.5F, 0.001F);
+    }
+}
+
+/**
+ * A curve of automatic keys stays between each two keys next to each other, however unevenly they
+ * are spaced and however much one step is steeper than the next.
+ **/
+BOOST_AUTO_TEST_CASE(curve_stays_between_its_keys_test) {
+    // NOLINTNEXTLINE(bugprone-random-generator-seed) - every run tries the same curves
+    std::mt19937 random(7U);
+    // a whole number below a limit, the same on every standard library
+    const auto below = [&random](std::uint32_t limit) { return static_cast<float>(random() % limit); };
+    for (int made = 0; made < 500; made++) {
+        std::vector<Curve::Key> keys;
+        float frame = 0.0F;
+        float value = 0.0F;
+        for (int key = 0; key < 12; key++) {
+            keys.push_back({ .frame = frame, .value = value });
+            frame += (below(400U) + 1.0F) / 10.0F;
+            // from 0.001 to 100 either way, and sometimes nothing
+            value += (below(3U) - 1.0F) * std::pow(10.0F, below(6U) - 3.0F) * (1.0F + (below(100U) / 100.0F));
+        }
+        const Curve curve(keys);
+        for (std::size_t key = 0; key + 1 < keys.size(); key++) {
+            const float least = std::min(keys[key].value, keys[key + 1].value);
+            const float most = std::max(keys[key].value, keys[key + 1].value);
+            const float rounding = 1e-6F * (1.0F + std::max(std::fabs(least), std::fabs(most)));
+            for (int part = 1; part < 32; part++) {
+                const float at = keys[key].frame + ((keys[key + 1].frame - keys[key].frame) * static_cast<float>(part) / 32.0F);
+                const float sampled = curve.sample(at);
+                BOOST_REQUIRE_GE(sampled, least - rounding);
+                BOOST_REQUIRE_LE(sampled, most + rounding);
+            }
+        }
+    }
 }
 
 /**

@@ -17,7 +17,7 @@ names the open project, and ends in ` *` while it has changes you have not saved
 
 ## Items
 
-An **item** is one thing in the scene. There are five kinds:
+An **item** is one thing in the scene. These are the kinds:
 
 | Kind | What it is |
 |---|---|
@@ -26,17 +26,29 @@ An **item** is one thing in the scene. There are five kinds:
 | Camera | A point of view a render can be made from, perspective or orthographic |
 | Light | A point, distant or spot light |
 | Group | An empty item that other items are placed under |
+| Joint | A bone of a skeleton, which bends the meshes bound to it. See [Characters.md](Characters.md) |
+| 2D Joint | A bone of a cut-out figure, which stays in one plane and can be sheared |
+| Lattice | A box of control points that bends the meshes that name it |
+| Figure | A cut-out figure: the 2D joints under it, and their images. See [CutOutFigures.md](CutOutFigures.md) |
 
 Every item has a name, a translation, a rotation and a scale. No two items in a scene share a
 name.
 
 An item can be placed under another item, its **parent**. It then moves, turns and scales with
-its parent. The items under a parent are its **children**. In the editor, Create > Group is how
-you give items a parent. An imported file can bring its own parents with it.
+its parent. The items under a parent are its **children**. Create > Group puts items
+under a new parent, and the Parent list in the properties editor puts one under another item. A new
+joint goes under the selected one. An imported file can bring its own parents with it.
 
 Several mesh items can **share** one shape. A file you import that places one mesh in several
 places comes in this way. A change to a shared shape changes every item that shows it, and
 Edit > Make Unique gives an item a copy of its own.
+
+## Deformers
+
+A **deformer** bends what a mesh item shows and leaves the mesh itself as it was. A blend shape, a
+lattice, a skin and a wrap are the kinds. A mesh item can have several, and they run in order. Items
+that share a shape each have deformers of their own. [Deformers.md](Deformers.md) says how to use
+them, and [Characters.md](Characters.md) how to bend a mesh by joints with a skin.
 
 ## Selection and select masks
 
@@ -48,8 +60,8 @@ The **select mask** decides what a click selects. There are nine masks, in two s
 - **Object, Mesh, Curve, Camera and Light** select whole items. Object selects any kind of item.
   Each of the others selects only its own kind.
 - **Vertex, Edge, Face and Handle** select parts of items. Vertex, Edge and Face select the
-  parts of a mesh, and Vertex also selects a curve's control points. Handle selects the handles
-  of a Bezier curve. These parts are called **components**.
+  parts of a mesh, and Vertex also selects the control points of a curve or a lattice. Handle
+  selects the handles of a Bezier curve. These parts are called **components**.
 
 You select an item before you can select its components. Changing the mask clears the selected
 components but keeps the selected items.
@@ -77,6 +89,7 @@ are the editors:
 | Viewport | The scene, through a camera of its own |
 | Outliner | The scene's items as a tree |
 | Properties | The selected item's name and values |
+| Draw Order | The slots of a cut-out figure, from the front to the back |
 | Timeline | The frames, and the keys of the selected items |
 | Graph Editor | The animation curves of the selected items |
 | Console | A line for typing scripts, and a list of what has run |
@@ -100,10 +113,10 @@ over before you moved to the menu.
 Animation happens over **frames**. The timeline has a frame rate and a range of frames that
 plays. A new scene runs at 24 frames a second over frames 1 to 120.
 
-A **key** fixes the value of one property at one frame. The properties that can be keyed are
-the translation, rotation and scale of any item, a camera's lens, and a light's emission. The
-keys of one property make a **curve**. Between keys, the curve gives the value in between. The
-graph editor draws each curve.
+A **key** fixes the value of one property at one frame. The placement of any item can be keyed, and
+so can other numbers such as a camera's lens, a light's emission and the weight of a blend shape.
+[Animation.md](Animation.md#what-can-be-keyed) lists them. The keys of one property make a
+**curve**. Between keys, the curve gives the value in between. The graph editor draws each curve.
 
 A property with a curve shows the curve's value at the current frame. If you change a keyed
 property and then change the frame, the property goes back to its curve. Your change is kept

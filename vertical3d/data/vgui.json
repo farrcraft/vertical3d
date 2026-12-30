@@ -15,7 +15,7 @@
           "type": "menubar",
           "menus": [
             {
-              "label": "Vertical3D",
+              "label": "Vertical|3D",
               "icon": "icon:logo",
               "accent": true,
               "items": [
@@ -64,6 +64,8 @@
                 { "label": "Show All", "type": "action", "context": "edit", "command": "show_all" },
                 { "label": "Isolate", "type": "action", "context": "edit", "command": "isolate" },
                 { "type": "separator" },
+                { "label": "Duplicate", "type": "action", "context": "edit", "command": "duplicate" },
+                { "label": "Delete", "type": "action", "context": "edit", "command": "remove" },
                 { "label": "Make Unique", "type": "action", "context": "edit", "command": "make_unique" }
               ]
             },
@@ -107,6 +109,12 @@
                     { "label": "Spot", "type": "action", "context": "create", "command": "light::spot" }
                   ]
                 },
+                { "label": "Lattice", "type": "action", "context": "create", "command": "lattice" },
+                { "label": "Joint", "type": "action", "context": "create", "command": "joint" },
+                { "label": "Draw Joints", "type": "check", "context": "joint", "command": "draw" },
+                { "label": "2D Joint", "type": "action", "context": "create", "command": "joint_2d" },
+                { "label": "Figure", "type": "action", "context": "create", "command": "figure" },
+                { "label": "Figure Images", "type": "action", "context": "create", "command": "figure_images" },
                 { "type": "separator" },
                 { "label": "Group", "type": "action", "context": "create", "command": "group" }
               ]
@@ -123,7 +131,11 @@
                 { "label": "Vertex", "type": "radio", "context": "select", "command": "mask::vertex" },
                 { "label": "Edge", "type": "radio", "context": "select", "command": "mask::edge" },
                 { "label": "Face", "type": "radio", "context": "select", "command": "mask::face" },
-                { "label": "Handle", "type": "radio", "context": "select", "command": "mask::handle" }
+                { "label": "Handle", "type": "radio", "context": "select", "command": "mask::handle" },
+                { "type": "separator" },
+                { "label": "Whole Figure", "type": "action", "context": "select", "command": "figure" },
+                { "label": "Whole Skeleton", "type": "action", "context": "select", "command": "skeleton" },
+                { "label": "Unweighted Points", "type": "action", "context": "select", "command": "unweighted" }
               ]
             },
             {
@@ -144,7 +156,126 @@
                 { "label": "Shade Flat", "type": "action", "context": "transform", "command": "poly::shade_flat" },
                 { "label": "Mark Sharp", "type": "action", "context": "transform", "command": "poly::mark_sharp" },
                 { "label": "Clear Sharp", "type": "action", "context": "transform", "command": "poly::clear_sharp" },
-                { "label": "Clear Crease", "type": "action", "context": "transform", "command": "poly::clear_crease" }
+                { "label": "Clear Crease", "type": "action", "context": "transform", "command": "poly::clear_crease" },
+                { "type": "separator" },
+                {
+                  "label": "Weights",
+                  "type": "submenu",
+                  "items": [
+                    { "label": "Add Group", "type": "action", "context": "weight", "command": "add_group" },
+                    { "label": "Normalize", "type": "action", "context": "weight", "command": "normalize" },
+                    { "label": "Smooth", "type": "action", "context": "weight", "command": "smooth" },
+                    { "label": "Automatic", "type": "action", "context": "weight", "command": "automatic" }
+                  ]
+                },
+                {
+                  "label": "Paint Weights",
+                  "type": "submenu",
+                  "items": [
+                    { "label": "Brush", "type": "check", "context": "brush", "command": "on" },
+                    { "type": "separator" },
+                    { "label": "Add", "type": "radio", "context": "brush", "command": "add" },
+                    { "label": "Remove", "type": "radio", "context": "brush", "command": "remove" },
+                    { "label": "Replace", "type": "radio", "context": "brush", "command": "replace" },
+                    { "label": "Smooth", "type": "radio", "context": "brush", "command": "smooth" },
+                    { "type": "separator" },
+                    { "label": "Larger", "type": "action", "context": "brush", "command": "larger" },
+                    { "label": "Smaller", "type": "action", "context": "brush", "command": "smaller" },
+                    { "label": "Stronger", "type": "action", "context": "brush", "command": "stronger" },
+                    { "label": "Weaker", "type": "action", "context": "brush", "command": "weaker" }
+                  ]
+                },
+                {
+                  "label": "Add Deformer",
+                  "type": "submenu",
+                  "items": [
+                    { "label": "Blend Shape", "type": "action", "icon": "icon:deformer-blend-shape", "context": "deform", "command": "add_blend_shape" },
+                    { "label": "Lattice", "type": "action", "icon": "icon:deformer-lattice", "context": "lattice", "command": "fit" },
+                    { "label": "Skin", "type": "action", "icon": "icon:deformer-skin", "context": "deform", "command": "add_skin" },
+                    { "label": "Wrap", "type": "action", "icon": "icon:deformer-wrap", "context": "deform", "command": "add_wrap" }
+                  ]
+                },
+                {
+                  "label": "Joints",
+                  "type": "submenu",
+                  "items": [
+                    { "label": "Insert Joint", "type": "action", "context": "joint", "command": "insert" },
+                    { "label": "Remove Joints", "type": "action", "context": "joint", "command": "remove" },
+                    { "label": "Connect Joints", "type": "action", "context": "joint", "command": "connect" },
+                    { "label": "Turn Along Bones", "type": "action", "context": "joint", "command": "orient" },
+                    { "label": "Mirror", "type": "action", "context": "joint", "command": "mirror" },
+                    { "type": "separator" },
+                    { "label": "Move Joints Alone", "type": "check", "context": "joint", "command": "move_alone" },
+                    { "type": "separator" },
+                    { "label": "Make Pose the Rest", "type": "action", "context": "joint", "command": "rest" },
+                    { "label": "Go to Rest Pose", "type": "action", "context": "joint", "command": "to_rest" },
+                    { "label": "Go to Bind Pose", "type": "action", "context": "joint", "command": "to_bind" }
+                  ]
+                },
+                {
+                  "label": "Skin",
+                  "type": "submenu",
+                  "items": [
+                    { "label": "Bind to Joints", "type": "action", "context": "deform", "command": "bind" },
+                    { "label": "Unbind", "type": "action", "context": "deform", "command": "unbind" }
+                  ]
+                },
+                {
+                  "label": "Blend Shape",
+                  "type": "submenu",
+                  "items": [
+                    { "label": "Hold Shape", "type": "action", "context": "blend", "command": "hold" },
+                    { "label": "Release Shape", "type": "action", "context": "blend", "command": "release" },
+                    { "label": "Add Target", "type": "action", "context": "blend", "command": "add" }
+                  ]
+                },
+                {
+                  "label": "Lattice",
+                  "type": "submenu",
+                  "items": [
+                    { "label": "Bend by Lattice", "type": "action", "context": "lattice", "command": "use" },
+                    { "label": "Add Points", "type": "action", "context": "lattice", "command": "resize" }
+                  ]
+                },
+                {
+                  "label": "Wrap",
+                  "type": "submenu",
+                  "items": [
+                    { "label": "Bind Again", "type": "action", "context": "wrap", "command": "bind" }
+                  ]
+                },
+                {
+                  "label": "Figure Slot",
+                  "type": "submenu",
+                  "items": [
+                    { "label": "Add", "type": "action", "context": "slot", "command": "add" },
+                    { "label": "Duplicate", "type": "action", "context": "slot", "command": "duplicate" },
+                    { "label": "Remove", "type": "action", "context": "slot", "command": "remove" },
+                    { "type": "separator" },
+                    { "label": "Bring to Front", "type": "action", "context": "slot", "command": "to_front" },
+                    { "label": "Bring Forward", "type": "action", "context": "slot", "command": "forward" },
+                    { "label": "Send Backward", "type": "action", "context": "slot", "command": "backward" },
+                    { "label": "Send to Back", "type": "action", "context": "slot", "command": "to_back" }
+                  ]
+                },
+                {
+                  "label": "Figure Skin",
+                  "type": "submenu",
+                  "items": [
+                    { "label": "Add", "type": "action", "context": "skin", "command": "add" },
+                    { "label": "Duplicate", "type": "action", "context": "skin", "command": "duplicate" },
+                    { "label": "Remove", "type": "action", "context": "skin", "command": "remove" }
+                  ]
+                },
+                {
+                  "label": "Figure Mesh",
+                  "type": "submenu",
+                  "items": [
+                    { "label": "Make Mesh", "type": "action", "context": "region", "command": "mesh" },
+                    { "label": "Bind to Joints", "type": "action", "context": "region", "command": "bind" },
+                    { "label": "Unbind", "type": "action", "context": "region", "command": "unbind" }
+                  ]
+                }
               ]
             },
             {
@@ -161,6 +292,7 @@
                     { "label": "Top", "type": "radio", "context": "view", "command": "camera::top" },
                     { "label": "Bottom", "type": "radio", "context": "view", "command": "camera::bottom" },
                     { "label": "Perspective", "type": "radio", "context": "view", "command": "camera::perspective" },
+                    { "label": "Face Figure", "type": "action", "context": "view", "command": "camera::figure" },
                     { "type": "separator" },
                     { "label": "Orthographic", "type": "check", "context": "view", "command": "camera::orthographic" },
                     { "label": "Lock Camera to View", "type": "check", "context": "view", "command": "camera::lock" }
@@ -211,6 +343,12 @@
                     { "label": "Mesh", "type": "check", "context": "view", "command": "show::mesh" },
                     { "label": "Camera", "type": "check", "context": "view", "command": "show::camera" },
                     { "label": "Light", "type": "check", "context": "view", "command": "show::light" },
+                    { "label": "Joint", "type": "check", "context": "view", "command": "show::joint" },
+                    { "label": "Joint in Front", "type": "check", "context": "view", "command": "show::joint_in_front" },
+                    { "label": "Figure", "type": "check", "context": "view", "command": "show::figure" },
+                    { "label": "Figure Outline", "type": "check", "context": "view", "command": "show::figure_outline" },
+                    { "label": "Weights", "type": "check", "context": "view", "command": "show::weights" },
+                    { "label": "Skins as in a Game", "type": "check", "context": "view", "command": "show::game_skins" },
                     { "label": "Handle", "type": "check", "context": "view", "command": "show::handle" },
                     { "label": "Grid", "type": "check", "context": "view", "command": "show::grid" }
                   ]
@@ -292,6 +430,8 @@
             { "label": "Move", "tooltip": "Move", "icon": "icon:move", "toggle": true, "context": "transform", "command": "translate" },
             { "label": "Rotate", "tooltip": "Rotate", "icon": "icon:rotate", "toggle": true, "context": "transform", "command": "rotate" },
             { "label": "Scale", "tooltip": "Scale", "icon": "icon:scale", "toggle": true, "context": "transform", "command": "scale" },
+            { "label": "Draw Joints", "tooltip": "Draw Joints", "icon": "icon:draw-joints", "toggle": true, "context": "joint", "command": "draw" },
+            { "label": "Paint Weights", "tooltip": "Paint Weights", "icon": "icon:brush", "toggle": true, "context": "brush", "command": "on" },
             { "type": "separator" },
             { "label": "Extrude Face", "tooltip": "Extrude Face", "icon": "icon:extrude", "context": "transform", "command": "poly::extrude_face" },
             { "label": "Inset Face", "tooltip": "Inset Face", "icon": "icon:inset", "context": "transform", "command": "poly::inset_face" },

@@ -97,7 +97,7 @@ bool Bindings::restore(const std::vector<Override>& overrides) {
         if (binds(made.command, made.source)) {
             overrides_.push_back(made);
         } else {
-            logger_->get()->warn("A saved binding of {} names a source the bindings no longer have, so it is dropped", made.command);
+            logger_->get()->warn("Dropping saved binding for {}: its default binding no longer exists", made.command);
         }
     }
     return announce(build().has_value());
@@ -181,7 +181,7 @@ std::expected<void, v3d::type::Failure> Bindings::build() {
         declared.emplace_back(command, std::string(source.name()));
         source = rebound(source, command);
         if (known_ && !known_(Event(chord(source.name()).key, source.context()))) {
-            logger_->get()->warn("{} is bound to {}, which no device sends, so it never fires", command, source.str());
+            logger_->get()->warn("{} is bound to unknown input {}", command, source.str());
         }
         install(&installed, source, destination);
     }

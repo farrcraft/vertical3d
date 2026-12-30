@@ -9,6 +9,7 @@
 #include <api/animation/rig/Rig.h>
 
 #include <cstdint>
+#include <map>
 #include <vector>
 
 #include <glm/mat3x3.hpp>
@@ -48,11 +49,10 @@ struct Pose final {
         glm::vec3 dark{ 0.0F };
 
         /**
-         * The mesh the deform weights are for, an index into the rig's attachments, or -1 for
-         * none. They bend that mesh only while the slot shows it.
+         * By mesh, an index into the rig's attachments: the weight of each of its targets. They
+         * bend the mesh while the slot shows it. A mesh that is not here is not bent.
          **/
-        std::int32_t deformed{ -1 };
-        std::vector<float> deform;
+        std::map<std::uint32_t, std::vector<float>> deforms;
 
         /**
          * The attachment the sequence image is for, or -1 for none. Any other attachment shows
@@ -89,11 +89,11 @@ void sample(const Rig& rig, const Clip& clip, float time, Pose* pose);
 
 /**
  * Two poses mixed. Translations, scales, shears, colours and constraints' numbers are lerped,
- * angles are mixed the short way round, and deform weights for the same mesh are lerped. The
- * attachments, the images of a sequence, the draw order, constraints' switches and what each joint
- * inherits cannot be mixed. Each comes from the pose with more weight: from at a weight up to one
- * half, and to above it. Poses of different sizes give the first, and poses with different numbers
- * of constraints keep the first's constraints.
+ * and angles are mixed the short way round. Deform weights are lerped, from or to 0 for a mesh that
+ * one of the poses does not bend. The attachments, the images of a sequence, the draw order,
+ * constraints' switches and what each joint inherits cannot be mixed. Each comes from the pose with
+ * more weight: from at a weight up to one half, and to above it. Poses of different sizes give the
+ * first, and poses with different numbers of constraints keep the first's constraints.
  **/
 Pose blend(const Pose& from, const Pose& to, float weight);
 

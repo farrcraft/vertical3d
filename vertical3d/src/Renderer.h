@@ -22,16 +22,23 @@
 #include <api/ui/paint/Type.h>
 #include <api/ui/shell/Screen.h>
 #include <api/window/Window.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
+#include <vertical3d/src/scene/game/Shapes.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/control/chrome/DividerHint.h>
 #include <vertical3d/src/control/IconSheet.h>
 #include <vertical3d/src/control/chrome/Notices.h>
 #include <vertical3d/src/control/chrome/Pointer.h>
 #include <vertical3d/src/control/chrome/StatusBar.h>
+#include <vertical3d/src/tool/JointDraw.h>
 #include <vertical3d/src/tool/Select.h>
 #include <vertical3d/src/tool/Transform.h>
+#include <vertical3d/src/tool/WeightBrush.h>
 #include <vertical3d/src/view/AreaViews.h>
 #include <vertical3d/src/view/ConstructionPlane.h>
+#include <vertical3d/src/view/figure/Figures.h>
+#include <vertical3d/src/view/figure/Pass.h>
+#include <vertical3d/src/view/weight/Shown.h>
 #include <vertical3d/src/view/ShadedPass.h>
 #include <vertical3d/src/view/ViewOverlay.h>
 #include <vertical3d/src/view/ViewPort.h>
@@ -57,11 +64,12 @@ namespace v3d::editor {
  * its viewport's region and its camera at set 0, and the scene pass clears only its own
  * region. The split into views is therefore a property of the frame, not of the window.
  *
- * A scene pass depth tests, so a wireframe is occluded by what is in front of it. All the
- * scene passes share one depth buffer, and each clears it within its own region. A view that
- * shows meshes draws their shaded surfaces in its scene pass first, and its wireframe over
- * them. The handle pass that follows does not depth test and keeps what the scene pass left,
- * because the manipulator is an overlay.
+ * A scene pass depth tests, so a wireframe is occluded by what is in front of it. All the scene
+ * passes share one depth buffer, and each clears it within its own region. A view that shows
+ * meshes draws their shaded surfaces in its scene pass first, and its wireframe over them. The
+ * parts of its figures come last, over the lines behind them. The handle pass that follows does
+ * not depth test and keeps what the scene pass left, because what it draws is an overlay. It
+ * draws the manipulator, and the parts of a deformed mesh while they are picked.
  *
  * One more pass follows all of them. It covers the whole window, not one view, and draws
  * each view's axis marker and gizmo, the frame around the areas, a notice, the status bar and
@@ -128,6 +136,22 @@ class Renderer final {
      * The select tool, whose rubber band is drawn over the views while one is dragged.
      **/
     void selectTool(const boost::shared_ptr<tool::Select>& select);
+
+    /**
+     * The tools whose next press the views show, or null for either. The view the cursor is in
+     * draws the brush's reach, and every view draws the joint a click would make.
+     **/
+    void previews(const boost::shared_ptr<const tool::WeightBrush>& brush, const boost::shared_ptr<const tool::JointDraw>& joints);
+
+    /**
+     * The scene's figures, whose parts every view that shows figures draws, or null to draw none.
+     **/
+    void figures(const boost::shared_ptr<view::figure::Figures>& figures);
+
+    /**
+     * Which weights every view that shows weights shows, or null to show none.
+     **/
+    void weights(const boost::shared_ptr<const view::weight::Shown>& weights);
 
     /**
      * The sheet an image source naming an icon is resolved from. Set it before the ui, whose
@@ -314,6 +338,11 @@ class Renderer final {
     static constexpr glm::vec2 HINT_OFFSET{ 16.0F, 20.0F };
 
     /**
+     * How many seconds pass between looks at the files of the figures' images.
+     **/
+    static constexpr double IMAGE_LOOK = 0.5;
+
+    /**
      * How much stronger an emphasised grid line is than an ordinary one, and how strongly the
      * lines through the origin show their axis colours.
      **/
@@ -473,10 +502,20 @@ class Renderer final {
     v3d::render::realtime::WindowRenderer engine_;
     // the meshes' surfaces, built once the engine has a device
     boost::shared_ptr<view::ShadedPass> shaded_;
+    // the figures' parts, built with it
+    boost::shared_ptr<view::figure::Pass> parts_;
 
     boost::shared_ptr<scene::Scene> scene_;
     boost::shared_ptr<tool::Transform> transform_;
     boost::shared_ptr<tool::Select> select_;
+    boost::shared_ptr<const tool::WeightBrush> brush_;
+    boost::shared_ptr<const tool::JointDraw> joints_;
+    boost::shared_ptr<view::figure::Figures> figures_;
+    boost::shared_ptr<const view::weight::Shown> weights_;
+    // the skins as a game shows them, for the views that show them so
+    scene::game::Shapes game_;
+    // when the files of the figures' images were last looked at, by the ui's clock
+    double looked_ = 0.0;
     boost::shared_ptr<view::AreaViews> views_;
     boost::shared_ptr<control::chrome::Pointer> pointer_;
     control::chrome::Status status_;
@@ -495,10 +534,18 @@ class Renderer final {
 
     /**
      * Draw a view's surfaces into its pass as its shading asks, and a rendered view's picture
-     * over them once it has one.
+     * over them once it has one. Under a picture the figures' parts are drawn too, with their
+     * depth.
+     *
+     * @return whether the figures' parts are still to be drawn, after the view's lines
      **/
-    void drawSurfaces(const scene::Scene& scene, const view::ViewPort& view, v3d::render::realtime::canvas::Canvas* canvas,
+    bool drawSurfaces(const scene::Scene& scene, const view::ViewPort& view, v3d::render::realtime::canvas::Canvas* canvas,
         v3d::render::realtime::frame::Pass* pass);
+
+    /**
+     * Read again the images of the figures whose files have changed, now and then.
+     **/
+    void refreshImages();
 
     /**
      * Draw a rendered view's picture over the whole of its pass, or over its camera's frame for a
@@ -506,6 +553,23 @@ class Renderer final {
      **/
     void drawPicture(const view::ViewPort& view, const v3d::render::realtime::resource::TextureHandle& picture,
         v3d::render::realtime::canvas::Canvas* canvas, v3d::render::realtime::frame::Pass* pass);
+
+    /**
+     * @return the scene's shapes as a game shows them, or null for a view that shows the editor's
+     **/
+    const scene::evaluation::Evaluation* gameShapes(const scene::Scene& scene, const view::ViewPort& view);
+
+    /**
+     * Mark the points whose weights need work, in a view that shows weights.
+     * @param shown what the view shows of the scene, or null for the scene's own evaluation
+     **/
+    void markWeights(const scene::Scene& scene, const view::ViewPort& view, v3d::render::realtime::canvas::Line* canvas,
+        const scene::evaluation::Evaluation* shown) const;
+
+    /**
+     * Draw what the tools show of their next press, over the scene.
+     **/
+    void drawPreviews(const view::ViewPort& view, v3d::render::realtime::canvas::Line* canvas) const;
 
     /**
      * Draw each view shown into a pass of its own in a frame, with its handles over it.
@@ -519,7 +583,8 @@ class Renderer final {
 
     /**
      * Draw each view's axis marker and gizmo into a window's ui canvas, at its screen's scale. A
-     * view through a scene camera is dimmed outside the render's frame first.
+     * view through a scene camera is dimmed outside the render's frame first. A view that shows
+     * skins as a game does says how far they are from the editor's.
      **/
     void drawOverlays(v3d::render::realtime::canvas::Canvas* canvas, v3d::ui::shell::Screen& screen, const view::AreaViews& views,
         const control::chrome::Pointer& pointer) const;

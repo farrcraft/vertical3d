@@ -6,7 +6,7 @@ before working on it.
 
 ## What this is
 
-A monorepo for the Vertical3D ecosystem: reusable C++ libraries under `api/` (targets named
+A monorepo for the Vertical|3D ecosystem: reusable C++ libraries under `api/` (targets named
 `v3dlib_*`, one per subdirectory) plus the apps that consume them. vertical3d, moya and
 imagetool are at the top level, and the five demos (pong, tetris, voxel, odyssey, diorama) are
 under `demos/`. Every one of those directories builds with the tree. [examples/](examples/) is the

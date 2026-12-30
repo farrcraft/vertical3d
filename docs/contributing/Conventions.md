@@ -24,6 +24,9 @@ editing.**
 - Files use LF line endings. [.gitattributes](../../.gitattributes) sets `* text=auto eol=lf`. If
   your editor saves CRLF, the whole file shows as changed. Convert it back to LF before
   committing.
+- A shell script is committed with its executable bit set, so that it runs by its path on Linux and
+  macOS. Windows has no such bit, so set it in git, after `git add` for a new file:
+  `git update-index --chmod=+x <path>`.
 
 ### Includes
 
@@ -255,7 +258,8 @@ Background: [ADR-0161](../adr/project/0161-code-a-field-a-caller-may-omit-has-a-
 
 ## Writing
 
-These rules apply to code comments and to every document in [docs/](..) alike.
+These rules apply to code comments, to every document in [docs/](..) and to the messages a program
+gives.
 
 - **Plain words, literal statements.** Say what a thing does or requires. Avoid aphorisms
   ("a character is not a key"), inverted sentences ("X, which is what Y", "the submit is what
@@ -271,14 +275,58 @@ These rules apply to code comments and to every document in [docs/](..) alike.
   of its own.
 - **Define a term before using it,** or use the standard word for it. In-house shorthand such
   as "seam", "the walk" or "the tier" means nothing to a new reader.
+- **Use the usual term, not a description of it.** Write "line fill", not "a triangle drawn as its
+  edges".
+- **Write a negative the usual way:** "is not a material", not "is no material", and "the mesh does
+  not have that face", not "a face its mesh has not".
 - **Present tense.** Describe the code as it is. No "used to", no "no longer", no dates, no
   "phase N", and no account of how a bug was found. History belongs in git and in the ADRs.
   Plans, roadmaps and [CHANGELOG.md](../../CHANGELOG.md) describe change, and are exempt.
 - **Nothing the reader cannot open.** Do not name other repositories, deleted trees such as
-  rigel or v3dlibs, or issue-tracker IDs. [audits/](../audits) is where the deleted trees'
-  lineage lives.
+  rigel or v3dlibs, or issue-tracker IDs. The public repositories that
+  [README.md](../../README.md#related-repositories) lists are the exception.
+  [audits/](../audits) is where the deleted trees' lineage lives.
 - **No conversational openers** ("And ...", "So ..."), and no editorialising about how bad an
   alternative would have been.
+
+### Messages
+
+These rules apply to log messages, to the reason in a failure and to what an app shows its user, on
+top of the rules above. The reader is often fixing a problem and has not seen the code.
+
+- **Say what went wrong first,** then the name of the thing, then the reason: "Could not load image
+  {}: {}".
+- **Say what the program does about it only where that helps the reader.** Put it in a sentence of
+  its own or a short ending: "Using {} instead.", "ignoring it". Do not write "X, so Y".
+- **Say what was expected of bad input:** "Ignoring ui member [{}]: expected a number".
+- **Leave out effects the reader cannot see or act on,** such as what a buffer holds.
+- **Keep it to 25 words.**
+
+| Write | Not |
+|---|---|
+| Line and point fill are not supported on this GPU. | the device cannot draw a triangle as its edges or its corners |
+| image {} not found, using the node's default value | the image {} is not found, so its node gives its default |
+| No panel is registered for editor type {} | No panel draws an editor of the kind {}, so an area showing one is empty |
+
+Scripts and tests match the text of some messages. Search for the text before changing one.
+[Linting.md](Linting.md#prose) says what a script checks of a log message.
+
+### The project's name
+
+The name is written **Vertical|3D** wherever a person reads it as a name: in documents, in an
+app's captions and in its messages. In a Markdown table the bar is escaped, as `Vertical\|3D`,
+because a bare one starts a new cell.
+
+It is written `Vertical3D` where it is part of a path, an identifier or stored data. Windows does
+not allow the bar in a file name. These are:
+
+- the install directory, the Start menu entries and the directories an app keeps its files in, so
+  also the `organization` an app passes to `run<T>`;
+- the Flatpak's app ID;
+- the `ProductName` in each app's version resource, and the generator named in an exported file;
+- the copyright block at the top of a source file.
+
+The repository, the editor's executable and its directory are `vertical3d`.
 
 ## Comments
 
@@ -356,8 +404,28 @@ An api library's README starts with the library's description from the table in
 the README's own directory. It then names the library's CMake target and links its documents.
 When a library's description changes, change it in both places.
 
-`scripts/readmes.ts` checks that each component has a README, that its links resolve, and that a
-library's README starts with the table's description.
+`scripts/readmes.ts` checks that each component has a README, and that a library's README starts
+with the table's description.
+
+### Links
+
+A link to a file in the repository is relative to the document it is in. It names a file or a
+directory that git does not ignore, in the same case. The part after a `#` is the anchor of a
+heading:
+
+- The anchor is the heading in lower case, without its punctuation, and with a hyphen for each
+  space. `## The "tick" and the step` has the anchor `the-tick-and-the-step`.
+- When two headings of a document have the same text, the second anchor ends in `-1` and the third
+  in `-2`.
+- A link to a directory can name a heading of the directory's README.
+
+A change that moves a document or renames a heading also changes the links to it. The documents
+under a `completed/` directory are frozen, so their own links are left as they are. A link from any
+other document into one of them has to be good.
+
+`scripts/links.ts` checks these rules in every Markdown file outside the `completed/` directories.
+It reads inline links, images and links by reference, and leaves out code. It does not check a web
+address.
 
 ### The documentation site
 
@@ -374,7 +442,7 @@ script fetches mdBook at a pinned version and checks it against a pinned SHA-256
 - **A document is written for GitHub, and the site follows it.** Links stay relative. On the
   site, a link to a file outside `docs/`, or to a document of the project record, goes to that
   file on GitHub. A link to a directory goes to its README.
-- **A link that names nothing stops the build.** Anchors are not checked.
+- **A link to a file that does not exist stops the build.** `scripts/links.ts` checks the anchors.
 - **The API reference is built from the public headers**, by Doxygen at a pinned version, into
   `reference/` in the site. A header under `internal/` or `tests/` is left out.
   [scripts/docs/Doxyfile](../../scripts/docs/Doxyfile) holds its settings. A document links the

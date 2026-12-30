@@ -1,6 +1,6 @@
 # Changelog
 
-The changes in each release of Vertical3D that a user of the apps, or a project that uses the
+The changes in each release of Vertical|3D that a user of the apps, or a project that uses the
 api, would notice. The form is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
 versions are [semantic versions](https://semver.org/spec/v2.0.0.html). While the major version is
 0, a minor release may break the api, and a patch release never does.
@@ -9,6 +9,264 @@ A change adds its entry under Unreleased, in the same pull request as the code. 
 that section to its version, and the section becomes the release's notes.
 
 ## [Unreleased]
+
+## [0.4.0] - 2026-12-29
+
+### Added
+
+Deformers in the editor:
+
+- A mesh can hold an ordered stack of deformers, each with a name, a switch and keyable numbers. The
+  properties editor lists the stack, to add to, reorder, switch, rename, key and remove from, and
+  the outliner shows it beneath the mesh. Modify > Add Deformer adds one to each selected mesh, and
+  the `deform::*` commands change the stack from a script, with undo.
+- Blend shapes. Modify > Blend Shape holds a mesh's shape and makes a target of the edit that
+  follows, and `blend::add` also makes one from another mesh. Each target has a weight that can be
+  keyed, and the `blend::*` commands change them from a script. The editor imports them from glTF
+  and USD with their keyed weights, and exports them to both. One that runs after a skin is written
+  beneath it, so the skin is kept, and a note says how far the mesh then is from the editor's.
+- Lattices. A lattice is a box of control points that bends the meshes that name it, by trilinear or
+  B-spline interpolation. Its points are picked, moved and keyed. Create > Lattice, Modify > Add
+  Deformer > Lattice, Modify > Lattice, the properties editor and the `lattice.*` commands make and
+  change one, and an export bakes what it does.
+- Wraps. A mesh can wrap another, and follows its surface as that mesh moves and deforms. The
+  properties editor or `wrap.bind()` binds it, and Modify > Wrap > Bind Again binds it again. An
+  edit that changes either mesh's vertices or faces names the wraps to bind again. An export bakes
+  what a wrap does.
+- The robot example bends its antenna by a keyed lattice and narrows its visor by a keyed blend
+  shape.
+
+Joints and skins in the editor:
+
+- Joints, drawn in the views as a ball with a bone to each joint beneath it.
+  **Create > Draw Joints**, or D, adds a joint with each click, in the middle of the mesh under the
+  cursor or on the construction plane. Create > Joint adds one at the end of the selected joint's
+  bone. A joint is posed and keyed from its rest. View > Show and the Overlays menu can hide joints,
+  or let meshes hide them. The manual's page "Rigging a character" goes from the first joint to an
+  export for a game.
+- **Modify > Joints** inserts, removes, connects, turns and mirrors joints, and returns them to
+  their rest or bind pose. With **Move Joints Alone**, a manipulator moves joints and leaves the
+  meshes bound to them. `create::joint`, `joint::rest` and the other `joint` commands do the same
+  from a script.
+- Skins. A mesh can be bound to joints, which bend it by its weight groups. The skin blends them
+  linearly, or by dual quaternions to keep the volume of a twist. Modify > Skin, the properties
+  editor and the `deform::bind`, `deform::unbind`, `deform::map_group` and `deform::skin_method`
+  commands make and change one.
+- Automatic weights. Binding weighs a mesh's points by each joint's distance through the inside of
+  the mesh, names the joints outside it and counts the points no joint reaches.
+  Modify > Weights > Automatic and `weight::automatic` weigh the chosen points or groups again, and
+  leave locked groups alone. `deform::bind` and `weight::automatic` take a `resolution` and a
+  `falloff`.
+- A brush that paints weights by a drag in a view, from Modify > Paint Weights or B. It adds,
+  removes, replaces or smooths, with locked groups, a limit and a mirror. [ and ] change its radius,
+  and Shift+[ and Shift+] its strength. `weight.paint()` runs a stroke from a script, and
+  `brush.set()` changes the brush.
+- Weight groups on the properties editor's Mesh tab, to choose, lock, name, add and remove, with the
+  selected points' weights as numbers. Modify > Weights has Add Group, Normalize and Smooth.
+  Select > Unweighted Points and `select::weight_group` select points by their groups, and the
+  `weight::*` commands do the rest.
+- View > Show > Weights draws meshes in the colours of a weight group, which `view.weights()`
+  chooses, and marks points in no group or in too many. View > Show > Skins as in a Game shows
+  skinned meshes with four joints to a point, blended linearly, and says how far that is from the
+  editor's shape.
+- A click on a joint's icon in the outliner, or Select > Whole Skeleton (`select::skeleton`),
+  selects a whole skeleton.
+- An import of a glTF or USD file keeps its skins. The nodes a skin names become joints with their
+  keys, the mesh gets a weight group for each joint, and its item gets a skin with the file's bind.
+- An export to glTF or USD writes skins, with their joints, keys and weights. What does not move
+  beneath a skin is baked into its mesh. A skin with another deformer after it is baked, and in USD
+  so is one with a moving deformer beneath it. glTF gets a dual quaternion skin as a linear one, and
+  a note says how far the two differ.
+- The example script `cat.ts` models a striped cat, gives it joints and automatic weights, keys it
+  stretching, sitting and lifting a paw, and exports `cat.glb` and `cat.usda`.
+
+Cut-out figures in the editor:
+
+- The editor builds cut-out figures: slots on 2D joints, regions that show parts of image files, a
+  draw order and skins. Create > Figure makes one with a root joint, and Create > Figure Images
+  gives each chosen image a slot and a region on the selected joint. The `create.figure`, `figure`,
+  `slot` and `region` commands do the same from a script. The manual's page "Making a cut-out
+  figure" goes through it all.
+- 2D joints. One lies in its figure's plane, and holds one angle, a scale and a shear, measured from
+  a rest. It has a choice of what it inherits from its parent, and a name in its rig that is unique
+  within the figure. The manipulators move, turn and scale it in the figure's plane, and auto key
+  keys only the numbers a drag changed. Create > 2D Joint and `create::joint_2d` make one, and
+  `joint::inherit`, `joint::rig_name` and `joint.length()` change it.
+- The views draw figures as a game does, and a click on a part selects its joint and its slot.
+  View > Camera > Face Figure looks straight at one, View > Show > Figure hides the parts, and
+  Select > Whole Figure selects the figure. An image saved again is shown again.
+- An image of a figure can become a mesh that bends with the figure's joints. Modify > Figure Mesh
+  makes, binds and unbinds one. Scripts also set its points and weights and link meshes, with
+  `region.mesh()`, `region.bind()`, `region.weigh()`, `region.link()` and `region.source()`.
+- A slot can show a clip, a bounding box, a point or a path. A clip shows the parts from its slot to
+  its end slot on one side of a polygon alone. The `slot.add_clip`, `slot.add_box`,
+  `slot.add_point`, `slot.add_path`, `region.draw`, `region.clip` and `region.path` commands make
+  and change them, and all but a point bind to joints as a mesh does. Their points are picked and
+  moved in the views, and View > Show > Figure Outline hides them.
+- A figure can have several skins and wears one. The `skin.*` commands add, copy, rename, order,
+  remove and wear them, put regions in them, and give them joints that show only while the skin is
+  worn. The commands of a region take a `skin`.
+- The outliner shows a figure's slots, what each can show, and its skins. An eye shows or hides a
+  slot or a part, or puts on a skin, and a slot is dragged onto another joint. Modify > Figure Slot
+  and Modify > Figure Skin add, copy and remove them.
+- The draw order view lists a figure's slots from the front to the back. A drag moves a slot or
+  every chosen one, and the views follow it. Bring Forward, Send Backward, Bring to Front and Send
+  to Back do the same from Modify > Figure Slot, from keys, and from a script with `slot.forward()`,
+  `slot.backward()`, `slot.to_front()` and `slot.to_back()`.
+- The properties editor shows and changes a figure: the skin it wears, a 2D joint's rest, length and
+  inheritance, and the chosen slot with the image, place, size and colour of what it shows.
+  `figure.pixels_per_unit()` sets a figure's scale from a script.
+- The editor imports cut-out rigs from glTF. Each becomes a figure, with its joints, slots,
+  attachments, skins and images, and one clip on the timeline. `project.import_scene()` takes a
+  `clip` that names which.
+- An export to glTF writes each figure as a rig a game can play, with its joints, slots, images,
+  meshes, skins, light switch and one clip of its joints' keys. An export to USD writes a mesh for
+  each part a figure shows, with its images, colours, clips and motion. moya reads the draw order
+  from each part, and other programs see it by a small gap between the parts.
+- The render view, the rendered views, **Batch Render** and the RIB export show figures, with their
+  parts in the order the shaded views draw them. A figure shows its images' own colours, or is lit
+  by the scene with **Lit by the Scene** or `figure.lit()`.
+- The example script `lamplighter.ts` makes a figure from the images beside it. It has joints, slots
+  that blend, a sleeve that bends, a second skin and keys. It stands the figure in a 3D scene,
+  saves, exports it as glTF, USD and RIB, and renders a frame.
+
+Elsewhere in the editor:
+
+- Edit > Duplicate, on Ctrl+D, and Edit > Delete, on Ctrl+Delete, copy and delete the selected items
+  with everything beneath them. While slots of a figure are chosen, they act on the slots.
+  `edit.remove` and `edit.duplicate` take `slots`.
+- A double click on an item's row in the outliner renames it.
+
+moya:
+
+- moya renders UsdSkel characters. A mesh bent by a skeleton, by blend shapes or by both renders
+  deformed from a USD stage, with motion blur, in `moya.exe`, in Blender and in any Hydra host.
+  `moya.exe` keeps the hard edges of such a mesh. Setting
+  `USDSKELIMAGING_ENABLE_NORMAL_COMPUTATIONS` to 0 renders it smooth.
+- moya renders blend modes. A thin-walled material marked `blend` adds its light and lets a share of
+  each colour straight through, so a part can be additive, multiply or screen. RIB, MaterialX
+  documents and USD can set the mark.
+- An object can show the light it emits without lighting the scene, by
+  `Attribute "moya" "int lightless" [1]` in RIB or `int primvars:moya:lightless = 1` in USD. It
+  shows in mirrors, in shiny floors and through glass, and still casts its shadow.
+- moya draws the parts of a cut-out figure in the order of their numbers, whatever their distances.
+  `Attribute "moya" "int figure" [1] "int order" [3]` names them in RIB, and `primvars:moya:figure`
+  and `primvars:moya:order` in USD.
+- moya reads `ReadArchive`, so a RIB file can take in another where it stands. The file is looked
+  for along `Option "searchpath" "archive"`, then beside the file that names it.
+- A RIB `Curves` request can ask for round curves, with `"constant string profile" ["round"]`. A
+  request that names no profile still makes flat ones.
+- moya warns when two render products of a USD stage write one file, and names both products and the
+  file. The file holds the one written last.
+
+The demos:
+
+- The diorama has a cat, which stretches, sits and lifts a paw in front of the well. It is the glTF
+  export of the editor's example `cat.ts`, drawn as a skinned mesh with a shadow that follows its
+  pose.
+
+macOS:
+
+- On macOS, the install builds an app bundle for the editor and for each demo, with the Vulkan
+  driver inside. moya and imagetool are in the editor's bundle. This release has no file for macOS,
+  so a bundle is built from the source.
+
+The api:
+
+- `api/interchange` reads and writes a mesh's morph targets and their keyed weights in glTF and USD,
+  and a mesh's points at each time in USD.
+- `api/interchange` reads and writes skins, from glTF and as UsdSkel. glTF is read with any number
+  of influences for each point and written with the four largest. USD keeps every influence, and a
+  mesh can have both blend shapes and joints. `interchange::skin::Skin` has a `method`, linear or
+  dual quaternion, which USD holds as `skinningMethod`. `gltf::write()` notes a dual quaternion skin
+  that it writes as linear.
+- `v3d::interchange::gltf::read()` reads the cut-out figures of a glTF file into `Scene::figures`,
+  with their clips and the node of each joint, and `rescale()` scales them. `gltf::write()` writes
+  them as `V3D_rig`, with a node for each attachment, standard skins and an animation for each clip.
+  A viewer without the extension shows the figure at rest. What a file cannot hold has a note.
+- The new library `v3dlib_interchange_rig` reads `V3D_rig` for the interchange library and for a
+  game's loader. `V3D_rig` takes two optional fields, `lit` on a rig and `rectangle` on a mesh, and
+  a mesh keeps the names of its deform targets.
+- A cut-out rig's mesh can be bound to its joints in another pose than its setup pose. The engine
+  keeps the inverse bind matrices of a glTF skin, and those a `V3D_rig` attachment's vertices carry.
+- `v3d::animation::rig::compose()` and `localise()` are public. They put a joint beneath its parent
+  and take it apart again.
+- `rib::Reader` asks the new `rib::Handler::archive()` where an archive is, and skips one that the
+  handler does not find.
+- `render::realtime::component::Mesh` has an `outline`, which multiplies the scene's outline for one
+  entity. One over an entity's scale keeps its outline as wide as its neighbours'. Zero draws none.
+- `MeshRegistry` keeps a skinned model's events beside its clips, in `Skin::events`. A game can look
+  up the event a `Fired` notice names without reading the file again.
+- `v3d::ui::shell::FileDialog::openSeveral()` lets a person choose several files to open.
+
+### Changed
+
+Breaks in the api:
+
+- `v3d::render::realtime::canvas::PolygonClip` is now `v3d::animation::rig::PolygonClip`, in
+  `api/animation/rig/PolygonClip.h`. Code that names it changes its include and its namespace.
+- `animation::rig::Pose::Slot::deforms` holds the deform weights of each mesh a slot's clips bend,
+  by the mesh's index in the rig's attachments. It replaces `deformed` and `deform`. A fade between
+  clips that bend different meshes of a slot fades each one.
+
+The apps:
+
+- Scene documents are at schema version 10. An older document is read, and migrated on its first
+  write. An older build does not open a document that this one saves.
+- The editor computes an item again only when something it depends on changes, on several threads.
+  It computes the frames after the current one while the timeline plays, and keeps the frames it
+  has, so a range that is played again computes nothing. A strip along the bottom of the timeline's
+  ruler shows which frames are kept.
+- The editor's views, picking, renders and exports show a mesh as its deformers leave it. While a
+  deformed mesh's parts are picked, they are drawn and moved where the mesh itself holds them. A
+  keyed deformer that a file cannot hold becomes points at each frame in USD and fitted targets with
+  keyed weights in glTF, and the notice counts the deformers that were baked.
+- A USD object with shape keys from Blender imports as one object, where it came as a group, a mesh
+  and a skeleton. A mesh whose points are keyed is imported at rest, with a note.
+- A USD export writes half a turn as 180 degrees, never as -180, which is the same turn.
+- moya's CPU libraries are optimised in a Debug build under GCC and Clang, so moya's test suites run
+  several times faster there.
+- The Windows installer, the release's title, the third-party notices and the demos' Flatpak entries
+  give the name as Vertical|3D. The install directory and the Start menu entries keep Vertical3D.
+
+### Fixed
+
+- A smooth curve in the editor no longer passes the value of a key whose handles were never dragged.
+  A difference in the last digit between two keys that hold one value made it overshoot. Scenes
+  saved before can move a little differently between keys. The poses on the keys are the same.
+- RI's `constant` surface emits the colour its geometry gives as `Cs`, or as `displayColor` in USD,
+  in place of `Color`, as moya's other built-in surfaces take it. An edit to a colour that a glowing
+  geometry gives now updates the light it casts.
+- A script file given with `--script` may run for 10 minutes. It was stopped after one second, which
+  cut off a script that models a whole scene. A line in the console is still stopped after a second.
+- An app starts when Vulkan's validation layer is installed but its library cannot be loaded, as
+  with Homebrew's on macOS. It logs a warning and runs without validation. It stopped with "layer
+  not present".
+- The deform keys of a cut-out mesh with more than one target are read from glTF. Such a file was
+  refused.
+- A USD export comes into Blender upright and in metres. The writer marked the stage's root as
+  Blender's own, and Blender drops such a root along with its turn to z up and its scale. The root
+  is now marked `vertical3d:generated`, and files with the old mark still read. Blender shows the
+  root as an empty named `root`.
+- moya no longer hangs, on rare occasions, as it exits on Windows after it has written the picture
+  of a USD file.
+- A glTF model whose skin has a node between two joints loads in the right pose, and a clip's keys
+  on that node move the joint below it.
+- A cut-out rig's clip can bend more than one mesh in a slot, such as one for each skin.
+- A point with no weight in a weighted mesh of a cut-out rig follows its slot's joint, and no longer
+  lands at the rig's origin.
+- With auto key on in the editor, setting a number back to the value its item holds keys that value.
+  It keyed the curve's value before.
+- `moya.exe` writes each frame of a range to the file a render product's `productName` gives at that
+  frame. It wrote every frame to the first frame's file. The `moya:` settings of a product and of a
+  render var are read at each frame too.
+- moya no longer logs a warning for each `velocities`, `accelerations` or `angularVelocities` that a
+  USD point instancer never had.
+- moya no longer logs a warning that the `sourceColorSpace` of a USD texture has no value. The
+  colour space was read all along.
+- moya renders that first read one image at the same time all read it, in one process or in several.
+  On Windows, one of them could lose the image. `moya.exe --maketexture` succeeds on a texture that
+  a render holds open, if the texture would not change.
 
 ## [0.3.0] - 2026-12-23
 

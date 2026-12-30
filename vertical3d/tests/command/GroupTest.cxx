@@ -7,7 +7,7 @@
 #include <api/type/Transform.h>
 #include <vertical3d/src/command/Group.h>
 #include <vertical3d/src/command/Placement.h>
-#include <vertical3d/src/scene/Evaluation.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
@@ -81,7 +81,7 @@ BOOST_AUTO_TEST_CASE(group_stays_put_test) {
     scene->add(other);
     first->selected(true);
     second->selected(true);
-    const v3d::editor::scene::Evaluation before = scene->evaluate();
+    const v3d::editor::scene::evaluation::Evaluation before = scene->evaluate();
 
     v3d::editor::command::Group command(scene, scene->selection());
     command.redo();
@@ -96,7 +96,7 @@ BOOST_AUTO_TEST_CASE(group_stays_put_test) {
     BOOST_CHECK(scene->parent(first->id()) == group);
     BOOST_CHECK(scene->parent(second->id()) == group);
     BOOST_CHECK(!scene->parent(other->id()));
-    const v3d::editor::scene::Evaluation after = scene->evaluate();
+    const v3d::editor::scene::evaluation::Evaluation after = scene->evaluate();
     BOOST_CHECK(samePlace(after.placed(first->id()).world, before.placed(first->id()).world));
     BOOST_CHECK(samePlace(after.placed(second->id()).world, before.placed(second->id()).world));
 
@@ -162,7 +162,7 @@ BOOST_AUTO_TEST_CASE(group_shared_parent_test) {
     scene->add(second);
     scene->parent(first->id(), holder->id());
     scene->parent(second->id(), holder->id());
-    const v3d::editor::scene::Evaluation before = scene->evaluate();
+    const v3d::editor::scene::evaluation::Evaluation before = scene->evaluate();
 
     v3d::editor::command::Group command(scene, { first, second });
     command.redo();
@@ -174,7 +174,7 @@ BOOST_AUTO_TEST_CASE(group_shared_parent_test) {
     BOOST_CHECK(first->translation() == glm::vec3(-1.0F, 0.0F, 0.0F));
     BOOST_CHECK(first->rotation() == glm::quat(1.0F, 0.0F, 0.0F, 0.0F));
     BOOST_CHECK(first->scale() == glm::vec3(1.0F));
-    const v3d::editor::scene::Evaluation after = scene->evaluate();
+    const v3d::editor::scene::evaluation::Evaluation after = scene->evaluate();
     BOOST_CHECK(samePlace(after.placed(first->id()).world, before.placed(first->id()).world));
     BOOST_CHECK(samePlace(after.placed(second->id()).world, before.placed(second->id()).world));
 }
@@ -194,7 +194,7 @@ BOOST_AUTO_TEST_CASE(group_mixed_parents_test) {
     scene->add(held);
     scene->add(loose);
     scene->parent(held->id(), holder->id());
-    const v3d::editor::scene::Evaluation before = scene->evaluate();
+    const v3d::editor::scene::evaluation::Evaluation before = scene->evaluate();
 
     v3d::editor::command::Group command(scene, { held, loose });
     command.redo();
@@ -204,7 +204,7 @@ BOOST_AUTO_TEST_CASE(group_mixed_parents_test) {
     // through a placement of its own
     BOOST_CHECK(!scene->parent(command.group()->id()));
     BOOST_CHECK_SMALL(glm::distance(command.group()->translation(), glm::vec3(1.0F, 3.0F, 0.0F)), 0.0001F);
-    const v3d::editor::scene::Evaluation after = scene->evaluate();
+    const v3d::editor::scene::evaluation::Evaluation after = scene->evaluate();
     BOOST_CHECK(samePlace(after.placed(held->id()).world, before.placed(held->id()).world));
     BOOST_CHECK(samePlace(after.placed(loose->id()).world, before.placed(loose->id()).world));
     BOOST_CHECK_SMALL(glm::distance(held->scale(), glm::vec3(2.0F, 6.0F, 2.0F)), 0.0001F);

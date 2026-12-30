@@ -88,6 +88,8 @@ using v3d::material::Type;
 
 /** The render context of a network of MaterialX's definitions. **/
 constexpr const char* MATERIALX = "mtlx";
+/** What the name of an input that moya alone reads starts with. **/
+constexpr std::string_view MOYA = "moya:";
 /** What the name of each of MaterialX's definitions starts with. **/
 constexpr std::string_view DEFINITION = "ND_";
 constexpr std::string_view PREVIEW = "UsdPreviewSurface";
@@ -303,6 +305,11 @@ Shader Materials::shaderOf(const pxr::UsdShadeShader& node, const std::string& d
         const std::string name = input.GetBaseName().GetString();
         // the displacement of UsdPreviewSurface is read as the material's own terminal
         if (definition == PREVIEW_DEFINITION && name == "displacement") {
+            continue;
+        }
+        // an input a renderer reads for itself is none of the definition's
+        if (name.starts_with(MOYA)) {
+            note("'s input " + name + " is moya's own, and is left out");
             continue;
         }
         std::optional<Input> given = inputOf(input);

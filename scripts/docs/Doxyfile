@@ -2,7 +2,7 @@
 # after mdBook, from this directory, so the reference lands inside the built site. Settings not
 # named here keep Doxygen's defaults.
 
-PROJECT_NAME           = "Vertical3D API"
+PROJECT_NAME           = "Vertical|3D API"
 OUTPUT_DIRECTORY       = ../../out/docs
 HTML_OUTPUT            = reference
 GENERATE_HTML          = YES

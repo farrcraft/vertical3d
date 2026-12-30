@@ -12,15 +12,20 @@
 #include <api/interchange/Mesh.h>
 #include <api/interchange/mesh/Attribute.h>
 #include <api/interchange/mesh/Slot.h>
+#include <api/interchange/mesh/Target.h>
 #include <api/interchange/Node.h>
 #include <api/interchange/Placement.h>
 #include <api/interchange/Scene.h>
+#include <api/interchange/WeightKeys.h>
+#include <api/type/Failure.h>
 #include <api/type/Transform.h>
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <iterator>
 #include <numeric>
 #include <optional>
@@ -47,17 +52,28 @@
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
-#include "Looks.h"
+#include "Figures.h"
+#include "Marks.h"
 #include "Materials.h"
+#include "SkinReader.h"
 
 namespace v3d::interchange::gltf::internal {
 
-Reader::Reader(const cgltf_data& data, boost::filesystem::path directory) : data_(data), materials_(data, std::move(directory)) {
+Reader::Reader(const cgltf_data& data, const std::string& path) :
+    data_(data),
+    path_(path),
+    figures_(data),
+    materials_(data, boost::filesystem::path(path).parent_path()),
+    skins_(data) {
 }
 
-Imported Reader::read(const boost::filesystem::path& materialx) {
+interchange::Read Reader::read(const boost::filesystem::path& materialx) {
+    if (const std::expected<void, v3d::type::Failure> figures = figures_.read(path_, roots()); !figures) {
+        return std::unexpected(figures.error());
+    }
     // a slot is named after its material, so the materials are read before the meshes
-    materials_.read(materialx);
+    materials_.read(materialx, figures_.materials());
+    figures_.name(&materials_);
     scene_.materials = std::move(materials_.materials());
     scene_.images = std::move(materials_.images());
     notes_ = materials_.notes();
@@ -68,6 +84,8 @@ Imported Reader::read(const boost::filesystem::path& materialx) {
         addAnimation(data_.animations[index]);
     }
     joinPointers();
+    skins_.finish(nodes_, &scene_, &notes_);
+    figures_.finish(nodes_, &scene_, &notes_);
     Imported imported;
     imported.scene = std::move(scene_);
     imported.notes = std::move(notes_);
@@ -97,10 +115,10 @@ void Reader::addTree(const cgltf_node& root) {
     while (!pending.empty()) {
         const auto [node, parent] = pending.back();
         pending.pop_back();
-        if (nodes_.contains(node)) {
+        if (nodes_.contains(node) || figures_.absent(*node)) {
             continue;
         }
-        const std::size_t index = addNode(*node, parent);
+        const std::optional<std::size_t> index = fold(*node) ? parent : addNode(*node, parent);
         // pushed last to first, so that children are added in the file's order
         for (cgltf_size child = node->children_count; child > 0; child--) {
             pending.emplace_back(node->children[child - 1], index);
@@ -126,28 +144,51 @@ bool Reader::visibleOf(const cgltf_node& source) {
     return true;
 }
 
+bool Reader::fold(const cgltf_node& source) {
+    if (!madeByWriter(data_)) {
+        return false;
+    }
+    if (marked(source.extras, GENERATED)) {
+        return true;
+    }
+    const std::optional<std::size_t> owner = markedIndex(source.extras, HOLDS);
+    if (!owner || *owner >= data_.nodes_count || !nodes_.contains(&data_.nodes[*owner])) {
+        return false;
+    }
+    const std::size_t index = nodes_.at(&data_.nodes[*owner]);
+    nodes_.emplace(&source, index);
+    hold(source, index, &scene_.nodes[index]);
+    return true;
+}
+
+void Reader::hold(const cgltf_node& source, std::size_t index, Node* node) {
+    if (source.mesh == nullptr || figures_.attached(source)) {
+        return;
+    }
+    node->mesh = mesh(*source.mesh);
+    node->weights = weightsOf(source);
+    if (source.skin != nullptr) {
+        skins_.wear(index, *source.skin);
+    }
+}
+
 std::size_t Reader::addNode(const cgltf_node& source, std::optional<std::size_t> parent) {
     Node node;
     node.name = nameOf(source.name);
     node.parent = parent;
     node.placement = placementOf(source);
-    if (source.mesh != nullptr) {
-        node.mesh = mesh(*source.mesh);
-    }
+    const std::size_t index = scene_.nodes.size();
+    hold(source, index, &node);
     if (source.camera != nullptr) {
         node.camera = camera(*source.camera);
     }
     if (source.light != nullptr) {
         node.light = light(*source.light);
     }
-    if (source.skin != nullptr) {
-        notes_.push_back("node " + node.name + " is skinned, and its mesh is read at rest");
-    }
     if (!visibleOf(source)) {
         node.visible = false;
         node.renders = false;
     }
-    const std::size_t index = scene_.nodes.size();
     nodes_.emplace(&source, index);
     scene_.nodes.push_back(std::move(node));
     return index;
@@ -162,13 +203,22 @@ std::size_t Reader::mesh(const cgltf_mesh& source) {
     mesh.name = nameOf(source.name);
     mesh.triangulated = true;
     Tally tally;
-    tally.derived = data_.asset.generator != nullptr && std::string_view(data_.asset.generator) == GENERATOR;
+    tally.derived = madeByWriter(data_);
+    // a file that cgltf validated gives every primitive the same targets, and all or none a name
+    for (cgltf_size index = 0; source.primitives_count > 0 && index < source.primitives[0].targets_count; index++) {
+        mesh::addTarget(&mesh.targets, { .name = index < source.target_names_count ? nameOf(source.target_names[index]) : std::string() });
+    }
     for (cgltf_size index = 0; index < source.primitives_count; index++) {
         addPrimitive(source.primitives[index], &mesh, &tally);
     }
     const auto uneven = [&tally](const auto& attribute) { return tally.uneven.contains(attribute.name); };
     if (mesh.normals && uneven(*mesh.normals)) {
         mesh.normals.reset();
+    }
+    for (std::size_t index = 0; index < mesh.targets.size(); index++) {
+        if (!mesh.normals || !tally.bent.contains(index)) {
+            mesh.targets[index].normals.clear();
+        }
     }
     std::erase_if(mesh.uvs, uneven);
     std::erase_if(mesh.colors, uneven);
@@ -222,9 +272,6 @@ void Reader::addPrimitive(const cgltf_primitive& primitive, Mesh* mesh, Tally* t
         notes_.push_back("mesh " + mesh->name + " has a primitive with no positions, which is left out");
         return;
     }
-    if (primitive.targets_count > 0) {
-        notes_.push_back("mesh " + mesh->name + " has morph targets, which are left out");
-    }
     if (primitive.mappings_count > 0) {
         tally->unread.insert("material variants");
     }
@@ -245,6 +292,8 @@ void Reader::addPrimitive(const cgltf_primitive& primitive, Mesh* mesh, Tally* t
         mesh->indices.push_back(base + corner);
     }
     mesh->counts.resize(mesh->indices.size() / 3, 3);
+    SkinReader::addInfluences(primitive, positions->count, mesh);
+    addTargets(primitive, positions->count, mesh, tally);
     addSlots(primitive, tally, mesh);
     // an attribute this primitive did not have is now short of the mesh's points
     const auto checkSize = [mesh, tally](const auto& attribute) {
@@ -260,6 +309,44 @@ void Reader::addPrimitive(const cgltf_primitive& primitive, Mesh* mesh, Tally* t
     for (const mesh::AnyAttribute& other : mesh->others) {
         std::visit(checkSize, other);
     }
+}
+
+void Reader::addTargets(const cgltf_primitive& primitive, cgltf_size count, Mesh* mesh, Tally* tally) {
+    for (std::size_t index = 0; index < mesh->targets.size(); index++) {
+        const cgltf_morph_target& source = primitive.targets[index];
+        const cgltf_accessor* points = nullptr;
+        const cgltf_accessor* normals = nullptr;
+        for (cgltf_size each = 0; each < source.attributes_count; each++) {
+            const cgltf_attribute& attribute = source.attributes[each];
+            if (attribute.type == cgltf_attribute_type_position) {
+                points = attribute.data;
+            } else if (attribute.type == cgltf_attribute_type_normal) {
+                normals = attribute.data;
+                tally->bent.insert(index);
+            } else if (attribute.type != cgltf_attribute_type_tangent) {
+                // the mesh's own tangents have a note, and a target's go with them
+                tally->unread.insert("morph targets of its " + nameOf(attribute.name));
+            }
+        }
+        appendOffsets(points, count, &mesh->targets[index].points);
+        appendOffsets(normals, count, &mesh->targets[index].normals);
+    }
+}
+
+void Reader::appendOffsets(const cgltf_accessor* accessor, cgltf_size count, std::vector<glm::vec3>* offsets) {
+    const std::size_t base = offsets->size();
+    offsets->resize(base + count, glm::vec3(0.0F));
+    if (accessor != nullptr && accessor->type == cgltf_type_vec3 && accessor->count == count && count > 0) {
+        // reads a sparse accessor in one pass, where reading each element searches it every time
+        cgltf_accessor_unpack_floats(accessor, glm::value_ptr((*offsets)[base]), count * 3);
+    }
+}
+
+std::vector<float> Reader::weightsOf(const cgltf_node& source) {
+    if (source.weights_count > 0) {
+        return { source.weights, source.weights + source.weights_count };
+    }
+    return { source.mesh->weights, source.mesh->weights + source.mesh->weights_count };
 }
 
 void Reader::addAttribute(const cgltf_attribute& source, cgltf_size count, std::size_t base, Mesh* mesh, Tally* tally) {
@@ -316,8 +403,8 @@ void Reader::addAttribute(const cgltf_attribute& source, cgltf_size count, std::
         }
         return;
     default:
-        // a position is the primitive's points, and joints and weights are its skin, which is
-        // noted on its node
+        // a position is the primitive's points, and joints and weights are read with
+        // them
         return;
     }
 }
@@ -448,7 +535,7 @@ std::size_t Reader::light(const cgltf_light& source) {
 void Reader::addAnimation(const cgltf_animation& animation) {
     for (cgltf_size index = 0; index < animation.channels_count; index++) {
         const cgltf_animation_channel& channel = animation.channels[index];
-        if (channel.sampler == nullptr) {
+        if (channel.sampler == nullptr || figures_.keys(channel)) {
             continue;
         }
         if (channel.target_node == nullptr) {
@@ -471,7 +558,7 @@ void Reader::addAnimation(const cgltf_animation& animation) {
         } else if (channel.target_path == cgltf_animation_path_type_scale) {
             read.path = Channel::Path::Scale;
         } else {
-            notes_.push_back("node " + scene_.nodes[read.node].name + " has keyed morph weights, which are left out");
+            addWeightKeys(*channel.sampler, read.node);
             continue;
         }
         if (!keyed_.insert({ read.node, read.path }).second) {
@@ -482,6 +569,52 @@ void Reader::addAnimation(const cgltf_animation& animation) {
         readKeys(*channel.sampler, read.path == Channel::Path::Rotation ? 4 : 3, &read);
         scene_.channels.push_back(std::move(read));
     }
+}
+
+void Reader::addWeightKeys(const cgltf_animation_sampler& sampler, std::size_t node) {
+    const std::string what = "node " + scene_.nodes[node].name;
+    if (std::ranges::contains(scene_.weightKeys, node, &WeightKeys::node)) {
+        notes_.push_back(what + " has morph weights keyed by more than one channel, and only the first is read");
+        return;
+    }
+    WeightKeys keys;
+    keys.node = node;
+    keys.interpolation = interpolationOf(sampler);
+    std::vector<float> outputs;
+    if (sampler.input != nullptr && sampler.output != nullptr) {
+        keys.times.resize(sampler.input->count);
+        cgltf_accessor_unpack_floats(sampler.input, keys.times.data(), keys.times.size());
+        outputs.resize(sampler.output->count);
+        cgltf_accessor_unpack_floats(sampler.output, outputs.data(), outputs.size());
+    }
+    const std::size_t targets = scene_.nodes[node].mesh ? scene_.meshes[*scene_.nodes[node].mesh].targets.size() : 0;
+    if (keys.interpolation == Channel::Interpolation::CubicSpline) {
+        // each key is every weight's tangent in, then every weight, then every tangent out
+        const std::array<std::vector<float>*, 3> parts{ &keys.inTangents, &keys.values, &keys.outTangents };
+        for (std::size_t index = 0; targets > 0 && index < outputs.size(); index++) {
+            parts[(index / targets) % parts.size()]->push_back(outputs[index]);
+        }
+    } else {
+        keys.values = std::move(outputs);
+    }
+    if (!fits(keys, targets)) {
+        notes_.push_back(what + " has keyed morph weights that do not match its mesh's targets, so they are left out");
+        return;
+    }
+    scene_.weightKeys.push_back(std::move(keys));
+}
+
+std::optional<std::size_t> Reader::weighedBy(std::string_view pointer) const {
+    constexpr std::string_view NODES = "/nodes/";
+    constexpr std::string_view WEIGHTS = "/weights";
+    if (!pointer.starts_with(NODES) || !pointer.ends_with(WEIGHTS) || pointer.size() < NODES.size() + WEIGHTS.size()) {
+        return std::nullopt;
+    }
+    const std::optional<std::size_t> index = indexOf(pointer.substr(NODES.size(), pointer.size() - NODES.size() - WEIGHTS.size()));
+    if (!index || index.value() >= data_.nodes_count || !nodes_.contains(&data_.nodes[index.value()])) {
+        return std::nullopt;
+    }
+    return nodes_.at(&data_.nodes[index.value()]);
 }
 
 std::optional<std::string> Reader::pointerOf(const cgltf_animation_channel& channel) {
@@ -611,9 +744,13 @@ std::optional<Reader::Target> Reader::lightTarget(std::span<const std::string_vi
 }
 
 void Reader::addPointer(const cgltf_animation_channel& channel, std::string_view pointer) {
+    if (const std::optional<std::size_t> node = weighedBy(pointer)) {
+        addWeightKeys(*channel.sampler, *node);
+        return;
+    }
     const std::optional<Target> target = targetOf(pointer);
     if (!target) {
-        notes_.push_back("the keys of " + std::string(pointer) + " are left out, since the scene holds nothing they key");
+        notes_.push_back("the keys of " + std::string(pointer) + " are left out, since the reader does not take them");
         return;
     }
     // cgltf checks the counts of a channel that names a node, and of no other
@@ -720,12 +857,15 @@ glm::vec4 Reader::restOf(std::size_t node, Channel::Path path) const {
     return glm::vec4(0.0F);
 }
 
-void Reader::readKeys(const cgltf_animation_sampler& sampler, cgltf_size width, Channel* channel) {
+Channel::Interpolation Reader::interpolationOf(const cgltf_animation_sampler& sampler) {
     if (sampler.interpolation == cgltf_interpolation_type_step) {
-        channel->interpolation = Channel::Interpolation::Step;
-    } else if (sampler.interpolation == cgltf_interpolation_type_cubic_spline) {
-        channel->interpolation = Channel::Interpolation::CubicSpline;
+        return Channel::Interpolation::Step;
     }
+    return sampler.interpolation == cgltf_interpolation_type_cubic_spline ? Channel::Interpolation::CubicSpline : Channel::Interpolation::Linear;
+}
+
+void Reader::readKeys(const cgltf_animation_sampler& sampler, cgltf_size width, Channel* channel) {
+    channel->interpolation = interpolationOf(sampler);
     channel->times.resize(sampler.input->count);
     for (cgltf_size key = 0; key < sampler.input->count; key++) {
         cgltf_accessor_read_float(sampler.input, key, &channel->times[key], 1);

@@ -102,7 +102,7 @@ bool Places::show(std::string_view kind, bool windowed) const {
         if (opened) {
             return true;
         }
-        logger->get()->warn("The {} opens as a tab, since no window could be opened for it: {}", kind, opened.error().describe());
+        logger->get()->warn("Could not open a window for the {}, using a tab instead: {}", kind, opened.error().describe());
     }
     const std::size_t active = pointer ? pointer->activeArea() : 0;
     if (layout->add(active, boost::json::object{ { "kind", kind } })) {

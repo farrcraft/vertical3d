@@ -74,7 +74,7 @@ Workspaces::Found Workspaces::read(const boost::json::value& set) {
  **/
 void Workspaces::note(const Found& found) const {
     for (const v3d::type::Failure& left : found.leftOut) {
-        logger_->get()->warn("A workspace is left out: {}", left.reason);
+        logger_->get()->warn("Skipping a workspace: {}", left.reason);
     }
 }
 

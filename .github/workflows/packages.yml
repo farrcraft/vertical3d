@@ -629,12 +629,23 @@ jobs:
 
   # Deletes the versions in the feed that no set above used, once they are older than 14 days, so
   # a branch that changes the manifest and a runner image still being rolled out keep theirs. It
-  # runs on main's daily run and a run by hand, and only when every set installed, since a set
-  # that failed left no record of what it uses. scripts/prunefeed.ts says how a version is known
-  # to be in use.
+  # runs on main's daily run and a run by hand. A set that did not install leaves no record of
+  # what it uses. GitHub cancels a macOS job when it has no runner free, so when a macOS set is
+  # missing, the job keeps every package on the macOS triplets. When any other set is missing, it
+  # does not run.
+  # scripts/prunefeed.ts says how a version is known to be in use.
   prune:
     needs: [windows, windows-gpu, windows-osl, linux, linux-gpu, linux-arm64, macos]
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    if: >-
+      ${{ !cancelled()
+      && github.ref == 'refs/heads/main'
+      && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+      && needs.windows.result == 'success'
+      && needs.windows-gpu.result == 'success'
+      && needs.windows-osl.result == 'success'
+      && needs.linux.result == 'success'
+      && needs.linux-gpu.result == 'success'
+      && needs.linux-arm64.result == 'success' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 30
 
@@ -662,4 +673,11 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           INSTALLED: ${{ runner.temp }}/installed
-        run: node scripts/prunefeed.ts --used "$INSTALLED" --days 14
+          MACOS: ${{ needs.macos.result }}
+        run: |
+          keep=()
+          if [ "$MACOS" != success ]; then
+            echo "::warning::a macOS set did not install, so no package on a macOS triplet is deleted"
+            keep=(--keep "arm64-osx,arm64-osx-release")
+          fi
+          node scripts/prunefeed.ts --used "$INSTALLED" --days 14 "${keep[@]}"

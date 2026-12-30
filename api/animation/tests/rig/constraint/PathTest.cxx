@@ -235,6 +235,17 @@ BOOST_AUTO_TEST_CASE(a_path_follows_the_joints_that_move_it) {
     checkNear(heading(out, FIRST), glm::vec2(0.0F, 1.0F));
 }
 
+/**
+ * The slot's joint moves a point of a weighted path that no joint has weight on.
+ **/
+BOOST_AUTO_TEST_CASE(a_path_reads_its_slots_joint_for_a_point_without_weight) {
+    rig::attachment::Path path = square();
+    path.vertices.influences.assign(path.vertices.positions.size(), { { .joint = END, .weight = 1.0F } });
+    BOOST_TEST((Path(figure(path), along()).constraint().reads == std::vector<std::uint16_t>{ END }));
+    path.vertices.influences[2] = {};
+    BOOST_TEST((Path(figure(path), along()).constraint().reads == std::vector<std::uint16_t>{ BODY, END }));
+}
+
 BOOST_AUTO_TEST_CASE(a_path_reads_the_joints_that_move_it_but_those_it_poses) {
     rig::Rig made = figure(line());
     BOOST_TEST((Path(made, along()).constraint().reads == std::vector<std::uint16_t>{ BODY }));

@@ -35,8 +35,9 @@ namespace v3d::moya::hydra::prim {
  *
  * **Its primvars keep their names and interpolation**, except that `points` is the mesh's `P`,
  * `normals` is `N`, `displayColor` is `Cs` and `displayOpacity` is `Os`. A subdivision surface
- * takes no normals, since its limit surface gives its own. A primvar moya cannot hold is noted
- * and left out.
+ * takes no normals, since its limit surface gives its own. A mesh of flat faces that a
+ * skeleton bends is given normals found from its bent points, unless the scene index bends its
+ * own. A primvar moya cannot hold is noted and left out.
  **/
 struct Mesh {
     /**

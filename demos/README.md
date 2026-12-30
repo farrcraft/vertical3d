@@ -1,6 +1,6 @@
 # Demos
 
-Small games and scenes built on the Vertical3D api, one directory each. Each builds and is tested
+Small games and scenes built on the Vertical|3D api, one directory each. Each builds and is tested
 with the rest of the tree.
 
 | Demo | What it is |

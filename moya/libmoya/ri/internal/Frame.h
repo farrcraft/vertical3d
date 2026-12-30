@@ -12,6 +12,7 @@
 #include <api/rib/requests/CropWindow.h>
 #include <api/rib/requests/DepthOfField.h>
 #include <api/rib/requests/Format.h>
+#include <api/rib/requests/ReadArchive.h>
 #include <api/rib/requests/ScreenWindow.h>
 #include <api/rib/requests/ShadingNode.h>
 #include <api/rib/requests/Shutter.h>
@@ -33,8 +34,8 @@ namespace v3d::moya::ri::internal {
 /**
  * The scene's options and camera, from RI's options and camera requests. Both objects are made
  * with this, named `options` and `camera`, so a scene that names neither has RI's defaults. It
- * keeps the size a caller sets, which a Format does not change, and the two search paths, which a
- * new one's `&` stands for.
+ * keeps the size a caller sets, which a Format does not change, and the three search paths, which
+ * a new one's `&` stands for.
  **/
 class Frame final {
  public:
@@ -70,14 +71,15 @@ class Frame final {
     void pixelVariance(float variation);
 
     /**
-     * `"searchpath"`'s `"texture"` and `"shader"` set the two search paths, each `&` standing for
-     * the path before. `"limits"`'s `"texturememory"` sets the texture memory in kilobytes, and
-     * `"trace"`'s `"maxdepth"` the paths' depth. A value out of range is logged, and changes
-     * nothing. `"moya"`'s `"denoise"` and `"deepTolerance"` set the options of those names, and
-     * its `"device"` sets the device, `cpu` or `gpu`, logging any other once. Its `"guiding"` and
-     * `"mnee"` are 1 for any number but 0, and its `"guidingLimit"`, `"mneeInterfaces"` and
-     * `"mneeIterations"` are counts from 0, an out of range count logged. `"limits"`'
-     * `"bucketsize"` and `"gridsize"` are passed over, and any other parameter is logged once.
+     * `"searchpath"`'s `"texture"`, `"shader"` and `"archive"` set the three search paths, each `&`
+     * standing for the path before. `"limits"`'s `"texturememory"` sets the texture memory in
+     * kilobytes, and `"trace"`'s `"maxdepth"` the paths' depth. A value out of range is
+     * logged, and changes nothing. `"moya"`'s `"denoise"` and `"deepTolerance"` set the options of
+     * those names, and its `"device"` sets the device, `cpu` or `gpu`, logging any other once. Its
+     * `"guiding"` and `"mnee"` are 1 for any number but 0, and its `"guidingLimit"`,
+     * `"mneeInterfaces"` and `"mneeIterations"` are counts from 0, an out of range count logged.
+     * `"limits"`' `"bucketsize"` and `"gridsize"` are passed over, and any other parameter is
+     * logged once.
      **/
     void option(const std::string & name, const v3d::rib::ParameterList & parameters);
 
@@ -110,6 +112,13 @@ class Frame final {
      **/
     const std::string & shaderSearchPath() const;
 
+    /**
+     * Where the archive a request names is: in the first directory of the archive search path that
+     * holds it, or else in the directory of the file that names it. A stream of no name stands in
+     * the folder moya runs from. Nothing when no such file exists.
+     **/
+    std::optional<std::string> archive(const v3d::rib::requests::ReadArchive & request) const;
+
  private:
     /** RI's default picture, which a side of zero in a Format asks for. **/
     static constexpr int kWidth = 320;
@@ -141,6 +150,9 @@ class Frame final {
 
     /** The shader search path the options hold, which a new one's `&` stands for. **/
     std::string shaderSearchPath_;
+
+    /** The archive search path. The scene does not hold it, since only a read uses it. **/
+    std::string archiveSearchPath_;
 };
 
 };  // namespace v3d::moya::ri::internal

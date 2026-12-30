@@ -5,6 +5,9 @@
 
 #include "Target.h"
 
+#include "FigurePart.h"
+#include "FlatJoint.h"
+#include "LatticePart.h"
 #include "Motion.h"
 
 #include <api/brep/BRep.h>
@@ -18,14 +21,18 @@
 #include <api/curve/Curve.h>
 #include <api/curve/Curves.h>
 #include <api/type/Transform.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
+#include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/item/Components.h>
+#include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/CurveHandle.h>
 #include <vertical3d/src/scene/item/CurveParts.h>
-#include <vertical3d/src/scene/Evaluation.h>
 #include <vertical3d/src/scene/item/CurvePoint.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/lattice/Lattice.h>
 #include <vertical3d/src/scene/item/Mesh.h>
+#include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/selection/SelectMask.h>
 
@@ -144,14 +151,19 @@ Target::Target() :
 
 /**
  **/
-Target Target::objects(const scene::Items& items, const scene::Evaluation& evaluation) {
+Target Target::objects(const scene::Items& items, const scene::evaluation::Evaluation& evaluation) {
     Target target;
     for (const boost::shared_ptr<scene::item::Item>& item : items) {
-        if (item) {
-            target.items_.push_back(item);
-            target.parents_.push_back(evaluation.placed(item->id()).parent);
-            target.placements_.push_back(evaluation.pose(*item).placement);
+        if (!item) {
+            continue;
         }
+        target.items_.push_back(item);
+        const scene::Pose pose = evaluation.pose(*item);
+        Whole whole{ .parent = evaluation.placed(item->id()).parent, .placement = pose.placement, .rest = pose.rest.value_or(v3d::type::Transform()) };
+        if (const boost::shared_ptr<scene::item::flat::Joint> joint = scene::item::as<scene::item::flat::Joint>(item)) {
+            whole.flat.emplace(joint, evaluation);
+        }
+        target.wholes_.push_back(std::move(whole));
     }
     return target;
 }
@@ -159,10 +171,11 @@ Target Target::objects(const scene::Items& items, const scene::Evaluation& evalu
 /**
  **/
 Target Target::components(const scene::Items& items, selection::SelectMask kind, const scene::item::Components& components,
-    const scene::Evaluation& evaluation) {
+    const scene::evaluation::Evaluation& evaluation) {
     Target target;
     target.components_ = true;
     scene::Items curves;
+    std::vector<boost::shared_ptr<scene::item::lattice::Lattice>> lattices;
     // the vertices already taken from each geometry, which another mesh on it must not move again
     std::map<const v3d::brep::BRep*, std::vector<v3d::brep::Index>> taken;
     for (const boost::shared_ptr<scene::item::Item>& item : items) {
@@ -170,6 +183,8 @@ Target Target::components(const scene::Items& items, selection::SelectMask kind,
         if (!mesh) {
             if (as<scene::item::Curve>(item)) {
                 curves.push_back(item);
+            } else if (const boost::shared_ptr<scene::item::lattice::Lattice> lattice = as<scene::item::lattice::Lattice>(item)) {
+                lattices.push_back(lattice);
             }
             continue;
         }
@@ -187,7 +202,7 @@ Target Target::components(const scene::Items& items, selection::SelectMask kind,
             .world = evaluation.placed(mesh->id()).world});
     }
 
-    // only the Vertex and Handle masks name parts of a curve
+    // only the Vertex and Handle masks name parts of a curve, and only the first one a lattice's
     if (kind != selection::SelectMask::Vertex && kind != selection::SelectMask::Handle) {
         return target;
     }
@@ -205,13 +220,20 @@ Target Target::components(const scene::Items& items, selection::SelectMask kind,
         target.items_.push_back(curve);
         target.curves_.push_back(std::move(part));
     }
+    for (const boost::shared_ptr<scene::item::lattice::Lattice>& lattice : lattices) {
+        LatticePart part = LatticePart::selected(lattice, components, evaluation);
+        if (kind == selection::SelectMask::Vertex && !part.points.empty()) {
+            target.items_.push_back(lattice);
+            target.lattices_.push_back(std::move(part));
+        }
+    }
     return target;
 }
 
 /**
  **/
 Target Target::selected(const scene::Scene& scene, selection::SelectMask mask) {
-    const scene::Evaluation evaluation = scene.evaluate();
+    const scene::evaluation::Evaluation evaluation = scene.evaluate();
     if (selectsItems(mask)) {
         // a mask that takes one kind moves only that kind, though others may be selected
         scene::Items taken;
@@ -223,7 +245,15 @@ Target Target::selected(const scene::Scene& scene, selection::SelectMask mask) {
         // an item moved with its parent and again by the motion would move twice
         return objects(scene.uppermost(taken), evaluation);
     }
-    return components(scene.selection(), mask, scene.components(), evaluation);
+    Target target = components(scene.selection(), mask, scene.components(), evaluation);
+    if (mask == selection::SelectMask::Vertex || mask == selection::SelectMask::Handle) {
+        const scene::item::Component kind = mask == selection::SelectMask::Vertex ? scene::item::Component::Vertex : scene::item::Component::Handle;
+        target.figures_ = FigurePart::selected(scene, kind, evaluation);
+        for (const FigurePart& part : target.figures_) {
+            target.items_.push_back(part.figure);
+        }
+    }
+    return target;
 }
 
 /**
@@ -258,12 +288,24 @@ const std::vector<Target::CurvePart>& Target::curves() const noexcept {
 
 /**
  **/
+const std::vector<LatticePart>& Target::lattices() const noexcept {
+    return lattices_;
+}
+
+/**
+ **/
+const std::vector<FigurePart>& Target::figures() const noexcept {
+    return figures_;
+}
+
+/**
+ **/
 glm::vec3 Target::pivot() const {
     glm::vec3 sum(0.0F, 0.0F, 0.0F);
     std::size_t count = 0;
     if (!components_) {
-        for (std::size_t index = 0; index < items_.size(); index++) {
-            sum += glm::vec3(parents_[index] * glm::vec4(placements_[index].position, 1.0F));
+        for (const Whole& whole : wholes_) {
+            sum += whole.origin();
             count++;
         }
     } else {
@@ -285,6 +327,18 @@ glm::vec3 Target::pivot() const {
                 count++;
             }
         }
+        const auto add = [&sum, &count](const std::vector<glm::vec3>& positions) {
+            for (const glm::vec3& position : positions) {
+                sum += position;
+                count++;
+            }
+        };
+        for (const LatticePart& part : lattices_) {
+            add(part.positions());
+        }
+        for (const FigurePart& part : figures_) {
+            add(part.positions());
+        }
     }
     if (count == 0) {
         return sum;
@@ -294,14 +348,51 @@ glm::vec3 Target::pivot() const {
 
 /**
  **/
+v3d::type::Transform Target::Whole::stands() const {
+    return scene::item::posed(rest, placement);
+}
+
+/**
+ **/
+glm::vec3 Target::Whole::origin() const {
+    return flat ? flat->origin() : glm::vec3(parent * glm::vec4(stands().position, 1.0F));
+}
+
+/**
+ **/
 glm::quat Target::axes() const {
     if (items_.empty()) {
         return glm::quat(1.0F, 0.0F, 0.0F, 0.0F);
     }
     if (components_) {
-        return scene::orientation(parts_.empty() ? curves_.front().world : parts_.front().world);
+        if (!parts_.empty()) {
+            return scene::evaluation::orientation(parts_.front().world);
+        }
+        if (!curves_.empty()) {
+            return scene::evaluation::orientation(curves_.front().world);
+        }
+        return scene::evaluation::orientation(lattices_.empty() ? figures_.front().world : lattices_.front().world);
     }
-    return glm::normalize(scene::orientation(parents_.front()) * placements_.front().rotation);
+    const Whole& first = wholes_.front();
+    return first.flat ? first.flat->axes() : glm::normalize(scene::evaluation::orientation(first.parent) * first.stands().rotation);
+}
+
+/**
+ **/
+bool Target::flat() const noexcept {
+    return !wholes_.empty() && std::ranges::all_of(wholes_, [](const Whole& whole) { return whole.flat.has_value(); });
+}
+
+/**
+ **/
+glm::quat Target::plane() const {
+    if (flat()) {
+        const Whole& first = wholes_.front();
+        if (first.flat) {
+            return first.flat->plane();
+        }
+    }
+    return glm::quat(1.0F, 0.0F, 0.0F, 0.0F);
 }
 
 /**
@@ -315,21 +406,35 @@ void Target::move(const Motion& motion, const glm::vec3& pivot, const glm::quat&
         const glm::vec3 stretched = frame * (spread * (unframe * (point - pivot)));
         return pivot + (motion.turn * stretched) + motion.offset;
     };
+    // how far place() moves a point, with nothing lost to rounding by a motion that only offsets
+    const auto shift = [&](const glm::vec3& point) {
+        const glm::vec3 arm = point - pivot;
+        const glm::vec3 stretched = motion.stretch == glm::vec3(1.0F) ? arm : frame * (spread * (unframe * arm));
+        return (motion.turn * stretched) - arm + motion.offset;
+    };
 
     if (!components_) {
         // the turn is measured in world space and applies on top of the object's rotation in
         // the world, so it is carried into the parent's axes and multiplied on the left. A
-        // scale is in the object's own axes
+        // scale is in the object's own axes, and goes on the scale the object holds, since a
+        // bone's rest may be mirrored
         for (std::size_t index = 0; index < items_.size(); index++) {
-            v3d::type::Transform& placement = placements_[index];
-            const glm::mat4& parent = parents_[index];
-            const glm::quat axes = scene::orientation(parent);
+            Whole& whole = wholes_[index];
+            if (whole.flat) {
+                whole.flat->apply(shift(whole.flat->origin()), motion.turn, motion.stretch, minimum);
+                continue;
+            }
+            v3d::type::Transform stood = whole.stands();
+            const glm::mat4& parent = whole.parent;
+            const glm::quat axes = scene::evaluation::orientation(parent);
             const glm::quat turn = glm::inverse(axes) * motion.turn * axes;
-            placement.rotation = glm::normalize(turn * placement.rotation);
-            placement.scale = glm::max(placement.scale * motion.stretch, glm::vec3(minimum));
-            const glm::vec3 world(parent * glm::vec4(placement.position, 1.0F));
-            placement.position = glm::vec3(glm::inverse(parent) * glm::vec4(place(world), 1.0F));
-            items_[index]->placement(placement);
+            stood.rotation = glm::normalize(turn * stood.rotation);
+            const glm::vec3 world(parent * glm::vec4(stood.position, 1.0F));
+            stood.position = glm::vec3(glm::inverse(parent) * glm::vec4(place(world), 1.0F));
+            v3d::type::Transform own = scene::item::fromRest(whole.rest, stood);
+            own.scale = glm::max(whole.placement.scale * motion.stretch, glm::vec3(minimum));
+            whole.placement = own;
+            items_[index]->placement(own);
         }
         return;
     }
@@ -393,6 +498,13 @@ void Target::reshape(const std::function<glm::vec3(const glm::mat4& world, const
         for (auto& [index, curve] : changed) {
             std::ignore = geometry.set(index, std::move(curve));
         }
+    }
+
+    for (LatticePart& part : lattices_) {
+        part.reshape(moved);
+    }
+    for (const FigurePart& part : figures_) {
+        part.reshape(moved);
     }
 }
 

@@ -4,6 +4,7 @@
 v3d_add_test(engine
 	"TestMain.cpp"
 	"ApplicationTest.cpp"
+	"BundleTest.cpp"
 	"FeatureTest.cpp"
 	"AccumulatorTest.cpp"
 	"StatisticsTest.cpp"

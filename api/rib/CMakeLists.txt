@@ -32,6 +32,7 @@ v3d_add_api_library(rib
 	"requests/MakeTexture.h"
 	"requests/Paraboloid.h"
 	"requests/PointsPolygons.h"
+	"requests/ReadArchive.h"
 	"requests/ScreenWindow.h"
 	"requests/ShadingNode.h"
 	"requests/Shutter.h"

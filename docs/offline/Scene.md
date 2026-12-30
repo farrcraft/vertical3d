@@ -137,7 +137,12 @@ then derived as RI derives it.
   which medium fills the space where closed surfaces overlap, as
   [Volumes.md](Volumes.md#nested-media) says. `caster`, 1 or 0 and 0 unless a client sets
   it, marks what it places as a caustic caster, as
-  [Lights.md](Lights.md#caustics-through-glass) says. An instance of a group places every
+  [Lights.md](Lights.md#caustics-through-glass) says. `lightless`, 1 or 0 and 0 unless a client
+  sets it, has what its materials emit be seen and light nothing, as
+  [Lights.md](Lights.md#surfaces-that-light-nothing) says. `figure`, 0 unless a client sets it,
+  makes what it places a part of the cut-out figure of that number, and 0 is no figure. `order`, 0
+  unless a client sets it, is the part's number in the figure, where the highest a ray meets is in
+  front, as [Traversal.md](Traversal.md#figures) says. An instance of a group places every
   instance in it, so instancing nests. An instance in a group with no material takes the
   materials of the instance that places the group. Flattening it into placements is the work of
   whatever is built from the scene, which stops at a group that holds itself.
@@ -147,9 +152,9 @@ then derived as RI derives it.
 - **`connection`**: `from` one node's `output`, `to` another node's `input`.
 - **`material`**: its terminals, `surface`, `displacement` and `volume`, each a node and an output.
   The volume terminal names the medium inside a volume, or inside a closed surface, the material
-  is given to. The
-  scene does not read the shaders a network names. Compiling them is the work of whatever is
-  built from the scene.
+  is given to. Its `blend` of 1 asks for what the surface transmits to pass straight through, as
+  [Materials.md](Materials.md#a-blended-material) says. The scene does not read the shaders a
+  network names. Compiling them is the work of whatever is built from the scene.
 - **The lights** are UsdLux's, with its parameters and defaults: `rectLight`, `diskLight`,
   `sphereLight`, `cylinderLight`, `meshLight`, `distantLight` and `domeLight`. Each holds a
   `transform` over the shutter, `colour`, `intensity`, `exposure` and `normalize`, and what it

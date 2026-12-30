@@ -282,6 +282,28 @@ BOOST_AUTO_TEST_CASE(builder_welds_points_and_skips_collapsed_faces_test) {
     BOOST_CHECK_EQUAL(built.skipped, 1U);
 }
 
+/**
+ * Without welding, two points at one position are two vertices, and each vertex has the number of
+ * its point, though no face uses one of them.
+ **/
+BOOST_AUTO_TEST_CASE(builder_keeps_every_point_apart_test) {
+    Polygons polygons;
+    polygons.points = { glm::vec3(5, 5, 0), glm::vec3(1, 0, 0), glm::vec3(0, 1, 0), glm::vec3(0, 0, 0), glm::vec3(1, 0, 0), glm::vec3(0, 1, 0), glm::vec3(1, 1, 0) };
+    polygons.counts = { 3, 3 };
+    polygons.indices = { 3, 1, 2, 5, 4, 6 };
+    const Built built = made(v3d::brep::build::mesh(polygons, { .winding = Winding::CounterClockwise, .weld = false }));
+    BOOST_REQUIRE_EQUAL(built.mesh->vertexCount(), polygons.points.size());
+    BOOST_REQUIRE_EQUAL(built.vertices.size(), polygons.points.size());
+    for (v3d::brep::Index point = 0; point < polygons.points.size(); point++) {
+        BOOST_CHECK_EQUAL(built.vertices[point], point);
+        BOOST_CHECK(built.mesh->vertex(point)->point() == polygons.points[point]);
+    }
+    BOOST_CHECK(built.mesh->validateStrict().has_value());
+    // the two faces lie along each other and share no edge
+    BOOST_CHECK_EQUAL(built.mesh->fullEdgeCount(), 6U);
+    BOOST_CHECK_EQUAL(made(v3d::brep::build::mesh(polygons, counterClockwise(false))).mesh->fullEdgeCount(), 5U);
+}
+
 BOOST_AUTO_TEST_CASE(builder_builds_a_large_mesh_quickly_test) {
     // 80,000 triangles, which build in under two seconds in a debug build. Pairing each half
     // edge by searching the others would take minutes

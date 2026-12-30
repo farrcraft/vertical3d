@@ -15,20 +15,28 @@
 #include <api/material/Material.h>
 #include <api/animation/Curve.h>
 #include <api/type/Failure.h>
+#include <vertical3d/src/scene/image/File.h>
+#include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/Item.h>
-#include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/RenderSettings.h>
+#include <vertical3d/src/scene/RigNames.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Timeline.h>
 #include <vertical3d/src/scene/Units.h>
+#include <vertical3d/src/store/codec/Codec.h>
+#include <vertical3d/src/store/codec/MeshCodec.h>
+#include <vertical3d/src/store/internal/Deformers.h>
+#include <vertical3d/src/store/internal/Figures.h>
+#include <vertical3d/src/store/internal/Geometries.h>
+#include <vertical3d/src/store/internal/Images.h>
 #include <vertical3d/src/store/internal/Inserts.h>
 #include <vertical3d/src/store/internal/Loaded.h>
 #include <vertical3d/src/store/internal/Materials.h>
+#include <vertical3d/src/store/internal/Migrations.h>
 #include <vertical3d/src/store/internal/Writes.h>
 
 #include <algorithm>
-#include <array>
 #include <bit>
 #include <cmath>
 #include <cstddef>
@@ -43,16 +51,13 @@
 #include <span>
 #include <string>
 #include <string_view>
-#include <tuple>
 #include <utility>
 #include <vector>
 
 #include "Blob.h"
 #include "Buffer.h"
 #include "Bytes.h"
-#include "Codec.h"
 #include "Cursor.h"
-#include "MeshCodec.h"
 #include "Payload.h"
 #include "Records.h"
 
@@ -68,65 +73,6 @@
 namespace v3d::editor::store {
 
 namespace {
-
-// blobs are written as the machine holds them, which is the order the format defines
-/**
- * What takes a document's tables from version 1 to version 2: the parent column, which
- * version 1 does not have.
- **/
-const char* const MIGRATE_FROM_1 =
-"ALTER TABLE items ADD COLUMN parent INTEGER REFERENCES items(id) DEFERRABLE INITIALLY DEFERRED;";
-
-/**
- * What takes a document's tables from version 2 to version 3: the curves table.
- **/
-const char* const MIGRATE_FROM_2 =
-"CREATE TABLE curves ("
-"  owner INTEGER NOT NULL REFERENCES items(id) DEFERRABLE INITIALLY DEFERRED,"
-"  property TEXT NOT NULL,"
-"  type_version INTEGER NOT NULL,"
-"  count INTEGER NOT NULL CHECK (count >= 0),"
-"  keys BLOB NOT NULL,"
-"  PRIMARY KEY (owner, property)) STRICT;";
-
-/**
- * What takes a document's tables from version 3 to version 4: the name column.
- **/
-const char* const MIGRATE_FROM_3 = "ALTER TABLE items ADD COLUMN name TEXT NOT NULL DEFAULT '';";
-
-/**
- * What takes a document's tables from version 4 to version 5: where each item is shown, in the
- * views and in renders. An item from an older document is shown in both.
- **/
-const char* const MIGRATE_FROM_4 =
-"ALTER TABLE items ADD COLUMN views INTEGER NOT NULL DEFAULT 1 CHECK (views IN (0, 1));"
-"ALTER TABLE items ADD COLUMN renders INTEGER NOT NULL DEFAULT 1 CHECK (renders IN (0, 1));";
-
-/**
- * What takes a document's tables from version 5 to version 6: the geometry a mesh refers to, and
- * its blobs. A mesh from an older document keeps its geometry in its own row until it is written
- * again.
- **/
-const char* const MIGRATE_FROM_5 =
-"CREATE TABLE geometry ("
-"  id INTEGER PRIMARY KEY,"
-"  type_version INTEGER NOT NULL) STRICT;"
-"CREATE TABLE geometry_buffers ("
-"  geometry INTEGER NOT NULL REFERENCES geometry(id) ON DELETE CASCADE,"
-"  role TEXT NOT NULL,"
-"  count INTEGER NOT NULL CHECK (count >= 0),"
-"  data BLOB NOT NULL,"
-"  PRIMARY KEY (geometry, role)) STRICT;";
-
-/**
- * What takes a document's tables from version 6 to version 7: the materials table.
- **/
-const char* const MIGRATE_FROM_6 =
-"CREATE TABLE materials ("
-"  id TEXT PRIMARY KEY NOT NULL,"
-"  name TEXT NOT NULL,"
-"  type_version INTEGER NOT NULL,"
-"  payload TEXT NOT NULL CHECK (json_valid(payload))) STRICT;";
 
 /**
  * The first version of the tables that holds geometry as a record of its own.
@@ -205,35 +151,20 @@ std::expected<void, v3d::type::Failure> header(v3d::database::Database* database
 }
 
 /**
- * Take a document's tables forward to SCHEMA_VERSION, one version at a time.
- * @param version the version the tables are at, from 1
- **/
-bool migrate(v3d::database::Database* database, std::int32_t version) {
-    if (version >= Scene::SCHEMA_VERSION) {
-        return true;
-    }
-    // the step from each version is at the version less one
-    const std::array steps{ MIGRATE_FROM_1, MIGRATE_FROM_2, MIGRATE_FROM_3, MIGRATE_FROM_4, MIGRATE_FROM_5, MIGRATE_FROM_6 };
-    static_assert(std::tuple_size_v<decltype(steps)> == Scene::SCHEMA_VERSION - 1);
-    return std::ranges::all_of(std::span(steps).subspan(static_cast<std::size_t>(version) - 1),
-        [database](const char* step) { return database->execute(step); }) && database->userVersion(Scene::SCHEMA_VERSION);
-}
-
-/**
  * The item one row of the items table describes, without its id or its placement. The blobs
  * it read are added to read, and its id to loaded's older ones when its kind's version is
  * earlier than this build writes.
  **/
-Decoded readKind(std::int64_t id, const std::string& kind, std::int64_t version, const boost::json::object& payload,
+codec::Decoded readKind(std::int64_t id, const std::string& kind, std::int64_t version, const boost::json::object& payload,
     v3d::database::Statement* buffers, std::size_t* read, internal::Loaded* loaded) {
-    const Codec* codec = codecNamed(kind);
-    if (codec == nullptr) {
+    const codec::Codec* reader = codec::codecNamed(kind);
+    if (reader == nullptr) {
         return v3d::type::fail("its kind, " + kind + ", is not one this build reads");
     }
-    if (auto known = current(kind, version, codec->version()); !known) {
+    if (auto known = current(kind, version, reader->version()); !known) {
         return std::unexpected(std::move(known.error()));
     }
-    if (version < codec->version()) {
+    if (version < reader->version()) {
         loaded->older.insert(id);
     }
     // from version 2 every kind's payload holds the rotation order, and an item from before it
@@ -251,8 +182,8 @@ Decoded readKind(std::int64_t id, const std::string& kind, std::int64_t version,
         }
         fields.erase(found);
     }
-    Blobs blobs;
-    if (codec->buffered()) {
+    codec::Blobs blobs;
+    if (reader->buffered()) {
         if (!buffers->reset() || !buffers->bindInteger(1, id)) {
             return v3d::type::fail(buffers->error());
         }
@@ -265,7 +196,7 @@ Decoded readKind(std::int64_t id, const std::string& kind, std::int64_t version,
         }
     }
     *read += blobs.size();
-    Decoded decoded = codec->read(version, fields, blobs, loaded->records);
+    codec::Decoded decoded = reader->read(version, fields, blobs, loaded->records);
     if (decoded) {
         (*decoded)->order(*order);
     }
@@ -275,7 +206,7 @@ Decoded readKind(std::int64_t id, const std::string& kind, std::int64_t version,
 /**
  * The item a row of the items table describes, whole.
  **/
-Decoded readItem(const v3d::database::Statement& rows, v3d::database::Statement* buffers, std::int64_t* parent,
+codec::Decoded readItem(const v3d::database::Statement& rows, v3d::database::Statement* buffers, std::int64_t* parent,
     std::size_t* read, internal::Loaded* loaded) {
     Columns row(rows);
     const std::int64_t id = row.integer();
@@ -299,7 +230,7 @@ Decoded readItem(const v3d::database::Statement& rows, v3d::database::Statement*
     if (error || !parsed.is_object()) {
         return v3d::type::fail("its payload is not an object");
     }
-    Decoded decoded = readKind(id, kind, version, parsed.as_object(), buffers, read, loaded);
+    codec::Decoded decoded = readKind(id, kind, version, parsed.as_object(), buffers, read, loaded);
     if (!decoded) {
         return decoded;
     }
@@ -367,7 +298,7 @@ std::expected<void, v3d::type::Failure> loadGeometry(v3d::database::Database* da
         if (!buffers.reset() || !buffers.bindInteger(1, id)) {
             return v3d::type::fail(buffers.error());
         }
-        Blobs blobs;
+        codec::Blobs blobs;
         while (buffers.step() == v3d::database::Statement::Step::Row) {
             Columns row(buffers);
             const std::string role = row.text();
@@ -377,7 +308,7 @@ std::expected<void, v3d::type::Failure> loadGeometry(v3d::database::Database* da
         }
         read += blobs.size();
         const boost::shared_ptr<v3d::brep::BRep> geometry = boost::make_shared<v3d::brep::BRep>();
-        if (auto decoded = MeshCodec::decode(geometryVersion, blobs, geometry.get()); !decoded) {
+        if (auto decoded = codec::MeshCodec::decode(geometryVersion, blobs, geometry.get()); !decoded) {
             return failed(decoded.error().reason);
         }
         loaded->records.geometry(id, geometry);
@@ -391,20 +322,6 @@ std::expected<void, v3d::type::Failure> loadGeometry(v3d::database::Database* da
         return v3d::type::fail("it holds blobs that belong to no geometry");
     }
     return {};
-}
-
-/**
- * Whether every geometry the document holds is one a mesh item refers to.
- **/
-bool referred(const internal::Loaded& loaded) {
-    std::set<const v3d::brep::BRep*> shown;
-    for (const boost::shared_ptr<scene::item::Item>& item : loaded.items) {
-        const boost::shared_ptr<scene::item::Mesh> mesh = scene::item::as<scene::item::Mesh>(item);
-        if (mesh && loaded.records.idOf(*mesh->geometry()) != 0) {
-            shown.insert(mesh->geometry().get());
-        }
-    }
-    return shown.size() == loaded.records.geometries();
 }
 
 /**
@@ -430,7 +347,7 @@ std::expected<void, v3d::type::Failure> load(v3d::database::Database* database, 
     v3d::database::Statement::Step step = rows.step();
     for (; step == v3d::database::Statement::Step::Row; step = rows.step()) {
         std::int64_t above = 0;
-        const Decoded decoded = readItem(rows, &buffers, &above, &blobs, loaded);
+        const codec::Decoded decoded = readItem(rows, &buffers, &above, &blobs, loaded);
         if (!decoded) {
             return v3d::type::fail("item " + std::to_string(rows.integer(0)) + ": " + decoded.error().reason);
         }
@@ -446,9 +363,6 @@ std::expected<void, v3d::type::Failure> load(v3d::database::Database* database, 
     }
     if (!trees(*loaded)) {
         return v3d::type::fail("its parents do not form a set of trees");
-    }
-    if (!referred(*loaded)) {
-        return v3d::type::fail("it holds geometry no mesh refers to");
     }
 
     // a blob no item's codec read is data this build does not read
@@ -514,9 +428,9 @@ std::vector<std::byte> encodeKeys(const v3d::animation::Curve& curve) {
  * Every curve a document holds, once its items are read.
  **/
 std::expected<void, v3d::type::Failure> loadAnimation(v3d::database::Database* database, std::int32_t version, internal::Loaded* loaded) {
-    std::map<std::int64_t, scene::item::Item::Kind> kinds;
+    std::map<std::int64_t, boost::shared_ptr<const scene::item::Item>> owners;
     for (const boost::shared_ptr<scene::item::Item>& item : loaded->items) {
-        kinds[item->documentId()] = item->kind();
+        owners[item->documentId()] = item;
     }
     // a document from before curves has none to read
     if (version >= 3) {
@@ -534,9 +448,9 @@ std::expected<void, v3d::type::Failure> loadAnimation(v3d::database::Database* d
             const std::int64_t curveVersion = row.integer();
             const std::int64_t count = row.integer();
             const std::span<const std::byte> keys = row.blob();
-            const auto owner = kinds.find(animated.owner);
+            const auto owner = owners.find(animated.owner);
             std::expected<v3d::animation::Curve, v3d::type::Failure> curve = v3d::type::fail("it drives a property its owner does not have");
-            if (owner != kinds.end() && scene::declares(owner->second, animated.path)) {
+            if (owner != owners.end() && scene::declares(*owner->second, animated.path)) {
                 curve = current("curve", curveVersion, Scene::CURVE_VERSION).and_then([&]() { return decodeKeys(keys, count); });
             }
             if (curve && curve->empty()) {
@@ -630,29 +544,29 @@ std::expected<void, v3d::type::Failure> loadSettings(v3d::database::Database* da
  **/
 bool storeItem(internal::Inserts* inserts, const Records& records, const boost::shared_ptr<scene::item::Item>& item, std::int64_t position,
     std::int64_t parent) {
-    const Codec& codec = codecOf(item->kind());
-    boost::json::object fields = codec.payload(*item, records);
+    const codec::Codec& writer = codec::codecOf(item->kind());
+    boost::json::object fields = writer.payload(*item, records);
     fields["order"] = std::string(scene::item::name(item->order()));
     const std::string payload = boost::json::serialize(fields);
     const glm::vec3 translation = item->translation();
     const glm::quat rotation = item->rotation();
     const glm::vec3 scale = item->scale();
-    if (!Binder(&inserts->item).integer(item->documentId()).integer(position).text(std::string(codec.name()))
-        .integer(codec.version())
+    if (!Binder(&inserts->item).integer(item->documentId()).integer(position).text(std::string(writer.name()))
+        .integer(writer.version())
         .reals({ translation.x, translation.y, translation.z, rotation.x, rotation.y, rotation.z, rotation.w })
         .reals({ scale.x, scale.y, scale.z }).text(payload).integer(reference(parent)).text(item->name())
         .integer(item->shown().views ? 1 : 0).integer(item->shown().renders ? 1 : 0).run()) {
         return false;
     }
-    return std::ranges::all_of(codec.buffers(*item), [&](const Buffer& buffer) {
+    return internal::storeDeformers(inserts, *item) && internal::storeFigure(inserts, records, *item) && std::ranges::all_of(writer.buffers(*item), [&](const Buffer& buffer) {
         return Binder(&inserts->buffer).integer(item->documentId()).text(buffer.role)
             .integer(static_cast<std::int64_t>(buffer.count)).blob(buffer.data).run();
     });
 }
 
 /**
- * Write each geometry the scene's mesh items show that is new or has changed since the
- * geometries saved, and delete each saved one no item shows any more. A geometry the document
+ * Write each geometry the scene's items show that is new or has changed since the geometries
+ * saved, and delete each saved one no item shows any more. A geometry the document
  * holds keeps its id, and a new one takes an id above every id saved.
  *
  * @param records set to every geometry the document will hold, by id
@@ -668,12 +582,15 @@ bool storeGeometry(internal::Writes* writes, const scene::Scene& scene, const Sc
         }
         next = std::max(next, id + 1);
     }
+    std::vector<boost::shared_ptr<v3d::brep::BRep>> shown;
     for (const boost::shared_ptr<scene::item::Item>& item : scene.items()) {
-        const boost::shared_ptr<scene::item::Mesh> mesh = scene::item::as<scene::item::Mesh>(item);
-        if (!mesh || records->idOf(*mesh->geometry()) != 0) {
+        const std::vector<boost::shared_ptr<v3d::brep::BRep>> named = internal::geometriesOf(*item);
+        shown.insert(shown.end(), named.begin(), named.end());
+    }
+    for (const boost::shared_ptr<v3d::brep::BRep>& geometry : shown) {
+        if (records->idOf(*geometry) != 0) {
             continue;
         }
-        const boost::shared_ptr<v3d::brep::BRep>& geometry = mesh->geometry();
         const auto found = held.find(geometry.get());
         const bool known = found != held.end();
         const std::int64_t id = known ? found->second : next++;
@@ -685,7 +602,7 @@ bool storeGeometry(internal::Writes* writes, const scene::Scene& scene, const Sc
         // a deleted geometry's row takes its blobs with it
         const bool ran = (!known || Binder(&writes->removeGeometry).integer(id).run()) &&
             Binder(&writes->inserts.geometry).integer(id).integer(Scene::GEOMETRY_VERSION).run() &&
-            std::ranges::all_of(MeshCodec::encode(*geometry), [&](const Buffer& buffer) {
+            std::ranges::all_of(codec::MeshCodec::encode(*geometry), [&](const Buffer& buffer) {
                 return Binder(&writes->inserts.geometryBuffer).integer(id).text(buffer.role)
                     .integer(static_cast<std::int64_t>(buffer.count)).blob(buffer.data).run();
             });
@@ -705,7 +622,7 @@ bool storeGeometry(internal::Writes* writes, const scene::Scene& scene, const Sc
 
 /**
  * Write the scene's changes since the items saved, or every item when nothing is saved, the
- * geometry its mesh items show, and the next id. A deleted row takes its blobs with it.
+ * geometry its items show, and the next id. A deleted row takes its blobs with it.
  *
  * @param saved the items as the document holds them, which a whole write has emptied
  * @param after the items as the document will hold them once this commits
@@ -846,6 +763,10 @@ std::expected<void, v3d::type::Failure> Scene::read(const std::string& path, sce
         .and_then([&]() { return internal::loadMaterials(&database, version, &loaded); })
         .and_then([&]() { return loadGeometry(&database, version, &loaded); })
         .and_then([&]() { return load(&database, version, &loaded); })
+        .and_then([&]() { return internal::loadImages(&database, version, &loaded); })
+        .and_then([&]() { return internal::loadFigures(&database, version, &loaded); })
+        .and_then([&]() { return internal::referred(loaded); })
+        .and_then([&]() { return internal::loadDeformers(&database, version, scene->kinds(), &loaded); })
         .and_then([&]() { return loadAnimation(&database, version, &loaded); })
         .and_then([&]() { return loadSettings(&database, &loaded); });
     if (!understood) {
@@ -854,6 +775,7 @@ std::expected<void, v3d::type::Failure> Scene::read(const std::string& path, sce
 
     // the scene is replaced only once the whole document is understood
     scene->clear();
+    scene->nextDocumentId(loaded.next);
     std::map<std::int64_t, unsigned int> ids;
     // a name another item already holds is made unique as the item is added
     std::set<std::int64_t> renamed;
@@ -867,6 +789,11 @@ std::expected<void, v3d::type::Failure> Scene::read(const std::string& path, sce
     for (const auto& [child, parent] : loaded.parents) {
         scene->parent(ids.at(child), ids.at(parent));
     }
+    // a 2D joint's name in its rig is made unique once its figure is known
+    for (const scene::RigName& name : scene::settle(*scene)) {
+        name.joint->givenName(name.after);
+        renamed.insert(name.joint->documentId());
+    }
     curves_.clear();
     for (const internal::Loaded::Animated& animated : loaded.curves) {
         scene->curve(ids.at(animated.owner), animated.path, animated.curve);
@@ -879,7 +806,13 @@ std::expected<void, v3d::type::Failure> Scene::read(const std::string& path, sce
         scene->add(*material);
         materials_[material->id] = material;
     }
-    scene->nextDocumentId(loaded.next);
+    images_.clear();
+    for (const boost::shared_ptr<const scene::image::File>& image : loaded.images) {
+        if (const scene::Scene::Imaged held = scene->add(*image); !held) {
+            throw std::logic_error("an image file that was understood is refused: " + held.error().reason);
+        }
+        images_[image->id] = image;
+    }
     scene->timeline(loaded.timeline);
     scene->renderSettings(loaded.render);
     scene->length(loaded.length);
@@ -901,10 +834,10 @@ std::expected<void, v3d::type::Failure> Scene::read(const std::string& path, sce
     // a geometry at an earlier version keeps its id, and the next write rewrites it at this one
     geometries_.clear();
     for (const boost::shared_ptr<scene::item::Item>& item : loaded.items) {
-        const boost::shared_ptr<scene::item::Mesh> mesh = scene::item::as<scene::item::Mesh>(item);
-        if (const std::int64_t id = mesh ? loaded.records.idOf(*mesh->geometry()) : 0; id != 0) {
-            geometries_[id] = SavedGeometry{ .geometry = mesh->geometry(), .changes = mesh->geometry()->changes(),
-                .current = !loaded.olderGeometry.contains(id) };
+        for (const boost::shared_ptr<v3d::brep::BRep>& geometry : internal::geometriesOf(*item)) {
+            if (const std::int64_t id = loaded.records.idOf(*geometry); id != 0) {
+                geometries_[id] = SavedGeometry{ .geometry = geometry, .changes = geometry->changes(), .current = !loaded.olderGeometry.contains(id) };
+            }
         }
     }
     logger_->get()->info("read {} items from {}", scene->count(), path);
@@ -923,6 +856,7 @@ std::expected<void, v3d::type::Failure> Scene::write(const std::string& path, co
     SavedCurves animated;
     SavedGeometries geometry;
     SavedMaterials materials;
+    SavedImages images;
     {
         v3d::database::Database database;
         bool fresh = false;
@@ -933,8 +867,9 @@ std::expected<void, v3d::type::Failure> Scene::write(const std::string& path, co
             // only the document this store last wrote or read can take just the changes.
             // Anything else, a document another store wrote included, is written whole
             what.whole = fresh || !existed || path != path_;
-            const std::map<std::int64_t, Saved> none;
-            const SavedGeometries noGeometry;
+            if (what.whole) {
+                forget();
+            }
             v3d::database::Transaction transaction(&database);
             // a step the database runs gives its reason in the database's error
             const auto ran = [&database](bool done) -> std::expected<void, v3d::type::Failure> {
@@ -942,14 +877,13 @@ std::expected<void, v3d::type::Failure> Scene::write(const std::string& path, co
             };
             written = ran(transaction.active() &&
                     (fresh ? database.execute(SCHEMA) && database.applicationId(APPLICATION_ID) &&
-                        database.userVersion(SCHEMA_VERSION) : migrate(&database, version)) &&
+                        database.userVersion(SCHEMA_VERSION) : internal::migrate(&database, version)) &&
                     (!what.whole || database.execute("DELETE FROM curves; DELETE FROM buffers; DELETE FROM items; DELETE FROM meta; "
-                        "DELETE FROM geometry_buffers; DELETE FROM geometry; DELETE FROM materials;")))
-                .and_then([&]() {
-                    return store(&database, scene, what.whole ? none : saved_, &after, what.whole ? noGeometry : geometries_, &geometry, &what);
-                })
-                .and_then([&]() { return storeAnimation(&database, scene, what.whole ? SavedCurves() : curves_, &animated, &what); })
-                .and_then([&]() { return internal::storeMaterials(&database, scene, what.whole ? SavedMaterials() : materials_, &materials, &what); })
+                        "DELETE FROM geometry_buffers; DELETE FROM geometry; DELETE FROM materials; DELETE FROM images;")))
+                .and_then([&]() { return store(&database, scene, saved_, &after, geometries_, &geometry, &what); })
+                .and_then([&]() { return storeAnimation(&database, scene, curves_, &animated, &what); })
+                .and_then([&]() { return internal::storeMaterials(&database, scene, materials_, &materials, &what); })
+                .and_then([&]() { return internal::storeImages(&database, scene, images_, &images, &what); })
                 .and_then([&]() { return ran(transaction.commit()); });
         }
     }
@@ -960,11 +894,7 @@ std::expected<void, v3d::type::Failure> Scene::write(const std::string& path, co
         if (!existed) {
             boost::filesystem::remove(path, error);
         }
-        path_.clear();
-        saved_.clear();
-        curves_.clear();
-        geometries_.clear();
-        materials_.clear();
+        forget();
         return v3d::type::fail("Cannot write the scene " + path + ": " + written.error().reason);
     }
     path_ = path;
@@ -972,9 +902,21 @@ std::expected<void, v3d::type::Failure> Scene::write(const std::string& path, co
     curves_ = std::move(animated);
     geometries_ = std::move(geometry);
     materials_ = std::move(materials);
+    images_ = std::move(images);
     written_ = what;
     logger_->get()->info("wrote {} of {} items to {}", what.rows, scene.count(), path);
     return {};
+}
+
+/**
+ **/
+void Scene::forget() {
+    path_.clear();
+    saved_.clear();
+    curves_.clear();
+    geometries_.clear();
+    materials_.clear();
+    images_.clear();
 }
 
 /**

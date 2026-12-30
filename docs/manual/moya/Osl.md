@@ -4,7 +4,7 @@ Open Shading Language (OSL) is a language for shaders, which many renderers read
 shader can be a pattern that feeds a material's inputs, or a whole surface made of closures. It
 can sit in one material beside MaterialX nodes, and each can feed the other.
 
-moya reads OSL when it is built with OSL. A release of Vertical3D is, on Windows and in the
+moya reads OSL when it is built with OSL. A release of Vertical|3D is, on Windows and in the
 Flatpak. A material that names an OSL shader in a build without OSL renders without it, and the
 log says why.
 

@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <api/animation/rig/PolygonClip.h>
 #include <api/render/realtime/resource/Handle.h>
 
 #include <cstddef>
@@ -13,7 +14,6 @@
 #include <span>
 #include <vector>
 
-#include "PolygonClip.h"
 #include "World.h"
 
 #include <glm/mat4x4.hpp>
@@ -132,7 +132,7 @@ class DepthOrder final {
      * replaces it.
      * @return false, adding nothing, when no group is open or World::clip would refuse the polygon
      **/
-    bool clip(std::span<const glm::vec2> polygon, PolygonClip::Keep keep, const glm::mat4& plane = glm::mat4(1.0F));
+    bool clip(std::span<const glm::vec2> polygon, animation::rig::PolygonClip::Keep keep, const glm::mat4& plane = glm::mat4(1.0F));
 
     /**
      * End the open group's clip. Nothing happens when no group is open.
@@ -192,7 +192,7 @@ class DepthOrder final {
         std::size_t firstIndex = 0;         /**< its first index in indices_ **/
         std::size_t indexCount = 0;         /**< and how many it has **/
         std::optional<std::size_t> group;   /**< the group the entry belongs to **/
-        std::optional<PolygonClip::Keep> clip;  /**< set where a clip opens, its polygon at firstPoint in polygons_ **/
+        std::optional<animation::rig::PolygonClip::Keep> clip;  /**< set where a clip opens, its polygon at firstPoint in polygons_ **/
         glm::mat4 plane{1.0F};              /**< the clip polygon's plane **/
         bool unclip = false;                /**< where a clip ends **/
     };

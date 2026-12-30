@@ -10,13 +10,20 @@
 #include <api/brep/build/Polygons.h>
 #include <api/brep/Vertex.h>
 #include <api/animation/Curve.h>
-#include <vertical3d/src/scene/Placed.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
+#include <vertical3d/src/scene/evaluation/Placed.h>
+#include <vertical3d/src/scene/evaluation/Shape.h>
+#include <vertical3d/src/scene/item/Bone.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Curve.h>
-#include <vertical3d/src/scene/Evaluation.h>
+#include <vertical3d/src/scene/item/flat/Figure.h>
+#include <vertical3d/src/scene/item/flat/Joint.h>
+#include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/lattice/Cage.h>
+#include <vertical3d/src/scene/item/lattice/Lattice.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Properties.h>
@@ -25,6 +32,7 @@
 #include <vertical3d/src/scene/Timeline.h>
 #include <vertical3d/src/scene/Units.h>
 #include <vertical3d/src/scene/Visitor.h>
+#include <vertical3d/tests/support/Figures.h>
 
 #include <algorithm>
 #include <cmath>
@@ -47,31 +55,48 @@ namespace {
  **/
 class CountingVisitor final : public v3d::editor::scene::Visitor {
  public:
-    void visit(const boost::shared_ptr<v3d::editor::scene::item::Mesh>& mesh, const v3d::editor::scene::Placed& /*placed*/) override {
+    void visit(const boost::shared_ptr<v3d::editor::scene::item::Mesh>& mesh, const v3d::editor::scene::evaluation::Placed& /*placed*/,
+        const v3d::editor::scene::evaluation::Shape& /*shape*/) override {
         visited.push_back(mesh->id());
         kinds += "m";
     }
 
-    void visit(const boost::shared_ptr<v3d::editor::scene::item::Camera>& camera, const v3d::editor::scene::Placed& /*placed*/,
+    void visit(const boost::shared_ptr<v3d::editor::scene::item::Camera>& camera, const v3d::editor::scene::evaluation::Placed& /*placed*/,
         const v3d::editor::scene::item::Camera::Lens& /*lens*/) override {
         visited.push_back(camera->id());
         kinds += "c";
     }
 
-    void visit(const boost::shared_ptr<v3d::editor::scene::item::Light>& light, const v3d::editor::scene::Placed& /*placed*/,
+    void visit(const boost::shared_ptr<v3d::editor::scene::item::Light>& light, const v3d::editor::scene::evaluation::Placed& /*placed*/,
         const v3d::editor::scene::item::Light::Emission& /*emission*/) override {
         visited.push_back(light->id());
         kinds += "l";
     }
 
-    void visit(const boost::shared_ptr<v3d::editor::scene::item::Group>& group, const v3d::editor::scene::Placed& /*placed*/) override {
+    void visit(const boost::shared_ptr<v3d::editor::scene::item::Group>& group, const v3d::editor::scene::evaluation::Placed& /*placed*/) override {
         visited.push_back(group->id());
         kinds += "g";
     }
 
-    void visit(const boost::shared_ptr<v3d::editor::scene::item::Curve>& curve, const v3d::editor::scene::Placed& /*placed*/) override {
+    void visit(const boost::shared_ptr<v3d::editor::scene::item::Curve>& curve, const v3d::editor::scene::evaluation::Placed& /*placed*/) override {
         visited.push_back(curve->id());
         kinds += "u";
+    }
+
+    void visit(const boost::shared_ptr<v3d::editor::scene::item::Bone>& joint, const v3d::editor::scene::evaluation::Placed& /*placed*/) override {
+        visited.push_back(joint->id());
+        kinds += "j";
+    }
+
+    void visit(const boost::shared_ptr<v3d::editor::scene::item::flat::Figure>& figure, const v3d::editor::scene::evaluation::Placed& /*placed*/) override {
+        visited.push_back(figure->id());
+        kinds += "f";
+    }
+
+    void visit(const boost::shared_ptr<v3d::editor::scene::item::lattice::Lattice>& lattice, const v3d::editor::scene::evaluation::Placed& /*placed*/,
+        const v3d::editor::scene::item::lattice::Cage& /*cage*/) override {
+        visited.push_back(lattice->id());
+        kinds += "t";
     }
 
     void leave(const boost::shared_ptr<v3d::editor::scene::item::Item>& item) override {
@@ -100,7 +125,7 @@ v3d::animation::Curve between(float first, float second) {
 /**
  * Where an evaluation puts an item, in its parent's space.
  **/
-glm::vec3 position(const v3d::editor::scene::Evaluation& evaluation, const v3d::editor::scene::item::Item& item) {
+glm::vec3 position(const v3d::editor::scene::evaluation::Evaluation& evaluation, const v3d::editor::scene::item::Item& item) {
     return evaluation.pose(item).placement.position;
 }
 
@@ -153,6 +178,41 @@ BOOST_AUTO_TEST_CASE(scene_shown_test) {
     CountingVisitor every;
     scene.accept(&every);
     BOOST_CHECK_EQUAL(every.visited.size(), 3U);
+}
+
+/**
+ * A walk of the views or of renders leaves out a joint that a skin the figure does not wear owns,
+ * with everything beneath it, and a walk of every item leaves out nothing.
+ **/
+BOOST_AUTO_TEST_CASE(scene_walks_the_skin_worn_test) {
+    using Showing = v3d::editor::scene::Scene::Showing;
+    const v3d::editor::test::Puppet puppet;
+    v3d::editor::scene::Scene& scene = *puppet.scene;
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> held = emptyMesh();
+    scene.add(held);
+    BOOST_REQUIRE(scene.parent(held->id(), puppet.arm->id()));
+    v3d::editor::scene::item::flat::Setup setup = puppet.figure->setup();
+    const std::int64_t red = scene.nextDocumentId();
+    scene.nextDocumentId(red + 1);
+    setup.skins.push_back({ .id = red, .name = "red", .joints = { puppet.arm->documentId() } });
+    BOOST_REQUIRE(scene.setup(puppet.figure->id(), setup).has_value());
+    const auto walked = [&scene, &puppet, &held](Showing showing) {
+        CountingVisitor visitor;
+        scene.accept(&visitor, showing);
+        const std::vector<unsigned int>& ids = visitor.visited;
+        BOOST_CHECK(std::ranges::find(ids, puppet.body->id()) != ids.end());
+        const bool arm = std::ranges::find(ids, puppet.arm->id()) != ids.end();
+        BOOST_CHECK_EQUAL(std::ranges::find(ids, held->id()) != ids.end(), arm);
+        return arm;
+    };
+    BOOST_CHECK(!walked(Showing::Views));
+    BOOST_CHECK(!walked(Showing::Renders));
+    BOOST_CHECK(walked(Showing::Every));
+    BOOST_CHECK(!scene.shown(held->id()).views);
+    setup.worn = red;
+    BOOST_REQUIRE(scene.setup(puppet.figure->id(), setup).has_value());
+    BOOST_CHECK(walked(Showing::Views));
+    BOOST_CHECK(walked(Showing::Renders));
 }
 
 BOOST_AUTO_TEST_CASE(scene_add_test) {
@@ -508,7 +568,7 @@ BOOST_AUTO_TEST_CASE(scene_evaluate_frame_test) {
     // and every other item what they hold
     const std::uint64_t moving = mesh->revision();
     const std::uint64_t untouched = still->revision();
-    const v3d::editor::scene::Evaluation late = scene.evaluate(11.0F);
+    const v3d::editor::scene::evaluation::Evaluation late = scene.evaluate(11.0F);
     BOOST_CHECK(position(late, *mesh) == glm::vec3(10.0F, 7.0F, 0.0F));
     BOOST_CHECK(position(late, *still) == glm::vec3(4.0F, 0.0F, 0.0F));
     BOOST_CHECK(glm::vec3(late.placed(mesh->id()).world[3]) == glm::vec3(10.0F, 7.0F, 0.0F));
@@ -546,7 +606,7 @@ BOOST_AUTO_TEST_CASE(scene_a_pose_between_keys_is_in_range_test) {
     BOOST_REQUIRE(scene.curve(light->id(), "emission.delta", between(0.05F, 0.4F)));
 
     for (const float frame : { 1.0F, 6.0F, 11.0F }) {
-        const v3d::editor::scene::Evaluation evaluation = scene.evaluate(frame);
+        const v3d::editor::scene::evaluation::Evaluation evaluation = scene.evaluate(frame);
         BOOST_CHECK(evaluation.pose(*camera).lens.valid());
         BOOST_CHECK(evaluation.pose(*light).emission.valid());
     }
@@ -725,7 +785,7 @@ BOOST_AUTO_TEST_CASE(scene_evaluation_is_kept_test) {
     const boost::shared_ptr<v3d::editor::scene::item::Mesh> next = emptyMesh();
     next->translation(glm::vec3(2.0F, 0.0F, 0.0F));
     scene.add(next);
-    const v3d::editor::scene::Evaluation after = scene.evaluate();
+    const v3d::editor::scene::evaluation::Evaluation after = scene.evaluate();
     BOOST_CHECK_EQUAL(position(after, *next).x, 2.0F);
     BOOST_CHECK(glm::vec3(after.placed(id).world[3]) == glm::vec3(0.0F));
 }

@@ -32,7 +32,8 @@ Manipulator::Placement::Placement() :
 valid(false),
 origin(0.0F, 0.0F, 0.0F),
 orientation(1.0F, 0.0F, 0.0F, 0.0F),
-size(0.0F) {
+size(0.0F),
+flat(false) {
 }
 
 /**
@@ -92,6 +93,12 @@ Manipulator::Space Manipulator::effective() const noexcept {
 
 /**
  **/
+bool Manipulator::offers(const Placement& seat, Axis axis) const noexcept {
+    return !seat.flat || axis != Axis::Z;
+}
+
+/**
+ **/
 Manipulator::Placement Manipulator::placement(const Target& target,
     const Screen& screen) const {
     Placement placement;
@@ -110,7 +117,8 @@ Manipulator::Placement Manipulator::placement(const Target& target,
     camera->createView();
 
     placement.origin = target.pivot();
-    placement.orientation = effective() == Space::Local ? target.axes() : glm::quat(1.0F, 0.0F, 0.0F, 0.0F);
+    placement.orientation = effective() == Space::Local ? target.axes() : target.plane();
+    placement.flat = target.flat();
     placement.size = handlePixels * unitsPerPixel(screen, placement.origin);
     placement.valid = placement.size > 0.0F;
     return placement;
@@ -123,7 +131,7 @@ void Manipulator::apply(Target* target, const Screen& screen, const glm::vec2& f
         return;
     }
     const Placement seat = placement(*target, screen);
-    if (!seat.valid) {
+    if (!seat.valid || !offers(seat, axis_)) {
         return;
     }
     Motion motion;
@@ -336,7 +344,7 @@ bool Manipulator::grab(const Target& target, const Screen& screen,
     float nearest = 0.0F;
     for (const Axis candidate : axes) {
         glm::vec2 tip;
-        if (!project(screen, seat.origin + direction(seat, candidate) * seat.size, &tip)) {
+        if (!offers(seat, candidate) || !project(screen, seat.origin + direction(seat, candidate) * seat.size, &tip)) {
             continue;
         }
         const float distance = distanceToSegment(root, tip, cursor);

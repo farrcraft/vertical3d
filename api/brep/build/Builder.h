@@ -21,13 +21,14 @@ namespace v3d::brep::build {
 /**
  * Build a mesh from polygons.
  *
- * Points at exactly the same position become one vertex, and -0 is the same position as 0. Two
- * corners in a row at one vertex count once. Faces that meet along an edge are paired across it,
- * and an edge with only one face is the mesh's boundary. Each face's normal is found from its
- * points. Each corner keeps the values the input's corner attributes give it. Where the input gives
- * normals, setNormals() lights each corner by its own, making faces flat or smooth, edges sharp and
- * custom normals to match. Otherwise every face is flat. The time taken grows in proportion to the
- * number of corners, apart from sorting the pairs of triangles that could be joined.
+ * Points at exactly the same position become one vertex, and -0 is the same position as 0, unless
+ * the options say not to weld them. Two corners in a row at one vertex count once. Faces that meet
+ * along an edge are paired across it, and an edge with only one face is the mesh's boundary. Each
+ * face's normal is found from its points. Each corner keeps the values the input's corner
+ * attributes give it. Where the input gives normals, setNormals() lights each corner by its own,
+ * making faces flat or smooth, edges sharp and custom normals to match. Otherwise every face is
+ * flat. The time taken grows in proportion to the number of corners, apart from sorting the pairs
+ * of triangles that could be joined.
  *
  * The input is refused when a count or an index is out of range, or a point is not finite. It is
  * also refused when a corner attribute does not hold one value of its type for each index, or is

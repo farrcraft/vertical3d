@@ -119,6 +119,48 @@ BOOST_AUTO_TEST_CASE(one_dialog_is_open_at_a_time) {
 }
 
 /**
+ * Several files are handed over by update() as the platform gave them, in its order. A cancel gives
+ * no list, and a failure gives its reason.
+ **/
+BOOST_AUTO_TEST_CASE(several_files_are_answered_together) {
+    using Paths = std::vector<boost::filesystem::path>;
+    std::vector<FileDialog::AnsweredSeveral> replies;
+    FileDialog dialog({}, [&replies](const FileDialog::Request&, const FileDialog::AnsweredSeveral& reply) { replies.push_back(reply); });
+    std::vector<FileDialog::Several> answers;
+    const auto ask = [&](const FileDialog::Several& given) {
+        BOOST_REQUIRE(dialog.openSeveral({}, [&answers](const FileDialog::Several& answer) { answers.push_back(answer); }).has_value());
+        BOOST_CHECK(!dialog.openSeveral({}, {}).has_value());
+        replies.back()(given);
+        BOOST_CHECK(dialog.waiting());
+        dialog.update();
+        BOOST_CHECK(!dialog.waiting());
+    };
+    ask(std::optional(Paths{ "b.png", "a.png" }));
+    ask(std::optional<Paths>());
+    ask(v3d::type::fail("no portal"));
+    BOOST_REQUIRE_EQUAL(answers.size(), 3U);
+    BOOST_REQUIRE(answers[0].has_value());
+    BOOST_CHECK(answers[0]->value_or(Paths()) == (Paths{ "b.png", "a.png" }));
+    BOOST_REQUIRE(answers[1].has_value());
+    BOOST_CHECK(!answers[1]->has_value());
+    BOOST_REQUIRE(!answers[2].has_value());
+    BOOST_CHECK_EQUAL(answers[2].error().reason, "no portal");
+}
+
+/**
+ * Several files are only opened, and only where there is a dialog for them.
+ **/
+BOOST_AUTO_TEST_CASE(several_files_need_a_dialog_for_them) {
+    Platform platform;
+    FileDialog one(platform.show());
+    BOOST_CHECK(!one.openSeveral({}, {}).has_value());
+    BOOST_CHECK(!one.waiting());
+    FileDialog several({}, [](const FileDialog::Request&, const FileDialog::AnsweredSeveral&) {});
+    BOOST_CHECK(!several.openSeveral({ .mode = FileDialog::Mode::Save }, {}).has_value());
+    BOOST_CHECK(!several.waiting());
+}
+
+/**
  * An app with no window, or one whose window was never created, gets no dialog and is told so.
  **/
 BOOST_AUTO_TEST_CASE(a_headless_app_gets_no_dialog) {
@@ -128,6 +170,7 @@ BOOST_AUTO_TEST_CASE(a_headless_app_gets_no_dialog) {
     BOOST_CHECK(!none.open({}, note).has_value());
     FileDialog uncreated(boost::make_shared<v3d::window::Window>(boost::make_shared<v3d::log::Logger>()));
     BOOST_CHECK(!uncreated.open({}, note).has_value());
+    BOOST_CHECK(!uncreated.openSeveral({}, {}).has_value());
     BOOST_CHECK(!uncreated.waiting());
     uncreated.update();
     BOOST_CHECK(!answered);

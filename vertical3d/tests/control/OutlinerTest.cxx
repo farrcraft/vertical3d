@@ -307,13 +307,14 @@ BOOST_FIXTURE_TEST_CASE(a_row_shows_its_kinds_icon, Drawn) {
     std::set<std::string> icons;
     std::set<std::tuple<float, float, float>> colours;
     for (const v3d::editor::scene::item::Item::Kind kind : { v3d::editor::scene::item::Item::Kind::Mesh, v3d::editor::scene::item::Item::Kind::Camera,
-             v3d::editor::scene::item::Item::Kind::Light, v3d::editor::scene::item::Item::Kind::Group, v3d::editor::scene::item::Item::Kind::Curve }) {
+             v3d::editor::scene::item::Item::Kind::Light, v3d::editor::scene::item::Item::Kind::Group, v3d::editor::scene::item::Item::Kind::Curve,
+             v3d::editor::scene::item::Item::Kind::Lattice }) {
         const Outliner::Mark marked = Outliner::mark(kind);
         icons.insert(marked.icon);
         colours.insert({ marked.colour.r, marked.colour.g, marked.colour.b });
     }
-    BOOST_CHECK_EQUAL(icons.size(), 5U);
-    BOOST_CHECK_EQUAL(colours.size(), 5U);
+    BOOST_CHECK_EQUAL(icons.size(), 6U);
+    BOOST_CHECK_EQUAL(colours.size(), 6U);
 
     std::vector<std::string> asked;
     outliner.icons([&asked](const std::string& source) {

@@ -25,13 +25,19 @@ The Alt, Ctrl and Shift bindings that are held are the left-hand keys only.
 | W | Modify > Move | Shows the Move manipulator |
 | E | Modify > Rotate | Shows the Rotate manipulator |
 | R | Modify > Scale | Shows the Scale manipulator |
+| B | Modify > Paint Weights > Brush | Turns on the brush that paints weights |
+| D | Create > Draw Joints | Turns on the tool that draws a chain of joints |
+| [, ] | Modify > Paint Weights > Smaller, Larger | Makes the brush smaller or larger |
+| Shift+[, Shift+] | Modify > Paint Weights > Weaker, Stronger | Makes the brush weaker or stronger |
+| Ctrl+], Ctrl+[ | Modify > Figure Slot > Bring Forward, Send Backward | Moves the chosen slots of a figure one place in the draw order |
+| Ctrl+Shift+], Ctrl+Shift+[ | Modify > Figure Slot > Bring to Front, Send to Back | Moves the chosen slots of a figure to the front or the back |
 | I | Modify > Inset Face | Insets the selected faces |
 | J | Modify > Merge Vertices | Merges the selected vertices |
 | G | View > Show > Grid | Shows or hides the grid in the view |
 | M | View > Show > Mesh | Shows or hides meshes in the view |
 | H | View > Show > Handle | Shows or hides handles in the view |
 | P | View > Camera > Orthographic | Switches the view between orthographic and perspective |
-| Delete | Animate > Delete Keys | Deletes the keys chosen in the timeline. Over the pattern graph, deletes the selected nodes |
+| Delete | Animate > Delete Keys | Deletes the chosen slots of a figure. With none chosen, or over a timeline with chosen keys, deletes the keys chosen in the timeline. Over the pattern graph, deletes the selected nodes |
 | F3 | Help > Search Commands | Opens the command search |
 | F12 | Window > Statistics | Shows or hides the frame statistics |
 | Shift+F3 | | Shows the materials in the area |
@@ -49,6 +55,8 @@ The Alt, Ctrl and Shift bindings that are held are the left-hand keys only.
 | Space | Animate > Play, Animate > Stop | Plays the animation, or stops it while it plays |
 | Shift+Left, Shift+Right | Animate > First Frame, Last Frame | Goes to the start or the end of the range |
 | Up, Down | Animate > Next Key, Previous Key | Goes to the nearest keyed frame after or before the current one |
+| Ctrl+D | Edit > Duplicate | Copies the selected items and everything under them, or the chosen slots of a figure |
+| Ctrl+Delete | Edit > Delete | Deletes the selected items and everything under them, or the chosen slots of a figure |
 | Ctrl+H | Edit > Hide | Hides the selected items from the views |
 | Ctrl+Shift+H | Edit > Show All | Shows every hidden item in the views |
 | Alt+H | Edit > Isolate | Shows only the selected items, the items above them and what is under them |
@@ -59,9 +67,11 @@ The Alt, Ctrl and Shift bindings that are held are the left-hand keys only.
 | Ctrl+Page Up | Window > Previous Workspace | Shows the previous workspace |
 | Escape | File > Quit | Quits, asking first if the project has unsaved changes |
 
-Escape does something else in three cases. While the command search is open, it closes the
-search. While a divider is being dragged, it puts the divider back. While a node or a link of the
-pattern graph is being dragged, it drops the drag.
+Escape does something else in five cases. While the command search is open, it closes the search.
+While a divider is being dragged, it puts the divider back. While a node or a link of the pattern
+graph is being dragged, it drops the drag. While a stroke of the weight brush is being drawn, it
+takes the stroke back. While Draw Joints is on, it drops the joint being placed, or else ends the
+chain, or else turns the tool off.
 
 ## Keys held with the mouse
 
@@ -81,12 +91,19 @@ cursor is over a view.
 |---|---|---|
 | Left click | A view | Selects what is under the cursor, or nothing |
 | Left drag on a handle | A view | Moves, turns or scales the selection |
+| Left drag | A view, with the weight brush on and a mesh selected | Paints the mesh's weights |
+| Left click | A view, with Draw Joints on | Adds a joint beneath the selected one, or selects the joint under the cursor |
+| Left drag | A view, with Draw Joints on | Moves the new joint until you let go |
 | Left drag from empty space | A view | Draws a rectangle, and selects what is inside it |
 | Left drag | A view, with a move chosen on View > Navigate | Moves the camera that way |
 | Left click on a ball | A perspective view's navigation gizmo | Looks along that axis |
 | Middle drag | A perspective view | Orbits the camera |
 | Left click | A row of the outliner | Selects its item |
-| Left click | The eye at the end of an outliner row | Hides or shows its item |
+| Left click | The icon of a joint's row in the outliner | Selects the joint and all beneath it. With Shift, adds them, or takes them out when all are selected |
+| Left click | The eye at the end of an outliner row | Hides or shows its item. On a deformer's row, switches the deformer off or on |
+| Double click | A row of the outliner | Opens a field for its name |
+| Left drag | The row of a figure's slot in the outliner | Puts the slot on the joint you drop it on |
+| Left drag | A row of the draw order | Moves the slot, or every chosen slot, in the draw order |
 | Left drag | A divider between areas | Resizes the areas either side |
 | Double click | A divider | Gives the areas either side the same room |
 | Right click | While dragging a divider | Puts the divider back |

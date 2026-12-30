@@ -121,6 +121,11 @@ file as a scene that keeps its nodes, cameras and lights apart, use
 
 - **The first skin** any mesh in the scene is bound to becomes the model's skeleton. Its joints
   are reordered so that every parent comes before its children.
+- **Nodes between two joints are folded into the lower one.** A group that stands between a joint
+  and the nearest joint above it moves, turns and scales that joint, at rest and in a clip. The
+  skeleton's root is the place of what the first root joint is under, and what another root joint
+  is under is folded into it in the same way. A joint has no shear, so a shear that such a node
+  gives is left out, with a note, and the joint takes the nearest turn.
 - **A skin with fewer inverse bind matrices than joints is refused** with a reason, and so is
   one whose inverse bind matrices are not 4x4 matrices. A skin with no inverse bind
   matrices binds each joint by the identity.
@@ -132,9 +137,15 @@ file as a scene that keeps its nodes, cameras and lights apart, use
 - **A skinned mesh is placed by its joints, not by its node.**
 - **An unskinned mesh in a skinned file follows the nearest joint above it rigidly**, or the
   first root joint if it is under none. It stands where its node puts it while that joint is
-  at rest.
+  at rest. It does not move with the keys of a node between two joints, and a note says so.
 - **Every animation in the file becomes a clip**, keeping the channels that animate the
-  skeleton's joints. A file with no skeleton has no clips.
+  skeleton's joints and the nodes folded into them. The keys of any other node are left out, with a
+  note. A file with no skeleton has no clips.
+- **Keys stay as the file has them** on a joint with no node between, and on one below still nodes
+  that scale every axis alike. Any other joint that has a node between it and the one above is
+  sampled into linear keys of its translation, rotation and scale. They are at each of the file's
+  keys, and at 60 a second between them, or at fewer in an animation longer than about 18 minutes.
+  A stepped key stays a step.
 - **The model's events, and each clip's keys of them**, are read from the engine's extension, as
   [Events in glTF](#events-in-gltf) describes. The keys of a file with no skeleton are left out,
   with a note.
@@ -171,7 +182,7 @@ shows at rest, and plays its joints.
   but the setup attachments of the first skin.
 - **Each animation is a clip.** A joint's translation, rotation and scale are keyed on its node,
   and a deform weight by the mesh node's `weights`. Every other key is a
-  `KHR_animation_pointer` channel.
+  `KHR_animation_pointer` channel. A channel that names no node keys nothing, and is ignored.
 
 ### The extension
 
@@ -187,6 +198,8 @@ shows at rest, and plays its joints.
 } ] } }
 ```
 
+- **`lit`** says whether a scene's lights light the figure. It may be left out, and the figure then
+  shows its own colours. A game may ignore it.
 - **`joints`** lists the joint nodes, each parent before its children. A joint's parent is the
   nearest joint above its node.
 - **`slots`** are in the setup draw order, the back first. `joint` is the slot's joint node.
@@ -217,8 +230,8 @@ type.
 | `type` | The node | Its fields |
 |---|---|---|
 | `region` | a mesh of one quad | `sequence` |
-| `mesh` | a mesh of triangles | `sequence` |
-| `linkedMesh` | a mesh, for a viewer, whose material gives the texture and colour | `source`: the mesh node it takes its points, uvs, triangles, weights and targets from. `deform`: whether its source's deform keys bend it, default true. `sequence` |
+| `mesh` | a mesh of triangles | `rectangle`, `sequence` |
+| `linkedMesh` | a mesh, for a viewer, whose material gives the texture and colour | `source`: the mesh node it takes its points, uvs, triangles, weights and targets from. `deform`: whether its source's deform keys bend it, default true. When false, the `weights` of its own node do. `rectangle`, `sequence` |
 | `clipping` | no mesh | `vertices`. `end`: the last slot clipped, by index, or -1 for the end of the order, default -1. `outside`: whether the parts outside are kept, default false |
 | `boundingBox` | no mesh | `vertices` |
 | `point` | no mesh, placed by its transform | none |
@@ -227,6 +240,14 @@ type.
 - **`vertices`** is an accessor of `VEC2` floats in the node's xy plane. Optional `joints` and
   `weights` accessors weight them, four to a vertex, as `JOINTS_0` and `WEIGHTS_0` do, with
   `joints` indexing the rig's `joints`.
+- **`inverseBindMatrices`** binds weighted `vertices` in a pose of their own, as a skin's matrices
+  bind a mesh. It is an accessor of `MAT4` floats, one for each of the rig's `joints` in their
+  order. The vertices are then in the space the matrices are measured from, and the node's
+  transform does not move them. Without it they are placed by their node, and bound at the setup
+  pose.
+- **`rectangle`** is the part of its texture a mesh stands for: an object with the `min` and `max`
+  of a rectangle in the texture's uvs. The mesh's uvs lie within it. Without it a mesh stands for
+  the part its uvs span.
 - **`sequence`** holds `frames`, each a `texture` index with the `min` and `max` of its rectangle
   in uvs. `frame` is the frame shown at rest, `mode` how the frames run, and `delay` the seconds
   each is shown. The modes are 0 hold, 1 once, 2 loop, 3 pingpong, 4 once reversed, 5 loop
@@ -258,6 +279,9 @@ A bool is keyed as unsigned bytes and an int as any integer type that is not nor
 model loader. A caller reads a file's rigs by asking for a `kind::Rig`; `load(name)` with no
 kind reads the same file as a `kind::Model`.
 
+It reads them through `interchange_rig`, as
+[the interchange reader](Interchange.md#rigs-in-gltf) does.
+
 ```cpp
 auto loaded = assets()->load<v3d::asset::media::kind::Rig>("figure.glb");
 const auto& figure = loaded.value()->figures()[0];   // .rig, .clips
@@ -270,18 +294,25 @@ const auto& figure = loaded.value()->figures()[0];   // .rig, .clips
   its parent joint's or of the rig's space, and the transform between the two otherwise. Only the
   first form plays the node's keys. The keys of a joint with a node between it and its parent
   are left out, and noted.
-- **Every point is in the rig's space at the setup pose.** A skinned mesh's points are skinned as
-  glTF skins them. Any other point, and a region or a point attachment, is placed in its slot's
-  joint's space by the file, and that space is the joint's as the rig sets it up, shear
-  included. A deform target's offsets turn with their points.
+- **A skinned mesh keeps its skin's binds.** Its points and its deform targets' offsets are as the
+  file has them, and each joint that weights a point has [a bind](Animation.md#cut-out-rigs) from
+  the skin's inverse bind matrix. The points stand at the setup pose where glTF skins them, whatever
+  pose they were bound in. A joint's shear and what it inherits are not in its node, so its bind
+  takes up the difference they make at the setup pose. The same holds for `vertices` with
+  `inverseBindMatrices`.
+- **Any other point is in the rig's space at the setup pose.** One with no weights, and a region or
+  a point attachment, is placed in its slot's joint's space by the file, and that space is the
+  joint's as the rig sets it up, shear included. A deform target's offsets turn with their points.
 - **A region's image is the rectangle its quad's uvs span.** The quad's least x and greatest y
   show the image's top left, as a texture's rows run down, and a region whose uvs run another way
-  is refused. A mesh's image is the rectangle its uvs span, and each point's uvs run from 0 to 1
-  across it, so a linked mesh shows its own rectangle through its own mesh's uvs. A sequence's
-  frames give its images instead.
+  is refused. A mesh's image is its `rectangle`, or else the one its uvs span. Each point's uvs run
+  from 0 to 1 across it, so a linked mesh shows its own rectangle through its own mesh's uvs. A
+  sequence's frames give its images instead.
+- **A mesh's deform targets are named by its `extras.targetNames`.** One the file does not name has
+  an empty name. A name that is taken is numbered, as `wave_1`.
 - **A texture is named by its uri**, for a texture in another file, **or else by its image's
-  name**, or "image N" for the file's image N when it has none. The pixels of a texture stored in
-  the file arrive decoded on `kind::Rig::texture(name)`.
+  name**. An image with no name, or with one another image has, is "image N" for the file's image
+  N. The pixels of a texture stored in the file arrive decoded on `kind::Rig::texture(name)`.
 - **Each animation that keys a rig is one clip of it**, under the animation's name. A joint's
   rotation keys become angles about z. Each is turned the short way from the one before, and the
   first from the setup angle. A turn past half a circle so runs on, from 180° to 250° rather
@@ -308,8 +339,12 @@ A file is refused with the reason, and loads as nothing, when:
   polygon ends at a slot the rig lacks
 - a region is not one quad of one primitive, or a mesh is not one primitive of triangles with
   positions and uvs
+- a mesh's `rectangle` is not an object with a `min` and a `max`, is empty, or does not hold all of
+  the mesh's uvs
 - a mesh's triangles, weights or targets do not match its points, or it is weighted to a node
   that is not a joint. A count that does not match is found by the file's own check first.
+- `inverseBindMatrices` are given with no weights, or do not give a matrix to each of the rig's
+  joints
 - a linked mesh's source is not one of the rig's meshes
 - a sequence shows a texture the file lacks, or at rest a frame it lacks
 - a key names a slot or a node the file lacks, or keys `V3D_rig` on a node that is not a joint
@@ -331,8 +366,8 @@ then turns each joint a quarter about z so that x runs along the bone, keeping e
 and inverse bind matrix where it was. It writes the rest visibility, the extension, the nodes of
 the attachments that have no Blender object, and the pointer keys. It writes each marker on
 Blender's timeline as a key of the event the marker is named for, at the marker's frame. A marker
-holds a name and a frame alone, so the values a key overrides are written by the script. The editor
-is to write rigs in the same form.
+holds a name and a frame alone, so the values a key overrides are written by the script.
+[The interchange writer](Interchange.md#rigs-written-as-gltf) writes rigs in the same form.
 
 ## Events in glTF
 

@@ -65,7 +65,7 @@ std::uint32_t Profiles::load(const std::string & path, float angleScale, bool no
             blocks_.emplace(read.vertical, static_cast<std::uint32_t>(photometry_.size()) - read.vertical);
         }
         if (read.verticalCount == 0U && logger_) {
-            logger_->get()->warn("the IES file {} cannot be read, since {}, so its light is not shaped by it", path, why);
+            logger_->get()->warn("could not read IES file {}: {}. The light will ignore it.", path, why);
         }
         found = byPath_.emplace(path, read).first;
     }

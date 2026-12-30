@@ -41,20 +41,35 @@ namespace v3d::interchange::gltf {
  * every node that holds that camera or light. A number of a property that no pointer keys keeps
  * its value at rest.
  *
+ * A mesh's morph targets are its targets, named by the targetNames of its extras. A node's weights
+ * are its own, or else its mesh's. A channel that keys them, or a pointer to all of a node's
+ * weights, is read as keys of the node's weights.
+ *
+ * A skin that a node wears is one of the scene's, with every set of JOINTS_n and WEIGHTS_n its mesh
+ * has. A skin without inverse bind matrices binds each joint by the identity. Every skin is linear.
+ *
+ * Each rig of the file's V3D_rig is a figure of the scene, read as a game's loader reads it. Its
+ * joints are nodes. Its attachments are neither nodes nor meshes, and a material only they wear is
+ * not read. The keys of its parts are in its clips and are no channels. Its images are named as a
+ * material's are. A rig with a joint outside the scene that is read is left out with a note, and
+ * its nodes, its materials and its keys are read as any other is.
+ *
  * Every material is read, and each is OpenPBR Surface, translated as moya translates glTF's own
  * surface to render it. The mesh has a slot for each material its primitives name, and a face is
  * in the slot of its primitive. An image the file holds within itself is one of the scene's, and
  * any other is named where it is. A surface that transmits with no thickness is thin walled.
  *
- * Left out, each with a note: primitives of points or lines, skins and morph targets, and a
- * pointer to anything else. A second channel for a part of a node that an earlier channel already
- * keys is left out too. A material leaves out what OpenPBR has no counterpart of,
- * such as an occlusion, and every extension Khronos has not ratified or cgltf does not read.
+ * Left out, each with a note: primitives of points or lines, a skin that does not fit its mesh or
+ * names a node outside the scene, and a pointer to anything else. A second channel for a part of a
+ * node that an earlier channel already keys is left out too. A material leaves out what OpenPBR has
+ * no counterpart of, such as an occlusion, and every extension Khronos has not ratified or
+ * cgltf does not read.
  *
  * @param path the file to read
  * @param materialx the directory of MaterialX's standard libraries, which a file with materials is
  *        read against. Without them each material is read with no surface, with a note
- * @return the scene, or why the file cannot be read, parsed or validated
+ * @return the scene, or why the file cannot be read, parsed or validated, or which of its rigs is
+ *         broken
  **/
 [[nodiscard]] Read read(const std::string& path, const boost::filesystem::path& materialx);
 
@@ -72,6 +87,17 @@ namespace v3d::interchange::gltf {
  * is given each face's own. Each UV set is a TEXCOORD_n, with v turned to run down from the top
  * left. Each colour is a COLOR_n. Each other attribute is written as floats, under its name with
  * an underscore before it.
+ *
+ * A mesh's targets are morph targets of the points, and of the normals where they turn them, with
+ * their names in the targetNames of its extras. Each node that holds the mesh has its own weights,
+ * and its keyed ones are a weights channel. A mesh without normals is given targets that turn each
+ * face's normal to that of the face they make. Points a target parts are kept apart.
+ *
+ * A skin is written with the four largest influences of each point, whose weights sum to one, and a
+ * note says how many points had more. The writer adds what glTF needs and a scene does not. A node
+ * at the top holds a skinned mesh whose own node is placed. A node stands above joints with no
+ * ancestor in common. A joint moves the points that follow none. Each is marked in extras, and
+ * read() leaves it out.
  *
  * A light's intensity is multiplied by 683 lumens per watt. Each channel is written with its
  * keys and its interpolation. One that keys a camera's lens or a light's emission is written
@@ -98,9 +124,14 @@ namespace v3d::interchange::gltf {
  * coat's colour or a displacement. The colour of a subsurface that is not thin walled is written as
  * the base's, with a note.
  *
- * Left out, each with a note: creases, curves, a mesh with no face to write, and keys on a camera
- * or light the node does not have. A node that is seen and not rendered is written as rendered,
- * with a note.
+ * Each cut-out figure is a rig of V3D_rig, with a node for each attachment and an animation for
+ * each clip. A tool without the extension shows it at rest and plays its joints. What of it a file
+ * cannot hold has a note.
+ *
+ * Left out, each with a note: creases, curves, a mesh with no face to write, a mesh's keyed
+ * points, and keys on a camera, a light or targets the node does not have. A skin that does not fit
+ * its node's mesh, or that no node wears, is left out too. A node that is seen and not rendered is
+ * written as rendered, with a note.
  *
  * @param scene the scene to write
  * @param path the file to write, whose extension is .glb or .gltf

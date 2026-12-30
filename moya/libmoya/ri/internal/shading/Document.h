@@ -16,11 +16,15 @@
 
 namespace v3d::moya::ri::internal::shading {
 
-/** A material's terminal nodes: its surface, displacement and volume, each if it has one. **/
+/**
+ * A material's terminal nodes: its surface, displacement and volume, each if it has one. blend is
+ * whether its document marks it as one that passes light as a cut-out does.
+ **/
 struct Terminals {
     std::optional<scene::Handle> surface;
     std::optional<scene::Handle> displacement;
     std::optional<scene::Handle> volume;
+    bool blend { false };
 };
 
 /**
@@ -35,6 +39,9 @@ struct Terminals {
  * value. A colour keeps the space the document names for it. A filename that is relative is taken
  * from the document's directory. Each connection between two nodes becomes a connection object,
  * naming the output it reads when the input names one.
+ *
+ * A material node whose attribute `moyablend` is `true` asks to be blended, as the scene's material
+ * parameter `blend` does.
  *
  * A material that names neither a surface shader nor a volume shader gives none.
  *

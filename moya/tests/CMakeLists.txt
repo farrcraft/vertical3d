@@ -2,17 +2,28 @@
 # one test. A part that renders scenes through the integrator is labelled renders; the others
 # check one piece of moya at a time. A new case's name starts with its file's prefix, which
 # puts it in that file's part.
+#
+# The committed renders are spectral, so an RGB build has no case that compares with them. A part
+# that matches nothing fails, so that build leaves these two parts out.
+set(reference_parts "")
+if(NOT V3D_MOYA_RGB)
+	set(reference_parts
+		PART references RENDERS CASES moya_paths_references_every_* moya_paths_references_the_*
+		PART changes RENDERS CASES moya_paths_references_a_*)
+endif()
 v3d_test_parts(moya
 	PART scattering CASES moya_bsdf_* moya_burley_* moya_conductor_* moya_dielectric_* moya_flattened_* moya_fuzz_* moya_hair_* moya_layering_*
 		moya_schlick_* moya_thin_* moya_geometric_*
 	PART lights RENDERS CASES moya_lights_*
-	PART paths RENDERS CASES moya_paths_* moya_guiding_* moya_caustics_*
-	PART transport RENDERS CASES moya_lightpaths_* moya_lightsampling_* moya_opacity_* moya_outputs_* moya_lpe_* moya_cryptomatte_*
+	PART paths RENDERS CASES moya_paths_a_* moya_paths_adaptive_* moya_paths_an_* moya_paths_ris_* moya_paths_russian_* moya_paths_the_* moya_paths_two_* moya_guiding_*
+	PART caustics RENDERS CASES moya_caustics_*
+	${reference_parts}
+	PART transport RENDERS CASES moya_lightpaths_* moya_lightsampling_* moya_opacity_* moya_figure_* moya_blend_* moya_lightless_* moya_outputs_* moya_lpe_* moya_cryptomatte_*
 		moya_deep_* moya_denoise_* moya_denoiser_* moya_denoisefeatures_* moya_firsthit_* moya_compositing_*
 	PART volumes RENDERS CASES moya_volume_* moya_media_* moya_subsurface_*
-	PART scene RENDERS CASES moya_scene_* moya_sceneclient_* moya_scenehits_* moya_scenematerials_* moya_session* moya_kept_* moya_assembler_*
+	PART scene RENDERS CASES moya_scene_* moya_sceneclient_* moya_scenehits_* moya_scenematerials_* moya_sceneuniform_* moya_session* moya_kept_* moya_assembler_*
 		moya_events_*
-	PART geometry CASES moya_builder_* moya_traversal_* moya_hit_* moya_hitview_* moya_instances_* moya_motion_* moya_shapes_* moya_curves_*
+	PART geometry CASES moya_builder_* moya_traversal_* moya_parts_* moya_hit_* moya_hitview_* moya_instances_* moya_motion_* moya_shapes_* moya_curves_*
 		moya_subdivision_* moya_displacement_* moya_face_materials_* moya_triangulate_* moya_surfaces_* moya_cone_* moya_cuda_layout_*
 	PART materials RENDERS CASES moya_material_* moya_program_* moya_texture_* moya_normal_* moya_shaders_* moya_oslstate_*
 	PART foundation RENDERS CASES moya_foundation_* moya_output_* moya_spectrum_* moya_rgb_* moya_zsobol_* moya_film_*
@@ -35,6 +46,7 @@ v3d_add_test(moya
 	"renders/paths/CausticsTest.cxx"
 	"accel/BuilderTest.cxx"
 	"kernel/geometry/ConeTest.cxx"
+	"kernel/geometry/FrontTest.cxx"
 	"film/CheckpointTest.cxx"
 	"tools/CommandLineAgreementTest.cxx"
 	"tools/CommandLineRefusalsTest.cxx"
@@ -49,6 +61,7 @@ v3d_add_test(moya
 	"kernel/bsdf/DielectricTest.cxx"
 	"geometry/DisplacementTest.cxx"
 	"geometry/FaceMaterialsTest.cxx"
+	"support/cases/ConstantColours.h" "support/cases/ConstantColours.cxx"
 	"support/cases/FaceMaterials.h" "support/cases/FaceMaterials.cxx"
 	"kernel/bsdf/FlattenedTest.cxx"
 	"kernel/bsdf/FuzzTest.cxx"
@@ -70,6 +83,7 @@ v3d_add_test(moya
 	"renders/transport/DenoiseFeaturesTest.cxx"
 	"scene/EventsTest.cxx"
 	"renders/transport/FirstHitTest.cxx"
+	"renders/transport/LightlessTest.cxx"
 	"film/FilmTest.cxx"
 	"kernel/geometry/HitTest.cxx"
 	"view/HitViewTest.cxx"
@@ -92,7 +106,11 @@ v3d_add_test(moya
 	"renders/volumes/MediaTest.cxx"
 	"accel/MotionTest.cxx"
 	"kernel/surface/NormalMapTest.cxx"
+	"renders/transport/BlendTest.cxx"
+	"renders/transport/FigureTest.cxx"
 	"renders/transport/OpacityTest.cxx"
+	"support/Blended.h"
+	"support/Figures.h"
 	"kernel/osl/OslStateTest.cxx"
 	"material/OslNodeTest.cxx"
 	"renders/transport/OutputsTest.cxx"
@@ -100,6 +118,7 @@ v3d_add_test(moya
 	"renders/paths/PathsTest.cxx"
 	"material/ProgramTest.cxx"
 	"geometry/TriangulateTest.cxx"
+	"geometry/FiguresTest.cxx"
 	"geometry/TraversalTest.cxx"
 	"kernel/spectrum/RgbTest.cxx"
 	"kernel/bsdf/SchlickTest.cxx"
@@ -108,6 +127,7 @@ v3d_add_test(moya
 	"support/cases/Denoising.h" "support/cases/Denoising.cxx"
 	"support/References.h" "support/References.cxx"
 	"support/Runs.h" "support/Runs.cxx"
+	"support/Traced.h"
 	"support/cases/SessionEdits.h" "support/cases/SessionEdits.cxx"
 	"support/cases/Sessions.h" "support/cases/Sessions.cxx"
 	"scene/SceneBuildersTest.cxx"
@@ -118,6 +138,7 @@ v3d_add_test(moya
 	"scene/SceneMaterialsTest.cxx"
 	"scene/SceneShadingTest.cxx"
 	"scene/SceneTest.cxx"
+	"scene/SceneUniformTest.cxx"
 	"scene/SceneWorldTest.cxx"
 	"geometry/ShapesTest.cxx"
 	"kernel/spectrum/SpectrumTest.cxx"
@@ -207,12 +228,14 @@ if(V3D_MOYA_HIP)
 		"support/gpu/GpuTracing.h" "support/gpu/GpuTracing.cxx"
 		"support/gpu/programs/Launches.h"
 		"support/gpu/programs/Lookups.h"
+		"support/Figures.h"
 		"support/Tracing.h"
 		"support/gpu/programs/Values.h"
 		"support/Benched.h" "support/Benched.cxx"
 		"support/cases/Denoising.h" "support/cases/Denoising.cxx"
 		"support/cases/SessionEdits.h" "support/cases/SessionEdits.cxx"
 		"support/cases/Sessions.h" "support/cases/Sessions.cxx"
+		"support/cases/ConstantColours.h" "support/cases/ConstantColours.cxx"
 		"support/cases/FaceMaterials.h" "support/cases/FaceMaterials.cxx"
 		"hip/denoise/DenoiserTest.cxx"
 		"hip/DeviceTest.cxx"
@@ -288,10 +311,12 @@ if(V3D_MOYA_CUDA)
 		"support/gpu/GpuTracing.h" "support/gpu/GpuTracing.cxx"
 		"support/gpu/programs/Launches.h"
 		"support/gpu/programs/Lookups.h"
+		"support/Figures.h"
 		"support/Tracing.h"
 		"support/gpu/programs/Values.h"
 		"support/cases/SessionEdits.h" "support/cases/SessionEdits.cxx"
 		"support/cases/Sessions.h" "support/cases/Sessions.cxx"
+		"support/cases/ConstantColours.h" "support/cases/ConstantColours.cxx"
 		"support/cases/FaceMaterials.h" "support/cases/FaceMaterials.cxx"
 		"cuda/CallablesTest.cxx"
 		"cuda/DeviceTest.cxx"

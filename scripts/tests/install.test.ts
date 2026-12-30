@@ -147,7 +147,7 @@ test('install reports a render without the back end whose reason is another', ()
 test('install accepts a render on a GPU that denoises on the CPU', () => {
     const log =
         '[info] rendering on HIP on AMD Radeon RX 6600, gfx1032, amdhip64_6.dll 6.2.41512\n' +
-        '[warning] OIDN cannot denoise on HIP on AMD Radeon RX 6600: OIDN needs HIP 7, so it denoises copies of its pictures on the CPU\n' +
+        '[warning] OIDN cannot denoise on HIP on AMD Radeon RX 6600: OIDN needs HIP 7. Denoising on the CPU instead.\n' +
         RENDERED;
     assert.deepEqual(checkLog(log, true), []);
 });
@@ -160,8 +160,8 @@ test('install reports a log that names no GPU and no reason, and one that names 
 test('install reports a picture the denoiser left noisy', () => {
     const log =
         unopened(`no HIP runtime renders: ${NO_RUNTIME}`) +
-        '[error] OIDN could not denoise its guides: unsupported device type: CPU, so it is written noisy\r\n';
+        '[error] OIDN could not denoise its guides: unsupported device type: CPU. Writing it without denoising.\r\n';
     assert.deepEqual(checkLog(log, true).map(formatFinding), [
-        'moya.exe: no-denoise: OIDN could not denoise its guides: unsupported device type: CPU, so it is written noisy',
+        'moya.exe: no-denoise: OIDN could not denoise its guides: unsupported device type: CPU. Writing it without denoising.',
     ]);
 });

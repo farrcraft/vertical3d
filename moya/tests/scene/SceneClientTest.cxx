@@ -6,6 +6,7 @@
 #include <api/colour/Config.h>
 #include <api/log/Logger.h>
 #include <api/rib/Reader.h>
+#include <api/type/Failure.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/film/Compare.h>
 #include <moya/libmoya/film/Estimate.h>
@@ -22,15 +23,21 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
+#include <fstream>
+#include <ios>
 #include <sstream>
 #include <string>
 #include <vector>
 
+#include <boost/filesystem.hpp>
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 #include <boost/test/unit_test.hpp>
 
+#include <glm/ext/matrix_transform.hpp>
 #include <glm/mat4x4.hpp>
+#include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
 namespace {
@@ -54,13 +61,17 @@ class Read final {
         v3d::rib::Reader reader(logger_);
         std::istringstream stream(source);
         BOOST_REQUIRE(reader.read(stream, &client).has_value());
-        warned_ = heard.said("changes nothing") || heard.said("not in order");
+        warned_ = heard.said("changes nothing") || heard.said("out of order");
         projections_ = heard.times("Projection \"");
+        profiled_ = heard.said("\"profile\"");
     }
 
     const scene::Scene & scene() const { return scene_; }
     const std::vector<std::int32_t> & frames() const { return frames_; }
     bool warned() const { return warned_; }
+
+    /** Whether the read logged a curves' profile. **/
+    bool profiled() const { return profiled_; }
 
     /** How many lines the read logged about a projection. **/
     std::size_t projections() const { return projections_; }
@@ -74,6 +85,7 @@ class Read final {
     boost::shared_ptr<v3d::log::Logger> logger_;
     std::vector<std::int32_t> frames_;
     bool warned_ { false };
+    bool profiled_ { false };
     std::size_t projections_ { 0 };
 };
 
@@ -411,6 +423,58 @@ BOOST_AUTO_TEST_CASE(moya_sceneclient_the_shader_search_path_is_the_options_test
     BOOST_TEST(!read.warned());
 }
 
+/**
+ * An archive is found along the archive search path, then beside the file that names it, and an
+ * archive inside one is found beside that one. It takes the transformation where it is read.
+ **/
+BOOST_AUTO_TEST_CASE(moya_sceneclient_an_archive_is_read_where_it_is_named_test) {
+    const boost::filesystem::path directory = boost::filesystem::temp_directory_path() / "v3d_moya_archives";
+    boost::filesystem::create_directories(directory / "props" / "parts");
+    boost::filesystem::create_directories(directory / "library");
+    const auto write = [&directory](const std::string & name, const std::string & source) {
+        std::ofstream stream((directory / name).string(), std::ios::binary);
+        stream << source;
+    };
+    const auto ball = [](const std::string & name, const std::string & radius) {
+        return "Attribute \"identifier\" \"name\" [\"" + name + "\"]\nSphere " + radius + " -1 1 360\n";
+    };
+    write("props/lamp.rib", "ReadArchive \"parts/bulb.rib\"\n");
+    write("props/parts/bulb.rib", ball("bulb", "1"));
+    write("both.rib", ball("beside", "1"));
+    write("library/both.rib", ball("library", "1"));
+    write("props/loop.rib", "ReadArchive \"../props/loop.rib\"\n");
+    write("scene.rib",
+        "Option \"searchpath\" \"archive\" [\"" + (directory / "library").generic_string() + "\"]\n"
+        "Option \"searchpath\" \"archive\" [\"" + (directory / "none").generic_string() + ":&\"]\n"
+        "WorldBegin\nTranslate 1 2 3\nReadArchive \"props/lamp.rib\"\nReadArchive \"both.rib\"\nReadArchive \"absent.rib\"\nWorldEnd\n");
+    write("looped.rib", "WorldBegin\nReadArchive \"props/loop.rib\"\nWorldEnd\n");
+
+    scene::Scene made(scene::kinds());
+    const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
+    const v3d::moya::handling::Heard heard(logger->get());
+    v3d::moya::ri::SceneClient client(made, logger);
+    client.frame([&made]() { made.apply(); });
+    v3d::rib::Reader reader(logger);
+    const std::expected<void, v3d::type::Failure> read = reader.read((directory / "scene.rib").string(), &client);
+    BOOST_TEST_REQUIRE(read.has_value(), (read ? std::string() : read.error().describe()));
+    BOOST_TEST(made.objects("sphere").size() == 2U);
+    BOOST_TEST_REQUIRE(made.find("instance", "bulb").has_value());
+    BOOST_TEST(made.find("instance", "library").has_value());
+    BOOST_TEST(!made.find("instance", "beside").has_value());
+    const glm::mat4 moved = glm::translate(glm::mat4(1.0F), glm::vec3(1.0F, 2.0F, 3.0F));
+    BOOST_TEST((made.value(*made.find("instance", "bulb"), "transform") == scene::Value::matrix(moved)));
+    BOOST_TEST(heard.times("'absent.rib' was not found") == 1U);
+    BOOST_TEST(!heard.said("changes nothing"));
+
+    // an archive that names itself by a longer path each time is still the same file
+    const std::expected<void, v3d::type::Failure> looped = reader.read((directory / "looped.rib").string(), &client);
+    BOOST_REQUIRE(!looped.has_value());
+    BOOST_TEST(looped.error().reason.contains("is being read already"), looped.error().reason);
+
+    boost::system::error_code ignored;
+    boost::filesystem::remove_all(directory, ignored);
+}
+
 BOOST_AUTO_TEST_CASE(moya_sceneclient_the_trace_depth_sets_the_most_bounces_test) {
     const Read read("Option \"trace\" \"int maxdepth\" [3]\nWorldBegin\nWorldEnd\n");
     BOOST_TEST((read.value("options", "options", "maxDepth") == scene::Value::integer(3)));
@@ -496,6 +560,47 @@ BOOST_AUTO_TEST_CASE(moya_sceneclient_attributes_moya_does_not_read_are_reported
     BOOST_TEST(Read("WorldBegin\nAttribute \"identifier\" \"string shadinggroup\" [\"a\"]\nWorldEnd\n").warned());
 }
 
+/**
+ * A Curves request's profile makes its curves tubes or ribbons, and ribbons when it gives none. It
+ * is no primvar of theirs.
+ **/
+BOOST_AUTO_TEST_CASE(moya_sceneclient_a_curves_request_chooses_its_profile_test) {
+    const std::string curves = "Curves \"linear\" [2 2] \"nonperiodic\" \"P\" [0 0 5 1 0 5 0 1 5 1 1 5] \"constantwidth\" [0.1]";
+    const Read read("WorldBegin\n" + curves + "\n" + curves + " \"constant string profile\" [\"round\"]\n" + curves +
+        " \"constant string profile\" [\"flat\"]\nWorldEnd\n");
+    BOOST_TEST((read.value("curves", "Curves 1", "profile") == scene::Value::string("flat")));
+    BOOST_TEST((read.value("curves", "Curves 2", "profile") == scene::Value::string("round")));
+    BOOST_TEST((read.value("curves", "Curves 3", "profile") == scene::Value::string("flat")));
+    BOOST_TEST(!read.profiled());
+}
+
+/**
+ * A profile that is not one string, round or flat, is logged, and the curves are ribbons.
+ **/
+BOOST_AUTO_TEST_CASE(moya_sceneclient_another_profile_is_reported_test) {
+    const std::string curves = "Curves \"linear\" [2 2] \"nonperiodic\" \"P\" [0 0 5 1 0 5 0 1 5 1 1 5] ";
+    for (const char * const profile : { "\"constant string profile\" [\"square\"]", "\"constant float profile\" [1]",
+             "\"uniform string profile\" [\"round\" \"flat\"]" }) {
+        const Read read("WorldBegin\n" + curves + profile + "\nWorldEnd\n");
+        BOOST_TEST(read.profiled(), profile);
+        BOOST_TEST((read.value("curves", "Curves 1", "profile") == scene::Value::string("flat")), profile);
+    }
+}
+
+/**
+ * Round curves in a motion block stay round, and each later pose moves them.
+ **/
+BOOST_AUTO_TEST_CASE(moya_sceneclient_round_curves_deform_test) {
+    const std::string round = "\"constantwidth\" [0.1] \"constant string profile\" [\"round\"]\n";
+    const Read read("Shutter 0 1\nWorldBegin\nMotionBegin [0 1]\n"
+        "Curves \"linear\" [2] \"nonperiodic\" \"P\" [0 0 5 1 0 5] " + round +
+        "Curves \"linear\" [2] \"nonperiodic\" \"P\" [0 1 5 1 1 5] " + round + "MotionEnd\nWorldEnd\n");
+    const scene::Handle curves = *read.scene().find("curves", "Curves 1");
+    BOOST_TEST((read.scene().value(curves, "profile") == scene::Value::string("round")));
+    BOOST_TEST(read.scene().samples(curves, "P").times.size() == 2U);
+    BOOST_TEST(!read.profiled());
+}
+
 BOOST_AUTO_TEST_CASE(moya_sceneclient_a_displays_parameters_are_reported_test) {
     BOOST_TEST(!Read("Display \"out.exr\" \"openexr\" \"rgba\"\nWorldBegin\nWorldEnd\n").warned());
     BOOST_TEST(Read("Display \"out.exr\" \"openexr\" \"rgba\" \"string compression\" [\"zip\"]\nWorldBegin\nWorldEnd\n").warned());
@@ -530,6 +635,33 @@ BOOST_AUTO_TEST_CASE(moya_sceneclient_an_ambient_light_lights_without_shadows_te
     BOOST_TEST(v3d::moya::film::sigmas(wall, 0.3F) < 3.0F);
     BOOST_TEST(picture.at(30, 2, 0) == 0.0F);
     BOOST_TEST(picture.at(30, 2, 3) == 0.0F);
+}
+
+/**
+ * A card of RI's constant surface over a matte wall it lights, under a colour, with the card's
+ * parameters past its points.
+ **/
+std::string constantCard(const std::string & colour, const std::string & parameters) {
+    return "Format 32 32 1\nPixelSamples 8 8\nProjection \"perspective\" \"fov\" [60]\nTranslate 0 0 3\nWorldBegin\n"
+           "Surface \"matte\"\nColor 0.8 0.8 0.8\nPolygon \"P\" [-4 -4 1  4 -4 1  4 4 1  -4 4 1]\n"
+           "Surface \"constant\"\nColor " + colour + "\nPolygon \"P\" [-1 -1 0  1 -1 0  1 1 0  -1 1 0]" + parameters + "\nWorldEnd\n";
+}
+
+// a constant surface emits the Cs its geometry gives in place of its Color, as RI's does. The
+// picture is that of a card whose Color is the same, both on the card and on the wall it lights
+BOOST_AUTO_TEST_CASE(moya_sceneclient_a_constant_surface_emits_its_geometrys_colour_test) {
+    v3d::moya::device::CpuDevice device;
+    const auto rendered = [&device](const Read & read) { return v3d::moya::integrate::render(device, read.scene(), {}, v3d::colour::Config()).value(); };
+    const v3d::moya::film::Snapshot given = rendered(Read(constantCard("0.9 0.1 0.1", " \"Cs\" [0.2 0.6 0.4  0.2 0.6 0.4  0.2 0.6 0.4  0.2 0.6 0.4]")));
+    const v3d::moya::film::Snapshot coloured = rendered(Read(constantCard("0.2 0.6 0.4", "")));
+    BOOST_TEST(v3d::moya::film::furthest(given, coloured).sigmas < 5.0F);
+    BOOST_TEST(given.at(16, 16, 1) > 2.0F * given.at(16, 16, 0));
+    BOOST_TEST(given.at(1, 16, 1) > 0.0F);
+
+    // black along its left edge and white along its right
+    const v3d::moya::film::Snapshot faded = rendered(Read(constantCard("0.9 0.1 0.1", " \"Cs\" [0 0 0  1 1 1  1 1 1  0 0 0]")));
+    BOOST_TEST(faded.at(21, 16, 0) > 2.0F * faded.at(10, 16, 0));
+    BOOST_TEST(faded.at(21, 16, 1) > 2.0F * faded.at(10, 16, 1));
 }
 
 // RI's background imager and RenderMan's background display filter each set the options'

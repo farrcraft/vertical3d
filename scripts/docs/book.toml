@@ -2,7 +2,7 @@
 # out/docs/. Paths here are relative to this directory.
 
 [book]
-title = "Vertical3D"
+title = "Vertical|3D"
 src = "../../docs"
 language = "en"
 

@@ -129,13 +129,13 @@ the options before the record is drafted. Projects worth reading:
 | [2](#step-2--the-record-the-portability-driver) | The record: the portability driver | `docs/adr` | **0305** | accepted |
 | [3](#step-3--the-record-how-homebrew-installs-it) | The record: how Homebrew installs it | `docs/adr` | **0309** | accepted |
 | [4](#step-4--the-record-macos-in-ci) | The record: macOS in CI | `docs/adr` | **0310** | accepted |
-| [5](#step-5--the-dependencies-on-arm64-osx) | The dependencies on `arm64-osx` | `vcpkg.json`, `ports`, `triplets` | 0304 | in progress |
-| [6](#step-6--the-platform-free-libraries-with-apple-clang) | The platform-free libraries with Apple Clang | `api`, `CMakeLists.txt` | 0310 | in progress |
-| [7](#step-7--moyas-cpu-device-on-arm64) | moya's CPU device on arm64 | `moya/libmoya/device` | — | in progress |
-| [8](#step-8--the-whole-tree-on-macos) | The whole tree on macOS | all of the tree | 0304 | open |
-| [9](#step-9--the-renderer-on-the-portability-driver) | The renderer on the portability driver | `api/render/realtime` | 0305 | open |
-| [10](#step-10--the-macos-job-in-ci) | The macOS job in CI | `.github/workflows` | 0310 | open |
-| [11](#step-11--the-apps-from-a-bundle) | The apps from a bundle | `cmake/v3dInstall.cmake`, `api/engine`, `vertical3d` | 0309 | open |
+| [5](#step-5--the-dependencies-on-arm64-osx) | The dependencies on `arm64-osx` | `vcpkg.json`, `ports`, `triplets` | 0304 | done |
+| [6](#step-6--the-platform-free-libraries-with-apple-clang) | The platform-free libraries with Apple Clang | `api`, `CMakeLists.txt` | 0310 | done |
+| [7](#step-7--moyas-cpu-device-on-arm64) | moya's CPU device on arm64 | `moya/libmoya/device` | — | done |
+| [8](#step-8--the-whole-tree-on-macos) | The whole tree on macOS | all of the tree | 0304 | done |
+| [9](#step-9--the-renderer-on-the-portability-driver) | The renderer on the portability driver | `api/render/realtime` | 0305 | done |
+| [10](#step-10--the-macos-job-in-ci) | The macOS job in CI | `.github/workflows` | 0310 | done |
+| [11](#step-11--the-apps-from-a-bundle) | The apps from a bundle | `cmake/v3dInstall.cmake`, `api/engine`, `vertical3d` | 0309 | done |
 | [12](#step-12--the-macos-release-in-the-workflow) | The macOS release in the workflow | `.github/workflows/release.yml` | 0304 | open |
 | [13](#step-13--signing-ad-hoc) | Signing ad hoc | `.github/workflows`, `Releasing.md` | 0309 | open |
 | [14](#step-14--the-homebrew-package) | The Homebrew package | the tap | 0309 | open |
@@ -162,10 +162,12 @@ decides. Step 14 needs a release with a macOS file attached.
 
 ## How every step is verified
 
-* **On a Mac.** There is no Mac here. A step that changes what builds or runs on macOS is
-  verified by the macOS job of its pull request once step 10 lands. Before then, a workflow the
-  step adds runs it. A step that needs a person at a Mac, such as opening
-  the installed app past Gatekeeper, says so in its state note and names who checked it.
+* **On a Mac.** The owner has one, from 2026-12-23: a MacBook Pro with an M1 Pro, 8 CPU cores,
+  16 GB of memory, 245 GB of free disk and Metal 4, on macOS 26.6.2. That meets step 2's floor
+  of macOS 26. A step builds and runs its work there first. The macOS job of its pull request
+  verifies it once step 10 lands, and before then a workflow the step adds does. A step that
+  needs a person at a Mac, such as running the apps on KosmicKrisp or opening the installed app
+  past Gatekeeper, says so in its state note and names who checked it.
 * **Nothing else breaks.** Each step builds the whole tree on Windows in x64-Debug, and passes
   the Linux jobs and the Flatpak in its pull request.
 * **The gates and the analysers.** A step that changes C++ or TypeScript is clean at every gate
@@ -260,7 +262,7 @@ the state note. If the cold build does not fit in 6 hours, the step records it. 
 builds the packages in a job of their own that hands them on, as ctest's `release-packages` job
 does on Windows.
 
-**State, 2026-12-17.** Written, and not yet run on a Mac.
+**State, 2026-12-23.** Done. Both macOS sets build on the runner.
 
 * **The triplets.** `arm64-osx` and `arm64-osx-release` name the compilers by their versions as
   `x64-linux` does, build static libraries, and set the deployment target to macOS 26.
@@ -279,7 +281,13 @@ does on Windows.
   LLVM's clang++ found no `<cstddef>`. OSL passes `-isysroot` to it only when
   `CMAKE_OSX_SYSROOT` is set, and vcpkg leaves it empty, so OSL's port now sets it to the SDK
   that `xcrun` names on macOS. On the other platforms the port configures as before.
-* **Left.** A run of the OSL set with the port's fix, with its time recorded here.
+* **The OSL set with the fix, 2026-12-18 to 2026-12-23, read from the logs.** With LLVM and the
+  other packages restored from the feed, OSL built in 3 min on 2026-12-18 and the job passed
+  (packages run 50396881835). With the 2 h 16 min before it, a cold OSL set takes about 2 h 20 min,
+  which fits in 6 hours. No single run has built the whole set cold with the fix. Pull request 40
+  rebuilt OpenUSD in 42 min and OIDN in 1.1 min, with the job at 46 min (run 51394393619). Its last
+  run restored all 120 packages, OSL's among them, in under 3 min (run 51459794907).
+* **Left.** Nothing.
 
 ### Step 6 — The platform-free libraries with Apple Clang
 
@@ -288,7 +296,7 @@ with Apple's Clang and libc++. Each fault found is fixed in the library, not by 
 Apple. ADR-0160's oldest Clang is checked against the version Apple's toolchain on the runner
 matches.
 
-**State, 2026-12-18.** Written, and not yet run on a Mac.
+**State, 2026-12-26. Done.** Every suite passes on the runner.
 
 * **The job.** portable.yml's `macos` job runs build.sh's `libraries` stage on `macos-26`,
   with Apple's Clang and libc++, under both sanitizers, from the `arm64-osx` packages that step
@@ -298,9 +306,20 @@ matches.
   comes from `getconf` in place of `nproc`, which macOS lacks.
 * **The oldest Clang.** Xcode 26.4 and later ship Apple Clang 21, which libc++ treats as newer
   than Clang 20, so ADR-0160's floor holds. The job prints the version it builds with.
-* **Checked locally.** Nothing here runs macOS, and no C++ changed.
-* **Left.** A run of the job once the feed holds the `arm64-osx` packages, each fault it finds
-  fixed in the library, and the version it prints and its time recorded here.
+* **Run on pull request 40, 2026-12-23.** The packages came from the feed, and the build took
+  about 10 minutes with Apple Clang 21.0.0 (clang-2100.1.1.101), from Xcode 26.6. 20 suites
+  passed. `material_materialx` hung in both runs whose logs were read, until the job's
+  60-minute limit, with `atos` running beside it. `atos` is what a sanitizer's report is
+  symbolized with, so a report is likely, but none reached the log. build.sh now gives ctest a
+  timeout, so a suite that hangs fails in minutes.
+* **The hang, read on the owner's Mac, 2026-12-23.** AddressSanitizer reported a
+  container-overflow where `readLibraries()` walks a directory: a false report on a vector that
+  Boost.Filesystem's uninstrumented code changes. The suite passes with that check off, and
+  hung after the report with it on, with no `atos` running. build.sh and mac.sh now turn the
+  check off and have a report exit rather than abort.
+* **Passed on pull request 42, 2026-12-26.** All 22 suites pass, in 14 seconds, and the whole job
+  took 11 minutes 25 seconds, with Apple Clang 21.0.0 (clang-2100.1.1.101).
+* **Left.** Nothing.
 
 ### Step 7 — moya's CPU device on arm64
 
@@ -311,7 +330,7 @@ faster. The libraries' extension follows the platform. The step checks the arm64
 the x86 ones with moya's statistical oracle, on GitHub's arm64 Linux runner, which costs a public
 repository nothing.
 
-**State, 2026-12-17.** Written, and not yet run on an arm64 runner.
+**State, 2026-12-25. Done.** Built and tested on the arm64 runner, with the faster box test kept.
 
 * **The instruction sets.** `cpu::Isa` holds each architecture's own sets: SSE4.2, AVX2 and
   AVX-512 on x86-64, and `Neon` alone on arm64. `cpu::kIsas`, `kOldestIsa` and `kNewestIsa`
@@ -334,9 +353,31 @@ repository nothing.
   verify tree is clean.
 * **Run on pull request 39, 2026-12-18.** packages.yml's `linux-arm64` job built moya's
   packages cold in 1 h 25 min.
-* **Left.** A run of portable's `arm64` job from those packages, with its time recorded here and
-  moya's suite passing against the x86-64 references. moya_bench on the arm64 runner, timing this
-  branch against one written with NEON intrinsics, with the faster kept.
+* **Run on pull request 40, 2026-12-23, read from the logs.** portable's `arm64` job passed twice,
+  from the feed's packages, with Clang 20.1.8 and under both sanitizers. All 14 of moya's suites
+  passed, against the references the x86-64 jobs check. The job took 26 min 40 s, of which the
+  suites took 11 min 32 s (portable run 51459794796, and run 51443267238 before it). The packages
+  job took under 4 min with everything restored.
+* **The two box tests, 2026-12-23.** `Boxes.h` has a second arm64 branch, written with NEON
+  intrinsics, which only `MOYA_CPU_NEON_INTRINSICS` builds. moya still ships the branch without
+  intrinsics. `moya_bench_boxes` (`moya/bench/boxes`) times builds of the CPU library against
+  one another over three scenes, and `scripts/portable/boxes.sh` builds both branches and runs
+  it. It stands in for moya_bench, which needs all of libmoya and OpenUSD.
+* **Checked locally.** Under qemu, with Clang 23, the two branches give the same children at equal
+  distances over two million random nodes, with zero and negative-zero directions, origins on
+  planes and empty children. boxes.sh ran whole there on fewer rays, and every library found the
+  same hits. Its rates under qemu mean nothing.
+* **Run on the owner's M1 Pro, 2026-12-24**, with Apple Clang 21.0.0 (clang-2100.4.1.1). The
+  intrinsics run at 1.066 times the rate of the branch without them, over every row, and are faster
+  in all six. The second copy of that branch runs at 1.000 times, and strays by 0.5% at most in one
+  row. Every library finds the same hits. The intrinsics are kept.
+* **The branch kept, 2026-12-25.** `Boxes.h` has one arm64 branch, the one with intrinsics, built by
+  `MOYA_CPU_NEON`. The branch without them, `MOYA_CPU_NEON_INTRINSICS`, `moya/bench/boxes` and
+  `scripts/portable/boxes.sh` are deleted, and Traversal.md states the branch kept.
+* **Checked locally, 2026-12-25.** moya's 14 suites pass on Windows. Both arm64 sources compile with
+  Clang 20 for `aarch64-linux-gnu` at `-Wall -Wextra -Werror`. Under qemu the branch kept gives the
+  same children at equal distances as the one deleted, over two million random nodes. moya's
+  suites pass with this branch on the owner's M1 Pro, in step 8's third run.
 
 ### Step 8 — The whole tree on macOS
 
@@ -345,6 +386,114 @@ assumes Linux is read and made right for macOS. They are in the log's append sin
 engine's application, the editor's render process and controller, and moya's executable. moya's
 device and OSL libraries load through `dlopen` and its search path. The editor finds moya, and
 moya its USD plugins and `moya_osl`.
+
+**State, 2026-12-25. Done.** The whole tree builds on the owner's M1 Pro, and no suite fails there.
+
+* **The executable's directory.** `executableDirectory()` asks macOS through
+  `_NSGetExecutablePath()` and follows a link to the program. moya finds `hdMoya` through it. It
+  found it through OpenUSD's `ArchGetExecutablePath()`, which follows no link on macOS. A new case
+  of moya's `tools` part, built everywhere but on Windows, runs moya through a link.
+* **The render process.** `runProgram()` takes the environment from `_NSGetEnviron()`, since no
+  header of macOS's declares `environ`.
+* **Read, and right as they are.** The log's append sink, since `O_APPEND` holds on macOS too. The
+  engine's application, whose directories SDL gives. The controller's name for moya. The loaders of
+  the CPU's libraries and of `moya_osl`, which already take `.dylib`.
+* **The deployment target.** The root CMakeLists.txt sets `CMAKE_OSX_DEPLOYMENT_TARGET` to 26.0 on
+  a Mac, as the triplets do. libc++'s `from_chars` for floating point, which the tree uses, needs
+  macOS 26.0 by LLVM's own table.
+* **The script.** `whole.sh` runs on a Mac, outside the image. It has been rehearsed under bash
+  3.2 with stand-in tools, through a pass, a missing tool, and a failed configure, build and suite.
+* **Checked against libc++.** Every C++ source of the Windows build but the add-on for Blender
+  passes a syntax check on Linux, by Clang 20 with libc++. vcpkg's headers came from the Windows
+  install, and `int64_t` was made `long long`, as macOS has it. The two macOS branches pass with
+  stand-ins for Apple's headers. Nothing was linked.
+* **The stack of a thread.** macOS gives a new thread 512 KB, where Windows gives 1 MB. On Windows,
+  `moya_hydra` and `vertical3d` pass with that limit set in their executables.
+* **On Windows**, moya's 13 tests, `log`, `engine` and `vertical3d` pass. The verify tree has not
+  analysed the changed sources.
+* **oneTBB is shared on macOS.** Both macOS triplets build the `tbb` port as a shared library, and
+  every other package as before.
+  [Dependencies.md](../contributing/Dependencies.md#onetbb-on-macos) says why. The sources of
+  oneTBB 2023.2, OpenUSD 26.08, OIDN, OpenVDB, vcpkg and CMake bear it out: oneTBB calls a static
+  build unsupported, and its thread limit is held by each copy. About twenty of OpenUSD's
+  libraries link it, not `hdMoya` and moya alone. macOS binds each to the copy its own link found,
+  so some may share one and others not, by the order they were linked in.
+* **What was checked of it.** vcpkg's install plans for both macOS sets are the same as before the
+  change, and the triplets give `tbb` alone a shared build. `usd`, `openvdb` and `oidn` are the only
+  ports in either set that link oneTBB. Each finds it through its CMake package, as in the Windows
+  build, where it is shared too. By the sources, a built program finds it through its run path.
+  Nothing has been built for macOS with it.
+* **Every macOS package is built again**, not only those that use oneTBB, since a triplet's hash is
+  in the ABI of each. By step 5's times that is about 1 h 51 min for the default set and 2 h
+  20 min for OSL's in packages.yml. portable's `macos` job fails until that run has filled the
+  feed, and is then run again.
+* **Run on the owner's M1 Pro, 2026-12-24.** `whole.sh` stopped at its packages. `tbb` was built
+  as a shared library, and then `oidn` failed as it configured, after 6 seconds. Nothing of the
+  tree was built. The error is OIDN's "Need at least version 1.30.0" of ISPC. The port installs
+  1.32.0, so OIDN read no version from `ispc --version`.
+* **The cause, confirmed on the Mac.** The installed `ispc` is killed as it starts, with exit code
+  137, and `codesign` calls its signature invalid. ISPC's release is signed with its maker's
+  certificate. vcpkg adds a run path to every macOS executable a port installs, which breaks that
+  signature, and macOS then kills the program as it starts. ISPC links only the system's libraries,
+  so it needs no run path. A port turns the edit off with `VCPKG_FIXUP_MACHO_RPATH`, as vcpkg's own
+  ports of Node.js and CastXML do. Why the CI runner's copy ran is not known.
+* **The fix, not yet run on a Mac.** `ports/vcpkg-tool-ispc` turns the edit off on macOS and on
+  Linux, so vcpkg changes no file once the port has run, and then runs the `ispc` it installed. In
+  the Linux image the installed compiler is the release's, byte for byte, and compiles a kernel. A
+  stand-in that is killed as it starts fails the port, which names the command. On Windows the
+  changed port installs, OIDN builds with it, and moya's `transport`, `volumes`, `scene`, `tools`
+  and `stages` tests pass.
+* **The logs of a failed package.** `whole.sh` prints them when the configure fails: a log of up to
+  200 lines whole, and the first errors and the last 200 lines of a longer one. It was rehearsed
+  under bash 3.2 with stand-in tools, through a failed package, a failed configure with no package
+  at fault, a failed build and a pass. As the image it was rehearsed through a failed package and
+  a pass.
+* **Second run on the owner's M1 Pro, 2026-12-25, at `42a1fc37c`.** ISPC starts, every package
+  builds, and the whole tree builds and links. Of 59 suites, 52 pass, two fail and five skip.
+  * **OpenEXR stops a USD render.** moya reports "Cannot register image file attribute type "box2f".
+    The type has already been registered". It stops `volumes-glass` and `textured` in
+    `moya_stages`, and the robot's USD render in `vertical3d`. The likely cause, not yet confirmed,
+    is two static copies of OpenEXR in one process, moya's and `hdMoya`'s.
+  * **Two USD pictures differ from their RIB ones** by more than the noise, `materials-surfaces`
+    and `volumes-fire` in `moya_stages`. The cause is not known. It may be the same one.
+  * **The robot's USD export holds -180 where the committed file has 180**, at line 330. The two are
+    the same turn. The rounding on arm64 decides the sign.
+  * **The five suites that need Vulkan skip**: `render_device`, `render_window`, `ui_device`,
+    `ui_window` and `vertical3d_device`. lavapipe's driver file was found. ctest prints no reason
+    for a skip, so why is not known.
+* **One cause explains the first two faults, and it is shown on Linux.** moya and `hdMoya` each
+  hold libmoya, OpenEXR and OpenVDB. macOS binds a strong symbol within its image and a weak one,
+  such as a template's function, to the first image that exports it. `hdMoya` then runs partly in
+  moya's copies. In the Linux image, moya and `hdMoya` were linked with lld to bind the same way,
+  with OpenEXR, MaterialX and OpenVDB built without inlining, as a Debug build is.
+  * `volumes-glass` and `textured` stop with the Mac's own message about "box2f". Each copy of
+    OpenEXR registers its types once, through a weak function that reaches moya's table both
+    times.
+  * `materials-surfaces` differs by 14.7645941 and 45.497818, the Mac's numbers exactly. The log
+    says `blocks.png` cannot be read as a texture, for the same "box2f". Only a run with no made
+    texture in its cache gives a picture. With one, it stops as the other two do.
+  * `volumes-fire` differs by 17.2485371 and 299.331482, where the Mac has 17.2485313 and
+    299.331421. The log says the grid cannot be read, because its "Grid type is not registered".
+  * The two pictures appear only when the module's own templates also bind within it. With those in
+    moya's copy as well, `materials-surfaces` stops and `volumes-fire` passes. Why the Mac bound
+    them so is not known. Its numbers say that it did.
+* **The fix.** `v3d_private_symbols()` makes `hdMoya` export no symbol on Linux and macOS. Linked
+  as above with the fix, moya's suites pass in the image, those four scenes with an empty and a
+  full texture cache. lld's Mach-O linker shows the macOS option takes the weak function out of
+  the module's exports and its weak binding. A new case of `moya_hydra` holds the module to it off
+  Windows. No tolerance changed, and no triplet or package did, so the Mac builds no package
+  again.
+* **What is not shown.** `moya_osl` holds static copies too, on a macOS build with
+  OSL, which no run builds yet.
+* **The robot's sign.** The USD writer gives half a turn as 180 in every order, never as -180.
+  `robot.usda` and `blender_robot.usda` are made again. A new case of `interchange_usd` holds it.
+* **The skips.** `whole.sh` prints what each skipped suite wrote, which is the reason it gives. On
+  a Mac it also asks Vulkan's loader for its errors and warnings. It was rehearsed under bash 3.2
+  with stand-in tools, through skipped suites, a failure and a pass.
+* **Third run on the owner's M1 Pro, read 2026-12-25.** The whole tree builds and links. Of 59
+  suites, 54 pass, none fails and five skip. `moya_stages`, `moya_hydra` and `vertical3d` pass, so
+  the fix of `hdMoya` and the robot's sign hold with Apple's linker and dyld.
+* **Left.** Nothing. The five skipped suites belong to step 9.
 
 ### Step 9 — The renderer on the portability driver
 
@@ -355,10 +504,63 @@ step 2's record was wrong. The device tests run on lavapipe in CI, as step 4's r
 match the references the other platforms use. A person on a Mac runs every app on KosmicKrisp,
 and the state note names who checked it.
 
+**State, 2026-12-26. Done.** The device and window suites pass on a Mac, with lavapipe and with
+KosmicKrisp. The owner ran every app on KosmicKrisp, and each looked right.
+
+* **The validation layer.** The layer's manifest names `libVkLayer_khronos_validation.dylib` without
+  a directory, and macOS does not search Homebrew's directories for it. `whole.sh` names the
+  directory in `DYLD_FALLBACK_LIBRARY_PATH`. Without that the layer is not loaded, and the suites
+  that need validation fail.
+* **Run on the owner's M1 Pro, 2026-12-25.** `whole.sh test` without moya's suites: all 46 pass and
+  none skips. `render_device`, `render_window`, `ui_device`, `ui_window` and `vertical3d_device`
+  draw with lavapipe under the validation layer. The run used the programs step 8's third run
+  built.
+* **KosmicKrisp, the same day and programs.** `whole.sh test` again without moya's suites, with
+  `VK_DRIVER_FILES` naming Homebrew's `kosmickrisp_mesa_icd.aarch64.json`: all 46 pass and none
+  skips. The device chooser accepts the driver as it is, and no feature had to become optional.
+* **The apps, run by the owner on the M1 Pro, 2026-12-26.** `scripts/portable/apps.sh` starts each
+  app on KosmicKrisp in turn, asks whether it looked right, and reports its device and what the
+  validation layer said. pong, tetris, voxel, odyssey, diorama and the editor all looked right and
+  exited with 0, on macOS 26.6.2 and Mesa 26.3.3. The validation layer reported nothing.
+* **What the driver lacks.** The editor warns that line and point fill are not supported, since
+  the driver does not offer `fillModeNonSolid`. The renderer already asks for that feature only
+  where it is offered, and the editor draws those faces filled.
+* **The suites on that build.** The owner ran them on the Mac again on 2026-12-26, after the apps
+  were built again, and reports that they pass.
+* **Left.** Nothing.
+
 ### Step 10 — The macOS job in CI
 
 The workflows build and test what step 4's record names, on the events it names. Each job's time
 is recorded in the state note.
+
+**State, 2026-12-27: done.** The fourth run to reach the suites on pull request 42 passed in every
+part.
+
+* **The core check** is portable.yml's `macos` job, from step 6.
+* **The long check** is a new `macos` job in whole.yml, on `macos-26`. long.yml and scheduled.yml
+  call whole.yml already, so it runs with the label, on a push to main and on Monday's schedule. It
+  runs `whole.sh` as on the owner's Mac: the whole tree, and every suite, with lavapipe. Its
+  packages come from the feed. Its limit is 120 minutes.
+* **A skip fails it.** `V3D_WHOLE_SKIPS=0` makes `whole.sh` fail when a suite is skipped, and name
+  it at the end. The Linux jobs do not set it. The Mac's last runs skipped nothing.
+* **Checked locally.** `whole.sh` was rehearsed under bash 3.2 with stand-in tools, through a skip
+  with the variable at 0 and at 1, a pass and a failure. actionlint, zizmor and the review gates
+  pass on the changed files.
+* **The bundles were left to step 11**, which adds their check to whole.yml's `macos` job.
+* **Files.** `whole.yml`, `long.yml`, `portable.yml`, `whole.sh`, CI.md, Build.md and Testing.md.
+* **The first run, on pull request 42, 2026-12-26.** packages.yml filled the feed with `arm64-osx`
+  in 2 hours 12 minutes, and portable.yml's job passed. GitHub had no macOS runner free for
+  whole.yml's job, and cancelled it after 15 minutes, before it started.
+* **The four runs that reached the suites, 2026-12-27.** The build fits in the runner's memory, and
+  the window suites open their windows on its desktop. 80 GB of disk is free at the end.
+  * The first stopped `moya_paths` at its 30-minute limit. moya's CPU libraries are optimised in a
+    Debug build since then, and `moya_paths` is four suites.
+  * The second took 58 minutes. Every suite passed, and `bundles.sh` misread its own log.
+  * The third took 41 minutes. The bundles passed, and `engine` failed in one case, which assumed
+    that a 10 ms wait takes no longer than 33 ms. The case now measures the wait.
+  * The fourth passed in 64 minutes, with every suite and the bundles. 34 of them were the build.
+* **Left**: nothing.
 
 ### Step 11 — The apps from a bundle
 
@@ -368,6 +570,45 @@ and its ICD file inside the bundle. The user's files go where `SDL_GetPrefPath()
 bundle has an `Info.plist` holding the release's version, an icon, and the third-party notices.
 An app also runs from a command linked to it from outside its bundle, as the formula links
 them. The step's test installs the tree and runs every app from it, as the Windows release does.
+
+`Contents/Frameworks` carries oneTBB's two libraries, under the names
+[Dependencies.md](../contributing/Dependencies.md#onetbb-on-macos) gives. Nothing imports the
+allocator, `libtbbmalloc`, so a scan of the apps' imports misses it, and oneTBB runs without it and
+reports nothing. The install rule names it, and the test checks that it is there. An editor's
+bundle holds one copy of each, which moya, `hdMoya` and OpenUSD's libraries all load.
+
+**State, 2026-12-27: done.** `bundles.sh` passes on the owner's M1 Pro, with the driver the bundles
+carry, and in whole.yml's `macos` job.
+
+* **The bundles.** One for each windowed app. The editor's also holds moya, imagetool and
+  `vertical3d-headless`. [Build.md](../contributing/Build.md#on-macos) gives the layout and the
+  rules, and [Dependencies.md](../contributing/Dependencies.md#the-vulkan-driver-on-macos) the
+  driver, which is LunarG's build.
+* **The apps.** The engine finds `Contents/Resources` from the executable's own path, and names
+  the bundle's driver to Vulkan's loader. The editor finds moya through the engine's
+  `programsPath()`, which leads from a bundle's resources to its programs.
+* **The check** is `scripts/portable/bundles.sh`. whole.yml's `macos` job runs it with lavapipe
+  after the suites, and fetches the driver with `driver.sh` before the build.
+* **Checked on Windows.** The generated install rules are the same as before the change. The
+  bundle rules ran in the Linux image on a stand-in project that Clang built for arm64 macOS, and
+  `bundles.sh` under bash 3.2 with stand-in tools, through a pass and through each failure.
+  Only the download of `driver.sh`, its hash and the place of the installer in it were checked.
+* **Files.** `cmake/v3dInstall.cmake`, `v3dInstallBundle.cmake`, `Info.plist.in`,
+  `v3dHelpers.cmake`, the two `CMakeLists.txt` of moya and its OSL library, `api/engine/Bundle.*`
+  and `Application.*`, `Controller.cxx`, `scripts/icns.ts`, `notices.ts`, `precommit.ts`,
+  `driver.sh`, `bundles.sh`, `whole.sh` and `whole.yml`.
+* **Run on the owner's M1 Pro, 2026-12-27.** `bundles.sh` passed the bundles, their signatures,
+  the apps' own driver, moya's two renders, imagetool and the batch. The six windowed apps stopped
+  with "Unable to create vulkan instance - layer not present". The loader listed Homebrew's
+  validation layer and could not load its library, as step 9's note on the layer says.
+* **The fix.** `Instance` makes the instance without the layer when its library cannot be loaded,
+  and logs a warning. `a_validation_layer_that_cannot_be_loaded_is_left_out` in `render_device`
+  covers it. Where the layer cannot be loaded, the suites that require it now fail, where they were
+  skipped. `ui_window` does not require it, and runs. Files:
+  `api/render/realtime/vulkan/device/Instance.*` and `api/render/tests/`.
+* **Run again on the owner's M1 Pro, 2026-12-27.** Everything passed, the six windowed apps among
+  it.
+* **For step 12**: it checks that `oslc` starts from the bundle, since the check's build has no OSL.
 
 ### Step 12 — The macOS release in the workflow
 

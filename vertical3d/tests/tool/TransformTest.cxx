@@ -3,6 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/animation/Curve.h>
 #include <api/brep/BRep.h>
 #include <api/brep/Face.h>
 #include <api/brep/HalfEdge.h>
@@ -23,11 +24,16 @@
 #include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Curve.h>
+#include <vertical3d/src/scene/item/flat/Joint.h>
+#include <vertical3d/src/scene/item/flat/Pose.h>
+#include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
+#include <vertical3d/src/scene/Timeline.h>
 #include <vertical3d/src/selection/SelectMask.h>
 #include <vertical3d/src/tool/Transform.h>
 #include <vertical3d/src/view/ViewPort.h>
+#include <vertical3d/tests/support/Limb.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -40,6 +46,8 @@
 #include <boost/make_shared.hpp>
 
 #include <glm/geometric.hpp>
+#include <glm/gtc/constants.hpp>
+#include <glm/gtc/quaternion.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
@@ -508,6 +516,96 @@ BOOST_AUTO_TEST_CASE(transform_tool_set_rotate_test) {
     BOOST_CHECK_CLOSE(cubes.right->translation().y, -0.5F, 0.5F);
 }
 
+/**
+ * Turning a joint at a turned rest with the z ring swings the joint beneath it round, as one change
+ * that undo takes back.
+ **/
+BOOST_AUTO_TEST_CASE(transform_tool_turns_a_joint_test) {
+    const boost::shared_ptr<v3d::editor::scene::Scene> scene = boost::make_shared<v3d::editor::scene::Scene>();
+    const boost::shared_ptr<v3d::editor::scene::item::Joint> joint = boost::make_shared<v3d::editor::scene::item::Joint>();
+    const boost::shared_ptr<v3d::editor::scene::item::Joint> beneath = boost::make_shared<v3d::editor::scene::item::Joint>();
+    joint->rest({ .position = glm::vec3(0.25F, 0.0F, 0.0F), .rotation = glm::angleAxis(glm::half_pi<float>(), glm::vec3(0.0F, 1.0F, 0.0F)) });
+    beneath->rest({ .position = glm::vec3(0.0F, 0.5F, 0.0F) });
+    scene->add(joint);
+    scene->add(beneath);
+    BOOST_REQUIRE(scene->parent(beneath->id(), joint->id()));
+    joint->selected(true);
+    const auto place = [&scene](const boost::shared_ptr<v3d::editor::scene::item::Joint>& of) {
+        return glm::vec3(scene->evaluate().placed(of->id()).world[3]);
+    };
+    BOOST_CHECK_SMALL(glm::distance(place(beneath), glm::vec3(0.25F, 0.5F, 0.0F)), 0.0001F);
+
+    const boost::shared_ptr<v3d::editor::command::Stack> history = boost::make_shared<v3d::editor::command::Stack>();
+    const boost::shared_ptr<v3d::editor::tool::Transform> transform = tool(scene);
+    transform->commands(history);
+    transform->mode(v3d::editor::tool::Transform::Mode::Rotate);
+    // the ring is ninety pixels round the joint, and the drag is a quarter turn clockwise
+    const glm::vec2 pivot = screen(*transform->view(), place(joint));
+    transform->button(1, true, pivot + glm::vec2(90.0F, 0.0F));
+    transform->motion(pivot + glm::vec2(0.0F, 90.0F));
+    transform->button(1, false, pivot + glm::vec2(0.0F, 90.0F));
+    BOOST_REQUIRE_EQUAL(history->undoDepth(), 1U);
+    BOOST_CHECK_SMALL(glm::distance(place(joint), glm::vec3(0.25F, 0.0F, 0.0F)), 0.001F);
+    BOOST_CHECK_SMALL(glm::distance(place(beneath), glm::vec3(0.75F, 0.0F, 0.0F)), 0.001F);
+
+    history->undo();
+    BOOST_CHECK_SMALL(glm::distance(place(beneath), glm::vec3(0.25F, 0.5F, 0.0F)), 0.0001F);
+}
+
+/**
+ * Turning a 2D joint is one change of its own angle, which auto key keys alone. A number a curve
+ * drives and the drag leaves is not keyed.
+ **/
+BOOST_AUTO_TEST_CASE(transform_tool_turns_a_flat_joint_test) {
+    namespace flat = v3d::editor::scene::item::flat;
+    const boost::shared_ptr<v3d::editor::scene::Scene> scene = boost::make_shared<v3d::editor::scene::Scene>();
+    const boost::shared_ptr<flat::Joint> joint = boost::make_shared<flat::Joint>();
+    const flat::Pose held{ .own = { .rotation = 350.0F, .shear = glm::vec2(0.0F, 5.0F) }, .rest = { .rotation = 10.0F } };
+    joint->pose(held);
+    joint->selected(true);
+    scene->add(joint);
+    v3d::animation::Curve curve;
+    curve.set(1.0F, 0.25F);
+    BOOST_REQUIRE(scene->curve(joint->id(), "translation.x", curve));
+    scene->timeline({ .frame = 12, .autoKey = true });
+
+    const boost::shared_ptr<v3d::editor::command::Stack> history = boost::make_shared<v3d::editor::command::Stack>();
+    const boost::shared_ptr<v3d::editor::tool::Transform> transform = tool(scene);
+    transform->commands(history);
+    transform->mode(v3d::editor::tool::Transform::Mode::Rotate);
+    // the curve puts the joint a quarter unit along, and its ring is ninety pixels round it there
+    const glm::vec2 pivot = screen(*transform->view(), glm::vec3(0.25F, 0.0F, 0.0F));
+
+    // a press and a release with no drag change nothing
+    transform->button(1, true, pivot + glm::vec2(90.0F, 0.0F));
+    transform->button(1, false, pivot + glm::vec2(90.0F, 0.0F));
+    BOOST_CHECK_EQUAL(history->undoDepth(), 0U);
+    BOOST_CHECK(joint->pose() == held);
+
+    // up the screen is counter-clockwise, and the angle goes on past the turn it held
+    transform->button(1, true, pivot + glm::vec2(90.0F, 0.0F));
+    transform->motion(pivot + glm::vec2(64.0F, -64.0F));
+    transform->motion(pivot + glm::vec2(0.0F, -90.0F));
+    transform->button(1, false, pivot + glm::vec2(0.0F, -90.0F));
+    BOOST_REQUIRE_EQUAL(history->undoDepth(), 1U);
+    BOOST_CHECK_CLOSE(joint->pose().own.rotation, 440.0F, 0.01F);
+    BOOST_CHECK(joint->pose().own.scale == held.own.scale);
+    BOOST_CHECK(joint->pose().own.shear == held.own.shear);
+    BOOST_CHECK(joint->pose().rest == held.rest);
+    const v3d::editor::scene::Curves curves = scene->curves(joint->id());
+    BOOST_CHECK_EQUAL(curves.size(), 2U);
+    BOOST_REQUIRE(curves.contains("rotation"));
+    BOOST_CHECK_EQUAL(curves.at("rotation").keys()[0].frame, 12.0F);
+    BOOST_CHECK_CLOSE(curves.at("rotation").keys()[0].value, 440.0F, 0.01F);
+    BOOST_CHECK_EQUAL(curves.at("translation.x").keys().size(), 1U);
+
+    BOOST_CHECK_EQUAL(history->undo()->name(), "rotate");
+    BOOST_CHECK(joint->pose() == held);
+    BOOST_CHECK(!scene->curves(joint->id()).contains("rotation"));
+    history->redo();
+    BOOST_CHECK_CLOSE(joint->pose().own.rotation, 440.0F, 0.01F);
+}
+
 BOOST_AUTO_TEST_CASE(transform_tool_set_scale_test) {
     const TwoCubes cubes;
     cubes.gesture(v3d::editor::tool::Transform::Mode::Scale, glm::vec2(centre.x + 45.0F, centre.y), glm::vec2(centre.x + 135.0F, centre.y));
@@ -653,6 +751,58 @@ BOOST_AUTO_TEST_CASE(transform_tool_curve_handle_test) {
     BOOST_CHECK(curves->curve(0) == before);
     history->redo();
     BOOST_CHECK(curves->curve(0) == after);
+}
+
+/**
+ * With joints moved alone, a drag moves the joint and neither the mesh that follows it nor the
+ * joint beneath it. It is one change, it leaves the joint's own numbers, and it sets no key.
+ **/
+BOOST_AUTO_TEST_CASE(transform_tool_moves_joints_alone_test) {
+    const boost::shared_ptr<v3d::editor::scene::Scene> scene = boost::make_shared<v3d::editor::scene::Scene>();
+    const v3d::editor::test::Limb limb(scene);
+    // the elbow is in the middle of the view
+    limb.spine->translation(-limb.at(*limb.elbow));
+    v3d::editor::scene::Timeline timeline = scene->timeline();
+    timeline.autoKey = true;
+    scene->timeline(timeline);
+    limb.elbow->selected(true);
+    const std::vector<glm::vec3> shown = limb.points();
+    const glm::vec3 wrist = limb.at(*limb.wrist);
+    const v3d::type::Transform own = limb.elbow->placement();
+    const boost::shared_ptr<v3d::editor::command::Stack> history = boost::make_shared<v3d::editor::command::Stack>();
+    const boost::shared_ptr<v3d::editor::tool::Transform> transformTool = tool(scene);
+    transformTool->commands(history);
+    transformTool->mode(v3d::editor::tool::Transform::Mode::Translate);
+    transformTool->alone(true);
+
+    const glm::vec2 handle = centre + glm::vec2(45.0F, 0.0F);
+    transformTool->motion(handle);
+    transformTool->button(1, true, handle);
+    for (const float along : { 30.0F, 70.0F, 100.0F }) {
+        transformTool->motion(handle + glm::vec2(along, 0.0F));
+        BOOST_CHECK_SMALL(v3d::editor::test::apart(limb.points(), shown), 2e-5F);
+    }
+    transformTool->button(1, false, handle + glm::vec2(100.0F, 0.0F));
+    const glm::vec3 there = limb.at(*limb.elbow);
+    BOOST_CHECK_SMALL(glm::distance(there, glm::vec3(0.5F, 0.0F, 0.0F)), 0.01F);
+    BOOST_CHECK_SMALL(glm::distance(limb.at(*limb.wrist), wrist), 1e-5F);
+    BOOST_CHECK(v3d::editor::command::same(limb.elbow->placement(), own));
+    BOOST_CHECK(scene->curves(limb.elbow->id()).empty());
+
+    BOOST_REQUIRE_EQUAL(history->undoDepth(), 1U);
+    history->undo();
+    BOOST_CHECK_SMALL(glm::distance(limb.at(*limb.elbow), glm::vec3(0.0F)), 1e-5F);
+    BOOST_CHECK(limb.points() == shown);
+    history->redo();
+    BOOST_CHECK(limb.at(*limb.elbow) == there);
+
+    // a mesh selected with the joint is moved as it always is, and so is the joint
+    limb.sleeve->selected(true);
+    transformTool->motion(handle);
+    transformTool->button(1, true, screen(*transformTool->view(), transformTool->target().pivot()) + glm::vec2(45.0F, 0.0F));
+    transformTool->motion(screen(*transformTool->view(), transformTool->target().pivot()) + glm::vec2(95.0F, 0.0F));
+    transformTool->button(1, false, handle);
+    BOOST_CHECK(!v3d::editor::command::same(limb.elbow->placement(), own));
 }
 
 };  // namespace

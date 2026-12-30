@@ -23,6 +23,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <fstream>
 #include <map>
 #include <optional>
 #include <sstream>
@@ -257,6 +258,23 @@ std::expected<std::string, v3d::type::Failure> Networks::text() const {
         text->insert(ends + 1U, "\n    <input name=\"" + std::string(VOLUME) + "\" type=\"" + VOLUME + "\" nodename=\"" + network.nodes[*network.volume].name + "\" />");
     }
     return text;
+}
+
+std::expected<void, v3d::type::Failure> Networks::write(const std::string& file) const {
+    if (!faults_.empty()) {
+        return v3d::type::fail(faults_.front());
+    }
+    const std::expected<std::string, v3d::type::Failure> document = text();
+    if (!document) {
+        return std::unexpected(document.error());
+    }
+    std::ofstream stream(file);
+    stream << *document;
+    stream.close();
+    if (!stream) {
+        return v3d::type::fail("could not write " + file);
+    }
+    return {};
 }
 
 };  // namespace v3d::editor::render

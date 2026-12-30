@@ -61,6 +61,7 @@ animation::constraint::Constraint Path::constraintOf(const Rig& rig, const Setti
 }
 
 std::vector<std::uint16_t> Path::movers(const Rig& rig, const Settings& settings) {
+    using Influence = attachment::Vertices::Influence;
     std::set<std::uint16_t> joints;
     for (const Skin& skin : rig.skins) {
         for (const auto& [name, index] : skin.attachments) {
@@ -68,11 +69,16 @@ std::vector<std::uint16_t> Path::movers(const Rig& rig, const Settings& settings
             if (path == nullptr || name.first != settings.slot || settings.slot >= rig.slots.size()) {
                 continue;
             }
-            if (path->vertices.influences.empty()) {
+            const std::vector<std::vector<Influence>>& points = path->vertices.influences;
+            const auto unweighted = [](const std::vector<Influence>& point) {
+                return std::ranges::none_of(point, [](const Influence& influence) { return influence.weight != 0.0F; });
+            };
+            // the slot's joint moves the points that no joint has weight on
+            if (points.empty() || std::ranges::any_of(points, unweighted)) {
                 joints.insert(rig.slots[settings.slot].joint);
             }
-            for (const std::vector<attachment::Vertices::Influence>& influences : path->vertices.influences) {
-                for (const attachment::Vertices::Influence& influence : influences) {
+            for (const std::vector<Influence>& point : points) {
+                for (const Influence& influence : point) {
                     joints.insert(influence.joint);
                 }
             }

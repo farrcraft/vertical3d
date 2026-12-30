@@ -103,16 +103,7 @@ void Slider::solve(const animation::constraint::Values& values, const Subject& s
     const Clip& clip = *settings_.clip;
     const internal::Reach reach{ .weight = values.weight() };
     const internal::Frame frame{ .clip = &clip, .time = time, .reference = settings_.reference, .adds = values.switches[ADD], .reach = reach };
-    Pose below = pose->pose();
-    Pose over = frame.keyed(rig, below);
-    for (std::size_t slot = 0; slot < below.slots.size(); slot++) {
-        // a mesh nothing has bent yet is bent from its own shape
-        if (over.slots[slot].deformed >= 0) {
-            internal::bend(rig, over.slots[slot].deformed, &below.slots[slot]);
-        }
-    }
-    internal::bendAs(below, &over);
-    Pose posed = frame.laid(rig, below, over);
+    Pose posed = frame.laid(rig, pose->pose());
     internal::sampleInherits(clip, time, reach, &posed);
     internal::sampleShown(rig, clip, time, reach, &posed);
     internal::sampleOrder(clip, time, &posed);

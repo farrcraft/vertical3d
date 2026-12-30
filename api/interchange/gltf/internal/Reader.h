@@ -9,6 +9,7 @@
 #include <api/interchange/Imported.h>
 #include <api/interchange/Mesh.h>
 #include <api/interchange/mesh/Attribute.h>
+#include <api/interchange/Node.h>
 #include <api/interchange/Scene.h>
 #include <api/type/Transform.h>
 
@@ -25,9 +26,12 @@
 #include <utility>
 #include <vector>
 
+#include "Figures.h"
 #include "Materials.h"
+#include "SkinReader.h"
 
 #include <boost/filesystem/path.hpp>
+#include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
 // cgltf.h is a C header, and cpplint sorts it with the C system headers rather than with
@@ -42,14 +46,15 @@ namespace v3d::interchange::gltf::internal {
 class Reader final {
  public:
     /**
-     * @param directory the file's directory, which its images' paths are relative to
+     * @param path the file, whose directory its images' paths are relative to
      **/
-    Reader(const cgltf_data& data, boost::filesystem::path directory);
+    Reader(const cgltf_data& data, const std::string& path);
 
     /**
      * @param materialx the directory of MaterialX's standard libraries
+     * @return the scene, or why not: a cut-out figure of the file is broken
      **/
-    Imported read(const boost::filesystem::path& materialx);
+    interchange::Read read(const boost::filesystem::path& materialx);
 
  private:
     /**
@@ -85,6 +90,21 @@ class Reader final {
      **/
     void addTree(const cgltf_node& root);
 
+    /**
+     * Take a node the writer added back out of the scene. One that holds the mesh and the skin of
+     * another gives it both, and one that is only a parent leaves its children where it stood.
+     *
+     * @return whether the node is one of those, and so is not a node of the scene
+     **/
+    bool fold(const cgltf_node& source);
+
+    /**
+     * Give a node of the scene the mesh of one of the file, with its weights and its skin.
+     *
+     * @param index the index the node has in the scene
+     **/
+    void hold(const cgltf_node& source, std::size_t index, Node* node);
+
     std::size_t addNode(const cgltf_node& source, std::optional<std::size_t> parent);
 
     /**
@@ -99,12 +119,13 @@ class Reader final {
      * does not. unread names what the scene holds nothing for, such as TANGENT. slots is the slot
      * of each material the primitives name, by the material's index, and faces how many the mesh
      * has so far. tinted says that a primitive with a material has COLOR_0, and derived that its
-     * tangents are the writer's own.
+     * tangents are the writer's own. bent holds the index of each target that moves normals.
      **/
     struct Tally {
         std::set<std::string> uneven;
         std::set<std::string> unread;
         std::map<std::size_t, std::int32_t> slots;
+        std::set<std::size_t> bent;
         std::size_t faces = 0;
         bool tinted = false;
         bool derived = false;
@@ -113,6 +134,24 @@ class Reader final {
     std::size_t mesh(const cgltf_mesh& source);
 
     void addPrimitive(const cgltf_primitive& primitive, Mesh* mesh, Tally* tally);
+
+    /**
+     * Add the offsets of a primitive's morph targets to its mesh's, which are made before the first
+     * primitive is read. A point a target says nothing of does not move.
+     *
+     * @param count how many points the primitive has
+     **/
+    static void addTargets(const cgltf_primitive& primitive, cgltf_size count, Mesh* mesh, Tally* tally);
+
+    /**
+     * Read an accessor's offsets onto the end of a list, or as many of zero when there is none.
+     **/
+    static void appendOffsets(const cgltf_accessor* accessor, cgltf_size count, std::vector<glm::vec3>* offsets);
+
+    /**
+     * @return a node's weights at rest: its own, or else its mesh's, or none when neither has any
+     **/
+    static std::vector<float> weightsOf(const cgltf_node& source);
 
     /**
      * Put the faces of a primitive in the slot of its material, which is made when the primitive
@@ -158,6 +197,20 @@ class Reader final {
     std::size_t light(const cgltf_light& source);
 
     void addAnimation(const cgltf_animation& animation);
+
+    /**
+     * Read the keyed weights of a node's targets. Those of a node that has some already are left
+     * out, and so are keys with no weight for each target, each with a note.
+     **/
+    void addWeightKeys(const cgltf_animation_sampler& sampler, std::size_t node);
+
+    /**
+     * @return the node whose weights a pointer keys, all of them together, or nothing when it keys
+     *         anything else
+     **/
+    std::optional<std::size_t> weighedBy(std::string_view pointer) const;
+
+    static Channel::Interpolation interpolationOf(const cgltf_animation_sampler& sampler);
 
     /**
      * The keys of width of the numbers of one part of a node, from first, which a channel through
@@ -261,7 +314,10 @@ class Reader final {
     static void readKeys(const cgltf_animation_sampler& sampler, cgltf_size width, Channel* channel);
 
     const cgltf_data& data_;
+    std::string path_;
+    Figures figures_;
     Materials materials_;
+    SkinReader skins_;
     Scene scene_;
     std::vector<std::string> notes_;
     std::unordered_map<const cgltf_node*, std::size_t> nodes_;

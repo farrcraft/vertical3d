@@ -17,6 +17,33 @@ list here is skipped.
   column. The frames before it are already rendered and written. A count above 4294967040, or a
   numeric light handle above two billion, counts as malformed.
 
+## Archives
+
+`ReadArchive "file"` reads another RIB file in place of the request, so one asset can be used by
+many scenes.
+
+```
+AttributeBegin
+Translate 2 0 0
+ReadArchive "props/lamp.rib"
+AttributeEnd
+```
+
+- **The file is read as if its text were in the scene.** It takes the transformation, the attributes
+  and the declarations in force there. What it changes stays changed after it, so put the request
+  between `AttributeBegin` and `AttributeEnd` to keep its changes inside.
+- **A relative name is looked for in each directory on `Option "searchpath" "archive"`**, in order,
+  and then beside the file that names it. The path is written as the shader search path is, as
+  [Materials.md](Materials.md#1-tell-moya-where-the-documents-are) describes. A full path is read as
+  given.
+- **An archive may read other archives.** One that reads itself stops the read with an error.
+- **The files an archive names, such as images, are found as they are for the scene**, not beside
+  the archive.
+- An archive moya cannot find is logged once, and the read goes on. A malformed request inside an
+  archive stops the read, and the message names the archive and the line in it.
+- To place one asset many times in a scene, read it once between `ObjectBegin` and `ObjectEnd`, and
+  place it with `ObjectInstance`. An object holds geometry alone, without the materials.
+
 ## Parameter lists
 
 Many requests end with a parameter list: pairs of a name in quotes and a value in brackets, such
@@ -69,6 +96,7 @@ Options set up the picture and the camera. Put them before `WorldBegin`.
 |---|---|
 | `version 3.03` | Nothing |
 | `Declare "name" "class type"` | Gives a parameter name a type for the rest of the file |
+| `Option "searchpath" "archive" ["dirs"]` | Sets the directories searched for archives. See [Archives](#archives) |
 | `Option "searchpath" "shader" ["dirs"]` | Sets the directories searched for MaterialX documents that define surfaces and displacements, and for OSL shaders. See [Materials.md](Materials.md#1-tell-moya-where-the-documents-are) |
 | `Option "searchpath" "texture" ["dirs"]` | Sets the directories searched for images. See [Textures.md](Textures.md#where-moya-looks-for-the-image) |
 | `Option "limits" "texturememory" [kilobytes]` | The most memory the texture tiles of a render take. Default 1 GiB |
@@ -168,6 +196,9 @@ Attributes belong to the objects that follow, until a block ends or the attribut
 | `Attribute "light" "integer nsamples" [n]` | Nothing |
 | `Attribute "shade" "int intersectpriority" [n]` | Which object's material fills the space where closed objects overlap, such as a liquid pushed into its glass. The higher wins. Default 0 |
 | `Attribute "moya" "int caster" [1]` | Marks the objects that follow as caustic casters, such as a glass or a pool's water, so that `Option "moya" "int mnee" [1]` finds the caustics they cast. Default 0 |
+| `Attribute "moya" "int lightless" [1]` | Makes the objects that follow show the light they emit without lighting the scene. Default 0. See [Materials.md](Materials.md#a-surface-that-shows-its-own-colours) |
+| `Attribute "moya" "int figure" [1] "int order" [3]` | Makes the objects that follow a layer of figure 1, whose layers lie in one plane. The highest `order` is in front. Default 0, no figure. See [Materials.md](Materials.md#layers-that-lie-in-one-plane) |
+| `Attribute "moya" "int blend" [1]` | Makes the material a blend mode: what its thin surface lets through passes straight on, tinted. Default 0. See [Materials.md](Materials.md#a-surface-that-glows-or-tints) |
 | `Attribute "moya" "string materialName" ["name"]` | Names the material in force, so that `"materials"` can list it. See [Materials.md](Materials.md#materials-for-the-faces-of-a-mesh) |
 | `Attribute "moya" "string[n] materials" ["name" ...]` | The materials of the objects that follow, by the `"slot"` of each face, in place of the material in force. An empty list, `[]`, ends it |
 
@@ -208,7 +239,7 @@ Attributes belong to the objects that follow, until a block ends or the attribut
 | `Sphere radius zmin zmax thetamax` | A sphere cut to the heights zmin to zmax and swept through thetamax degrees |
 | `Cone`, `Cylinder`, `Hyperboloid`, `Paraboloid`, `Disk`, `Torus` | RI's other quadrics, as RI defines each |
 | `Points params` | A small sphere at each point of `"P"`, as wide as `"width"` or `"constantwidth"` gives, or 1 |
-| `Curves "type" [counts] "wrap" params` | Ribbons along lines or cubic curves. See [Curves.md](Curves.md) |
+| `Curves "type" [counts] "wrap" params` | Ribbons along lines or cubic curves, or tubes with `"constant string profile" ["round"]`. See [Curves.md](Curves.md) |
 | `Volume "blobbydso:impl_openvdb" [bound] [0 0 0] params` | Smoke, a cloud or fire from an OpenVDB file. `"constant string[2] blobbydso:stringargs" ["file.vdb" "density"]` names the file and its density grid, and each `"varying float name" []` another grid the material reads by its name. With no volume's `Bxdf`, the density grid scatters light |
 | `ObjectBegin handle`, `ObjectEnd` | Keeps the geometry between them as an object, in its own space, and draws none of it there |
 | `ObjectInstance handle` | Places the object at the current transformation, with the current material |
@@ -216,8 +247,8 @@ Attributes belong to the objects that follow, until a block ends or the attribut
 - **`"P"`** holds three numbers for each vertex. A polygon's number of vertices is the length of
   `"P"` divided by three. `"Pw"` gives four numbers for each vertex, and is used when there is no
   `"P"`.
-- **`"Cs"`** gives a colour at each vertex, blended across the polygon. RI's surfaces other than
-  `constant` read it. Without it, the polygon takes the current `Color`.
+- **`"Cs"`** gives a colour at each vertex, blended across the polygon. RI's surfaces read it.
+  Without it, the polygon takes the current `Color`.
 - **`"N"`** gives a shading normal at each vertex, blended across the polygon, which makes a
   faceted surface look smooth. Without it, the normal is the polygon's own.
 - **`"st"`** gives two texture coordinates at each vertex. See
@@ -238,6 +269,6 @@ Attributes belong to the objects that follow, until a block ends or the attribut
 
 ## What moya does not read
 
-Requests such as `Orientation`, `ReadArchive`, `Patch`, `NuPatch`, `Interior`, `Exterior` and
+Requests such as `Orientation`, `ArchiveBegin`, `Patch`, `NuPatch`, `Interior`, `Exterior` and
 `Atmosphere` are skipped with a warning, as is every request this page does not list. A medium
 is a volume's `Bxdf` on the closed object it fills.

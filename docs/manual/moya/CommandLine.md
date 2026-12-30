@@ -174,6 +174,9 @@ its settings prim, its geometry, its materials and its lights.
   invisible, or of a purpose the settings prim's `includedPurposes` leaves out, is not rendered.
   With no settings prim, `default` and `render` meshes are. The same holds for every other
   geometry prim.
+- **A mesh beneath a `SkelRoot` is bent by its skeleton and its blend shapes**, as UsdSkel says,
+  with any number of joints to a point. Curves and points are bent too. The skeleton itself is not
+  drawn. The normals a mesh holds turn with its joints.
 - **Basis curves are tubes, or ribbons when they have normals**, as USD images them, with
   `widths` as their diameters. Pinned curves pass through their end points. Points are spheres
   of their `widths`.
@@ -189,6 +192,8 @@ its settings prim, its geometry, its materials and its lights.
   prim's `materialBindingPurposes` names others. Geometry bound to none shades as a grey diffuse
   surface, or in its `displayColor`. A material bound to a `GeomSubset` of a mesh's faces shades
   those faces, and the rest take the mesh's.
+- **A material may be referenced from a MaterialX document**, a `.mtlx` file, as
+  [Usd.md](Usd.md#a-material-from-a-materialx-document) shows.
 - **A shader whose `info:id` names an RI surface shades as that surface**, such as
   `ND_ri_plastic_surfaceshader`. A surface of your own, written as
   [Materials.md](Materials.md) says, is read from its document on the settings prim's
@@ -214,14 +219,19 @@ its settings prim, its geometry, its materials and its lights.
   term for, such as `int inputs:moya:camera = 0`, which hides a dome from the camera, as RI's
   ambient light is hidden. One that names no such parameter changes nothing, and the log says so.
 - **A geometry prim's constant primvars in the `moya:` namespace set moya's parameters** that
-  UsdGeom has no term for. `int primvars:moya:priority = 1` gives a liquid priority over the
-  glass that holds it. `int primvars:moya:caster = 1` marks a glass whose caustics
-  `int moya:mnee = 1` on the settings prim finds. `string primvars:moya:profile = "flat"`
-  makes curves ribbons that face the camera, as RIB's are, where USD's curves without normals
-  are tubes. A primvar sets its
+  UsdGeom has no term for. `int primvars:moya:priority = 1` gives a liquid priority over the glass
+  that holds it. `int primvars:moya:caster = 1` marks a glass whose caustics `int moya:mnee = 1` on
+  the settings prim finds. `string primvars:moya:profile = "flat"` makes curves ribbons that face
+  the camera, as RIB's are unless they ask to be round, where USD's curves without normals are
+  tubes. `int primvars:moya:lightless = 1` shows what a prim emits without lighting the scene, as
+  [Materials.md](Materials.md#a-surface-that-shows-its-own-colours) describes.
+  `int primvars:moya:figure = 1` and `int primvars:moya:order = 3` make a prim a layer of a figure,
+  as [Materials.md](Materials.md#layers-that-lie-in-one-plane) describes. A primvar sets its
   instance's parameter when an instance has one, such as `camera`, `shadow` or `indirect`, and
-  otherwise its geometry's. One that names no such parameter, or one the prim's transform,
-  material or shape gives, changes nothing, and the log says so.
+  otherwise its geometry's. One that names no such parameter, or one the prim's transform, material
+  or shape gives, changes nothing, and the log says so.
+- **A surface shader's `bool inputs:moya:blend = 1`** makes its material a blend mode, as
+  [Materials.md](Materials.md#a-surface-that-glows-or-tints) describes.
 - **A volume reads its OpenVDB fields**, each `field:` relationship naming an `OpenVDBAsset` by
   the name its material reads it by, such as `field:density`. The asset's `filePath` is found as
   USD resolves it, and its `fieldName` is the grid's name in that file. The volume's medium is
@@ -237,7 +247,8 @@ its settings prim, its geometry, its materials and its lights.
 - **More than one frame** writes the `--output` file, or the file a settings prim with no product
   writes, once for each frame, with the frame's number before its extension. A whole frame has
   four digits: `--frame 1 --frame-count 3` writes `shot.0001.exr`, `shot.0002.exr` and
-  `shot.0003.exr`. A product's own file takes no number, and each frame writes over it.
+  `shot.0003.exr`. A product's own file takes no number. Give its `productName` a time sample for
+  each frame to write a file for each, or else each frame writes over the one before.
 
 ## The log
 

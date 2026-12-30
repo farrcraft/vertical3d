@@ -86,3 +86,11 @@ test('outside leaves the links in code spans and fenced blocks as they are', () 
     assert.equal(rewrite('README.md', content, SITE, broken), content);
     assert.deepEqual(broken, []);
 });
+
+test('outside rewrites the target of a reference definition and of a link with a title', () => {
+    const broken: Broken[] = [];
+    const content = '[a][x] [b](../CONTRIBUTING.md "B")\n\n[x]: ../CONTRIBUTING.md\n';
+    const url = `${REPO}/blob/main/CONTRIBUTING.md`;
+    assert.equal(rewrite('README.md', content, SITE, broken), `[a][x] [b](${url} "B")\n\n[x]: ${url}\n`);
+    assert.deepEqual(broken, []);
+});

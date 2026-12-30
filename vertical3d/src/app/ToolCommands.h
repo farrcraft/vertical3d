@@ -40,11 +40,6 @@ class ToolCommands final {
 
  private:
     /**
-     * Choose the transform tool's mode.
-     **/
-    void transformMode(tool::Transform::Mode mode) const;
-
-    /**
      * Hold or release a camera move for as long as its modifier is down.
      **/
     void cameraMode(tool::CameraControl::CameraMode move, bool pressed) const;

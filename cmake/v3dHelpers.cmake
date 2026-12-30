@@ -92,6 +92,34 @@ function(v3d_position_independent target)
 	endforeach()
 endfunction()
 
+# Export no symbol from a module that a program loads by its path and finds no symbol of, as Plug
+# loads hdMoya. The module's own functions, and those of the static libraries linked into it, stay
+# private to it.
+#
+# A process may hold a static library twice, once in the program and once in a module it loads, as
+# moya and hdMoya both hold OpenEXR and OpenVDB. macOS binds an ordinary function to the image that
+# calls it, but binds a template's or an inline function to the first image that exports one. A
+# module's copy of a library then runs partly in the program's copy: it fills the program's
+# registry of types and looks in its own, which is empty. A module that exports nothing runs its
+# own copy throughout.
+#
+# Values still cross between the module and the libraries it shares with the program, such as
+# OpenUSD's. Both platforms compare the types of such values by name, so no type information has to
+# be exported.
+#
+# Windows exports nothing that is not marked, so it needs nothing.
+#
+# @param target the module
+function(v3d_private_symbols target)
+	if(APPLE)
+		target_link_options(${target} PRIVATE "LINKER:-exported_symbols_list,/dev/null")
+	elseif(NOT WIN32)
+		set(exports "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/NoExports.map")
+		target_link_options(${target} PRIVATE "LINKER:--version-script,${exports}")
+		set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${exports}")
+	endif()
+endfunction()
+
 # Fail the configure when a target links any of the libraries named, directly or through another.
 # Call it once the target's libraries are linked.
 #
@@ -240,16 +268,22 @@ endfunction()
 
 # An app's own assets are committed under <app>/data, and are copied into data/<executable>/
 # beside the executable. The engine reads that directory first and the shared data/ after it,
-# which is the layout an install has too, so the same directory is installed there.
+# which is the layout an install has too, so the same directory is installed there. On macOS
+# v3d_install_release installs it in the app's bundle.
 function(v3d_add_app_data target)
 	v3d_copy_data(${target} app "${CMAKE_CURRENT_SOURCE_DIR}/data" "$<TARGET_FILE_BASE_NAME:${target}>")
+	if(APPLE)
+		set_target_properties(${target} PROPERTIES V3D_APP_DATA "${CMAKE_CURRENT_SOURCE_DIR}/data")
+		return()
+	endif()
 	install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/data/"
 		DESTINATION "${V3D_INSTALL_APP_DIR}/data/$<TARGET_FILE_BASE_NAME:${target}>")
 endfunction()
 
 # An app's icon is an SVG. On Windows the build draws it into an .ico with appicon and embeds
 # that in the executable as its first icon resource, which Explorer, shortcuts and the taskbar
-# show. The window's own icon comes from the window config at run time, from the same SVG.
+# show. On macOS v3d_install_release draws it for the app's bundle. The window's own icon comes from
+# the window config at run time, from the same SVG.
 #
 # The .ico and the resource script are written to the target's binary directory. The script
 # compiles again when the .ico changes, because the resource compiler does not track it.
@@ -257,6 +291,9 @@ endfunction()
 # @param target the executable the icon is embedded in
 # @param svg the icon's SVG, relative to the calling directory
 function(v3d_add_app_icon target svg)
+	if(APPLE)
+		set_target_properties(${target} PROPERTIES V3D_APP_ICON "${CMAKE_CURRENT_SOURCE_DIR}/${svg}")
+	endif()
 	if(NOT WIN32)
 		return()
 	endif()
@@ -271,6 +308,20 @@ function(v3d_add_app_icon target svg)
 	file(GENERATE OUTPUT "${script}" CONTENT "1 ICON \"${icon}\"\n")
 	set_source_files_properties("${script}" PROPERTIES OBJECT_DEPENDS "${icon}")
 	target_sources(${target} PRIVATE "${script}" "${icon}")
+endfunction()
+
+# The seconds a ctest test may run before ctest ends it, with the programs it started, and reports
+# a failure. A test that hangs would otherwise run until someone ended it by hand. The limit is
+# about three times what the slowest suite takes in the slowest CI job. Configure a build that is
+# slower still, such as one under a sanitizer on a slow machine, with a larger one.
+set(V3D_TEST_TIMEOUT 1800 CACHE STRING "The seconds a ctest test may run before it is ended and fails")
+
+# Give a ctest test the time limit. Every add_test in the tree is followed by this. ctest's
+# --timeout does not change the limit, since it applies only to a test that has none.
+#
+# @param name the ctest test
+function(v3d_limit_test name)
+	set_tests_properties(${name} PROPERTIES TIMEOUT "${V3D_TEST_TIMEOUT}")
 endfunction()
 
 # A suite too slow to run as one ctest test is split into parts, each a ctest test of its own,
@@ -338,6 +389,7 @@ function(v3d_validate_gltf lib)
 		COMMAND "${V3D_NODE}" "${V3D_ROOT}/api/interchange/tests/validate.ts" written
 		WORKING_DIRECTORY $<TARGET_FILE_DIR:v3dtest_${lib}>)
 	set_tests_properties(${lib}_gltf_valid PROPERTIES FIXTURES_REQUIRED ${lib}_gltf_written)
+	v3d_limit_test(${lib}_gltf_valid)
 endfunction()
 
 # Tests live next to the library they cover, in api/<lib>/tests, and each directory builds
@@ -347,7 +399,8 @@ endfunction()
 # wherever spdlog's bundled fmt is compiled. The working directory lets a test's data files
 # resolve the same way an app's do. Run them with ctest --test-dir out/build/<config>.
 #
-# The suite is one ctest test named <lib>, or the parts v3d_test_parts declared for it.
+# The suite is one ctest test named <lib>, or the parts v3d_test_parts declared for it. Each has
+# the time limit v3d_limit_test gives.
 function(v3d_add_test lib)
 	set(target "v3dtest_${lib}")
 	add_executable(${target} ${ARGN})
@@ -364,6 +417,7 @@ function(v3d_add_test lib)
 	get_property(parts GLOBAL PROPERTY V3D_TEST_PARTS_${lib})
 	if("${parts}" STREQUAL "")
 		add_test(NAME ${lib} COMMAND ${target} --detect_memory_leaks=0 WORKING_DIRECTORY $<TARGET_FILE_DIR:${target}>)
+		v3d_limit_test(${lib})
 		return()
 	endif()
 	# Each part's patterns go to the coverage check as name=pattern,pattern, with the parts apart
@@ -382,6 +436,7 @@ function(v3d_add_test lib)
 			list(APPEND labels renders)
 		endif()
 		set_tests_properties(${lib}_${part} PROPERTIES LABELS "${labels}")
+		v3d_limit_test(${lib}_${part})
 		string(REPLACE ";" "," joined "${cases}")
 		if(described STREQUAL "")
 			set(described "${part}=${joined}")
@@ -393,6 +448,7 @@ function(v3d_add_test lib)
 		COMMAND ${CMAKE_COMMAND} "-DEXECUTABLE=$<TARGET_FILE:${target}>" "-DPARTS=${described}" -P "${V3D_ROOT}/cmake/v3dTestParts.cmake"
 		WORKING_DIRECTORY $<TARGET_FILE_DIR:${target}>)
 	set_tests_properties(${lib}_parts PROPERTIES LABELS ${lib})
+	v3d_limit_test(${lib}_parts)
 endfunction()
 
 # A fuzz target passes one input to a parser through LLVMFuzzerTestOneInput, the entry point
@@ -422,6 +478,7 @@ function(v3d_add_fuzzer name source)
 	endif()
 	add_test(NAME fuzz_${name} COMMAND ${target} -runs=0 ${arg_CORPUS})
 	set_tests_properties(fuzz_${name} PROPERTIES LABELS fuzz)
+	v3d_limit_test(fuzz_${name})
 endfunction()
 
 # A generator is a program the build runs to write a source file, such as a table it integrates

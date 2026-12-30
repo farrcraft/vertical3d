@@ -17,7 +17,8 @@
 #include <moya/libmoya/integrate/Render.h>
 #include <moya/libmoya/integrate/Session.h>
 #include <moya/libmoya/scene/Scene.h>
-#include <vertical3d/src/scene/Evaluation.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
+#include <vertical3d/src/scene/figure/Surfaces.h>
 #include <vertical3d/src/scene/RenderSettings.h>
 #include <vertical3d/src/scene/Scene.h>
 
@@ -47,14 +48,16 @@ namespace v3d::editor::render {
 
 /**
  **/
-MoyaDelegate::MoyaDelegate(const boost::shared_ptr<v3d::log::Logger>& logger) :
-    MoyaDelegate(logger, v3d::moya::device::Choosing::machine()) {
+MoyaDelegate::MoyaDelegate(const boost::shared_ptr<v3d::log::Logger>& logger, const scene::figure::Surfaces::Locate& locate) :
+    MoyaDelegate(logger, v3d::moya::device::Choosing::machine(), locate) {
 }
 
 /**
  **/
-MoyaDelegate::MoyaDelegate(const boost::shared_ptr<v3d::log::Logger>& logger, v3d::moya::device::Choosing choosing) :
+MoyaDelegate::MoyaDelegate(const boost::shared_ptr<v3d::log::Logger>& logger, v3d::moya::device::Choosing choosing,
+    const scene::figure::Surfaces::Locate& locate) :
     logger_(logger),
+    translator_(&retained_, true, locate),
     choosing_(std::move(choosing)) {
 }
 
@@ -125,7 +128,7 @@ boost::shared_ptr<v3d::image::Image> MoyaDelegate::picture(Channel channel) cons
 /**
  **/
 bool MoyaDelegate::translate(const scene::Scene& scene, const v3d::type::camera::Profile& from, const scene::RenderSettings& settings) {
-    const scene::Evaluation evaluation = scene.evaluate();
+    const scene::evaluation::Evaluation evaluation = scene.evaluate();
     const RIBExportVisitor::Output output{ .settings = settings };
     const bool changed = translator_.update(scene, evaluation, from, output);
     // a fault is logged once for as long as it lasts, since an update comes with every edit

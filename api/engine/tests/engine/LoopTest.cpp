@@ -8,6 +8,7 @@
 #include <api/event/Event.h>
 #include <api/event/State.h>
 #include <api/event/Type.h>
+#include <api/engine/Accumulator.h>
 #include <api/engine/Application.h>
 #include <api/engine/Engine.h>
 #include <api/engine/Feature.h>
@@ -16,6 +17,7 @@
 #include <api/type/Failure.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <cstdlib>
 #include <expected>
 #include <stdexcept>
@@ -220,11 +222,12 @@ class PausingEngine final : public v3d::engine::Engine {
         Engine(path) {
     }
 
-    bool tick(unsigned int /* delta */) override {
+    bool tick(unsigned int delta) override {
         if (ticks_ == 0) {
             pause(true);
         } else if (ticks_ == PAUSED) {
             pause(false);
+            resumedAfter_ = delta;
         }
         steps_.push_back(0);
         ticks_++;
@@ -245,6 +248,8 @@ class PausingEngine final : public v3d::engine::Engine {
     }
 
     int ticks_ = 0;
+    // how long the frame before the first resumed one took, in milliseconds
+    unsigned int resumedAfter_ = 0;
     // the steps simulated in each frame, in order
     std::vector<int> steps_;
 
@@ -310,9 +315,11 @@ BOOST_AUTO_TEST_CASE(engine_does_not_simulate_a_paused_game_test) {
         for (int frame = 0; frame < PausingEngine::PAUSED; ++frame) {
             BOOST_CHECK_EQUAL(engine.steps_[frame], 0);
         }
-        // the paused frames last six steps or more. The first frame after the resume simulates
-        // only its own time, which a slow timer makes a step or two
-        BOOST_CHECK_LE(engine.steps_[PausingEngine::PAUSED], 2);
+        // the paused frames last six steps or more. The first frame after the resume simulates only
+        // the time since the frame before it, which is whatever a busy machine makes of the wait.
+        // The time is given in whole milliseconds, rounded down
+        const std::uint64_t own = SDL_MS_TO_NS(engine.resumedAfter_ + 1ULL) / v3d::engine::Accumulator::step;
+        BOOST_CHECK_LE(engine.steps_[PausingEngine::PAUSED], static_cast<int>(own));
         int resumed = 0;
         for (std::size_t frame = PausingEngine::PAUSED; frame < engine.steps_.size(); ++frame) {
             resumed += engine.steps_[frame];

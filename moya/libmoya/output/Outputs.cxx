@@ -69,7 +69,8 @@ Compression compressionNamed(const std::string & name) {
 std::vector<Output> declaredOf(const scene::Scene & scene) {
     std::vector<Output> outputs;
     for (const scene::Handle & made : scene.objects("output")) {
-        Output output { .file = scene.value(made, "file").stringArray().front(),
+        Output output { .name = scene.name(made),
+            .file = scene.value(made, "file").stringArray().front(),
             .format = formatNamed(scene.value(made, "format").stringArray().front()),
             .channels = {},
             .precision = scene.value(made, "precision").stringArray().front() == "float" ? Precision::Float : Precision::Half,
@@ -145,7 +146,8 @@ std::vector<Output> outputsOf(const scene::Scene & scene) {
 std::vector<Output> outputsWritten(const scene::Scene & scene, const std::string & file, const std::string & fallback) {
     std::vector<Output> outputs = declaredOf(scene);
     if (outputs.empty()) {
-        outputs.push_back(Output { .file = file.empty() ? fallback : file,
+        outputs.push_back(Output { .name = "",
+            .file = file.empty() ? fallback : file,
             .format = Format::Exr,
             .channels = {},
             .precision = Precision::Float,
@@ -175,7 +177,7 @@ std::expected<void, v3d::type::Failure> write(const Output & output, const film:
     if (output.background) {
         const std::expected<v3d::colour::Transform, v3d::type::Failure> input = config.input(output.backgroundSpace);
         if (!input && logger) {
-            logger->get()->warn("the background of {} is read in the working space, because {}", output.file, input.error().reason);
+            logger->get()->warn("using the working space for the background of {}: {}", output.file, input.error().reason);
         }
         written = composited(snapshot, (input ? *input : config.working()).apply(*output.background));
     }
@@ -205,7 +207,7 @@ std::expected<void, v3d::type::Failure> write(const Output & output, const film:
         return writePng(output.file, written, *shown);
     }
     case Format::Framebuffer:
-        logger->get()->info("{} is a framebuffer, which moya has no window to show, so it is not written", output.file);
+        logger->get()->info("skipping output {}: framebuffer display is not supported", output.file);
         return {};
     }
     return {};

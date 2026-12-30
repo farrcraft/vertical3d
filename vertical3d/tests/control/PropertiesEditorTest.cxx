@@ -23,6 +23,8 @@
 #include <vertical3d/src/document/Outcome.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Components.h>
+#include <vertical3d/src/scene/item/flat/Joint.h>
+#include <vertical3d/src/scene/item/flat/Pose.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Properties.h>
@@ -666,6 +668,29 @@ BOOST_FIXTURE_TEST_CASE(a_closed_properties_editor_is_forgotten, Panel) {
     editor.forget(1);
     frame({});
     BOOST_CHECK(wrote("Translation"));
+}
+
+/**
+ * A 2D joint shows its own numbers: one angle, a shear, and no rotation order. A drag of the angle
+ * past a turn is one edit.
+ **/
+BOOST_AUTO_TEST_CASE(properties_flat_joint_test) {
+    Panel panel;
+    const boost::shared_ptr<v3d::editor::scene::item::flat::Joint> joint = boost::make_shared<v3d::editor::scene::item::flat::Joint>();
+    joint->pose({ .own = { .rotation = 350.0F } });
+    panel.scene->add(joint);
+    joint->selected(true);
+    panel.frame({});
+    BOOST_CHECK(panel.wrote("Shear"));
+    BOOST_CHECK(!panel.wrote("Order"));
+    BOOST_CHECK(!panel.wrote("Z"));
+    const std::optional<glm::vec2> angle = panel.at("Angle");
+    BOOST_REQUIRE(angle);
+    panel.drag(*angle, 60.0F);
+    BOOST_CHECK_GT(joint->pose().own.rotation, 360.0F);
+    BOOST_CHECK_EQUAL(panel.history->undoDepth(), 1U);
+    panel.history->undo();
+    BOOST_CHECK_EQUAL(joint->pose().own.rotation, 350.0F);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

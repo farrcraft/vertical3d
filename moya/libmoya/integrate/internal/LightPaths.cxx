@@ -57,8 +57,7 @@ LightPaths::LightPaths(device::Device & device, const std::vector<channel::Chann
         const bool fits = channel.film.components == kComponents && filled.size() < kernel::integrate::kMostExpressions;
         if (!fits) {
             if (logger) {
-                logger->get()->warn("channel {} of {} components collects the light path expression {}, which the path tracer fills only for one of {} "
-                                    "components among the first {}, so it holds zero",
+                logger->get()->warn("channel {} ({} components) will be zero: light path expression {} needs a channel of {} components, and at most {} are supported",
                     channel.film.name, channel.film.components, channel.sourceName, kComponents, kernel::integrate::kMostExpressions);
             }
             continue;
@@ -73,7 +72,7 @@ LightPaths::LightPaths(device::Device & device, const std::vector<channel::Chann
         if (compiled) {
             for (const lpe::Compiled::Unread & unread : compiled->unread) {
                 if (logger) {
-                    logger->get()->warn("the light path expression {} cannot be read, so its channel holds zero: {}", expressions[unread.expression],
+                    logger->get()->warn("invalid light path expression {}, its channel will be zero: {}", expressions[unread.expression],
                         unread.failure.describe());
                 }
             }
@@ -82,7 +81,7 @@ LightPaths::LightPaths(device::Device & device, const std::vector<channel::Chann
             accepts = flagsOf(compiled->automaton);
         } else {
             if (logger) {
-                logger->get()->error("{}, so every channel of a light path expression holds zero", compiled.error().describe());
+                logger->get()->error("could not compile the light path expressions, their channels will be zero: {}", compiled.error().describe());
             }
             filled.clear();
         }

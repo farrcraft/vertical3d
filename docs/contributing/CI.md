@@ -24,13 +24,13 @@ the label `long-checks`.** A push to `main` runs both, and so does Monday's sche
   fit the 20 that run at once. packages.yml adds eleven when the push changes what a package is
   built from.
 - **The long checks** are the GPU back ends, the Blender add-on, OSL, the Flatpak and the
-  whole-tree Linux builds. [long.yml](../../.github/workflows/long.yml) runs them, by calling
-  hip.yml, cuda.yml, osl.yml, blender.yml, flatpak.yml and whole.yml, which run on no event of
-  their own. They take 9 more jobs.
+  whole-tree builds on Linux and macOS. [long.yml](../../.github/workflows/long.yml) runs them,
+  by calling hip.yml, cuda.yml, osl.yml, blender.yml, flatpak.yml and whole.yml, which run on no
+  event of their own. They take 10 more jobs.
 - **Add the label to a pull request that changes what a long check reads**: a GPU back end, the
-  add-on or the Hydra delegate, OSL, the Flatpak's manifest, or code only the Linux apps build.
-  Adding the label starts the long checks, and each later push runs them again. Removing it stops
-  them from the next push. Another label added starts nothing.
+  add-on or the Hydra delegate, OSL or the Flatpak's manifest. Add it too for code that only
+  the Linux or macOS apps build. Adding the label starts the long checks, and each later push runs
+  them again. Removing it stops them from the next push. Another label added starts nothing.
 - **A defect a long check finds after the merge is fixed on `main`.** The push's run names the
   merge that caused it.
 
@@ -87,17 +87,19 @@ each has six hours, the longest a hosted job may run.
 | portable `clang (moya)` | Ubuntu | moya and its suite under both sanitizers | 14 min | 75 |
 | portable `clang (rgb)` | Ubuntu | moya's RGB build and its suite under both sanitizers | 16 min | 75 |
 | portable `clang (fuzz)` | Ubuntu | Each fuzz target, fuzzed for 60 seconds | 6 min | 20 |
+| portable `clang (threads)` | Ubuntu | The editor's evaluator and its cases, under the thread sanitizer | — | 20 |
 | portable `arm64` | Ubuntu on arm64 | moya and its suite under both sanitizers, with the CPU device's Advanced SIMD library | — | 75 |
-| portable `macos` | macOS | The libraries without a window or a device, with Apple's Clang and libc++, their suites under both sanitizers | — | 60 |
+| portable `macos` | macOS | The libraries without a window or a device, with Apple's Clang and libc++, their suites under both sanitizers | 11 min | 60 |
 | long `whole / whole (gcc)` | Ubuntu | The whole tree with GCC, and every suite | 57 min | 90 |
 | long `whole / whole (clang)` | Ubuntu | The whole tree with Clang, and every suite but moya's | — | 90 |
-| long `hip / windows` | Windows | moya with its HIP back end for three GPUs, the HIP suite's skip and a render asked of the GPU | 23 min | 120 |
-| long `hip / linux` | Ubuntu | The same with Clang under both sanitizers, through build.sh's `hip` stage | 16 min | 90 |
+| long `whole / macos` | macOS | The whole tree with Apple's Clang and libc++, and every suite, moya's included | 64 min | 120 |
+| long `hip / windows` | Windows | moya with its HIP back end for three GPUs, the HIP suite's skip and a render asked of the GPU | 36 min | 120 |
+| long `hip / linux` | Ubuntu | The same with Clang under both sanitizers, through build.sh's `hip` stage | 24 min | 90 |
 | long `blender / windows` | Windows | moya's add-on for Blender against Blender's libraries, the delegate's suite, and Blender rendering through the add-on | — | 90 |
 | long `cuda / windows` | Windows | moya with its CUDA back end, the CUDA suite's skip and a render asked of the GPU | — | 120 |
 | long `cuda / linux` | Ubuntu | The same with Clang under both sanitizers, through build.sh's `cuda` stage | — | 90 |
 | long `osl / windows` | Windows | moya with OSL in Release, and the suites it builds, OSL's among them | 25 min | 120 |
-| long `flatpak / build` | Ubuntu | The Flatpak, as Flathub builds it | 13 min | 240 |
+| long `flatpak / build` | Ubuntu | The Flatpak, as Flathub builds it | 151 min with no module cached | 240 |
 | codeql `analyze` | Ubuntu | CodeQL over the C++, the TypeScript and the workflows | 9 min | 60 |
 | cpplint, review gates, docs | Ubuntu | cpplint, the gates and the workflows' audit, the documentation site | 1 min each | |
 
@@ -146,8 +148,8 @@ each has six hours, the longest a hosted job may run.
 
 ## macOS
 
-packages.yml builds the macOS packages, and portable's `macos` job is the core check. The long
-checks on macOS are still to come, and follow these rules when they land.
+packages.yml builds the macOS packages, portable's `macos` job is the core check, and whole.yml's
+`macos` job is the long one.
 
 - **Every macOS job runs on GitHub's standard `macos-26` runner**, an arm64 VM with 3 cores. The
   Free plan runs at most five macOS jobs at once, across every workflow.
@@ -156,11 +158,23 @@ checks on macOS are still to come, and follow these rules when they land.
   stage does on Linux. The Linux job uses libstdc++, so it misses what Apple's library lacks.
   portable's `macos` job runs build.sh's `libraries` stage on the runner itself, since no image
   runs on macOS.
-- **The long checks build the whole tree on macOS and run every suite.** They install the app
-  bundles and run each app from them, and check that the Vulkan loader finds the driver inside
-  each bundle.
+- **The long checks build the whole tree on macOS and run every suite**, moya's included.
+  whole.yml's `macos` job runs [scripts/portable/whole.sh](../../scripts/portable/whole.sh) on
+  the runner itself, as a person does on a Mac, and takes its tools from Homebrew. The build goes
+  on past a source that fails, so one run reports every fault.
+- **A skipped suite fails the `macos` job of whole.yml.** The device suites skip where Vulkan finds
+  no driver or no validation layer, and the window suites where no window opens. The runner has
+  all three, so a skip there means the renderer was not checked. The job sets `V3D_WHOLE_SKIPS=0`,
+  and the log says why each suite skipped.
+- **The long checks also cover the app bundles.** whole.yml's `macos` job runs
+  [scripts/portable/bundles.sh](../../scripts/portable/bundles.sh) after the suites. It installs
+  the bundles, signs them ad hoc, and runs each app from its own with lavapipe. It runs each once
+  more without lavapipe, and checks that the Vulkan loader opens the driver inside the bundle.
+  [driver.sh](../../scripts/portable/driver.sh) downloads that driver in each run. When the job
+  fails it uploads what the apps drew, in the artifact below.
 - **The device tests run on lavapipe**, installed from Homebrew's `mesa`, against the same
-  reference images as the other platforms. The runner's GPU is a virtual device without Metal 4,
+  reference images as the other platforms. When a suite fails, the job uploads what the suites
+  drew as the artifact `data-out-macos`. The runner's GPU is a virtual device without Metal 4,
   on which KosmicKrisp, the driver the release ships, finds no device. CI never renders through
   KosmicKrisp, so a person on a Mac checks that a release draws correctly.
 - **The macOS jobs read vcpkg's packages from the feed**, and packages.yml builds the macOS sets
@@ -185,7 +199,9 @@ holds the rest of what a job would otherwise build or download on every run.
   builds what it changed.
 - **packages.yml deletes the versions no set uses.** Each of its jobs keeps vcpkg's record of what
   it installed, in which every package carries its ABI, and a version in the feed names its ABI.
-  Its `prune` job runs on `main`'s daily run and a run by hand, once every set has installed.
+  Its `prune` job runs on `main`'s daily run and a run by hand, once every Windows and Linux set
+  has installed. GitHub cancels a macOS job when it has no runner free, and that set leaves no
+  record. `prune` then deletes nothing on the macOS triplets, and still deletes on the others.
   It deletes each version whose ABI no set holds and that is more than 14 days old, through
   [scripts/prunefeed.ts](../../scripts/prunefeed.ts). A branch that changes the manifest, and a
   runner image still being rolled out, keep their packages for those 14 days. GitHub's Packages API
@@ -228,9 +244,10 @@ An entry is read only by runs on its own branch and on `main`.
   deletes every entry on that pull request's merge ref and no other, so it never deletes what
   `main` saved. The closing run's own ref is `main` once the pull request is merged. Without it, the
   entries would stay until the cache evicted them a week later, while `main` saved its own.
-- **The Flatpak takes about two hours when its module cache misses**, as it does when a module or
-  the OSL port changes. Its first run with OSL took 1 hour 55 minutes, and a run with the cache
-  takes 13. Both were before it built the HIP kernels, which a run with the cache compiles too.
+- **The Flatpak takes about two and a half hours when its module cache misses**, as it does when the
+  manifest, or a port or notice its modules read, changes. OpenUSD is over an hour of that. A run
+  with the cache still builds the tree and the HIP kernels, about half an hour, and exports the
+  bundle, about seven minutes.
 - **The Flatpak downloads its sources on every run.** flatpak-builder fetches each one before it
   looks at its cache. flatpak.yml deletes ROCm's two wheels, 1.3 GB, before it saves the cache.
 - **ROCm is not cached.** It is over 4 GB unpacked, and takes a minute to install from AMD's

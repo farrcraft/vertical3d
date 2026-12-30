@@ -5,6 +5,7 @@
 
 #include "Subjects.h"
 
+#include <api/brep/weight/Spread.h>
 #include <api/type/Failure.h>
 #include <api/type/camera/Camera.h>
 #include <api/type/camera/Profile.h>
@@ -13,11 +14,13 @@
 #include <vertical3d/src/app/Reporter.h>
 #include <vertical3d/src/app/Tools.h>
 #include <vertical3d/src/document/Outcome.h>
+#include <vertical3d/src/scene/deform/Deformer.h>
 #include <vertical3d/src/scene/FrameKey.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/script/Arguments.h>
@@ -28,6 +31,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <functional>
 #include <optional>
@@ -54,6 +58,54 @@ std::expected<scene::Items, v3d::type::Failure> items(const scene::Scene& scene,
         return v3d::type::fail(what + ": " + *problem);
     }
     return found;
+}
+
+/**
+ **/
+std::expected<boost::shared_ptr<scene::item::Mesh>, v3d::type::Failure> mesh(const scene::Scene& scene, script::Arguments* arguments,
+    const std::string& what, std::string_view changed) {
+    const std::vector<boost::shared_ptr<scene::item::Mesh>> selected = scene.selected<scene::item::Mesh>();
+    if (!arguments->has("item") && selected.size() != 1) {
+        return v3d::type::fail(what + ": " + std::string(changed) + " is one mesh's, so name the item or select it alone");
+    }
+    const std::string named = arguments->text("item", [&selected]() { return selected.front()->name(); });
+    const boost::shared_ptr<scene::item::Item> item = scene.named(named);
+    if (!item) {
+        return v3d::type::fail(what + ": there is no item called " + named);
+    }
+    boost::shared_ptr<scene::item::Mesh> found = scene::item::as<scene::item::Mesh>(item);
+    if (!found) {
+        return v3d::type::fail(what + ": " + named + " is not a mesh");
+    }
+    return found;
+}
+
+/**
+ **/
+std::string skin(const scene::item::Mesh& item, script::Arguments* arguments) {
+    std::vector<std::string> skins;
+    for (const scene::deform::Deformer& each : item.deformers().deformers()) {
+        if (each.kind->binds()) {
+            skins.push_back(each.name);
+        }
+    }
+    if (!arguments->has("deformer") && skins.size() != 1) {
+        return "";
+    }
+    return arguments->text("deformer", [&skins]() { return skins.front(); });
+}
+
+/**
+ **/
+v3d::brep::weight::Spread spread(script::Arguments* arguments) {
+    v3d::brep::weight::Spread made;
+    if (arguments->has("resolution")) {
+        made.resolution = static_cast<std::uint32_t>(std::max(arguments->integer("resolution", {}), 0));
+    }
+    if (arguments->has("falloff")) {
+        made.falloff = static_cast<float>(arguments->number("falloff", {}));
+    }
+    return made;
 }
 
 /**

@@ -24,6 +24,25 @@
 
 namespace v3d::interchange::usd::internal {
 
+namespace {
+
+/**
+ * How close to half a turn back an angle is taken for half a turn, in radians. Rounding puts an
+ * angle a few ten-millionths from it.
+ **/
+constexpr float HALF_TURN_ROUNDING = 1.0e-5F;
+
+/**
+ * An angle in the range from half a turn back to half a turn on, with half a turn always
+ * positive. The two ends are the same turn, and only rounding decides which end an angle at half
+ * a turn comes from.
+ **/
+float halfTurnPositive(float angle) {
+    return angle < HALF_TURN_ROUNDING - glm::pi<float>() ? angle + glm::two_pi<float>() : angle;
+}
+
+};  // namespace
+
 pxr::UsdGeomXformOp::Type Rotation::operationOf(Node::Order order) {
     switch (order) {
         case Node::Order::XZY:
@@ -67,7 +86,7 @@ glm::vec3 Rotation::anglesOf(const glm::quat& rotation, Node::Order order) {
             glm::extractEulerAngleXYZ(matrix, x, y, z);
             break;
     }
-    return { x, y, z };
+    return { halfTurnPositive(x), halfTurnPositive(y), halfTurnPositive(z) };
 }
 
 std::array<glm::length_t, 3> Rotation::axesOf(Node::Order order) {

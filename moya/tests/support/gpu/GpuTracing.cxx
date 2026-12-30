@@ -21,6 +21,7 @@
 #include <moya/libmoya/view/Hits.h>
 #include <moya/libmoya/view/Traced.h>
 #include <moya/libmoya/view/Tracing.h>
+#include <moya/tests/support/Figures.h>
 #include <moya/tests/support/Tracing.h>
 
 #include <algorithm>
@@ -446,6 +447,84 @@ void aCutOutSurfaceRefusedEverywhereIsPassedThrough(const Refusing & refusing) {
     BOOST_TEST(out.any[2] == 0U);
     BOOST_TEST(out.nearestAsked[2] == 6U);
     BOOST_TEST(out.anyAsked[2] == 6U);
+}
+
+void theHierarchyMeetsFiguresByTheirOrder(GpuDevice & gpu) {
+    std::uint32_t seed = 41;
+    {
+        scene::Scene scene(scene::kinds());
+        figures::mixed(scene, seed);
+        applied(scene);
+        const Compared result = compared(gpu, geometry::gather(scene, {}), randomRays(8000, -10.0F, 110.0F, seed));
+        BOOST_TEST(result.hits > 1000U);
+        // a ray that grazes a panel's edge may round either way
+        BOOST_TEST(result.cpu <= 4U);
+        BOOST_TEST(result.brute <= 4U);
+    }
+    scene::Scene scene(scene::kinds());
+    figures::placed(scene, "panel", figures::panels(200, 10.0F, seed), 1, {}, moved(0.0F, 0.0F, 5.0F));
+    applied(scene);
+    const Compared result = compared(gpu, geometry::gather(scene, {}), randomRays(8000, 0.0F, 10.0F, seed));
+    BOOST_TEST(result.hits > 1000U);
+    BOOST_TEST(result.cpu <= 4U);
+    BOOST_TEST(result.brute <= 4U);
+}
+
+void aFiguresPartsAskTheFilter(const Refusing & refusing) {
+    // the solid stack at x = 5 is a part of a figure, and a second placing of it lies under it in
+    // the figure's order
+    geometry::Prototypes prototypes = stacked();
+    geometry::Instance & over = prototypes.instances[prototypes.world.instances[1]];
+    over.figure = 1;
+    over.order = 2;
+    geometry::Instance under = over;
+    under.id = 30;
+    under.order = 1;
+    prototypes.world.instances.push_back(static_cast<std::uint32_t>(prototypes.instances.size()));
+    prototypes.instances.push_back(under);
+    const std::uint32_t wanted = prototypes.instances[prototypes.world.instances[1]].id;
+    const std::vector<kernel::geometry::Ray> rays { down(5.25F, 0.25F), down(0.25F, 0.25F) };
+
+    // the filter refuses the odd primitives, so the last even one is in front
+    const Refused odd = refusing(prototypes, rays, false);
+    BOOST_TEST(odd.nearest[0].instances[0] == wanted);
+    BOOST_TEST(odd.nearest[0].primitive == 4U);
+    BOOST_TEST(odd.nearestAsked[0] >= 1U);
+    BOOST_TEST(odd.any[0] == 1U);
+    BOOST_TEST(odd.anyAsked[0] == 0U);
+    // the cut-out stack beside it is met as it is with no figure in the scene
+    BOOST_TEST(odd.nearest[1].primitive == 4U);
+
+    // with every hit refused a ray meets no part, and one that asks for any hit still ends on one
+    const Refused all = refusing(prototypes, rays, true);
+    BOOST_TEST(!all.nearest[0].found());
+    BOOST_TEST(all.any[0] == 1U);
+}
+
+void anEditMakesAMeshAPart(GpuDevice & gpu, const Counting & counting) {
+    std::uint32_t seed = 19;
+    const std::vector<kernel::geometry::Ray> rays = randomRays(2000, 0.0F, 10.0F, seed);
+    scene::Scene scene(scene::kinds());
+    const std::vector<figures::Panel> list = figures::panels(8, 10.0F, seed);
+    const std::vector<scene::Handle> parts = figures::placed(scene, "panel", list, 0, {}, moved(0.0F, 0.0F, 5.0F));
+    // apart in depth, so that with no figure the nearest is in front whichever device rounds it
+    for (std::size_t i = 0; i < parts.size(); ++i) {
+        scene.set(parts[i], "transform", scene::Value::matrix(moved(0.0F, 0.0F, 3.0F + (static_cast<float>(i) * 0.5F))));
+    }
+    applied(scene);
+    Kept kept(gpu, counting);
+    std::size_t hits = 0;
+    kept.update(scene);
+    BOOST_TEST(kept.apart(scene, rays, hits) <= 2U);
+    BOOST_TEST(hits > 200U);
+    for (const std::int32_t figure : { 1, 0 }) {
+        for (std::size_t i = 0; i < parts.size(); ++i) {
+            figures::part(scene, parts[i], figure, list[i].order);
+        }
+        applied(scene);
+        kept.update(scene);
+        BOOST_TEST(kept.apart(scene, rays, hits) <= 2U, "figure " << figure);
+    }
 }
 
 void anEditRebuildsOnlyWhatItTouched(GpuDevice & gpu, const Counting & counting) {

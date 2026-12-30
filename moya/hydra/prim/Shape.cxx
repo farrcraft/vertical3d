@@ -6,6 +6,7 @@
 #include "Shape.h"
 
 #include <api/type/Failure.h>
+#include <moya/hydra/prim/figure/Pose.h>
 #include <moya/libmoya/scene/Declaration.h>
 #include <moya/libmoya/scene/Samples.h>
 #include <moya/libmoya/scene/Schema.h>
@@ -16,6 +17,7 @@
 #include <pxr/imaging/hd/primvarSchema.h>
 #include <pxr/imaging/hd/primvarsSchema.h>
 #include <pxr/imaging/hd/tokens.h>
+#include <pxr/imaging/hd/xformSchema.h>
 
 #include <algorithm>
 #include <array>
@@ -186,7 +188,10 @@ void setOwn(const std::string & name, const PXR_NS::VtValue & value, const std::
     }
 }
 
-/** Sets the parameters a prim's constant primvars in moya's namespace name, as setOwn() does. **/
+/**
+ * Sets the parameters a prim's constant primvars in moya's namespace name, as setOwn() does. One
+ * with no value sets nothing, and is not noted.
+ **/
 void readOwn(const PXR_NS::HdContainerDataSourceHandle & prim, const scene::Schema & declarations, Shape & shape) {
     const PXR_NS::HdPrimvarsSchema primvars = PXR_NS::HdPrimvarsSchema::GetFromParent(prim);
     for (const PXR_NS::TfToken & token : primvars ? primvars.GetPrimvarNames() : PXR_NS::TfTokenVector {}) {
@@ -198,7 +203,10 @@ void readOwn(const PXR_NS::HdContainerDataSourceHandle & prim, const scene::Sche
         const PXR_NS::HdPrimvarSchema schema = primvars.GetPrimvar(token);
         const PXR_NS::TfToken interpolation = valueOf(schema.GetInterpolation(), PXR_NS::HdPrimvarSchemaTokens->constant);
         const PXR_NS::HdSampledDataSourceHandle source = schema.GetFlattenedPrimvarValue();
-        if (interpolation != PXR_NS::HdPrimvarSchemaTokens->constant || !source) {
+        if (!source) {
+            continue;
+        }
+        if (interpolation != PXR_NS::HdPrimvarSchemaTokens->constant) {
             shape.notes.push_back(about + "is not constant, so it is left out");
             continue;
         }
@@ -216,12 +224,18 @@ bool Shape::reads(const PXR_NS::TfToken & type) {
 
 Shape Shape::read(const PXR_NS::TfToken & type, const PXR_NS::HdContainerDataSourceHandle & prim, const Interval & interval, const scene::Schema & declarations) {
     Shape shape = shapeAt(type, prim, 0.0F);
-    shape.placing.transform = transformsOf(prim, interval);
     readOwn(prim, declarations, shape);
     const PXR_NS::HdPrimvarsSchema primvars = PXR_NS::HdPrimvarsSchema::GetFromParent(prim);
-    const std::vector<float> times = timesOf(
-        { primvars.GetPrimvar(PXR_NS::HdTokens->points).GetFlattenedPrimvarValue(), primvars.GetPrimvar(PXR_NS::HdTokens->widths).GetFlattenedPrimvarValue() },
-        interval);
+    const PXR_NS::HdSampledDataSourceHandle points = primvars.GetPrimvar(PXR_NS::HdTokens->points).GetFlattenedPrimvarValue();
+    const PXR_NS::HdSampledDataSourceHandle widths = primvars.GetPrimvar(PXR_NS::HdTokens->widths).GetFlattenedPrimvarValue();
+    std::vector<float> times = timesOf({ points, widths }, interval);
+    if (figure::Pose::isPart(shape.placing.own)) {
+        const std::vector<float> every = figure::Pose::timesOf(prim, timesOf({ PXR_NS::HdXformSchema::GetFromParent(prim).GetMatrix(), points, widths }, interval));
+        shape.placing.transform = transformsOf(prim, every);
+        times = times.empty() ? times : every;
+    } else {
+        shape.placing.transform = transformsOf(prim, interval);
+    }
     if (times.empty()) {
         return shape;
     }

@@ -20,20 +20,22 @@ document for its subject, which the table links to.
 |---|---|---|---|
 | `linkrule.ts` | Each app, app library and suite links what it includes, at the right visibility | The tree | [Build.md](Build.md#linking-rules) |
 | `librarytable.ts` | The table of libraries has one row for each library in the manifest, in order, and the table of dependencies one row for each, naming what the manifest lists, below the rows of what it links | The tree | [Build.md](Build.md#the-manifest-is-checked-on-every-configure) |
-| `readmes.ts` | Each component has a README with a heading and links that resolve, and a library's README describes it as the table does | The tree | [Conventions.md](Conventions.md#readmes) |
+| `readmes.ts` | Each component has a README with a heading, and a library's README describes it as the table does | The tree | [Conventions.md](Conventions.md#readmes) |
 | `summary.ts` | `docs/SUMMARY.md` lists each page under `docs/` once, and none of the project record | The tree | [Conventions.md](Conventions.md#the-documentation-site) |
+| `links.ts` | Each relative link in a Markdown file names a file and a heading that exist, outside the frozen records | The tree | [Conventions.md](Conventions.md#links) |
 | `adr.ts` | Each decision record is in its area's folder, numbered, tagged and linked both ways, and the indexes made from the records are current. `--write` writes the indexes | The tree | [adr/README.md](../adr/README.md#how-the-records-are-kept) |
 | `filelocal.ts` | What a source file keeps to itself, and one class per header | The tree | [Conventions.md](Conventions.md#what-a-source-file-keeps-to-itself), [Conventions.md](Conventions.md#one-class-per-header) |
 | `filelength.ts` | No C++ or TypeScript file is over 1000 lines | The tree | [Conventions.md](Conventions.md#size) |
 | `dirsize.ts` | No directory holds more than 15 headers, or 15 sources under `tests/`, unless it is listed as one family | The tree | [Conventions.md](Conventions.md#directories) |
 | `namespaces.ts` | Each C++ file is in its directory's namespace, and each namespace of the API reference is described once | The tree | [Conventions.md](Conventions.md#language), [Conventions.md](Conventions.md#doc-comments-in-a-public-header) |
 | `kernel.ts` | moya's kernel code has no virtual function, allocation, exception, RTTI, include a device compiler lacks or standard function nvcc builds for the host alone, and every kernel header is compiled by the kernel target | The tree | [Kernel.md](../offline/Kernel.md#the-rules) |
+| `threads.ts` | The thread sanitizer's project lists every source of the editor that its listed sources call into | The tree | [Testing.md](Testing.md#sanitizers) |
 | `npm.ts` | npm brings only pinned development tools, and no script imports a package | The tree | [Dependencies.md](Dependencies.md#typescript-tooling-from-npm) |
-| `notices.ts` | Every package that ships code has a copyright file, every font has a licence, and an install that holds moya's HIP back end has its notices. `--out` writes the notices file | A vcpkg install | [Dependencies.md](Dependencies.md#third-party-notices) |
+| `notices.ts` | Every package that ships code has a copyright file, every font has a licence, and an install that holds moya's HIP back end or the macOS Vulkan driver has the notices of each. `--out` writes the notices file | A vcpkg install | [Dependencies.md](Dependencies.md#third-party-notices) |
 | `install.ts` | A Windows install tree holds every file moya denoises with and, with `--hip`, every file of its HIP back end, or without it none. It holds no file of AMD's HIP runtime. moya, asked for the GPU, renders and denoises from it, and says that no GPU opened only for the machine's reasons | An install tree | [Releasing.md](Releasing.md#the-check-of-the-install) |
 | `flatpak.ts` | The Flatpak holds every file of moya's HIP back end and of AMD's HIP runtime, with the notices of the runtime and of moya's data tables, and not ROCm's compiler. moya, asked for the GPU, loads that runtime, finds no GPU and renders | A Flatpak's build directory | [Releasing.md](Releasing.md#amds-hip-runtime-in-the-flatpak) |
 | `changelog.ts` | A change to what a release ships adds its entry to `CHANGELOG.md` | Changed files | [Releasing.md](Releasing.md#the-changelog) |
-| `prose.ts` | The writing rules | Added lines | [Conventions.md](Conventions.md#writing), [Linting.md](Linting.md#prose) |
+| `prose.ts` | The writing rules, in documents, comments and log messages | Added lines | [Conventions.md](Conventions.md#writing), [Linting.md](Linting.md#prose) |
 | `boundary.ts` | Boundary input converted without a check | Added lines | [Conventions.md](Conventions.md#boundary-input) |
 | `failures.ts` | A failure reported outside the value the call returns: a string out-parameter that carries a problem, or a false or null returned where an error is logged | Added lines | [Conventions.md](Conventions.md#failures) |
 | `failsfirst.ts` | Each test case a change adds fails without the change | Added cases | [Testing.md](Testing.md#checking-that-a-new-test-fails-first) |
@@ -185,10 +187,13 @@ The gates support one environment:
 | `scripts/lib/diff.ts` | The lines a change adds |
 | `scripts/lib/tree.ts` | The repository root, and which paths are third-party, generated or tests |
 | `scripts/lib/lexer.ts` | The C++ lexer: the code, comments and literals of a C++ file |
+| `scripts/lib/markdown.ts` | The links and the anchors of a Markdown file, for `links.ts` and the documentation site |
 | `scripts/lib/script.ts` | The comments and literals of a TypeScript file |
 | `scripts/lib/entry.ts` | Whether a gate runs, and the version of Node it needs |
 | `scripts/tests/` | One test file for each gate and for each module of `lib/`, in a directory by what it tests: `lib/` for the modules of `lib/` and `gates.test.ts`, `docs/` for the documentation site and its pictures, `tree/` for the gates that read the tree, and `changes/` for those that read a change. The tests of the scripts that are neither, such as `precommit.ts`, are at the top. |
+| `scripts/portable/changed.ts` | Listing the C++ files a change touches, for `scripts\portable.cmd syntax`. It is not a gate |
 | `scripts/lock.ts` | Running a command under the lock on the build trees, as [Agents.md](Agents.md) describes. It is not a gate |
+| `scripts/watchagent.ts` | Waiting until an agent falls silent, as [Agents.md](Agents.md#a-silent-agent) describes. It is not a gate |
 | `scripts/vcvars.cmd` | Entering the developer environment, for `build.cmd`, `test.cmd` and `failsfirst.ts` |
 
 The gates are held to the tree's rules. They are type-checked, no file is over 1000 lines, and

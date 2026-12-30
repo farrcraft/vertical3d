@@ -1,7 +1,7 @@
 # Examples
 
 This directory is for someone who wants to see how an application outside this repository uses
-the Vertical3D api. Each example is a small, complete application.
+the Vertical|3D api. Each example is a small, complete application.
 
 ## What an example is
 

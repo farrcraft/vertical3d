@@ -44,7 +44,8 @@ namespace v3d::editor::control {
  *
  * Under a ruler of frame numbers, each selected item has a row with its keys as diamonds, the
  * chosen ones in the selection's amber. A key is every key the item has on one frame. The
- * playhead is drawn across the ruler and the rows in the accent.
+ * playhead is drawn across the ruler and the rows in the accent. A strip along the foot of the
+ * ruler covers the frames whose results the scene keeps, which playback shows without computing.
  *
  * A press on the ruler, or on a row away from its keys, chooses no key and moves the frame to
  * where it is, and a drag scrubs. A press on a key chooses it, unless it is chosen already, and
@@ -57,6 +58,22 @@ class TimelineEditor final : public Panel {
      * The kind of a timeline editor.
      **/
     static constexpr std::string_view KIND = "timeline";
+
+    /**
+     * A run of whole frames, with both its ends.
+     **/
+    struct Run final {
+        int first = 0;
+        int last = 0;
+
+        bool operator==(const Run& other) const = default;
+    };
+
+    /**
+     * @param frames rising
+     * @return the runs the whole frames among some make within a range, leaving out the others
+     **/
+    static std::vector<Run> runs(const std::vector<float>& frames, const Run& range);
 
     /**
      * What is told what an edit the timeline asked for did.
@@ -194,6 +211,11 @@ class TimelineEditor final : public Panel {
     static constexpr float TICK = 0.6F;
 
     /**
+     * How tall the strip of kept frames is, against the line height.
+     **/
+    static constexpr float KEPT = 0.12F;
+
+    /**
      * How wide the column of names before the tracks is, against the line height.
      **/
     static constexpr float NAMES = 6.0F;
@@ -261,6 +283,11 @@ class TimelineEditor final : public Panel {
      * @return the ruler's surface
      **/
     v3d::ui::Immediate::Surface ruler(v3d::ui::Immediate* ui, State* state);
+
+    /**
+     * Draw the strip that covers the kept frames, along the foot of the ruler.
+     **/
+    void kept(v3d::ui::Immediate* ui, const v3d::ui::Immediate::Surface& rule, const Span& across) const;
 
     /**
      * Draw one item's row of keys, and act on a press on it.

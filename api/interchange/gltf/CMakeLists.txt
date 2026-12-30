@@ -1,10 +1,14 @@
 v3d_add_api_library(interchange_gltf
 	"Gltf.h" "Gltf.cxx"
+	"internal/Figures.h" "internal/Figures.cxx"
 	"internal/Images.h" "internal/Images.cxx"
 	"internal/Look.h" "internal/Look.cxx"
 	"internal/Looks.h" "internal/Looks.cxx"
+	"internal/Marks.h" "internal/Marks.cxx"
 	"internal/Materials.h" "internal/Materials.cxx"
 	"internal/Reader.h" "internal/Reader.cxx"
+	"internal/SkinReader.h" "internal/SkinReader.cxx"
+	"internal/SkinWriter.h" "internal/SkinWriter.cxx"
 	"internal/Tangents.h" "internal/Tangents.cxx"
 	"internal/Uri.h" "internal/Uri.cxx"
 	"internal/Writer.h" "internal/Writer.cxx")
@@ -21,6 +25,10 @@ target_link_libraries(v3dlib_interchange_gltf PRIVATE v3dlib_material v3dlib_mat
 # PRIVATE: the reader parses the JSON text cgltf keeps for an extension it has no struct for, and
 # the writer builds its document as JSON.
 target_link_libraries(v3dlib_interchange_gltf PRIVATE Boost::json)
+
+# PRIVATE: the reader reads a file's cut-out figures through interchange_rig, as a game does. The
+# writer writes them, its buffer and its skins through it.
+target_link_libraries(v3dlib_interchange_gltf PRIVATE v3dlib_animation v3dlib_interchange_rig)
 
 # PRIVATE: the readers' internal headers include cgltf's, and only this library's own sources
 # include them. interchange compiles the implementation.

@@ -5,7 +5,9 @@
 
 #pragma once
 
+#include <api/interchange/figure/Part.h>
 #include <api/interchange/Mesh.h>
+#include <pxr/usd/usd/prim.h>
 
 #include <optional>
 #include <string>
@@ -28,6 +30,12 @@ class Primvars final {
 
     /** The primvar of the attribute of a name, or none when the mesh has none so named. **/
     std::optional<std::string> of(const std::string& attribute) const;
+
+    /**
+     * Give a prim, for all that is beneath it, the numbers moya reads of a part of a cut-out
+     * figure.
+     **/
+    static void mark(const pxr::UsdPrim& prim, const figure::Part& part);
 
  private:
     const Mesh& mesh_;

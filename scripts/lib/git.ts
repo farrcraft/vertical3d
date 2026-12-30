@@ -85,6 +85,13 @@ export function tracked(...pathspecs: string[]): string[] {
         .filter((file) => file !== '');
 }
 
+/** The tracked files that are not on the disk, relative to the root. */
+export function deleted(): string[] {
+    return git(['ls-files', '-z', '--deleted'])
+        .split('\0')
+        .filter((file) => file !== '');
+}
+
 /** The files neither tracked nor ignored, relative to the repository root. A change adds them. */
 export function untracked(cwd: string = ROOT): string[] {
     return git(['ls-files', '-z', '--others', '--exclude-standard'], cwd)

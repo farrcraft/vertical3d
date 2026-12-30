@@ -29,9 +29,12 @@ instance "PointsPolygons 1"
     camera integer = 1
     caster integer = 0
     doubleSided integer = 1
+    figure integer = 0
     group handle = none
     indirect integer = 1
+    lightless integer = 0
     material handle[2] = material "paint" material "gold"
+    order integer = 0
     priority integer = 0
     prototype handle = mesh "PointsPolygons 1"
     shadow integer = 1
@@ -40,14 +43,18 @@ instance "Polygon 1"
     camera integer = 1
     caster integer = 0
     doubleSided integer = 1
+    figure integer = 0
     group handle = none
     indirect integer = 1
+    lightless integer = 0
     material handle[1] = material "material"
+    order integer = 0
     priority integer = 0
     prototype handle = mesh "Polygon 1"
     shadow integer = 1
     transform matrix = [1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1]
 material "gold"
+    blend integer = 0
     displacement handle = none
     displacementOutput string = "out"
     surface handle = shader "gold"
@@ -55,6 +62,7 @@ material "gold"
     volume handle = none
     volumeOutput string = "out"
 material "material"
+    blend integer = 0
     displacement handle = none
     displacementOutput string = "out"
     surface handle = shader "floor"
@@ -62,6 +70,7 @@ material "material"
     volume handle = none
     volumeOutput string = "out"
 material "paint"
+    blend integer = 0
     displacement handle = none
     displacementOutput string = "out"
     surface handle = shader "paint"

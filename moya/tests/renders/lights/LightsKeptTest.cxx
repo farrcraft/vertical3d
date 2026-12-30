@@ -189,7 +189,8 @@ bool sameLight(const kernel::light::Light & left, const kernel::light::Light & r
         sameValue(left.triangles, right.triangles) && sameValue(left.count, right.count) && sameValue(left.tree, right.tree) && sameValue(left.leaves, right.leaves) &&
         sameValue(left.bricks, right.bricks) && left.camera == right.camera && sameValue(left.image, right.image) && sameValue(left.profile, right.profile) &&
         left.shadowLinked == right.shadowLinked && sameValue(left.shadowFirst, right.shadowFirst) && sameValue(left.shadowCount, right.shadowCount) &&
-        sameValue(left.label, right.label) && left.object == right.object && sameValue(left.material, right.material) && left.twoSided == right.twoSided;
+        sameValue(left.label, right.label) && left.object == right.object && sameValue(left.material, right.material) && left.twoSided == right.twoSided &&
+        left.shaded == right.shaded && left.lightless == right.lightless;
 }
 
 /**
@@ -322,6 +323,25 @@ BOOST_AUTO_TEST_CASE(moya_lights_kept_an_emitting_instance_moved_builds_the_tree
     agrees(kept, lit.scene);
 }
 
+// an instance that comes to light nothing builds the tree. Moving it then builds nothing, since
+// nothing is drawn on it
+BOOST_AUTO_TEST_CASE(moya_lights_kept_an_instance_that_lights_nothing_moves_freely_test) {
+    Lit lit;
+    Kept kept;
+    edited(lit, kept, [&] { lit.scene.set(lit.lamp, "lightless", scene::Value::integer(1)); });
+    BOOST_TEST(kept.lights.builtTree());
+    agrees(kept, lit.scene);
+    edited(lit, kept, [&] { lit.scene.set(lit.lamp, "transform", scene::Value::matrix(moved(0.0F, 0.0F, 1.0F))); });
+    BOOST_TEST(!kept.lights.builtTree());
+    agrees(kept, lit.scene);
+    edited(lit, kept, [&] { lit.scene.set(lit.surfaceOf(lit.glowing), "emission_luminance", scene::Value::number(5.0F)); });
+    BOOST_TEST(kept.lights.builtTree());
+    agrees(kept, lit.scene);
+    edited(lit, kept, [&] { lit.scene.set(lit.lamp, "lightless", scene::Value::integer(0)); });
+    BOOST_TEST(kept.lights.builtTree());
+    agrees(kept, lit.scene);
+}
+
 // a face put in the slot of a material that emits makes the mesh's light again, from that face
 // alone. The light names its material, so an edit that moves the material among the scene's
 // materials makes it again too
@@ -361,6 +381,31 @@ BOOST_AUTO_TEST_CASE(moya_lights_kept_an_emitting_material_changed_builds_the_tr
     Lit lit;
     Kept kept;
     edited(lit, kept, [&] { lit.scene.set(lit.surfaceOf(lit.glowing), "emission_luminance", scene::Value::number(5.0F)); });
+    BOOST_TEST(kept.lights.madeLights().empty());
+    BOOST_TEST(kept.lights.builtTree());
+    agrees(kept, lit.scene);
+}
+
+// a colour of the geometry's that its material emits builds the tree again when it changes, since
+// each triangle is drawn by what it emits. RI's constant surface emits its geometry's Cs
+BOOST_AUTO_TEST_CASE(moya_lights_kept_an_emitted_colour_of_a_geometry_builds_the_tree_test) {
+    Lit lit;
+    Kept kept;
+    const scene::Handle surface = lit.scene.create("shader", "constant");
+    lit.scene.set(surface, "shader", scene::Value::string("constant"));
+    lit.scene.set(surface, "language", scene::Value::string("ri"));
+    const scene::Handle constant = lit.scene.create("material", "constant");
+    lit.scene.set(constant, "surface", scene::Value::handle(surface));
+    lit.scene.set(lit.lamp, "material", scene::Value::handle(constant));
+    const scene::Handle mesh = Lit::named(lit.scene, lit.lamp, "prototype");
+    lit.scene.declare(mesh, scene::Declaration { .name = "Cs",
+        .type = scene::Type::Colour,
+        .count = scene::Declaration::kAny,
+        .fallback = scene::Value::colours({}),
+        .interpolation = scene::Interpolation::Uniform });
+    lit.scene.set(mesh, "Cs", scene::Value::colours({ glm::vec3 { 1.0F }, glm::vec3 { 0.5F } }));
+    lit.committed();
+    edited(lit, kept, [&] { lit.scene.set(mesh, "Cs", scene::Value::colours({ glm::vec3 { 0.25F }, glm::vec3 { 0.75F } })); });
     BOOST_TEST(kept.lights.madeLights().empty());
     BOOST_TEST(kept.lights.builtTree());
     agrees(kept, lit.scene);

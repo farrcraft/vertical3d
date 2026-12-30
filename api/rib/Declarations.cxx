@@ -68,6 +68,7 @@ Declarations::Declarations() {
     declarations_["maxdepth"] = Declaration(Storage::UNIFORM, Type::INTEGER, 1);
     // Attribute "trace" "bias", which RenderMan renderers predeclare
     declarations_["bias"] = Declaration(Storage::UNIFORM, Type::FLOAT, 1);
+    declarations_["archive"] = Declaration(Storage::UNIFORM, Type::STRING, 1);
     declarations_["shader"] = Declaration(Storage::UNIFORM, Type::STRING, 1);
     declarations_["texture"] = Declaration(Storage::UNIFORM, Type::STRING, 1);
 }

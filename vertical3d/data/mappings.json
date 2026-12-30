@@ -196,6 +196,72 @@
     {
       "source": {
         "context": "keyboard",
+        "name": "d",
+        "state": "pressed"
+      },
+      "destination": {
+        "context": "joint",
+        "name": "draw"
+      }
+    },
+    {
+      "source": {
+        "context": "keyboard",
+        "name": "b",
+        "state": "pressed"
+      },
+      "destination": {
+        "context": "brush",
+        "name": "on"
+      }
+    },
+    {
+      "source": {
+        "context": "keyboard",
+        "name": "[",
+        "state": "pressed"
+      },
+      "destination": {
+        "context": "brush",
+        "name": "smaller"
+      }
+    },
+    {
+      "source": {
+        "context": "keyboard",
+        "name": "]",
+        "state": "pressed"
+      },
+      "destination": {
+        "context": "brush",
+        "name": "larger"
+      }
+    },
+    {
+      "source": {
+        "context": "keyboard",
+        "name": "shift+[",
+        "state": "pressed"
+      },
+      "destination": {
+        "context": "brush",
+        "name": "weaker"
+      }
+    },
+    {
+      "source": {
+        "context": "keyboard",
+        "name": "shift+]",
+        "state": "pressed"
+      },
+      "destination": {
+        "context": "brush",
+        "name": "stronger"
+      }
+    },
+    {
+      "source": {
+        "context": "keyboard",
         "name": "i",
         "state": "pressed"
       },
@@ -521,6 +587,72 @@
       "destination": {
         "context": "edit",
         "name": "hide"
+      }
+    },
+    {
+      "source": {
+        "context": "keyboard",
+        "name": "ctrl+]",
+        "state": "pressed"
+      },
+      "destination": {
+        "context": "slot",
+        "name": "forward"
+      }
+    },
+    {
+      "source": {
+        "context": "keyboard",
+        "name": "ctrl+[",
+        "state": "pressed"
+      },
+      "destination": {
+        "context": "slot",
+        "name": "backward"
+      }
+    },
+    {
+      "source": {
+        "context": "keyboard",
+        "name": "ctrl+shift+]",
+        "state": "pressed"
+      },
+      "destination": {
+        "context": "slot",
+        "name": "to_front"
+      }
+    },
+    {
+      "source": {
+        "context": "keyboard",
+        "name": "ctrl+shift+[",
+        "state": "pressed"
+      },
+      "destination": {
+        "context": "slot",
+        "name": "to_back"
+      }
+    },
+    {
+      "source": {
+        "context": "keyboard",
+        "name": "ctrl+d",
+        "state": "pressed"
+      },
+      "destination": {
+        "context": "edit",
+        "name": "duplicate"
+      }
+    },
+    {
+      "source": {
+        "context": "keyboard",
+        "name": "ctrl+delete",
+        "state": "pressed"
+      },
+      "destination": {
+        "context": "edit",
+        "name": "remove"
       }
     },
     {

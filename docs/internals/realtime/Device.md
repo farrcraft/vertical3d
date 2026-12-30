@@ -49,7 +49,13 @@ Metal 4, which conforms to Vulkan 1.4 and needs Apple Silicon and macOS 26 or la
 is not used. Each app bundle carries the Khronos Vulkan loader and the driver in
 `Contents/Frameworks`. The driver's manifest is inside the bundle and points at the driver. The
 app loads Vulkan through the loader, as on Windows and Linux. Device selection treats the driver as
-any other: the portability handling above applies only if it offers those extensions.
+any other: the portability handling above applies only if it offers those extensions. Mesa
+26.3's KosmicKrisp does not offer `fillModeNonSolid`, so the editor draws faces filled in
+place of line and point fill.
+
+An app started from a macOS bundle runs on the driver inside it. The engine names that driver's
+manifest in `VK_DRIVER_FILES` before it makes the Vulkan instance, unless the user has
+already named one there or in `VK_ICD_FILENAMES`.
 
 Background: [ADR-0305](../../adr/rendering/0305-vulkan-kosmickrisp-is-the-driver-on-macos.md)
 
@@ -83,8 +89,15 @@ readout reads it rather than `physical()`, so it needs no Vulkan include.
 **Validation.** `Instance` enables `VK_LAYER_KHRONOS_validation` when it is installed, with a
 messenger that routes messages through the logger and counts errors and warnings
 (`errors()`, `warnings()`, `firstError()`, `firstWarning()`). Without the messenger the layer
-reports nowhere, which reads the same as a clean run. Check `validating()` alongside the
-counts. How the tests use this is in [contributing/Testing.md](../../contributing/Testing.md).
+reports nowhere, which reads the same as a clean run. The loader lists a layer from its manifest
+alone, and opens the library only when an instance asks for the layer. When the library cannot be
+loaded, `Instance` makes the instance without the layer and debug utils, and logs a warning.
+`validating()` is then false, as it is where the layer is not installed. Any other failure throws.
+The constructor takes a `Loader`, the two calls that list the layers and create the instance. It
+defaults to the Vulkan loader's own. A test passes others to answer as a loader that cannot open
+the library, because an elevated process on Windows ignores the variables that would point the
+real loader at such a layer. Check `validating()` alongside the counts. How the tests use this is in
+[contributing/Testing.md](../../contributing/Testing.md).
 
 A `VkResult` that is not a success throws `device::Refused` through `device::check(result,
 what)`, naming the call and the result. Vulkan returns an error code only for what a correct

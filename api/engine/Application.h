@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <api/engine/Bundle.h>
 #include <api/engine/Identity.h>
 #include <api/engine/Launch.h>
 #include <api/log/Logger.h>
@@ -20,11 +21,12 @@
 namespace v3d::engine {
 
 /**
- * The directory the running executable sits in, with a trailing separator.
+ * The directory the running app's shipped files are in, with a trailing separator. It is the one
+ * the executable sits in, or, for an app in a macOS bundle, the bundle's resources.
  *
  * An engine resolves its relative asset paths against this. The platform reports it, so it does
- * not depend on the working directory, or on whether the app was started from a shortcut or
- * from PATH. It is UTF-8.
+ * not depend on the working directory, or on whether the app was started from a shortcut, from
+ * PATH, or through a link to its executable. It is UTF-8.
  *
  * When the platform cannot say, this logs the failure and returns an empty string, so paths
  * resolve against the working directory.
@@ -38,7 +40,7 @@ std::string appPath();
  * app shares are in data/ itself. The build and the install lay them out the same way, so this is
  * the one place the layout is written down.
  *
- * @param appPath the directory the executable is in, ending in a separator
+ * @param appPath the directory the app's shipped files are in, as appPath() gives it
  * @param launch the command line, whose program names the app's own directory. An engine with
  *        no command line has no program, and reads data/ alone
  * @return the directories, each ending in a separator
@@ -123,6 +125,10 @@ int runLaunched(const Launch& launch, const Identity& identity, Args&&... args) 
     // a windowed app has no console, so the log is the only place its errors appear
     v3d::log::Logger::open(logPath(identity));
     describe(identity);
+    if (const std::expected<bool, v3d::type::Failure> driver = useBundledDriver(path); !driver) {
+        const v3d::log::Logger logger;
+        logger.get()->warn("{}", driver.error().describe());
+    }
     T engine(path, std::forward<Args>(args)...);
     engine.identity(identity);
     engine.launch(launch);
@@ -147,7 +153,7 @@ int runLaunched(const Launch& launch, const Identity& identity, Args&&... args) 
         exitStatus = EXIT_FAILURE;
     } catch (...) {
         const v3d::log::Logger logger;
-        logger.get()->error("{} failed with something that is not a std::exception", name);
+        logger.get()->error("{} failed with an unknown exception", name);
         exitStatus = EXIT_FAILURE;
     }
 
@@ -164,7 +170,7 @@ int runLaunched(const Launch& launch, const Identity& identity, Args&&... args) 
         exitStatus = EXIT_FAILURE;
     } catch (...) {
         const v3d::log::Logger logger;
-        logger.get()->error("{} failed to shut down with something that is not a std::exception", name);
+        logger.get()->error("{} failed to shut down: unknown exception", name);
         exitStatus = EXIT_FAILURE;
     }
 

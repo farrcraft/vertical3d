@@ -3,6 +3,7 @@
 How to add meshes, select them and their parts, move them with the manipulators, change their
 shape with the modelling operations, and set their shading, creases and colours.
 [Concepts.md](Concepts.md) defines items, components and select masks.
+[Characters.md](Characters.md) says how to bend a mesh by joints and paint its weights.
 
 ## Add a primitive
 
@@ -14,7 +15,8 @@ Choose **Create > Poly** and then **Cube**, **Plane**, **Cylinder** or **Cone**.
 - The new mesh is selected, and nothing else is.
 - One undo removes it.
 
-The editor has no command that deletes an item. To take back an item you have just made, undo.
+Press Ctrl+Delete, or choose **Edit > Delete**, to delete the selected items.
+[Scene.md](Scene.md#copy-and-delete-items) says more.
 
 ## Choose what a click selects
 
@@ -26,7 +28,7 @@ Vertex, Edge and Face.
 |---|---|
 | Object | Any item |
 | Mesh, Curve, Camera, Light | An item of that kind only. A light behind a mesh can be clicked under the Light mask |
-| Vertex | A vertex of a selected mesh, or a control point of a selected curve |
+| Vertex | A vertex of a selected mesh, or a control point of a selected curve or lattice |
 | Edge | An edge of a selected mesh |
 | Face | A face of a selected mesh |
 | Handle | A handle of a Bezier point on a selected curve |

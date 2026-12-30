@@ -1,0 +1,97 @@
+#usda 1.0
+(
+    defaultPrim = "Turned"
+    metersPerUnit = 1
+    upAxis = "Y"
+    timeCodesPerSecond = 24
+    startTimeCode = 0
+    endTimeCode = 24
+)
+
+def Mesh "Turned"
+{
+    int[] faceVertexCounts = [3]
+    int[] faceVertexIndices = [0, 1, 2]
+    uniform token orientation = "leftHanded"
+    uniform token subdivisionScheme = "none"
+    point3f[] points.timeSamples = {
+        0: [(0, 0, 0), (0, 1, 0), (1, 0, 0)],
+        24: [(0, 0, 0), (0, 1, 0), (2, 0, 0)],
+    }
+    normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1)] (
+        interpolation = "faceVarying"
+    )
+    normal3f[] normals.timeSamples = {
+        0: [(0, 0, 1), (0, 0, 1), (0, 0, 1)],
+        24: [(1, 0, 0), (0, 1, 0), (0, 0, 1)],
+    }
+}
+
+def Mesh "Growing"
+{
+    uniform token subdivisionScheme = "none"
+    int[] faceVertexCounts.timeSamples = {
+        0: [3],
+        24: [4],
+    }
+    int[] faceVertexIndices.timeSamples = {
+        0: [0, 1, 2],
+        24: [0, 1, 2, 3],
+    }
+    point3f[] points.timeSamples = {
+        0: [(0, 0, 0), (1, 0, 0), (0, 1, 0)],
+        24: [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0)],
+    }
+}
+
+def SkelRoot "Rigged"
+{
+    def Mesh "Arm" (
+        prepend apiSchemas = ["SkelBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [3]
+        int[] faceVertexIndices = [0, 1, 2]
+        uniform token subdivisionScheme = "none"
+        point3f[] points = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]
+        uniform token[] skel:blendShapes = ["Bend", "Odd"]
+        rel skel:blendShapeTargets = [
+            </Rigged/Arm/Bend>,
+            </Rigged/Arm/Odd>,
+        ]
+        rel skel:skeleton = </Rigged/Bones>
+
+        def BlendShape "Bend"
+        {
+            uniform vector3f[] offsets = [(0, 0, 1)]
+            uniform vector3f[] normalOffsets = [(0, 1, 0)]
+            uniform int[] pointIndices = [1]
+            uniform vector3f[] inbetweens:half = [(0, 0, 0.25)] (
+                weight = 0.5
+            )
+        }
+
+        def BlendShape "Odd"
+        {
+            uniform vector3f[] offsets = [(0, 0, 1), (0, 0, 1)]
+            uniform vector3f[] normalOffsets = [(0, 1, 0), (0, 1, 0)]
+            uniform int[] pointIndices = [1]
+        }
+    }
+
+    def Skeleton "Bones" (
+        prepend apiSchemas = ["SkelBindingAPI"]
+    )
+    {
+        uniform token[] joints = ["upper", "upper/lower"]
+        uniform matrix4d[] bindTransforms = [( (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1) ), ( (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1) )]
+        uniform matrix4d[] restTransforms = [( (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1) ), ( (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1) )]
+        rel skel:animationSource = </Rigged/Move>
+    }
+
+    def SkelAnimation "Move"
+    {
+        uniform token[] blendShapes = ["Odd"]
+        float[] blendShapeWeights = [0.75]
+    }
+}

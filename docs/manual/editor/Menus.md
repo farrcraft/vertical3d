@@ -11,19 +11,20 @@ an area acts on the area the cursor was last over.
 
 ## The menu bar
 
-The menu bar runs along the top of the window. It holds the Vertical3D menu, then File, Edit,
+The menu bar runs along the top of the window. It holds the Vertical|3D menu, then File, Edit,
 Create, Select, Modify, View, Animate, Render, Window and Help. After the menus come a tab for
 each workspace, the open project's name, and the search. An amber dot follows the name while
 the project has unsaved changes. The search shows a magnifier, **Search commands** and its key,
 or only the magnifier and the key when the window is narrow.
 
-### Vertical3D
+### Vertical|3D
 
-The first menu shows the editor's mark.
+This is the cube icon at the left end of the menu bar. The bar shows the icon and not the name.
 
 | Item | Key | What it does |
 |---|---|---|
 | Search Commands | F3 | Opens the command search. [Commands.md](Commands.md#search-for-a-command) |
+| About Vertical\|3D | | Shows the editor's version, which a bug report should name |
 | Quit | Escape | Closes the editor. Asks first if the project has unsaved changes |
 
 ### File
@@ -33,13 +34,13 @@ The first menu shows the editor's mark.
 | Open | Ctrl+O | Opens a project by its `project.json`. Asks first if the project has unsaved changes |
 | Save | Ctrl+S | Saves the open project |
 | Save As | | Saves the scene as a new project, in a new directory, and makes it the open project |
-| Import > glTF | | Adds the scene of a `.gltf` or `.glb` file |
+| Import > glTF | | Adds the scene of a `.gltf` or `.glb` file, cut-out figures included |
 | Import > USD | | Adds the scene of a `.usd`, `.usda`, `.usdc` or `.usdz` file |
 | Import > Texture Set | | Reads a set of texture images into a new material, and gives it to the selected meshes |
 | Export > glTF | | Writes the scene as a `.glb` or `.gltf` file you name |
 | Export > USD | | Writes the scene as a `.usda`, `.usdc`, `.usd` or `.usdz` file you name |
 | Export > RIB | | Writes the scene as a `.rib` file you name, for moya to render |
-| Quit | Escape | Closes the editor, as on the Vertical3D menu |
+| Quit | Escape | Closes the editor, as on the Vertical\|3D menu |
 
 [Projects.md](Projects.md) describes each of these.
 
@@ -52,11 +53,14 @@ The first menu shows the editor's mark.
 | Hide | Ctrl+H | Hides the selected items from the views |
 | Show All | Ctrl+Shift+H | Shows every hidden item in the views |
 | Isolate | Alt+H | Shows only the selected items, the items above them and what is under them |
+| Duplicate | Ctrl+D | Copies the selected items and everything under them, and selects the copies. Copies the chosen slots of a figure, and not their joints |
+| Delete | Ctrl+Delete | Deletes the selected items and everything under them. Deletes the chosen slots of a figure, and not their joints |
 | Make Unique | | Gives each selected mesh that shares its shape with other items a copy of its own |
 
 ### Create
 
-Each item makes a new item, selects it, and selects nothing else. One undo removes it.
+Each item but Figure Images makes a new item, selects it, and selects nothing else. A new figure's
+joint is selected instead of the figure. One undo removes what was made.
 
 | Item | Key | What it does |
 |---|---|---|
@@ -67,14 +71,22 @@ Each item makes a new item, selects it, and selects nothing else. One undo remov
 | Curve > Bezier, NURBS, Catmull-Rom, Poly | | Adds a curve of that type at the centre of the scene |
 | Camera > Perspective, Orthographic | | Adds a camera at the view's eye, looking the way the view looks |
 | Light > Point, Distant, Spot | | Adds a light at the view's eye, shining the way the view looks |
+| Lattice | | Adds a box of control points at the centre of the scene, for meshes to bend by |
+| Joint | | Adds a joint at the end of the selected joint, or at the origin when no one joint is selected |
+| Draw Joints | D | Turns on the tool that draws a chain of joints, one with each click |
+| 2D Joint | | Adds a joint of a cut-out figure, which stays in a plane, at the end of the selected joint, or at the origin when no one joint is selected |
+| Figure | | Adds a cut-out figure with one joint, at the origin |
+| Figure Images | | Asks for image files, and shows each on the selected joint of a figure |
 | Group | | Puts the selected items under a new group |
 
-[Modelling.md](Modelling.md#add-a-primitive) and [Scene.md](Scene.md) describe them.
+[Modelling.md](Modelling.md#add-a-primitive), [Scene.md](Scene.md),
+[Characters.md](Characters.md#draw-the-joints) and [CutOutFigures.md](CutOutFigures.md) describe
+them.
 
 ### Select
 
-Each item is a select mask. The one in use is checked. [Modelling.md](Modelling.md) describes
-selecting.
+Each item but the last is a select mask. The one in use is checked. [Modelling.md](Modelling.md)
+describes selecting.
 
 | Item | Key | A click selects |
 |---|---|---|
@@ -83,10 +95,14 @@ selecting.
 | Curve | | A curve |
 | Camera | | A camera |
 | Light | | A light |
-| Vertex | 6 | A vertex of a selected mesh, or a control point of a selected curve |
+| Vertex | 6 | A vertex of a selected mesh, or a control point of a selected curve or lattice |
 | Edge | 7 | An edge of a selected mesh |
 | Face | 8 | A face of a selected mesh |
 | Handle | | A handle of a Bezier point on a selected curve |
+
+**Whole Figure** selects the cut-out figure that the selected joint is in. **Whole Skeleton**
+selects every joint of the skeletons that the selected joints are in. **Unweighted Points** changes
+to the Vertex mask, and selects the points of the selected mesh that are in no weight group.
 
 ### Modify
 
@@ -106,6 +122,63 @@ selecting.
 | Mark Sharp | | Makes the selected edges sharp. Needs the Edge mask |
 | Clear Sharp | | Makes the selected edges smooth again. Needs the Edge mask |
 | Clear Crease | | Takes the crease off the selected edges or vertices. Needs the Edge or Vertex mask |
+| Weights > Add Group | | Adds an empty weight group to the selected mesh |
+| Weights > Normalize | | Scales the weights of each point to sum to one |
+| Weights > Smooth | | Moves the weights of each point toward those of its neighbours |
+| Weights > Automatic | | Weighs each point again by the joints near it, for a mesh that is bound to joints |
+| Paint Weights > Brush | B | Turns on the brush that [paints weights](Characters.md#paint-weights) |
+| Paint Weights > Add, Remove, Replace, Smooth | | Turns on the brush, and chooses what it does |
+| Paint Weights > Larger, Smaller | ], [ | Makes the brush larger or smaller |
+| Paint Weights > Stronger, Weaker | Shift+], Shift+[ | Makes the brush stronger or weaker |
+| Add Deformer > Blend Shape | | Adds a blend shape to each selected mesh. Choose its target in the properties editor |
+| Add Deformer > Lattice | | Puts a lattice round the selected meshes, and has each bend by it |
+| Add Deformer > Skin | | Adds a skin with no joints to each selected mesh |
+| Add Deformer > Wrap | | Adds a wrap to each selected mesh. Choose its surface in the properties editor |
+| Joints > Insert Joint | | Puts a joint half way between the selected joint and the one above it |
+| Joints > Remove Joints | | Removes the selected joints, and keeps what is beneath them where it is |
+| Joints > Connect Joints | | Puts the second of two selected joints, in the outliner's order, beneath the first |
+| Joints > Turn Along Bones | | Turns each selected joint so that its axis runs along its bone |
+| Joints > Mirror | | Makes the other side of the selected joints and all beneath them, across x, with left and right turned in the names |
+| Joints > Move Joints Alone | | While checked, a manipulator moves joints and leaves their meshes and the joints beneath them |
+| Joints > Make Pose the Rest | | Makes the pose shown the rest pose of the selected joints |
+| Joints > Go to Rest Pose | | Returns the selected joints to their rest pose |
+| Joints > Go to Bind Pose | | Returns the selected joints to where they were when a mesh was bound to them |
+| Skin > Bind to Joints | | Binds the selected mesh to the selected joints, and every joint beneath them, where they stand now |
+| Skin > Unbind | | Lets the mesh go from its joints. It keeps its weights for the next bind |
+| Blend Shape > Hold Shape | | Keeps the selected mesh's shape, before an edit that is to become a target |
+| Blend Shape > Release Shape | | Lets go of the kept shape. The points stay where they are |
+| Blend Shape > Add Target | | Makes a blend shape of what changed since the shape was held |
+| Lattice > Bend by Lattice | | Has the selected mesh bend by the selected lattice |
+| Lattice > Add Points | | Gives the selected lattice one more point along each axis |
+| Wrap > Bind Again | | Binds the selected mesh again to the mesh it wraps, as both show now |
+| Figure Slot > Add | | Adds an empty slot to the selected 2D joint, in front of the figure's others |
+| Figure Slot > Duplicate | | Copies the chosen slot and its parts, directly in front of it |
+| Figure Slot > Remove | | Removes the chosen slot and its parts |
+| Figure Slot > Bring to Front | Ctrl+Shift+] | Draws the chosen slots in front of the figure's others |
+| Figure Slot > Bring Forward | Ctrl+] | Moves the chosen slots one place toward the front |
+| Figure Slot > Send Backward | Ctrl+[ | Moves the chosen slots one place toward the back |
+| Figure Slot > Send to Back | Ctrl+Shift+[ | Draws the chosen slots behind the figure's others |
+| Figure Skin > Add | | Adds an empty skin to the selected figure |
+| Figure Skin > Duplicate | | Copies the skin the figure wears |
+| Figure Skin > Remove | | Removes the skin the figure wears, and the parts no other skin has |
+| Figure Mesh > Make Mesh | | Makes the image of the selected 2D joint a mesh of the same rectangle, which can bend |
+| Figure Mesh > Bind to Joints | | Binds that mesh to the joints of its figure where they stand now. It works on a clip, a bounding box and a path too |
+| Figure Mesh > Unbind | | Lets the mesh follow the joint of its slot alone again |
+
+[Characters.md](Characters.md) describes the Weights, Paint Weights, Joints and Skin items. The
+Joints items keep a bound mesh as it shows, but for Go to Rest Pose and Go to Bind Pose, which pose
+it. With no joint selected, Bind to Joints binds the mesh again to the joints it has, in the pose
+they are in.
+
+The Figure Slot and Figure Mesh items act on the chosen slot, or on the only one on the selected
+joint. Click a part in a view, or a slot in the outliner, to choose it. With several slots chosen,
+the items that change the draw order move all of them. The Figure Skin items act on the figure the
+selection is in. [CutOutFigures.md](CutOutFigures.md) describes all of these.
+
+[Deformers.md](Deformers.md) describes the Add Deformer, Blend Shape, Lattice and Wrap items.
+
+Normalize, Smooth and Automatic change the selected points of one mesh, or all of them when none is
+selected.
 
 [Modelling.md](Modelling.md#change-a-meshs-shape) describes the operations, and
 [Modelling.md](Modelling.md#shade-smooth-or-flat) the items that follow them.
@@ -118,7 +191,9 @@ Every item acts on one view, and each view keeps its own settings.
 | Item | Key | What it does |
 |---|---|---|
 | Camera > Front, Back, Left, Right, Top, Bottom, Perspective | | Shows that fixed view |
+| Camera > Face Figure | | Looks straight at the selected cut-out figure, or the only one |
 | Camera > Orthographic | P | Switches the view between orthographic and perspective |
+| Camera > Lock Camera to View | | Has a view that looks through a scene camera move that camera |
 | Shading > Flat, Smooth, Rendered | | Lights each face evenly, shades each mesh as it is shaded, or shows moya's render |
 | Shading > Front Facing > Points, Lines, Fill | | Draws the outward side of faces as corners, edges, or filled |
 | Shading > Back Facing > Points, Lines, Fill | | Draws the inward side of faces as corners, edges, or filled |
@@ -126,6 +201,12 @@ Every item acts on one view, and each view keeps its own settings.
 | Show > Mesh | M | Shows or hides meshes |
 | Show > Camera | | Shows or hides cameras |
 | Show > Light | | Shows or hides lights |
+| Show > Joint | | Shows or hides joints |
+| Show > Joint in Front | | Draws joints over the meshes, or lets the meshes hide them |
+| Show > Figure | | Shows or hides the parts of cut-out figures |
+| Show > Figure Outline | | Shows or hides the clips, bounding boxes, points and paths of cut-out figures |
+| Show > Weights | | Draws meshes in the colours of their weights, or in their own colours |
+| Show > Skins as in a Game | | Shows skinned meshes as a game does, with how far that is from the editor's shape, or as the editor does |
 | Show > Handle | H | Shows or hides the manipulator and a curve's Bezier handles |
 | Show > Grid | G | Shows or hides the construction grid |
 | Navigate > Truck, Dolly, Zoom, Orbit, Pitch | | Makes a left drag with no key held move the camera that way, until the item is chosen again or a manipulator is chosen |
@@ -179,7 +260,6 @@ The key items use the keys of the selected items, or of every item when nothing 
 | Item | Key | What it does |
 |---|---|---|
 | Search Commands | F3 | Opens the command search |
-| About Vertical|3D | | Shows the editor's version, which a bug report should name |
 
 ## The tool shelf
 
@@ -189,6 +269,8 @@ rests on it. A rule sets the manipulators apart from the modelling operations un
 | Button | Same as |
 |---|---|
 | Select, Move, Rotate, Scale | The Modify menu's items of those names. The one in use is checked |
+| Draw Joints | Create > Draw Joints. It is checked while the tool is on |
+| Paint Weights | Modify > Paint Weights > Brush. It is checked while the brush is on |
 | Extrude Face, Inset Face, Split Face, Split Edge, Merge Vertices | The Modify menu's items of those names |
 
 ## An area's header
@@ -202,7 +284,7 @@ A viewport's header has four more menus. Each acts on that view, whatever view i
 |---|---|---|
 | Camera | The camera the view shows, such as Front | The View menu's Camera items |
 | Shading | How the view draws: Flat, Smooth, Rendered, Wireframe or Points | The View menu's Shading items |
-| Mask | The select mask in use, such as Object | The Select menu's items |
-| Overlays | Shown as an icon | Grid, Meshes, Cameras, Lights and Handles, as on the View menu's Show submenu |
+| Mask | The select mask in use, such as Object | The Select menu's masks |
+| Overlays | Shown as an icon | Grid, Meshes, Cameras, Lights, Joints, Joints in Front, Figures, Figure Outlines, Weights, Skins as in a Game and Handles, as on the View menu's Show submenu |
 
 The name of the camera menu is set on a pill while its area is active.

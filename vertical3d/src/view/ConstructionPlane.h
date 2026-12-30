@@ -7,6 +7,7 @@
 
 #include <api/render/realtime/canvas/Line.h>
 #include <api/type/camera/Camera.h>
+#include <api/type/geometry/Plane.h>
 
 #include <array>
 
@@ -83,6 +84,11 @@ class ConstructionPlane final {
      * @return the colours the grid is drawn in
      **/
     const Colours& colours() const noexcept;
+
+    /**
+     * The plane a camera's grid lies in, which goes through the origin.
+     **/
+    static v3d::type::geometry::Plane plane(const v3d::type::camera::Camera& camera);
 
     /**
      * Append the grid to a canvas, in the plane chosen for the camera.

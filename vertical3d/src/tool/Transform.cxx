@@ -6,26 +6,34 @@
 #include "Transform.h"
 
 #include <api/log/Logger.h>
-#include <api/type/Transform.h>
+#include <vertical3d/src/command/chain/Joints.h>
+#include <vertical3d/src/command/chain/Stay.h>
 #include <vertical3d/src/command/Keyed.h>
+#include <vertical3d/src/command/lattice/Held.h>
 #include <vertical3d/src/command/Placement.h>
 #include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/command/Transform.h>
 #include <vertical3d/src/command/Vertex.h>
+#include <vertical3d/src/manipulator/FigurePart.h>
+#include <vertical3d/src/manipulator/LatticePart.h>
 #include <vertical3d/src/manipulator/Manipulator.h>
 #include <vertical3d/src/manipulator/Rotate.h>
 #include <vertical3d/src/manipulator/Scale.h>
 #include <vertical3d/src/manipulator/Screen.h>
 #include <vertical3d/src/manipulator/Target.h>
 #include <vertical3d/src/manipulator/Translate.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
+#include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/selection/SelectMask.h>
 #include <vertical3d/src/view/ViewPort.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <span>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -72,7 +80,21 @@ Transform::Transform(const boost::shared_ptr<scene::Scene>& scene,
     mode_(Mode::None),
     dragging_(false),
     last_(0.0F, 0.0F),
-    mask_(selection::SelectMask::Object) {
+    mask_(selection::SelectMask::Object),
+    alone_(false),
+    resting_(false) {
+}
+
+/**
+ **/
+bool Transform::alone() const noexcept {
+    return alone_;
+}
+
+/**
+ **/
+void Transform::alone(bool alone) noexcept {
+    alone_ = alone;
 }
 
 /**
@@ -199,9 +221,11 @@ bool Transform::takes(const glm::vec2& position) const {
  **/
 void Transform::cancel() {
     dragged_ = manipulator::Target();
+    handled_.clear();
+    stay_.reset();
     before_.clear();
-    shapes_.clear();
-    outlines_.clear();
+    shown_.clear();
+    parts_ = {};
     const boost::shared_ptr<manipulator::Manipulator> current = manipulator();
     if (current) {
         current->active(false);
@@ -214,63 +238,112 @@ void Transform::cancel() {
 void Transform::commit() {
     manipulator::Target target;
     std::swap(target, dragged_);
-    std::vector<v3d::type::Transform> before;
+    std::vector<command::Stand> before;
     before.swap(before_);
-    std::vector<command::Vertex::Shape> shapes;
-    shapes.swap(shapes_);
-    std::vector<command::Vertex::Outline> outlines;
-    outlines.swap(outlines_);
+    std::vector<scene::Pose> shown;
+    shown.swap(shown_);
+    const Before parts = std::exchange(parts_, {});
+    handled_.clear();
+    const boost::shared_ptr<command::chain::Stay> stay = std::exchange(stay_, nullptr);
     if (!commands_ || target.empty()) {
+        return;
+    }
+    if (resting_) {
+        if (stay && !stay->empty()) {
+            commands_->push(stay);
+        }
         return;
     }
 
     if (target.components()) {
-        std::vector<command::Vertex::Change> changes;
-        bool moved = false;
-        for (std::size_t index = 0; index < target.parts().size() && index < shapes.size(); index++) {
-            const manipulator::Target::Part& part = target.parts()[index];
-            const command::Vertex::Shape after = command::Vertex::Shape::of(part);
-            moved = moved || !after.same(shapes[index]);
-            changes.push_back({.part = part, .before = shapes[index], .after = after});
-        }
-        std::vector<command::Vertex::CurveChange> curves;
-        for (std::size_t index = 0; index < target.curves().size() && index < outlines.size(); index++) {
-            const manipulator::Target::CurvePart& part = target.curves()[index];
-            const command::Vertex::Outline after = command::Vertex::Outline::of(part);
-            moved = moved || !after.same(outlines[index]);
-            curves.push_back({.part = part, .before = outlines[index], .after = after});
-        }
-        if (moved) {
-            commands_->push(boost::make_shared<command::Vertex>(changes, curves, transformModeName(mode_)));
-        }
-        return;
+        commitParts(target, parts);
+    } else {
+        commitItems(target.items(), before, shown);
     }
+}
 
-    // every placement is recorded in full, because a turn or a scale of several items
-    // moves each one's translation as well
-    const scene::Items& items = target.items();
-    std::vector<command::Transform::Change> changes;
+/**
+ **/
+void Transform::commitParts(const manipulator::Target& target, const Before& before) const {
+    command::Vertex::Moved made;
     bool moved = false;
-    for (std::size_t index = 0; index < items.size() && index < before.size(); index++) {
-        const v3d::type::Transform after = items[index]->placement();
-        moved = moved || !command::same(after, before[index]);
-        changes.push_back({.item = items[index], .before = before[index], .after = after});
+    for (std::size_t index = 0; index < target.parts().size() && index < before.shapes.size(); index++) {
+        const manipulator::Target::Part& part = target.parts()[index];
+        const command::Vertex::Shape after = command::Vertex::Shape::of(part);
+        moved = moved || !after.same(before.shapes[index]);
+        made.meshes.push_back({.part = part, .before = before.shapes[index], .after = after});
+    }
+    for (std::size_t index = 0; index < target.curves().size() && index < before.outlines.size(); index++) {
+        const manipulator::Target::CurvePart& part = target.curves()[index];
+        const command::Vertex::Outline after = command::Vertex::Outline::of(part);
+        moved = moved || !after.same(before.outlines[index]);
+        made.curves.push_back({.part = part, .before = before.outlines[index], .after = after});
+    }
+    for (std::size_t index = 0; index < target.figures().size() && index < before.setups.size(); index++) {
+        const boost::shared_ptr<scene::item::flat::Figure>& figure = target.figures()[index].figure;
+        made.figures.push_back({ .figure = figure, .before = before.setups[index], .after = figure->setup() });
+        moved = moved || made.figures.back().moved();
+    }
+    made.lattices = before.lattices;
+    std::vector<command::Keyed::Change> keyed;
+    for (command::lattice::Held& held : made.lattices) {
+        moved = held.finish() || moved;
+        keyed.push_back(held.keyed());
     }
     if (moved) {
-        std::vector<command::Keyed::Change> keyed;
-        for (const command::Transform::Change& change : changes) {
-            scene::Pose was = scene::pose(*change.item);
-            was.placement = change.before;
-            keyed.push_back({ .item = change.item, .before = was, .after = scene::pose(*change.item) });
-        }
-        commands_->push(command::Keyed::record(scene_, boost::make_shared<command::Transform>(changes, transformModeName(mode_)), keyed));
+        commands_->push(command::Keyed::record(scene_, boost::make_shared<command::Vertex>(made, transformModeName(mode_)), keyed));
         return;
     }
-    // a drag that measured nothing still wrote each placement, from where the evaluation put
-    // it, so each item is given back the placement it held
-    for (const command::Transform::Change& change : changes) {
-        change.item->placement(change.before);
+    // a drag that measured nothing still copied the geometry of what it held
+    for (const command::Vertex::FigureChange& change : made.figures) {
+        std::ignore = change.figure->setup(change.before);
     }
+}
+
+/**
+ **/
+void Transform::commitItems(const scene::Items& items, const std::vector<command::Stand>& before, const std::vector<scene::Pose>& shown) const {
+    // every placement is recorded in full, because a turn or a scale of several items
+    // moves each one's translation as well
+    std::vector<command::Transform::Change> changes;
+    bool moved = false;
+    for (std::size_t index = 0; index < items.size() && index < before.size() && index < shown.size(); index++) {
+        moved = change(items[index], before[index], shown[index], &changes) || moved;
+    }
+    if (!moved) {
+        // a drag that measured nothing still wrote each placement, from where the evaluation put
+        // it, so each item is given back the placement it held
+        for (std::size_t index = 0; index < changes.size(); index++) {
+            command::stand(changes[index].item.get(), before[index]);
+        }
+        return;
+    }
+    std::vector<command::Keyed::Change> keyed;
+    for (std::size_t index = 0; index < changes.size(); index++) {
+        const command::Transform::Change& change = changes[index];
+        scene::Pose was = scene::pose(*change.item);
+        was.placement = change.before;
+        if (change.flat) {
+            // a number a curve drives has changed only if it left where the curve put it
+            was.flat = shown[index].flat;
+        }
+        keyed.push_back({ .item = change.item, .before = was, .after = scene::pose(*change.item) });
+    }
+    commands_->push(command::Keyed::record(scene_, boost::make_shared<command::Transform>(changes, transformModeName(mode_)), keyed));
+}
+
+/**
+ **/
+bool Transform::change(const boost::shared_ptr<scene::item::Item>& item, const command::Stand& before, const scene::Pose& shown,
+    std::vector<command::Transform::Change>* changes) {
+    const command::Stand after = command::standOf(*item);
+    command::Transform::Change& made = changes->emplace_back(command::Transform::Change{ .item = item, .before = before.placement, .after = after.placement });
+    if (!after.flat || !before.flat || !shown.flat) {
+        return !command::same(after.placement, before.placement);
+    }
+    made.flat = command::Transform::Flat{ .before = before.flat->own, .after = after.flat->own };
+    // one no motion reached holds what it held, which a curve may show elsewhere
+    return !command::same(after.flat->own, shown.flat->own) && !command::same(after.flat->own, before.flat->own);
 }
 
 /**
@@ -297,12 +370,43 @@ void Transform::hover(const glm::vec2& position) {
 
 /**
  **/
+void Transform::moveAlone(const manipulator::Manipulator& current, const glm::vec2& position) {
+    const scene::Items& items = dragged_.items();
+    if (stay_) {
+        stay_->undo();
+        stay_.reset();
+    }
+    for (std::size_t index = 0; index < items.size(); index++) {
+        command::stand(items[index].get(), handled_[index]);
+    }
+    current.apply(&dragged_, screen(), last_, position);
+    std::vector<command::chain::Stay::Move> moves;
+    const scene::evaluation::Evaluation handled = scene_->evaluate();
+    for (const boost::shared_ptr<scene::item::Item>& item : scene_->selection()) {
+        moves.push_back({ .item = item, .world = handled.placed(item->id()).world });
+    }
+    for (std::size_t index = 0; index < items.size(); index++) {
+        handled_[index] = command::standOf(*items[index]);
+        command::stand(items[index].get(), before_[index]);
+    }
+    // a place no rest gives leaves the joints where the drag began, until it goes elsewhere
+    const command::chain::Stay::Made made = command::chain::Stay::displace(scene_, moves, transformModeName(mode_));
+    if (made) {
+        stay_ = *made;
+        stay_->redo();
+    }
+}
+
+/**
+ **/
 void Transform::motion(const glm::vec2& position) {
     const boost::shared_ptr<manipulator::Manipulator> current = manipulator();
     // a drag moves the set whose handle was grabbed rather than whatever is selected
     // now, so that a selection changing mid gesture cannot leave the record naming one
     // set and the movement landing on another
-    if (dragging_ && current && !dragged_.empty() && view_) {
+    if (dragging_ && resting_ && current && !dragged_.empty() && view_) {
+        moveAlone(*current, position);
+    } else if (dragging_ && current && !dragged_.empty() && view_) {
         current->apply(&dragged_, screen(), last_, position);
     } else {
         hover(position);
@@ -350,19 +454,32 @@ void Transform::button(unsigned int button, bool pressed, const glm::vec2& posit
     dragging_ = true;
     dragged_ = target;
     before_.clear();
-    shapes_.clear();
-    outlines_.clear();
+    shown_.clear();
+    parts_ = {};
+    resting_ = false;
+    stay_.reset();
     if (target.components()) {
         for (const manipulator::Target::Part& part : target.parts()) {
-            shapes_.push_back(command::Vertex::Shape::of(part));
+            parts_.shapes.push_back(command::Vertex::Shape::of(part));
         }
         for (const manipulator::Target::CurvePart& part : target.curves()) {
-            outlines_.push_back(command::Vertex::Outline::of(part));
+            parts_.outlines.push_back(command::Vertex::Outline::of(part));
+        }
+        for (const manipulator::FigurePart& part : target.figures()) {
+            parts_.setups.push_back(part.figure->setup());
+        }
+        for (const manipulator::LatticePart& part : target.lattices()) {
+            parts_.lattices.push_back(command::lattice::Held::of(part));
         }
     } else {
+        const scene::evaluation::Evaluation evaluation = scene_->evaluate();
         for (const boost::shared_ptr<scene::item::Item>& item : target.items()) {
-            before_.push_back(item->placement());
+            before_.push_back(command::standOf(*item));
+            shown_.push_back(evaluation.pose(*item));
         }
+        const scene::Items selected = scene_->selection();
+        resting_ = alone_ && std::ranges::all_of(selected, command::chain::isJoint);
+        handled_ = before_;
     }
 }
 

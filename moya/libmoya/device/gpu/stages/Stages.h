@@ -33,6 +33,7 @@
     X(moya_sort_sum, sortSum)                  \
     X(moya_sort, sortPaths)                    \
     X(moya_shade_surface, shadeSurface)        \
+    X(moya_shade_blended, shadeBlended)        \
     X(moya_leave_scene, leaveScene)            \
     X(moya_shadow, shadow)                     \
     X(moya_accumulate, accumulate)
@@ -81,10 +82,19 @@ __device__ void sortPaths(const Params<T> & stages, std::uint32_t at) {
     sorted(stages, at);
 }
 
-/** The surface stage of a path of a wave's list: the surface list, or the sorted one. **/
+/**
+ * The surface stage of a path of a wave's list: the surface list, or the sorted one. It is for a
+ * scene that holds no blended surface.
+ **/
 template <kernel::geometry::Traversal T>
 __device__ void shadeSurface(const Params<T> & stages, std::uint32_t at) {
-    staged(stages, stages.wave.shading, at, [](const auto & paths, auto & state) { return kernel::integrate::shadeSurface(paths, state); });
+    staged(stages, stages.wave.shading, at, [](const auto & paths, auto & state) { return kernel::integrate::shadeSurface<false>(paths, state); });
+}
+
+/** The surface stage of a scene that holds a blended surface, which runs in place of the other. **/
+template <kernel::geometry::Traversal T>
+__device__ void shadeBlended(const Params<T> & stages, std::uint32_t at) {
+    staged(stages, stages.wave.shading, at, [](const auto & paths, auto & state) { return kernel::integrate::shadeSurface<true>(paths, state); });
 }
 
 /** The leave stage of a path of a wave's list. **/

@@ -3,15 +3,17 @@
  * shows them.
  *
  * A release ships the project's own code, the fonts under data/fonts/, the third-party data
- * tables in DATA, the libraries vcpkg installs, and what HIP_BACK_END lists when moya's HIP back
- * end ships. The notices file holds the project's LICENSE, each font family's licence, each data
- * table's notice, each library's copyright file, and the back end's notices, in that order. The
+ * tables in DATA and the libraries vcpkg installs. It also ships what HIP_BACK_END lists when
+ * moya's HIP back end does, and a macOS app bundle carries a Vulkan driver. The notices file
+ * holds the project's LICENSE, each font family's licence, each data table's notice, each
+ * library's copyright file, and the notices of the back end and the driver, in that order. The
  * check reports:
  *
  *   no-copyright     a vcpkg package that installs code and has no copyright file.
  *   unlicensed-font  a font under data/fonts/ with no licence file named for its family.
  *   no-data-notice   a data table in DATA whose notice file is not in the tree.
- *   no-code-notice   a part of the HIP back end whose notice file is not in the tree.
+ *   no-code-notice   a part of the HIP back end, or the Vulkan driver, whose notice file is not in
+ *                    the tree.
  *   no-package       an install that holds the HIP back end, and no package that gives HIP RT's
  *                    notice.
  *
@@ -25,7 +27,7 @@
  *   --installed  the vcpkg_installed directory of a build. The default is x64-Debug's. A build
  *                that takes packages from more than one names each.
  *   --tree       the install tree the notices are for. The HIP back end's notices are written when
- *                the tree holds any file of it.
+ *                the tree holds any file of it, and the Vulkan driver's when it holds the driver.
  *   --out        write the notices file there. It is written only when the check finds nothing.
  */
 
@@ -70,6 +72,16 @@ export const HIP_BACK_END: { files: RegExp; packages: readonly string[]; notices
         { heading: 'HIPEW', notice: 'scripts/notices/HIPEW.txt' },
     ],
 };
+
+/**
+ * KosmicKrisp, the Vulkan driver each macOS app bundle carries, which no vcpkg package gives. file
+ * is its library's name.
+ */
+export const VULKAN_DRIVER = {
+    file: 'libvulkan_kosmickrisp.dylib',
+    heading: 'KosmicKrisp',
+    notice: 'scripts/notices/KosmicKrisp.txt',
+} as const;
 
 /** One library of AMD's HIP runtime, by its path beside moya, and the notices of what is in it. */
 export interface RuntimeLibrary {
@@ -121,6 +133,16 @@ export function missingCodeNotices(files: readonly string[]): Finding[] {
         'no-code-notice',
         "moya's HIP back end needs this notice, and it is not in the tree",
     );
+}
+
+/** A finding when the Vulkan driver's notice is not among the given files. */
+export function missingDriverNotice(files: readonly string[]): Finding[] {
+    return missingNotices([VULKAN_DRIVER], files, 'no-code-notice', 'the Vulkan driver needs this notice, and it is not in the tree');
+}
+
+/** Whether an install holds the Vulkan driver. */
+export function carriesDriver(files: readonly string[]): boolean {
+    return files.some((file) => path.basename(file) === VULKAN_DRIVER.file);
 }
 
 /** The first file of an install that belongs to the HIP back end, or null when it holds none. */
@@ -223,8 +245,8 @@ export interface Notice {
 /** The notices file: an opening paragraph, then each notice in the order given. */
 export function compose(notices: readonly Notice[]): string {
     const opening =
-        'Third-party notices for Vertical3D\n\n' +
-        'Vertical3D is under the MIT licence below. It ships the fonts, the data tables and the\n' +
+        'Third-party notices for Vertical|3D\n\n' +
+        'Vertical|3D is under the MIT licence below. It ships the fonts, the data tables and the\n' +
         'libraries that follow, each under the licence given with it.\n';
     return [opening, ...notices.map((notice) => section(notice.heading, notice.text))].join('\n');
 }
@@ -314,9 +336,16 @@ function main(): number {
     const fonts = tracked(FONTS);
     const missingData = missingDataNotices(DATA, inTree);
     const missingCode = missingCodeNotices(inTree);
-    const findings = [...unlicensedFonts(fonts), ...missingData, ...missingCode, ...packages.flatMap((read) => read.findings)];
+    const missingDriver = missingDriverNotice(inTree);
+    const findings = [
+        ...unlicensedFonts(fonts),
+        ...missingData,
+        ...missingCode,
+        ...missingDriver,
+        ...packages.flatMap((read) => read.findings),
+    ];
     const notices: Notice[] = [
-        { heading: 'Vertical3D', text: repositoryText('LICENSE') },
+        { heading: 'Vertical|3D', text: repositoryText('LICENSE') },
         ...[...families(fonts)]
             .toSorted(([a], [b]) => a.localeCompare(b))
             .map(([family, file]) => ({ heading: `The ${family} fonts`, text: repositoryText(file) })),
@@ -324,11 +353,15 @@ function main(): number {
         ...merge(packages.map((read) => read.notices)),
     ];
 
-    const shipped = values.tree === undefined ? null : hipFile(treeFiles(path.resolve(values.tree)));
+    const files = values.tree === undefined ? [] : treeFiles(path.resolve(values.tree));
+    const shipped = hipFile(files);
     if (shipped !== null) {
         const names = packages.flatMap((read) => read.names);
         findings.push(...missingPackages(shipped, names));
         notices.push(...carriedNotices(HIP_BACK_END.notices, missingCode));
+    }
+    if (carriesDriver(files)) {
+        notices.push(...carriedNotices([VULKAN_DRIVER], missingDriver));
     }
 
     const result = report(findings, 'ships something a release could not show a licence for.');

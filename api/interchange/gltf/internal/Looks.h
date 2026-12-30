@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <api/animation/rig/Rig.h>
 #include <api/interchange/Image.h>
 #include <api/interchange/MaterialTools.h>
 #include <api/interchange/Mesh.h>
@@ -50,6 +51,15 @@ class Looks final {
      * white matte surface, since glTF's own default is a metal.
      **/
     std::size_t plain();
+
+    /**
+     * Add the textures of a cut-out figure's images. This comes before finish().
+     *
+     * @param rig the figure's rig
+     * @param notes gains a line for each that cannot be read or made. Its texture then has no image
+     * @return by image of the rig: its texture
+     **/
+    std::vector<std::size_t> texturesOf(const v3d::animation::rig::Rig& rig, std::vector<std::string>* notes);
 
     /** What a material of the scene's reads of the meshes that wear it. **/
     const Look::Reads& reads(std::size_t material) const;

@@ -4,8 +4,12 @@
  */
 
 #include <moya/tests/support/Runs.h>
+#include <moya/tests/support/Traced.h>
 #include <moya/tests/tools/Commands.h>
 
+#include <algorithm>
+#include <cstddef>
+#include <cstdlib>
 #include <fstream>
 #include <ios>
 #include <iterator>
@@ -21,6 +25,7 @@ using v3d::moya::tracing::commands::bytesOf;
 using v3d::moya::tracing::commands::kScene;
 using v3d::moya::tracing::commands::logged;
 using v3d::moya::tracing::commands::parametersIn;
+using v3d::moya::tracing::Traced;
 using v3d::moya::tracing::commands::stageOf;
 using v3d::moya::tracing::runs::moya;
 using v3d::moya::tracing::runs::Run;
@@ -38,6 +43,98 @@ def DistantLight "sun" {
     float inputs:intensity = 1
 }
 )";
+
+/**
+ * A stage of two flat quads that meet in a ridge and share its points, each with normals of its
+ * own. A blend shape lifts the ridge's lower edge by half a unit from frame 0 to frame 1.
+ **/
+const char * const kBentRidge = R"(def SkelRoot "Rig" (
+    prepend apiSchemas = ["SkelBindingAPI"]
+) {
+    rel skel:skeleton = </Rig/Bones>
+    rel skel:animationSource = </Rig/Bones/Play>
+    def Skeleton "Bones" {
+        uniform token[] joints = ["root"]
+        uniform matrix4d[] bindTransforms = [((1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1))]
+        uniform matrix4d[] restTransforms = [((1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1))]
+        def SkelAnimation "Play" {
+            uniform token[] joints = ["root"]
+            float3[] translations = [(0, 0, 0)]
+            quatf[] rotations = [(1, 0, 0, 0)]
+            half3[] scales = [(1, 1, 1)]
+            uniform token[] blendShapes = ["squint"]
+            float[] blendShapeWeights.timeSamples = { 0: [0], 1: [1] }
+        }
+    }
+    def Mesh "ridge" (
+        prepend apiSchemas = ["SkelBindingAPI"]
+    ) {
+        uniform token subdivisionScheme = "none"
+        uniform bool doubleSided = 1
+        point3f[] points = [(-2, -1.5, 0), (0, -1.5, 2), (2, -1.5, 0), (-2, 1.5, 0), (0, 1.5, 2), (2, 1.5, 0)]
+        int[] faceVertexCounts = [4, 4]
+        int[] faceVertexIndices = [0, 1, 4, 3, 1, 2, 5, 4]
+        normal3f[] normals = [(-0.70710677, 0, 0.70710677), (-0.70710677, 0, 0.70710677), (-0.70710677, 0, 0.70710677), (-0.70710677, 0, 0.70710677), (0.70710677, 0, 0.70710677), (0.70710677, 0, 0.70710677), (0.70710677, 0, 0.70710677), (0.70710677, 0, 0.70710677)] (
+            interpolation = "faceVarying"
+        )
+        color3f[] primvars:displayColor = [(0.6, 0.6, 0.6)]
+        uniform token[] skel:blendShapes = ["squint"]
+        rel skel:blendShapeTargets = </Rig/ridge/squint>
+        def BlendShape "squint" {
+            uniform vector3f[] offsets = [(0, 0.5, 0), (0, 0.5, 0), (0, 0.5, 0)]
+            uniform int[] pointIndices = [0, 1, 2]
+        }
+    }
+}
+)";
+
+/**
+ * An environment variable set for the programs started while this lives. An empty value unsets it.
+ **/
+class Variable {
+ public:
+    Variable(const char * name, const std::string & value) : name_(name) {
+#ifdef _WIN32
+        char * held = nullptr;
+        std::size_t length = 0;
+        if (_dupenv_s(&held, &length, name) == 0 && held != nullptr) {
+            held_ = held;
+            std::free(held);  // NOLINT(cppcoreguidelines-no-malloc, cppcoreguidelines-owning-memory)
+        }
+#else
+        // NOLINTNEXTLINE(concurrency-mt-unsafe) - no other thread writes the environment
+        if (const char * const held = std::getenv(name)) {
+            held_ = held;
+        }
+#endif
+        set(value);
+    }
+
+    Variable(const Variable &) = delete;
+    Variable & operator=(const Variable &) = delete;
+    Variable(Variable &&) = delete;
+    Variable & operator=(Variable &&) = delete;
+
+    ~Variable() {
+        set(held_);
+    }
+
+ private:
+    void set(const std::string & value) const {
+#ifdef _WIN32
+        static_cast<void>(_putenv_s(name_, value.c_str()));
+#else
+        if (value.empty()) {
+            static_cast<void>(unsetenv(name_));
+        } else {
+            static_cast<void>(setenv(name_, value.c_str(), 1));
+        }
+#endif
+    }
+
+    const char * name_;
+    std::string held_;
+};
 
 /** Whether a run printed a text, with what it printed as the message of a failed check. **/
 void printedIn(const Run & run, const std::string & text) {
@@ -63,6 +160,95 @@ BOOST_AUTO_TEST_CASE(moya_command_line_renders_an_empty_stage_test) {
     for (const boost::filesystem::path & file : { stage, picture }) {
         boost::filesystem::remove(file, ignored);
     }
+}
+
+// moya ends without the teardown of the libraries it loaded, whether it succeeds or fails, and what
+// it printed is complete. Teardown of OpenUSD's libraries can wait for ever on Windows. It would
+// print the trace's report
+BOOST_AUTO_TEST_CASE(moya_command_line_ends_without_the_libraries_teardown_test) {
+    const boost::filesystem::path stage = stageOf("ending", kLitWall);
+    const boost::filesystem::path picture = boost::filesystem::temp_directory_path() / "v3d_moya_command_line_ending.exr";
+    const boost::filesystem::path missing = boost::filesystem::temp_directory_path() / "v3d_moya_command_line_ending_missing.usda";
+    boost::system::error_code ignored;
+    boost::filesystem::remove(picture, ignored);
+    boost::filesystem::remove(missing, ignored);
+    const Traced traced;
+
+    const Run rendered = moya("--file \"" + stage.string() + "\" --width 8 --height 6 --output \"" + picture.string() + "\"");
+    BOOST_TEST(rendered.succeeded, rendered.printed);
+    printedIn(rendered, "with no settings prim and the camera /camera");
+    BOOST_TEST(!Traced::reported(rendered.printed), rendered.printed);
+    BOOST_TEST((boost::filesystem::exists(picture) && boost::filesystem::file_size(picture) > 0U));
+
+    const Run failed = moya("--file \"" + missing.string() + "\"");
+    BOOST_TEST(!failed.succeeded);
+    printedIn(failed, "error reading usd file - could not open " + missing.string() + " as USD: ");
+    BOOST_TEST(!Traced::reported(failed.printed), failed.printed);
+
+    for (const boost::filesystem::path & file : { stage, picture }) {
+        boost::filesystem::remove(file, ignored);
+    }
+}
+
+#ifndef _WIN32
+// moya started through a link finds its delegate and its other files beside the program the link
+// leads to, as when a package manager links it into its bin directory. Windows gives a program
+// started through a link the link's own path
+BOOST_AUTO_TEST_CASE(moya_command_line_runs_through_a_link_test) {
+    const boost::filesystem::path stage = stageOf("linked", "");
+    const boost::filesystem::path directory = boost::filesystem::temp_directory_path() / boost::filesystem::unique_path("v3d_moya_link_%%%%%%%%");
+    boost::filesystem::create_directory(directory);
+    const boost::filesystem::path link = directory / "moya";
+    boost::filesystem::create_symlink(boost::filesystem::absolute(V3D_MOYA_EXECUTABLE), link);
+    const boost::filesystem::path picture = directory / "linked.exr";
+
+    const Run run = v3d::moya::tracing::runs::moyaAt(link.string(),
+        "--file \"" + stage.string() + "\" --width 8 --height 6 --output \"" + picture.string() + "\"");
+    BOOST_TEST(run.succeeded, run.printed);
+    BOOST_TEST(boost::filesystem::exists(picture));
+
+    boost::system::error_code ignored;
+    boost::filesystem::remove(stage, ignored);
+    boost::filesystem::remove_all(directory, ignored);
+}
+#endif
+
+// a mesh a blend shape bends keeps the normals it was given, so an edge between two flat faces that
+// share its points stays hard. The user sets nothing for it, and is told of no variable they did
+// not set. A variable the user has set wins over moya's
+BOOST_AUTO_TEST_CASE(moya_command_line_keeps_the_hard_edges_of_a_bent_mesh_test) {
+    const char * const variable = "USDSKELIMAGING_ENABLE_NORMAL_COMPUTATIONS";
+    const boost::filesystem::path stage = stageOf("bent", kBentRidge);
+    const std::string arguments = "--file \"" + stage.string() + "\" --frame 1 --scene";
+    const std::string hard = "    N normal[8] facevarying = (-0.707107, 0, 0.707107) (-0.707107, 0, 0.707107) (-0.707107, 0, 0.707107) "
+        "(-0.707107, 0, 0.707107) (0.707107, 0, 0.707107) (0.707107, 0, 0.707107) (0.707107, 0, 0.707107) (0.707107, 0, 0.707107)\n";
+    const std::string mesh = "mesh \"/Rig/ridge\"";
+    {
+        const Variable unset(variable, "");
+        const Run run = moya(arguments);
+        BOOST_TEST(run.succeeded, run.printed);
+        const std::string ridge = parametersIn(run.printed, mesh);
+        BOOST_TEST(ridge.find(hard) != std::string::npos, ridge);
+        // the shape has moved the ridge's lower edge up from -1.5
+        BOOST_TEST(ridge.find("    P point[6] = (-2, -1, 0) (0, -1, 2) (2, -1, 0) ") != std::string::npos, ridge);
+        BOOST_TEST(run.printed.find(variable) == std::string::npos, run.printed);
+    }
+    {
+        const Variable off(variable, "0");
+        const Run run = moya(arguments);
+        BOOST_TEST(run.succeeded, run.printed);
+        const std::string ridge = parametersIn(run.printed, mesh);
+        BOOST_TEST(ridge.find("    N normal[6] vertex = ") != std::string::npos, ridge);
+    }
+    {
+        const Variable on(variable, "1");
+        const Run run = moya(arguments);
+        BOOST_TEST(run.succeeded, run.printed);
+        const std::string ridge = parametersIn(run.printed, mesh);
+        BOOST_TEST(ridge.find(hard) != std::string::npos, ridge);
+    }
+    boost::system::error_code ignored;
+    boost::filesystem::remove(stage, ignored);
 }
 
 // a stage that cannot be opened fails with OpenUSD's reason
@@ -168,6 +354,99 @@ BOOST_AUTO_TEST_CASE(moya_command_line_renders_a_range_of_frames_test) {
         boost::filesystem::remove(picture, ignored);
     }
     boost::filesystem::remove(stage, ignored);
+}
+
+// each frame of a range writes a product to the file its productName gives at that frame, with no
+// number added. A product of one name is written over, and --output takes the first product's place
+BOOST_AUTO_TEST_CASE(moya_command_line_writes_a_product_to_the_file_of_each_frame_test) {
+    const boost::filesystem::path directory = boost::filesystem::temp_directory_path() / boost::filesystem::unique_path("v3d_moya_products_%%%%%%%%");
+    boost::filesystem::create_directory(directory);
+    const std::string at = directory.generic_string();
+    const boost::filesystem::path stage = stageOf("products_frames", R"(def RenderSettings "settings" {
+    int2 resolution = (8, 6)
+    rel products = [</shot>, </still>]
+}
+def RenderProduct "shot" {
+    token productName.timeSamples = { 1: ")" + at + "/first.exr\", 2: \"" + at + R"(/second.exr" }
+}
+def RenderProduct "still" {
+    token productName = ")" + at + R"(/still.exr"
+}
+)");
+    const auto written = [&directory]() {
+        std::vector<std::string> names;
+        for (const boost::filesystem::directory_entry & entry : boost::filesystem::directory_iterator(directory)) {
+            names.push_back(entry.path().filename().string());
+            boost::filesystem::remove(entry.path());
+        }
+        std::ranges::sort(names);
+        return names;
+    };
+    const std::string arguments = "--file \"" + stage.string() + "\" --settings /settings --frame 1 --frame-count 2";
+
+    const Run run = moya(arguments);
+    BOOST_TEST(run.succeeded, run.printed);
+    BOOST_TEST(written() == (std::vector<std::string> { "first.exr", "second.exr", "still.exr" }), boost::test_tools::per_element());
+
+    const Run named = moya(arguments + " --output \"" + (directory / "named.exr").string() + "\"");
+    BOOST_TEST(named.succeeded, named.printed);
+    BOOST_TEST(written() == (std::vector<std::string> { "named.0001.exr", "named.0002.exr", "still.exr" }), boost::test_tools::per_element());
+
+    boost::system::error_code ignored;
+    boost::filesystem::remove(stage, ignored);
+    boost::filesystem::remove_all(directory, ignored);
+}
+
+// two products that name one file, however each spells it, are logged once over a range of frames,
+// and the file is the last product's. A product whose file --output replaces shares it no longer
+BOOST_AUTO_TEST_CASE(moya_command_line_logs_two_products_of_one_file_test) {
+    const boost::filesystem::path directory = boost::filesystem::temp_directory_path() / boost::filesystem::unique_path("v3d_moya_products_%%%%%%%%");
+    boost::filesystem::create_directory(directory);
+    const std::string at = directory.generic_string();
+    const boost::filesystem::path stage = stageOf("products_shared", R"(def RenderSettings "settings" {
+    int2 resolution = (8, 6)
+    rel products = [</first>, </alone>, </second>]
+}
+def RenderProduct "first" {
+    token productName = ")" + at + R"(/shared.exr"
+    rel orderedVars = </near>
+}
+def RenderProduct "alone" {
+    token productName = ")" + at + R"(/alone.exr"
+}
+def RenderProduct "second" {
+    token productName = ")" + at + R"(/./shared.exr"
+    rel orderedVars = </distant>
+}
+def RenderVar "near" {
+    uniform token dataType = "float"
+    string sourceName = "depth"
+}
+def RenderVar "distant" {
+    uniform token dataType = "float"
+    string sourceName = "depth"
+}
+)");
+    const std::string arguments = "--file \"" + stage.string() + "\" --settings /settings --frame 1 --frame-count 2";
+    const std::string warning = "the render product /second has replaced the file of the render product /first, " + at + "/./shared.exr";
+
+    Run run;
+    const std::string shared = logged(arguments, &run);
+    BOOST_TEST(run.succeeded, run.printed);
+    const std::size_t said = shared.find(warning);
+    BOOST_TEST(said != std::string::npos, shared);
+    BOOST_TEST(shared.find("has replaced", shared.find("has replaced") + 1) == std::string::npos, shared);
+    const std::string kept = bytesOf(directory / "shared.exr");
+    BOOST_TEST(kept.find("distant") != std::string::npos);
+    BOOST_TEST(kept.find("near") == std::string::npos);
+
+    const std::string apart = logged(arguments + " --output \"" + (directory / "named.exr").string() + "\"", &run);
+    BOOST_TEST(run.succeeded, run.printed);
+    BOOST_TEST(apart.find("has replaced") == std::string::npos, apart);
+
+    boost::system::error_code ignored;
+    boost::filesystem::remove(stage, ignored);
+    boost::filesystem::remove_all(directory, ignored);
 }
 
 // moya frames the settings prim's data window as a crop of its resolution, and its pixel aspect,

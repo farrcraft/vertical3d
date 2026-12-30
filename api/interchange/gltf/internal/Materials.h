@@ -11,6 +11,7 @@
 #include <api/material/Texture.h>
 
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -45,13 +46,20 @@ class Materials final {
      * Read every material of the file, in the file's order, but the plain one the writer adds.
      *
      * @param libraries the directory of MaterialX's standard libraries
+     * @param left materials that are not read
      **/
-    void read(const boost::filesystem::path& libraries);
+    void read(const boost::filesystem::path& libraries, const std::set<const cgltf_material*>& left);
+
+    /**
+     * The file or the scene's image that holds an image, or none, with a note, for one that
+     * cannot be read.
+     **/
+    std::optional<std::string> file(const cgltf_image& image);
 
     std::vector<v3d::material::Material>& materials();
 
     /**
-     * @return where a material of the file is among materials(), or nothing for the plain one
+     * @return where a material of the file is among materials(), or nothing for one left out
      **/
     std::optional<std::size_t> placeOf(const cgltf_material& source) const;
 
@@ -98,11 +106,6 @@ class Materials final {
      * is read.
      **/
     std::optional<v3d::material::Texture> texture(const cgltf_texture_view& view, std::string_view colourSpace);
-    /**
-     * The file or the scene's image that holds an image, or none, with a note, for one that
-     * cannot be read.
-     **/
-    std::optional<std::string> file(const cgltf_image& image);
     std::optional<std::string> resolve(const cgltf_image& image);
 
     /**

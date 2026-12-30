@@ -32,6 +32,17 @@ the reader and the handler.
   values its scene does not admit. The reader stops there, and its failure is the request's name
   and the handler's reason, at the line and column of the request's name. A request for a feature
   the renderer does not support is accepted, not refused.
+- **`ReadArchive` is read in place.** The reader asks `Handler::archive()` where the file is, reads
+  the file, and then goes on after the request. The file shares everything the stream holds: the
+  declarations, the open blocks and an open motion block. No handler method receives the request
+  itself. The handler finds the file because the search path is one of its options. The default
+  body finds none, so a `Recorder` keeps nothing of an archive.
+  - An archive the handler does not find is logged once, listed in `Reader::unsupported()` and
+    skipped.
+  - A failure inside an archive stops the whole read. Its place is the archive, and the line and
+    column in it.
+  - An archive that is being read already is refused, since it would read itself without end. The
+    reader compares paths as text, so a handler gives each file one path.
 - **Only ASCII RIB is read.** A binary or gzipped stream is rejected with a message naming
   which it is. A stream is read from where it stands rather than from its beginning.
 - **A request whose number cannot be used is skipped with a warning.**
@@ -50,8 +61,8 @@ the reader and the handler.
   entity file example needs** to put each face where it names it. A moya case reads that cube
   and checks each face's centre.
 - **A parameter is typed by a declaration, or it is dropped.** The reader declares RI's
-  standard names, including `Option "trace"`'s `maxdepth` and `Option "searchpath"`'s `shader`
-  and `texture`, and nothing else.
+  standard names, including `Option "trace"`'s `maxdepth` and `Option "searchpath"`'s
+  `archive`, `shader` and `texture`, and nothing else.
 - **A declaration's storage class is `constant`, `uniform`, `varying`, `vertex` or
   `facevarying`**, and one with none is `uniform`. A constant parameter holds one element. A
   uniform one holds an element for each face of a mesh and each curve of a `Curves`, and one for
@@ -185,6 +196,10 @@ requests, and the scene is what moya renders. [Scene.md](Scene.md) describes the
 - **A curve or a point cloud takes `"width"` and `"constantwidth"` as its kind's widths**, and
   neither becomes a primvar. A cubic curve takes the basis in force, and a basis RI does not name
   is logged and taken as Bezier.
+- **`"constant string profile"` on a `Curves` makes its curves `round` or `flat`**, the kind's
+  `profile`, as [Traversal.md](Traversal.md#curves) says. With none they are flat, as RI's are.
+  One that is not a single string, or names another shape, is logged, and the curves are flat. The
+  reader does not declare `profile`, since it is no name of RI's, so a file declares it inline.
 - **A subdivision mesh keeps a `catmull-clark`, `loop` or `bilinear` scheme.** Another scheme
   is logged and subdivided by catmull-clark. The tags `crease`, `corner`, `hole` and
   `interpolateboundary` become the mesh's parameters, and another tag is logged. A mesh with no
@@ -274,6 +289,21 @@ requests, and the scene is what moya renders. [Scene.md](Scene.md) describes the
   attribute block, for any number but 0. A 0 ends it. An object's instance takes the attribute
   where it is placed. An instance that is not a caster is not given one, so it keeps the scene's
   0.
+- **`Attribute "moya" "int figure" [1] "int order" [3]` makes each later instance a part of a
+  cut-out figure**, to the end of its attribute block. `figure` is the figure's number, and `order`
+  the part's number in it, where the highest a ray meets is in front, as
+  [Traversal.md](Traversal.md#figures) says. Each may be given alone. A `figure` of 0 ends it. Any
+  fraction is dropped, and a number beyond a RIB integer is logged and changes nothing.
+- **`Attribute "moya" "int lightless" [1]` has what each later instance emits be seen and light
+  nothing**, to the end of its attribute block, for any number but 0. A 0 ends it. An instance that
+  is not marked is not given one, so it keeps the scene's 0. It is about what a material emits, as
+  [Lights.md](Lights.md#surfaces-that-light-nothing) says, so an area light's geometry still lights
+  the scene.
+- **`Attribute "moya" "int blend" [1]` makes the material in force blended**, for any number but
+  0, to the end of its attribute block. It sets the material's `blend`, as
+  [Materials.md](Materials.md#a-blended-material) says. It may come before the shading or after
+  it. A MaterialX document marks a material of its own with `moyablend="true"` on its
+  `surfacematerial` node, which needs no attribute.
 - **`Attribute "moya" "string materialName"` names the material in force**, the one the attribute
   state's shading makes, and the scene's material has that name. The name lasts as long as the
   world. A name given again is the later material's from then on. An empty name names nothing,
@@ -363,6 +393,10 @@ requests, and the scene is what moya renders. [Scene.md](Scene.md) describes the
   those names, 1 for any number but 0. Its `"int guidingLimit"`, `"int mneeInterfaces"` and
   `"int mneeIterations"` set the options of those names, and a count below zero or above a RIB
   integer is logged and changes nothing.
+- **`Option "searchpath" "archive"` sets where the scene client finds an archive.** It looks in each
+  directory in order, then in the directory of the file that names the archive. A stream with no
+  name stands in the working directory. The scene does not hold this path, since only the read
+  uses it. The client returns the path in its normal form, without `..` where it can be left out.
 - **`Option "searchpath" "texture"` sets the options' `textureSearchPath`**, and `"shader"` their
   `shaderSearchPath`, each `&` in either standing for the path before, as RI says. A shader's
   document on the shader search path defines it, as [Materials.md](Materials.md#ris-built-in-surfaces)

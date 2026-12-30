@@ -1,10 +1,10 @@
-# Vertical3D
+# Vertical|3D
 
 [![ctest](https://github.com/farrcraft/vertical3d/actions/workflows/ctest.yml/badge.svg)](https://github.com/farrcraft/vertical3d/actions/workflows/ctest.yml)
 [![cpplint](https://github.com/farrcraft/vertical3d/actions/workflows/cpplint.yml/badge.svg)](https://github.com/farrcraft/vertical3d/actions/workflows/cpplint.yml)
 [![docs](https://github.com/farrcraft/vertical3d/actions/workflows/docs.yml/badge.svg)](https://farrcraft.github.io/vertical3d/)
 
-Vertical3D is a set of C++ libraries for building 3D applications and games, together with the
+Vertical|3D is a set of C++ libraries for building 3D applications and games, together with the
 applications built on them. Rendering uses Vulkan 1.3, windowing and input use SDL3, and the
 whole repository builds with CMake.
 
@@ -75,6 +75,14 @@ for what you are doing:
 [docs/README.md](docs/README.md) indexes every document. [CLAUDE.md](CLAUDE.md) is orientation
 for coding agents.
 
+## Related repositories
+
+| Repository | What it holds |
+|---|---|
+| [vertical3d-books](https://github.com/farrcraft/vertical3d-books) | Illustrated books that teach the editor and moya to artists, and the api libraries to game developers. They are in progress |
+| [vertical3d-v1-reference-project](https://github.com/farrcraft/vertical3d-v1-reference-project) | A short animated film, in progress, made with the editor and moya. It sets the features version 1 needs and shows them working in a real production |
+| [vertical3d-v1-reference-game](https://github.com/farrcraft/vertical3d-v1-reference-game) | A small game in the film's world, planned and not started. It sets the features the engine and the realtime renderer need for version 1, and is to show them working together |
+
 ## Code signing policy
 
 Windows releases are to be signed with free code signing provided by
@@ -96,5 +104,5 @@ specifically requested by the user or the person installing or operating it.
 
 ## License
 
-Vertical3D is under the MIT license, in [LICENSE](LICENSE). The third-party code it carries keeps
+Vertical|3D is under the MIT license, in [LICENSE](LICENSE). The third-party code it carries keeps
 its own license, and LICENSE lists each one.

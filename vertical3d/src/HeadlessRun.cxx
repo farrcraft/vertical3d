@@ -83,7 +83,7 @@ std::expected<void, v3d::type::Failure> HeadlessRun::open(const v3d::engine::Lau
     const boost::filesystem::path& directory = parts_.document->project()->directory();
     boost::system::error_code error;
     if (!boost::filesystem::exists(directory / store::Project::MANIFEST, error)) {
-        logger.get()->info("A new project, which a save writes to {}", directory.string());
+        logger.get()->info("New project. It will be saved to {}", directory.string());
         return {};
     }
     if (std::expected<void, v3d::type::Failure> opened = parts_.document->open(directory / store::Project::MANIFEST); !opened) {

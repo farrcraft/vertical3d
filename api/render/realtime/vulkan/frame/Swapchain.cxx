@@ -322,7 +322,7 @@ void Swapchain::create(uint32_t width, uint32_t height) {
     // warn only when the caller named a format and did not get it, because the caller's
     // colours may depend on the format
     if (preferred_ != VK_FORMAT_UNDEFINED && format_ != preferred_) {
-        logger_->get()->warn("The surface does not offer swapchain format {}, so {} is what the chain was built with",
+        logger_->get()->warn("Swapchain format {} is not supported by this surface. Using {} instead.",
             static_cast<int>(preferred_), static_cast<int>(format_));
     }
 }

@@ -15,6 +15,7 @@
 
 #include <boost/json/parse.hpp>
 #include <boost/test/unit_test.hpp>
+#include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 
 namespace {
@@ -29,7 +30,8 @@ using v3d::editor::script::Type;
  **/
 std::vector<Parameter> each() {
     return { { "on", Type::Boolean }, { "amount", Type::Number }, { "frame", Type::Integer }, { "at", Type::Vector }, { "label", Type::Text },
-        { "item", Type::Item }, { "items", Type::Items }, { "parts", Type::Parts }, { "keys", Type::Keys }, { "pair", Type::Pair }, { "numbers", Type::Numbers } };
+        { "item", Type::Item }, { "items", Type::Items }, { "parts", Type::Parts }, { "keys", Type::Keys }, { "pair", Type::Pair }, { "numbers", Type::Numbers },
+        { "files", Type::Texts }, { "pairs", Type::Pairs }, { "integers", Type::Integers } };
 }
 
 /**
@@ -96,6 +98,61 @@ BOOST_AUTO_TEST_CASE(a_pair_and_numbers_are_checked_and_read) {
     BOOST_CHECK(arguments.numbers("numbers") == (std::vector<float>{ 1.0F, 0.5F, -3.0F }));
     BOOST_CHECK(arguments.numbers("pair").empty());
     BOOST_CHECK(!arguments.has("pair"));
+}
+
+/**
+ * Pairs and integers are lists of any length, which are read as none when they were left out.
+ **/
+BOOST_AUTO_TEST_CASE(pairs_and_integers_are_checked_and_read) {
+    BOOST_CHECK(!checked(R"({"pairs": [[1, -2.5], [0, 0]], "integers": [1, 2, 3, 4, 5]})"));
+    BOOST_CHECK(!checked(R"({"pairs": [], "integers": []})"));
+    BOOST_CHECK_EQUAL(checked(R"({"pairs": [1, 2]})").value_or(""), "pairs is a list of pairs of numbers");
+    BOOST_CHECK_EQUAL(checked(R"({"pairs": [[1, 2], [3]]})").value_or(""), "pairs is a list of pairs of numbers");
+    BOOST_CHECK_EQUAL(checked(R"({"integers": [1, 2.5]})").value_or(""), "integers is a list of whole numbers");
+    BOOST_CHECK_EQUAL(checked(R"({"integers": 1})").value_or(""), "integers is a list of whole numbers");
+
+    const Arguments arguments(boost::json::parse(R"({"pairs": [[1, -2.5], [0, 0.5]], "integers": [3, -1]})").as_object());
+    BOOST_CHECK(arguments.pairs("pairs") == (std::vector<glm::vec2>{ glm::vec2(1.0F, -2.5F), glm::vec2(0.0F, 0.5F) }));
+    BOOST_CHECK(arguments.integers("integers") == (std::vector<int>{ 3, -1 }));
+    BOOST_CHECK(arguments.pairs("integer").empty());
+    BOOST_CHECK(arguments.integers("pair").empty());
+}
+
+/**
+ * Vectors are a list of any length of lists of three numbers, read as none when they were left out.
+ **/
+BOOST_AUTO_TEST_CASE(vectors_are_checked_and_read) {
+    const auto stroke = [](const char* text) { return Arguments::check(boost::json::parse(text).as_object(), { { "stroke", Type::Vectors } }).value_or(""); };
+    const std::string refusal = "stroke is a list of lists of three numbers";
+    BOOST_CHECK_EQUAL(stroke(R"({"stroke": [[1, -2.5, 3], [0, 0, 0]]})"), "");
+    BOOST_CHECK_EQUAL(stroke(R"({"stroke": []})"), "");
+    BOOST_CHECK_EQUAL(stroke(R"({"stroke": [1, 2, 3]})"), refusal);
+    BOOST_CHECK_EQUAL(stroke(R"({"stroke": [[1, 2, 3], [4, 5]]})"), refusal);
+    BOOST_CHECK_EQUAL(stroke(R"({"stroke": [[1, 2, 3, 4]]})"), refusal);
+    BOOST_CHECK_EQUAL(stroke(R"({"stroke": [[1, "2", 3]]})"), refusal);
+    BOOST_CHECK_EQUAL(stroke(R"({"stroke": [[1, 2, null]]})"), refusal);
+    BOOST_CHECK_EQUAL(stroke(R"({"stroke": {"x": 1}})"), refusal);
+
+    const Arguments arguments(boost::json::parse(R"({"stroke": [[1, -2.5, 3], [0, 0.5, 0]]})").as_object());
+    BOOST_CHECK(arguments.vectors("stroke") == (std::vector<glm::vec3>{ glm::vec3(1.0F, -2.5F, 3.0F), glm::vec3(0.0F, 0.5F, 0.0F) }));
+    BOOST_CHECK(arguments.vectors("places").empty());
+}
+
+/**
+ * A list of text is of any length, none included, and holds nothing but text.
+ **/
+BOOST_AUTO_TEST_CASE(a_list_of_text_is_checked_and_read) {
+    BOOST_CHECK(!checked(R"({"files": ["a.png", "b.png"]})"));
+    BOOST_CHECK(!checked(R"({"files": []})"));
+    BOOST_CHECK_EQUAL(checked(R"({"files": "a.png"})").value_or(""), "files is a list of text");
+    BOOST_CHECK_EQUAL(checked(R"({"files": ["a.png", 2]})").value_or(""), "files is a list of text");
+
+    const auto none = []() { return std::vector<std::string>{ "filled" }; };
+    Arguments empty(boost::json::parse(R"({"files": []})").as_object());
+    BOOST_CHECK(empty.has("files"));
+    BOOST_CHECK(empty.names("files", none).empty());
+    Arguments given(boost::json::parse(R"({"files": ["b.png", "a.png"]})").as_object());
+    BOOST_CHECK(given.names("files", none) == (std::vector<std::string>{ "b.png", "a.png" }));
 }
 
 /**

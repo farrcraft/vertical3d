@@ -35,9 +35,6 @@
 #include <vertical3d/src/script/Parameter.h>
 #include <vertical3d/src/selection/ChosenCurveKey.h>
 #include <vertical3d/src/selection/ChosenKeys.h>
-#include <vertical3d/src/tool/CameraControl.h>
-#include <vertical3d/src/tool/Select.h>
-#include <vertical3d/src/tool/Transform.h>
 
 #include <chrono>
 #include <cstddef>
@@ -89,10 +86,7 @@ struct Headless {
         playback = boost::make_shared<v3d::editor::control::Playback>(document);
         batch = boost::make_shared<v3d::editor::render::Batch>(logger, boost::filesystem::path(V3D_MOYA));
         profiles = boost::make_shared<v3d::engine::CameraProfiles>(logger);
-        tools.camera = boost::make_shared<v3d::editor::tool::CameraControl>();
-        tools.select = boost::make_shared<v3d::editor::tool::Select>(document->scene(), logger);
-        tools.transform = boost::make_shared<v3d::editor::tool::Transform>(document->scene(), logger);
-        tools.transform->commands(document->history());
+        tools.make(document, logger, [this](const std::string& reason) { std::ignore = reporter.refuse(reason); });
         std::ignore = document->createPrimitive(v3d::editor::document::Document::Primitive::Cube);
     }
 

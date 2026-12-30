@@ -22,6 +22,7 @@
 #include "Parameters.h"
 #include "Token.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <expected>
@@ -32,7 +33,6 @@
 #include <memory>
 #include <optional>
 #include <string>
-#include <utility>
 #include <vector>
 
 #include <boost/shared_ptr.hpp>
@@ -530,6 +530,38 @@ Reader::Result Reader::objectRequest(const std::string & name, Lexer * lexer, Ha
     return Result::Unhandled;
 }
 
+/**
+ * Reads the file an archive names, in place of the request. A failure inside it already names it
+ * as its source.
+ **/
+Reader::Result Reader::archiveRequest(const std::string & name, Lexer * lexer, Handler * handler) {
+    if (name != "ReadArchive") {
+        return Result::Unhandled;
+    }
+    std::string archive;
+    ParameterList list;
+    if (!operands_->text(lexer, &archive) || !operands_->parameters(lexer, { .vertices = 1 }, &list)) {
+        return Result::Failed;
+    }
+    const std::optional<std::string> path = handler->archive({ .name = archive, .source = sources_.back() });
+    if (!path) {
+        if (reported_.insert("archive " + archive).second) {
+            unsupported_.push_back("ReadArchive " + archive);
+            logger_->get()->warn("RIB archive '{}' was not found and was skipped", archive);
+        }
+        return Result::Handled;
+    }
+    if (std::ranges::find(sources_, *path) != sources_.end()) {
+        return taken(v3d::type::fail("'" + *path + "' is being read already, so it would read itself without end"));
+    }
+    std::ifstream file(path->c_str(), std::ios::binary);
+    if (!file.is_open()) {
+        return taken(v3d::type::fail("could not open '" + *path + "'"));
+    }
+    requests(file, handler, *path);
+    return operands_->failure() ? Result::Failed : Result::Handled;
+}
+
 Reader::Result Reader::primitiveRequest(const std::string & name, Lexer * lexer, Geometry * handler) {
     if (!internal::Primitives::recognises(name)) {
         return Result::Unhandled;
@@ -545,7 +577,8 @@ bool Reader::request(const std::string & name, Lexer * lexer, Handler * handler)
     static const Group groups[] = {
         &Reader::namedRequest, &Reader::optionRequest, &Reader::cameraRequest, &Reader::displayRequest,
         &Reader::lensRequest, &Reader::sampleRequest, &Reader::blockRequest, &Reader::transformRequest,
-        &Reader::attributeRequest, &Reader::shaderRequest, &Reader::networkRequest, &Reader::motionRequest, &Reader::objectRequest
+        &Reader::attributeRequest, &Reader::shaderRequest, &Reader::networkRequest, &Reader::motionRequest, &Reader::objectRequest,
+        &Reader::archiveRequest
     };
     Result result = Result::Unhandled;
     for (const Group group : groups) {
@@ -569,8 +602,7 @@ bool Reader::request(const std::string & name, Lexer * lexer, Handler * handler)
             motionPrimitives_++;
             if (deforming && deformation == nullptr && reported_.insert("deforming " + name).second) {
                 unsupported_.push_back("deforming " + name);
-                logger_->get()->warn("RIB {} inside a motion block deforms, which is not supported; "
-                    "it is drawn at the block's first time", name);
+                logger_->get()->warn("RIB {} does not support deformation motion blur, using the block's first time", name);
             }
         }
     }
@@ -585,14 +617,8 @@ bool Reader::request(const std::string & name, Lexer * lexer, Handler * handler)
     return true;
 }
 
-std::expected<void, v3d::type::Failure> Reader::read(std::istream & stream, Handler * handler, const std::string & source) {
-    operands_->reset();
-    unrecognised_.clear();
-    unsupported_.clear();
-    reported_.clear();
-    motion_ = false;
-    motionPrimitives_ = 0;
-
+void Reader::requests(std::istream & stream, Handler * handler, const std::string & source) {
+    sources_.push_back(source);
     Lexer lexer(stream);
     for (;;) {
         const Token token = lexer.next();
@@ -609,11 +635,36 @@ std::expected<void, v3d::type::Failure> Reader::read(std::istream & stream, Hand
         }
     }
 
+    sources_.pop_back();
+
+    // a failure that names its source stopped an archive this stream reads, and stays as it is
+    const std::optional<v3d::type::Failure> & failure = operands_->failure();
+    if (failure && failure->place && !failure->place->source.empty()) {
+        return;
+    }
     // a lexer that stops yields END, which the request reading it then fails on, so the lexer's
     // error is the cause and replaces that failure
     if (lexer.failure()) {
         operands_->cause(*lexer.failure());
     }
+    // a failure of the whole stream, such as one in binary RIB, has a source and no line
+    if (failure && !source.empty()) {
+        v3d::type::Failure stopped = *failure;
+        stopped.place = v3d::type::Place { .source = source, .line = stopped.place ? stopped.place->line : 0, .column = stopped.place ? stopped.place->column : 0 };
+        operands_->cause(stopped);
+    }
+}
+
+std::expected<void, v3d::type::Failure> Reader::read(std::istream & stream, Handler * handler, const std::string & source) {
+    operands_->reset();
+    unrecognised_.clear();
+    unsupported_.clear();
+    reported_.clear();
+    sources_.clear();
+    motion_ = false;
+    motionPrimitives_ = 0;
+
+    requests(stream, handler, source);
 
     for (const std::string & name : unrecognised_) {
         logger_->get()->warn("RIB request '{}' is not implemented and was skipped", name);
@@ -621,12 +672,7 @@ std::expected<void, v3d::type::Failure> Reader::read(std::istream & stream, Hand
     if (!operands_->failure()) {
         return {};
     }
-    // a failure of the whole stream, such as one in binary RIB, has a source and no line
-    v3d::type::Failure stopped = *operands_->failure();
-    if (!source.empty()) {
-        stopped.place = v3d::type::Place { .source = source, .line = stopped.place ? stopped.place->line : 0, .column = stopped.place ? stopped.place->column : 0 };
-    }
-    return std::unexpected(std::move(stopped));
+    return std::unexpected(*operands_->failure());
 }
 
 std::expected<void, v3d::type::Failure> Reader::read(const std::string & path, Handler * handler) {

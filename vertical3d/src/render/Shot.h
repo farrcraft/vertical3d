@@ -8,8 +8,9 @@
 #include <api/rib/Handler.h>
 #include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
+#include <vertical3d/src/scene/figure/Rendered.h>
 #include <vertical3d/src/scene/item/Camera.h>
-#include <vertical3d/src/scene/Evaluation.h>
 #include <vertical3d/src/scene/Scene.h>
 
 #include <expected>
@@ -25,7 +26,7 @@ namespace v3d::editor::render {
  * The camera a scene camera is, with the placement and the lens an evaluation of its scene
  * found, or the view when there is no camera.
  **/
-v3d::type::camera::Profile shotFrom(const scene::Evaluation& evaluation, const boost::shared_ptr<scene::item::Camera>& camera,
+v3d::type::camera::Profile shotFrom(const scene::evaluation::Evaluation& evaluation, const boost::shared_ptr<scene::item::Camera>& camera,
     const v3d::type::camera::Profile& view);
 
 /**
@@ -44,17 +45,19 @@ v3d::type::camera::Camera shotCamera(const v3d::type::camera::Profile& from, con
  * The camera takes the picture's size and frame aspect from the settings, so the picture is
  * not stretched whatever the shape of the view it came from.
  *
+ * @param figures makes the surfaces of the scene's figures, and says after the shot which of them
+ *        it left out. Without it they are made here, and every part of one is plain
  * @return the first request the handler refused, and why, or why the materials could not be written
  **/
-[[nodiscard]] std::expected<void, v3d::type::Failure> shoot(v3d::rib::Handler* handler, const scene::Scene& scene, const scene::Evaluation& evaluation,
-    const v3d::type::camera::Profile& from, const RIBExportVisitor::Output& output);
+[[nodiscard]] std::expected<void, v3d::type::Failure> shoot(v3d::rib::Handler* handler, const scene::Scene& scene, const scene::evaluation::Evaluation& evaluation,
+    const v3d::type::camera::Profile& from, const RIBExportVisitor::Output& output, scene::figure::Rendered* figures = nullptr);
 
 /**
  * Write the shot shoot() sends as a RIB file, with the structure comments that open one.
  *
  * @return why the file could not be written
  **/
-[[nodiscard]] std::expected<void, v3d::type::Failure> writeShot(std::ostream* stream, const scene::Scene& scene, const scene::Evaluation& evaluation,
-    const v3d::type::camera::Profile& from, const RIBExportVisitor::Output& output);
+[[nodiscard]] std::expected<void, v3d::type::Failure> writeShot(std::ostream* stream, const scene::Scene& scene, const scene::evaluation::Evaluation& evaluation,
+    const v3d::type::camera::Profile& from, const RIBExportVisitor::Output& output, scene::figure::Rendered* figures = nullptr);
 
 };  // namespace v3d::editor::render

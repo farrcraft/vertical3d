@@ -237,6 +237,9 @@ met where a ray that leaves the scene lies inside its cone. The options'
   light sample could have drawn its direction, unless a walk finds its chain of caustic casters.
   A light sample at a shading point of singular closures alone gathers nothing, since they have
   no value for its direction.
+- **No light sample is drawn on an emitting surface that is marked to light nothing**, and only a
+  path that no diffuse closure or medium has scattered gathers it, as
+  [Lights.md](Lights.md#surfaces-that-light-nothing) says.
 - **With the options' `mnee` on, a light sample also walks through caustic casters** to the
   light it drew. A specular path through casters that meets a light shares its light with that
   walk, as [Lights.md](Lights.md#caustics-through-glass) says. The walk's light is gathered
@@ -310,6 +313,65 @@ passes any number of them in one traversal, with no limit on how many.
   that does. A ray from such a light meets each surface by a traversal of its own.
 
 Background: [ADR-0227](../adr/offline/0227-offline-opacity-is-tested-inside-the-traversal.md)
+
+### Blended surfaces
+
+A blended surface adds the light it emits and lets a share of each colour through, as a part of a
+cut-out figure drawn additive, multiply or screen does. Its material says so, as
+[Materials.md](Materials.md#a-blended-material) says. Its opacity cuts it out first, as any
+surface's does, and what follows is about a hit that is kept.
+
+- **The share that passes** is `Bsdf::passes` at each wavelength. The rest of the BSDF is what the
+  surface reflects, and holds nothing that transmits.
+- **A path goes straight on or scatters, by a chance**, as `blending()` in `Paths.h` decides. It
+  goes on with a chance of the mean share that passes, over that share and the albedo of what
+  reflects. A surface that reflects nothing passes every path. The draw is hashed for the hit as an
+  opacity's is, apart from it.
+- **A path that goes on makes no bounce.** Its throughput takes the share over the chance. It keeps
+  its depth, its cone and the density its last sample was drawn by, and reports no event, so a
+  light it meets is weighed as if the surface were not there. No limit counts the surfaces it
+  passes. It goes on from the same place to the parts below in a figure, and otherwise from just
+  past the surface. After a triangle that is a millionth of the hit's distance, so a wall close
+  behind a sheet is met.
+- **A light sample is taken wherever the surface reflects**, whether the path then goes on or
+  scatters. A path at `maxDepth` takes none and goes on.
+- **A shadow ray is tinted by the share.** `opacity::Passing` multiplies its light at each
+  wavelength by `opacity::clearAt()`. That is one less the opacity, and the opacity's part of the
+  share. A glow that passes everything therefore casts no shadow, and a multiply casts a tinted
+  one.
+- **A surface that is not blended keeps its glass.** A thin tinted sheet without the mark bends and
+  counts bounces as glass does, and casts a black shadow.
+- **What reflects is drawn by chance**, so a surface that both reflects and passes has noise that
+  one doing either alone does not. Several such surfaces along one ray draw their light samples
+  from the same numbers.
+- **Each surface a path passes costs a ray and a shading.** In a figure the ray looks again at every
+  part under it, so a stack of blended parts costs about the square of its depth.
+- **The surface stage is compiled for two kinds of scene**, one that holds a blended surface and one
+  that does not. A scene without one does not pay for the choice to blend.
+
+Background: [ADR-0344](../adr/offline/0344-offline-a-blend-mode-adds-light-and-passes-each-colour.md)
+
+### Through the parts of a figure
+
+The parts of a cut-out figure lie in one plane, and a ray meets the one in front by its number, as
+[Traversal.md](Traversal.md#figures) says.
+
+- **A part that a filter does not keep is not met.** A camera or an indirect ray meets the highest
+  number it keeps. A shadow ray carries what every part of the figure lets through.
+- **A path that passes a hit by goes on from the same place to the parts below it.** It passes one
+  by where a material has no surface, or at the boundary of a medium. `figure::Beneath` counts no
+  hit of the figure that is not below the part passed last. The path leaves the figure when it
+  meets something else, and then starts just past the farthest part it passed.
+- **`figure::Onward` does the same for a search that passes surfaces one at a time.** Such a search
+  finds the media a ray starts in, and the chain of a caustic. A shadow ray makes one in a scene
+  with media or under a light with a shadow link.
+- **No medium lies between two parts**, so a ray is not tracked from one to the next. The parts of
+  one figure count as one surface towards the most a ray passes.
+- **A path that scatters off a part leaves the figure.** A bounce, a transmission and a light
+  sample start off the surface, so they do not meet the figure's other parts at that place. A
+  part casts no shadow on another of its figure, and glass does not show the part below it.
+
+Background: [ADR-0342](../adr/offline/0342-offline-a-figures-parts-are-ordered-by-number.md)
 
 ## Media
 
@@ -456,9 +518,11 @@ leaves the scene meeting nothing covers its sample by one less the mean of its t
 its wavelengths. Tracking weighs that throughput by what each wavelength passed, so the expected
 alpha is one less the mean transmittance along the ray, and a grey fog over nothing composites
 over a plate. A camera ray that passes a cut-out surface or a medium's boundary covers nothing
-there. A holdout the camera ray meets cuts its share from the coverage, weighed by the mean of
-the throughput that reached it, so a matte leaves its share of the pixel clear. A holdout met
-after a bounce cuts only the colour, as its weight does.
+there. One that goes on past a blended surface covers its sample by one less the mean share that
+passed, as a fog does, so a glow over nothing adds light and has no alpha. A holdout the camera ray
+meets cuts its share from the coverage, weighed by the mean of the throughput that reached it, so a
+matte leaves its share of the pixel clear. A holdout met after a bounce cuts only the colour, as its
+weight does.
 
 Background: [ADR-0251](../adr/offline/0251-offline-alpha-through-a-medium-is-its-mean-transmittance.md)
 
@@ -469,6 +533,11 @@ the scene. `channel::kRaws` is the one table of them: each one's name, what it r
 components, its combine, and the guide a denoiser adds for it. Each is added to its channel by
 the channel's combine, as
 [Film.md](Film.md#the-films-pixels) says. A closest channel keeps the sample of the least depth.
+
+A blended surface is a sample's first hit with a chance of one less the mean share it passes, and
+wherever the path scatters from it. A sample keeps the first such surface along its ray, and one
+that passes them all takes what lies behind. A glow that passes everything therefore has no depth,
+normal or ID of its own.
 
 | Name | Components | Value | Where the ray meets nothing |
 |---|---|---|---|

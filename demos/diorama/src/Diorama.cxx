@@ -8,6 +8,7 @@
 #include <api/asset/media/Loaders.h>
 #include <api/audio/Play.h>
 #include <api/audio/Player.h>
+#include <api/ecs/component/Mixer.h>
 #include <api/engine/Engine.h>
 #include <api/engine/IsometricController.h>
 #include <api/input/MouseState.h>
@@ -33,6 +34,8 @@ namespace diorama {
 Diorama::Diorama(const std::string& appPath) :
     v3d::engine::Engine(appPath),
     shell_(this, { .menu = true, .statistics = "diorama::toggleStatistics" }), controller_(&orbit_, *this) {
+    // the cat is drawn between two steps of its clip
+    interpolate<v3d::ecs::component::Mixer>();
 }
 
 /**
@@ -44,7 +47,7 @@ std::expected<void, v3d::type::Failure> Diorama::start() {
     // a player that did not open stays silent, and the diorama runs without sound
     sound_ = boost::make_shared<v3d::audio::Player>(logger(), dispatcher());
     if (const std::expected<void, v3d::type::Failure> opened = sound_->open(*assets(), document(v3d::audio::Player::DOCUMENT)); !opened) {
-        logger()->get()->warn("{}, so the diorama is silent", opened.error().describe());
+        logger()->get()->warn("No sound: {}", opened.error().describe());
     }
 
     if (std::expected<void, v3d::type::Failure> started = shell_.start(); !started) {
@@ -98,6 +101,7 @@ bool Diorama::simulate(float step) {
         return false;
     }
     controller_.simulate(step);
+    v3d::ecs::component::advance(registry(), step);
     time_ += step;
     if (time_ >= DAY) {
         time_ -= DAY;

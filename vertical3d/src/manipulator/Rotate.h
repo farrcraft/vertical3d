@@ -21,7 +21,13 @@ namespace v3d::editor::manipulator {
  * Turns the selection: a ring per axis, about the object's origin.
  *
  * An axis ring turns by however far the cursor swept round the origin on screen. The
- * centre handle tumbles the object about the camera's own axes instead.
+ * centre handle tumbles the object about the camera's own axes instead. A target that moves
+ * only in a plane has the ring about the plane's normal, and no other handle.
+ *
+ * A ring nearer to edge on than faceOn is not grabbed. It projects to a line through the
+ * middle of the manipulator, which crosses every other handle. Its ends land on the rim of the
+ * ring facing the camera, and would take a click meant for that rim. In an axis view, only one
+ * ring can be turned.
  **/
 class Rotate final : public Manipulator {
  public:
@@ -36,6 +42,7 @@ class Rotate final : public Manipulator {
  protected:
     bool measure(const Placement& seat, const Screen& screen, const glm::vec2& from, const glm::vec2& to,
         Motion* motion) const override;
+    bool offers(const Placement& seat, Axis axis) const noexcept override;
 
  private:
     /**
@@ -51,17 +58,6 @@ class Rotate final : public Manipulator {
      * handle turns the object about a third of a turn.
      **/
     static constexpr float tumbleRate = 0.0075F;
-    /**
-     * How face on a ring has to be before a click can be meant for it, as the cosine of
-     * the angle between its axis and the direction of view.
-     *
-     * A ring seen edge on projects to a line through the middle of the manipulator. The
-     * line crosses every other handle. Its ends land exactly on the rim of the ring
-     * facing the camera, so a click meant for that rim would be taken by a ring whose
-     * shape the user cannot even see. An axis view is the case that matters. Two of the
-     * three rings are exactly edge on there, and only the third can be turned.
-     **/
-    static constexpr float faceOn = 0.15F;
     /**
      * An angle brought back into the half turn either side of zero, so a sweep across
      * the line where atan2 wraps is a small rotation rather than a whole turn.

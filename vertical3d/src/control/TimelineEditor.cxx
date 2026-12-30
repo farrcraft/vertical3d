@@ -316,6 +316,8 @@ v3d::ui::Immediate::Surface TimelineEditor::ruler(v3d::ui::Immediate* ui, State*
     const float margin = dress.lineHeight * KEY;
     ui->fill(glm::vec2(across.left - margin, rule.min.y), glm::vec2(across.right + margin, rule.max.y), dress.track);
 
+    kept(ui, rule, across);
+
     // the numbers are counted in the smallest step that leaves room for two lines' width each
     const std::int64_t frames = static_cast<std::int64_t>(across.end) - across.start + 1;
     const double perFrame = static_cast<double>(across.right - across.left) / static_cast<double>(frames);
@@ -341,6 +343,35 @@ v3d::ui::Immediate::Surface TimelineEditor::ruler(v3d::ui::Immediate* ui, State*
         follow(rule, across, state);
     }
     return rule;
+}
+
+/**
+ **/
+std::vector<TimelineEditor::Run> TimelineEditor::runs(const std::vector<float>& frames, const Run& range) {
+    std::vector<Run> found;
+    for (const float each : frames) {
+        const std::optional<int> frame = whole(each);
+        if (!frame || static_cast<float>(*frame) != each || *frame < range.first || *frame > range.last) {
+            continue;
+        }
+        if (!found.empty() && found.back().last + 1 == *frame) {
+            found.back().last = *frame;
+        } else {
+            found.push_back({ .first = *frame, .last = *frame });
+        }
+    }
+    return found;
+}
+
+/**
+ **/
+void TimelineEditor::kept(v3d::ui::Immediate* ui, const v3d::ui::Immediate::Surface& rule, const Span& across) const {
+    const v3d::ui::paint::Dressing& dress = ui->dressing();
+    const float top = rule.max.y - std::max(dress.lineHeight * KEPT, 1.0F);
+    for (const Run& run : runs(document_->scene()->keptFrames(), { .first = across.start, .last = across.end })) {
+        ui->fill(glm::vec2(across.at(static_cast<float>(run.first) - 0.5F), top),
+            glm::vec2(across.at(static_cast<float>(run.last) + 0.5F), rule.max.y), dress.fill);
+    }
 }
 
 /**

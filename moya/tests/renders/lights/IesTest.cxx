@@ -217,7 +217,7 @@ BOOST_AUTO_TEST_CASE(moya_lights_a_malformed_ies_file_is_reported_and_the_light_
     const handling::Heard heard(logger->get());
     CpuDevice device;
     const film::Snapshot shaped = integrate::render(device, scene, logger, colour::Config()).value();
-    BOOST_TEST(heard.said("cannot be read"));
+    BOOST_TEST(heard.said("could not read IES file"));
     const film::Snapshot plain = underProfile("", 0.2F, 1.0F, 0.5F, false);
     BOOST_TEST(film::furthest(shaped, plain).sigmas < 5.0F);
 }

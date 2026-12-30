@@ -15,6 +15,7 @@
 #include <api/render/realtime/resource/Handle.h>
 #include <api/render/realtime/frame/Pass.h>
 #include <api/render/realtime/canvas/Canvas.h>
+#include <api/render/realtime/canvas/Line.h>
 #include <api/render/realtime/renderer/Line.h>
 #include <api/shell/Shell.h>
 #include <api/type/Failure.h>
@@ -33,7 +34,9 @@
 #include <vertical3d/src/manipulator/Manipulator.h>
 #include <vertical3d/src/manipulator/Screen.h>
 #include <vertical3d/src/manipulator/Target.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/Scene.h>
+#include <vertical3d/src/scene/Units.h>
 #include <vertical3d/src/selection/SelectMask.h>
 #include <vertical3d/src/control/chrome/Area.h>
 #include <vertical3d/src/control/chrome/DividerHint.h>
@@ -41,20 +44,33 @@
 #include <vertical3d/src/control/chrome/Notices.h>
 #include <vertical3d/src/control/chrome/Pointer.h>
 #include <vertical3d/src/control/chrome/StatusBar.h>
+#include <vertical3d/src/tool/JointDraw.h>
 #include <vertical3d/src/tool/Select.h>
 #include <vertical3d/src/tool/Transform.h>
+#include <vertical3d/src/tool/WeightBrush.h>
 #include <vertical3d/src/view/OverlayLook.h>
 #include <vertical3d/src/view/OverlayMetrics.h>
 #include <vertical3d/src/view/frame/AreaFrame.h>
 #include <vertical3d/src/view/AreaLayout.h>
+#include <vertical3d/src/view/bone/Figure.h>
 #include <vertical3d/src/view/AreaViews.h>
 #include <vertical3d/src/view/ConstructionPlane.h>
+#include <vertical3d/src/view/figure/Depth.h>
+#include <vertical3d/src/view/figure/Figures.h>
+#include <vertical3d/src/view/figure/Outline.h>
+#include <vertical3d/src/view/figure/Pass.h>
+#include <vertical3d/src/view/figure/Traced.h>
+#include <vertical3d/src/view/game/Readout.h>
+#include <vertical3d/src/view/weight/Cursor.h>
+#include <vertical3d/src/view/weight/Marks.h>
+#include <vertical3d/src/view/weight/Shown.h>
 #include <vertical3d/src/view/RenderedViews.h>
 #include <vertical3d/src/view/ShadedPass.h>
 #include <vertical3d/src/view/Shading.h>
 #include <vertical3d/src/view/Through.h>
 #include <vertical3d/src/view/ViewOverlay.h>
 #include <vertical3d/src/view/ViewPort.h>
+#include <vertical3d/src/view/WireframeVisitor.h>
 #include <vertical3d/src/view/frame/Band.h>
 #include <vertical3d/src/view/frame/Look.h>
 
@@ -101,8 +117,9 @@ std::expected<void, v3d::type::Failure> Renderer::start(const boost::shared_ptr<
 
     shaded_ = boost::make_shared<view::ShadedPass>(engine_.context());
     if (!shaded_->nonSolid()) {
-        logger_->get()->warn("the device cannot draw a triangle as its edges or its corners, so a view asked to draws it filled");
+        logger_->get()->warn("Line and point fill are not supported on this GPU. Faces will be drawn filled instead.");
     }
+    parts_ = boost::make_shared<view::figure::Pass>(engine_.context(), [this](const std::string& message) { logger_->get()->warn("{}", message); });
     return {};
 }
 
@@ -311,10 +328,28 @@ void Renderer::selectTool(const boost::shared_ptr<tool::Select>& select) {
 
 /**
  **/
+void Renderer::previews(const boost::shared_ptr<const tool::WeightBrush>& brush, const boost::shared_ptr<const tool::JointDraw>& joints) {
+    brush_ = brush;
+    joints_ = joints;
+}
+
+/**
+ **/
+void Renderer::figures(const boost::shared_ptr<view::figure::Figures>& figures) {
+    figures_ = figures;
+}
+
+/**
+ **/
+void Renderer::weights(const boost::shared_ptr<const view::weight::Shown>& weights) {
+    weights_ = weights;
+}
+
+/**
+ **/
 v3d::ui::paint::Type Renderer::type() const {
     return v3d::ui::paint::Type(screen_->text(), screen_->size());
 }
-
 
 /**
  **/
@@ -388,7 +423,7 @@ void Renderer::drawIcons() {
         if (made) {
             iconTexture_ = *made;
         } else {
-            logger_->get()->warn("{}, so the toolbar shows labels", made.error().describe());
+            logger_->get()->warn("Could not load the toolbar icons, showing labels instead: {}", made.error().describe());
         }
     }
     if (ui_) {
@@ -406,7 +441,7 @@ v3d::render::realtime::resource::TextureHandle Renderer::texture(const std::stri
     const std::expected<boost::shared_ptr<v3d::asset::media::kind::Image>, v3d::type::Failure> asset =
         assetManager_->load<v3d::asset::media::kind::Image>(source);
     if (!asset) {
-        logger_->get()->warn("The image {} is not loaded, and is drawn without it: {}", source, asset.error().reason);
+        logger_->get()->warn("Could not load image {}: {}", source, asset.error().reason);
         return v3d::render::realtime::resource::TextureHandle();
     }
     if (!(*asset)->image()) {
@@ -414,7 +449,7 @@ v3d::render::realtime::resource::TextureHandle Renderer::texture(const std::stri
     }
     const std::expected<v3d::render::realtime::resource::TextureHandle, v3d::type::Failure> made = engine_.textures()->texture((*asset)->image());
     if (!made) {
-        logger_->get()->warn("The image {} is not uploaded, and is drawn without it: {}", source, made.error().describe());
+        logger_->get()->warn("Could not upload image {}: {}", source, made.error().describe());
         return v3d::render::realtime::resource::TextureHandle();
     }
     images_[source] = *made;
@@ -461,6 +496,7 @@ std::expected<void, v3d::type::Failure> Renderer::draw() {
         return {};
     }
 
+    refreshImages();
     static const std::vector<boost::shared_ptr<view::ViewPort>> none;
     drawViews(frame.get(), views_ ? views_->shown() : none, &drawn_);
 
@@ -470,6 +506,7 @@ std::expected<void, v3d::type::Failure> Renderer::draw() {
     std::expected<void, v3d::type::Failure> rendered = engine_.renderFrame();
     if (shaded_) {
         shaded_->collect();
+        parts_->collect();
     }
     return rendered;
 }
@@ -563,6 +600,32 @@ void Renderer::retire(v3d::render::realtime::frame::Frame* frame, const std::vec
 
 /**
  **/
+const scene::evaluation::Evaluation* Renderer::gameShapes(const scene::Scene& scene, const view::ViewPort& view) {
+    return view.visible().gameSkins ? &game_.of(scene) : nullptr;
+}
+
+/**
+ **/
+void Renderer::markWeights(const scene::Scene& scene, const view::ViewPort& view, v3d::render::realtime::canvas::Line* canvas,
+    const scene::evaluation::Evaluation* shown) const {
+    if (weights_ && weights_->in(view)) {
+        view::weight::mark(scene, *weights_, canvas, shown);
+    }
+}
+
+/**
+ **/
+void Renderer::drawPreviews(const view::ViewPort& view, v3d::render::realtime::canvas::Line* canvas) const {
+    if (const std::optional<view::weight::Cursor> cursor = brush_ ? brush_->cursor(view) : std::nullopt) {
+        view::weight::draw(*cursor, canvas);
+    }
+    for (const view::bone::Figure& figure : joints_ ? joints_->preview() : std::vector<view::bone::Figure>()) {
+        view::bone::draw(figure, view::WireframeVisitor::selection, canvas);
+    }
+}
+
+/**
+ **/
 void Renderer::drawViews(v3d::render::realtime::frame::Frame* frame, const std::vector<boost::shared_ptr<view::ViewPort>>& views,
     ViewCanvases* canvases) {
     const boost::shared_ptr<v3d::render::realtime::renderer::Line> lines = engine_.lines();
@@ -590,14 +653,26 @@ void Renderer::drawViews(v3d::render::realtime::frame::Frame* frame, const std::
         // a view through a scene camera shows it as the scene stands this frame
         view::follow(scene, view.get());
         const selection::SelectMask mask = select_ ? select_->mask() : selection::SelectMask::Object;
-        view->draw(scene, &canvases->scenes[index], mask);
-        // the handles go to a canvas of their own because they are an overlay, drawn in a
-        // second pass that does not depth test. On the scene's canvas a handle would be in
-        // the depth tested pass, where the grid's axis lines lie in the same plane and hide it
-        canvases->handles[index].clear();
+        // the handles, the joints drawn in front, and the parts picked on a deformed mesh go to a
+        // canvas of their own. They are an overlay, drawn in a second pass that does not depth
+        // test. On the scene's canvas they would be in the depth tested pass, where the grid's
+        // axis lines hide a handle in their plane, and a mesh's surface hides a joint or a part
+        // inside it
+        const scene::evaluation::Evaluation* const shown = gameShapes(scene, *view);
+        view->draw(scene, &canvases->scenes[index], mask, &canvases->handles[index], shown);
+        markWeights(scene, *view, &canvases->scenes[index], shown);
+        if (figures_ && view->visible(mask).figures) {
+            view::figure::outline(figures_->of(scene), view::figure::toward(*view->camera(), view::figure::OVER_PARTS),
+                view::WireframeVisitor::selection, &canvases->scenes[index]);
+        }
+        if (figures_) {
+            view::figure::trace(figures_->of(scene), view::figure::toward(*view->camera(), view::figure::OVER_PARTS), view->visible(mask), scene.components(),
+                &canvases->scenes[index]);
+        }
         if (manipulator && view->visible(mask).manipulator) {
             manipulator->draw(target, manipulator::Screen{ .camera = view->camera(), .region = view->region() }, &canvases->handles[index]);
         }
+        drawPreviews(*view, &canvases->handles[index]);
 
         const boost::shared_ptr<v3d::render::realtime::frame::Pass> pass = frame->pass(view->name());
         pass->viewport(view->region());
@@ -616,23 +691,28 @@ void Renderer::drawViews(v3d::render::realtime::frame::Frame* frame, const std::
         overlay->camera(view->camera()->view(), view->camera()->projection());
 
         // the surfaces first, so the wireframe drawn after them is drawn over them
-        drawSurfaces(scene, *view, &canvases->rendered[index], pass.get());
+        const bool parts = drawSurfaces(scene, *view, &canvases->rendered[index], pass.get());
         if (lines) {
             lines->submit(canvases->scenes[index], pass.get());
             if (!canvases->handles[index].empty()) {
                 lines->submit(canvases->handles[index], overlay.get());
             }
         }
+        // the figures after the lines, which have written their depth, so a line shows through the
+        // parts only where it is before them. Under a picture they are drawn already
+        if (parts) {
+            parts_->submit(figures_.get(), scene, *view->camera(), pass.get());
+        }
     }
 }
 
 /**
  **/
-void Renderer::drawSurfaces(const scene::Scene& scene, const view::ViewPort& view, v3d::render::realtime::canvas::Canvas* canvas,
+bool Renderer::drawSurfaces(const scene::Scene& scene, const view::ViewPort& view, v3d::render::realtime::canvas::Canvas* canvas,
     v3d::render::realtime::frame::Pass* pass) {
     // a rendered view shades its surfaces smooth, as its meshes store them, until its first
-    // picture. Once it has one, it draws them for their depth alone and its picture over them,
-    // so the lines are tested against the depth of the scene the picture shows
+    // picture. Once it has one, it draws them and the figures' parts for their depth alone and its
+    // picture over them, so the lines are tested against the depth of the scene the picture shows
     const bool rendered = view.display().shading == view::Shading::Rendered;
     const auto found = rendered ? pictures_.find(view.name()) : pictures_.end();
     if (shaded_ && view.visible().meshes) {
@@ -642,10 +722,27 @@ void Renderer::drawSurfaces(const scene::Scene& scene, const view::ViewPort& vie
         } else if (rendered) {
             surfaces.shading = view::Shading::Smooth;
         }
-        shaded_->submit(scene, surfaces, pass);
+        shaded_->submit(scene, surfaces, pass, weights_ && weights_->in(view) ? weights_.get() : nullptr,
+            gameShapes(scene, view));
     }
-    if (found != pictures_.end() && engine_.quads()) {
-        drawPicture(view, found->second, canvas, pass);
+    const bool parts = figures_ && parts_ && view.visible().figures;
+    if (found == pictures_.end() || !engine_.quads()) {
+        return parts;
+    }
+    if (parts) {
+        parts_->submit(figures_.get(), scene, *view.camera(), pass, view::figure::Pass::Depth::Written);
+    }
+    drawPicture(view, found->second, canvas, pass);
+    return false;
+}
+
+/**
+ **/
+void Renderer::refreshImages() {
+    const double now = screen_->clock().now;
+    if (figures_ && scene_ && now - looked_ >= IMAGE_LOOK) {
+        looked_ = now;
+        figures_->images().refresh(scene_->images());
     }
 }
 
@@ -668,10 +765,15 @@ void Renderer::drawOverlays(v3d::render::realtime::canvas::Canvas* canvas, v3d::
     const view::OverlayMetrics metrics = overlay();
     const v3d::ui::paint::Type type(screen.text(), look.text, v3d::ui::paint::Weight::SemiBold);
     const glm::vec2& cursor = pointer.cursor();
+    const v3d::ui::paint::Dressing& dress = std::as_const(screen.components()).dressing();
+    const view::game::Look plate{ .plate = dress.panel, .text = dress.text, .padding = look.text / 2.0F, .radius = dress.radius,
+        .top = metrics.top, .right = (metrics.margin + metrics.gizmo + metrics.ball) * 2.0F };
+    const std::vector<std::string> said = view::game::lines(game_.difference(), scene_ ? scene_->length() : scene::Length::Metre);
     for (const boost::shared_ptr<view::ViewPort>& view : views.shown()) {
         const glm::vec4& region = view->region();
         const bool over = cursor.x >= region.x && cursor.x < region.x + region.z && cursor.y >= region.y && cursor.y < region.y + region.w;
         drawPassepartout(canvas, *view, look);
+        view::game::draw(canvas, *view, said, plate, type.in(v3d::ui::paint::Weight::Regular));
         drawOverlay(canvas, *view, metrics, look, type, over ? std::optional<glm::vec2>(cursor) : std::nullopt);
     }
 }
@@ -871,7 +973,7 @@ v3d::render::realtime::resource::TextureHandle Renderer::picture(const std::stri
     }
     const std::expected<v3d::render::realtime::resource::TextureHandle, v3d::type::Failure> made = engine_.textures()->texture(image);
     if (!made) {
-        logger_->get()->warn("The picture {} is not uploaded, and is drawn without it: {}", slot, made.error().describe());
+        logger_->get()->warn("Could not upload picture {}: {}", slot, made.error().describe());
         return {};
     }
     pictures_[slot] = *made;
@@ -888,6 +990,7 @@ void Renderer::shutdown() {
     }
     // the surfaces' buffers go back to the ring, which destroys them once the device is idle
     shaded_.reset();
+    parts_.reset();
     engine_.shutdown();
 }
 

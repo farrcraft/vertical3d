@@ -3,6 +3,8 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <pxr/base/plug/plugin.h>
+#include <pxr/base/plug/registry.h>
 #include <pxr/base/vt/dictionary.h>
 #include <pxr/imaging/hd/pluginRenderDelegateUniqueHandle.h>
 #include <pxr/imaging/hd/rendererPluginRegistry.h>
@@ -15,6 +17,10 @@
 #include <boost/test/unit_test.hpp>
 
 #include "Hosted.h"
+
+#ifndef _WIN32
+#include <dlfcn.h>
+#endif
 
 namespace v3d::moya::hydra {
 
@@ -37,6 +43,21 @@ BOOST_AUTO_TEST_CASE(hydra_plugin_is_found_through_plug_test) {
     BOOST_REQUIRE(delegate);
     BOOST_TEST(delegate->GetRendererDisplayName() == "moya");
 }
+
+#ifndef _WIN32
+// a host holds libmoya too, and one platform binds some of a module's calls to the host's copy when
+// the module exports its own, so the module exports none. The name looked for is that of
+// v3d::moya::runtimeDirectory(), which the module holds
+BOOST_AUTO_TEST_CASE(hydra_plugin_exports_no_symbol_test) {
+    Host::registerPlugin();
+    const PXR_NS::PlugPluginPtr plugin = PXR_NS::PlugRegistry::GetInstance().GetPluginWithName("hdMoya");
+    BOOST_REQUIRE(plugin);
+    void * const module = dlopen(plugin->GetPath().c_str(), RTLD_NOW | RTLD_LOCAL);
+    BOOST_REQUIRE_MESSAGE(module != nullptr, plugin->GetPath());
+    BOOST_TEST(dlsym(module, "_ZN3v3d4moya16runtimeDirectoryEv") == nullptr);
+    dlclose(module);
+}
+#endif
 
 BOOST_AUTO_TEST_CASE(hydra_empty_stage_converges_to_the_background_test) {
     Host host(PXR_NS::UsdStage::CreateInMemory(), 16, 12);

@@ -15,6 +15,7 @@
 #include <moya/libmoya/integrate/Picture.h>
 #include <moya/libmoya/integrate/Pictures.h>
 #include <moya/libmoya/integrate/Session.h>
+#include <moya/libmoya/output/Output.h>
 #include <moya/libmoya/scene/Scene.h>
 
 #include <atomic>
@@ -23,6 +24,7 @@
 #include <expected>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <stop_token>
 #include <string>
 #include <thread>
@@ -236,6 +238,12 @@ class Renderer final {
     /** Writes the outputs deliver() asked for from the film, on the render's thread. **/
     void writeOutputs(const integrate::Session & session);
 
+    /**
+     * Logs that an output just written replaced the file of one of those written before it, if it
+     * did, once for each two outputs. Two names of one file are one file.
+     **/
+    void warnReplaced(const std::vector<output::Output> & before, const output::Output & output);
+
     /** Writes a coarse picture into every bound buffer, on the render's thread. **/
     void shown(const integrate::Picture & picture);
 
@@ -290,6 +298,9 @@ class Renderer final {
     // the version whose denoised picture fills the 8-bit buffers of the beauty, which the
     // render's thread alone reads and writes
     std::optional<std::uint64_t> previewed_;
+    // the outputs whose replaced files were logged, each with the one that replaced it, which the
+    // render's thread alone reads and writes
+    std::set<std::pair<std::string, std::string>> replaced_;
     // whether a buffer was bound since the last write, which the render's thread writes at once
     bool rebound_ { false };
     // whether the render's thread waits for an edit, a resume or a buffer

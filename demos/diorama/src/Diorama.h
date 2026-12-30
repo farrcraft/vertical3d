@@ -23,11 +23,12 @@ namespace diorama {
 
 /**
  * The diorama: a village of glTF models drawn lit, with a shadow map, under a sun that goes
- * around the sky. The camera is an isometric orbit the player turns, pans and zooms, and the well
- * plays a looping voice placed where it stands, heard from the camera.
+ * around the sky, and a cat that plays its clip. The camera is an isometric orbit the player
+ * turns, pans and zooms, and the well plays a looping voice placed where it stands, heard from the
+ * camera.
  *
- * The menu pauses the game: the sun stands still and the camera neither turns, pans nor zooms.
- * The well plays on behind it.
+ * The menu pauses the game: the sun and the cat stand still, and the camera neither turns, pans
+ * nor zooms. The well plays on behind it.
  **/
 class Diorama final : public v3d::engine::Engine {
  public:
@@ -39,7 +40,7 @@ class Diorama final : public v3d::engine::Engine {
     bool tick(unsigned int delta) override;
 
     /**
-     * Pan and zoom by what is held, and move the sun on.
+     * Pan and zoom by what is held, and move the cat and the sun on.
      **/
     bool simulate(float step) override;
 

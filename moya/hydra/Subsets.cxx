@@ -36,7 +36,7 @@ void Subsets::read(const PXR_NS::SdfPath & path, const PXR_NS::HdContainerDataSo
     const PXR_NS::TfToken type = prim::valueOf(schema.GetType(), PXR_NS::HdGeomSubsetSchemaTokens->typeFaceSet);
     if (type != PXR_NS::HdGeomSubsetSchemaTokens->typeFaceSet) {
         if (!subset.bindings.empty()) {
-            setter_.warn("hdMoya: the geometry subset " + path.GetString() + " is no set of faces, so its material is left out");
+            setter_.warn("hdMoya: the geometry subset " + path.GetString() + " is not a face set, ignoring its material");
         }
         return;
     }
@@ -80,12 +80,12 @@ std::vector<std::int32_t> Subsets::slots(const PXR_NS::SdfPath & mesh, const pri
         ++slot;
         for (const std::int32_t face : subset->faces) {
             if (face < 0 || static_cast<std::size_t>(face) >= given.size()) {
-                setter_.warn("hdMoya: the geometry subset " + path.GetString() + " names a face its mesh has not, which is left out");
+                setter_.warn("hdMoya: the geometry subset " + path.GetString() + " has an out-of-range face index, ignoring it");
                 continue;
             }
             std::int32_t & held = given[static_cast<std::size_t>(face)];
             if (held != 0 && held != slot) {
-                setter_.warn("hdMoya: the geometry subset " + path.GetString() + " names a face another subset has, which keeps the other's material");
+                setter_.warn("hdMoya: the geometry subset " + path.GetString() + " overlaps another subset, whose material is kept");
                 continue;
             }
             held = slot;

@@ -13,6 +13,7 @@
 #include <pxr/usdValidation/usdGeomValidators/validatorTokens.h>
 #include <pxr/usdValidation/usdLuxValidators/validatorTokens.h>
 #include <pxr/usdValidation/usdShadeValidators/validatorTokens.h>
+#include <pxr/usdValidation/usdSkelValidators/validatorTokens.h>
 #include <pxr/usdValidation/usdUtilsValidators/validatorTokens.h>
 #include <pxr/usdValidation/usdValidation/context.h>
 #include <pxr/usdValidation/usdValidation/error.h>
@@ -43,9 +44,11 @@ void validate(const std::string& path) {
     pxr::TfTokenVector names = pxr::UsdGeomValidatorNameTokens->allTokens;
     const pxr::TfTokenVector& lights = pxr::UsdLuxValidatorNameTokens->allTokens;
     const pxr::TfTokenVector& shading = pxr::UsdShadeValidatorNameTokens->allTokens;
+    const pxr::TfTokenVector& skeletons = pxr::UsdSkelValidatorNameTokens->allTokens;
     const pxr::TfTokenVector& utilities = pxr::UsdUtilsValidatorNameTokens->allTokens;
     names.insert(names.end(), lights.begin(), lights.end());
     names.insert(names.end(), shading.begin(), shading.end());
+    names.insert(names.end(), skeletons.begin(), skeletons.end());
     names.insert(names.end(), utilities.begin(), utilities.end());
     const std::vector<const pxr::UsdValidationValidator*> validators = pxr::UsdValidationRegistry::GetInstance().GetOrLoadValidatorsByName(names);
     BOOST_REQUIRE_EQUAL(validators.size(), names.size());

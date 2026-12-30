@@ -6,20 +6,24 @@
 #include "Group.h"
 
 #include <api/type/Transform.h>
-#include <vertical3d/src/scene/Evaluation.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
+#include <vertical3d/src/scene/evaluation/Placed.h>
+#include <vertical3d/src/scene/Figures.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/Scene.h>
 
 #include <algorithm>
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <vector>
 
+#include "Placement.h"
+
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
-#include <glm/ext/matrix_transform.hpp>
-#include <glm/mat4x4.hpp>
 #include <glm/vec3.hpp>
 
 namespace v3d::editor::command {
@@ -39,7 +43,8 @@ Group::Group(const boost::shared_ptr<scene::Scene>& scene, const scene::Items& i
             gathered.push_back(item);
         }
     }
-    if (gathered.empty()) {
+    const auto held = [this](const boost::shared_ptr<scene::item::Item>& item) { return !scene::cutOff(*scene_, item, nullptr).empty(); };
+    if (gathered.empty() || std::ranges::any_of(gathered, held)) {
         return;
     }
 
@@ -54,28 +59,36 @@ Group::Group(const boost::shared_ptr<scene::Scene>& scene, const scene::Items& i
     // gives its translation, and any other item, which then has no parent, its world origin.
     // Both are where the item is shown, which a curve may decide, and an undo gives the item
     // back its own placement
-    const scene::Evaluation evaluation = scene_->evaluate();
+    const scene::evaluation::Evaluation evaluation = scene_->evaluate();
     glm::vec3 centre(0.0F);
     std::vector<v3d::type::Transform> shown;
     for (const boost::shared_ptr<scene::item::Item>& item : gathered) {
-        const Member member{ .item = item, .parent = scene_->parent(item->id()), .before = item->placement() };
-        shown.push_back(evaluation.pose(*item).placement);
+        const Member member{ .item = item, .parent = scene_->parent(item->id()), .before = standOf(*item), .after = {} };
+        shown.push_back(evaluation.pose(*item).stands());
         centre += member.parent == parent_ ? shown.back().position : glm::vec3(evaluation.placed(item->id()).world[3]);
         members_.push_back(member);
     }
     centre /= static_cast<float>(members_.size());
+    const auto isFlat = [](const Member& member) { return member.item->kind() == scene::item::Item::Kind::Joint2D; };
+    if (shared && std::ranges::any_of(members_, isFlat)) {
+        centre.z = 0.0F;
+    }
     group_->translation(centre);
 
+    const std::optional<scene::evaluation::Placed> above = parent_ ? std::optional(evaluation.placed(parent_->id())) : std::nullopt;
+    const scene::evaluation::Placed placed = scene::evaluation::under(scene::pose(*group_), above ? &*above : nullptr);
     for (std::size_t index = 0; index < members_.size(); index++) {
         Member& member = members_[index];
-        member.after = shown[index];
-        if (member.parent == parent_) {
+        const scene::Pose pose = evaluation.pose(*member.item);
+        if (!isFlat(member) && member.parent == parent_) {
             // the group only moves the origin, so the rest of the placement carries over exactly
-            member.after.position -= centre;
-            continue;
+            shown[index].position -= centre;
+            member.after = moved(*member.item, pose, shown[index]);
+        } else {
+            // the world matrix less the group's offset, taken apart. Any shear it holds is lost,
+            // but for a 2D joint's
+            member.after = movedUnder(*member.item, pose, evaluation.placed(member.item->id()).world, &placed);
         }
-        // the world matrix less the group's offset, taken apart. Any shear it holds is lost
-        member.after = scene::placement(glm::translate(glm::mat4(1.0F), -centre) * evaluation.placed(member.item->id()).world);
     }
 }
 
@@ -90,7 +103,7 @@ void Group::redo() {
     scene_->parent(group_->id(), parent_ ? parent_->id() : 0);
     for (const Member& member : members_) {
         scene_->parent(member.item->id(), group_->id());
-        member.item->placement(member.after);
+        stand(member.item.get(), member.after);
     }
     group_->selected(true);
 }
@@ -104,7 +117,7 @@ void Group::undo() {
     // the items are moved out before the group goes, since removing it would take them too
     for (const Member& member : members_) {
         scene_->parent(member.item->id(), member.parent ? member.parent->id() : 0);
-        member.item->placement(member.before);
+        stand(member.item.get(), member.before);
         member.item->selected(true);
     }
     group_->selected(false);

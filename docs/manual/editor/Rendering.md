@@ -1,7 +1,7 @@
 # Rendering
 
 How to render the scene with moya, change what a render is made with, and render every frame of
-the animation to files. moya is the renderer that comes with Vertical3D. It renders by path
+the animation to files. moya is the renderer that comes with Vertical|3D. It renders by path
 tracing, which follows random paths of light from the camera into the scene.
 [offline/](../../offline/README.md) describes it.
 
@@ -79,10 +79,18 @@ A batch render and a RIB export render on the device the settings name too.
 ## What a render shows
 
 - Every mesh, in the [materials](Materials.md) its faces wear. A mesh with no material is a plain
-  matte surface, in its own colours or white.
+  matte surface, in its own colours or white. A mesh with [deformers](Deformers.md) shows as they
+  bend it, and one bound to [joints](Characters.md) as they pose it.
 - Each curve whose **Renders** box is checked, at its **Width**.
 - Every light. A scene with no light is lit by a distant light from the camera.
-- Cameras, groups and the grid are not drawn.
+- Each [cut-out figure](CutOutFigures.md), in the skin it wears, with its parts in their draw
+  order. It shows its images' own colours unless its **Lit by the Scene** is on. A joint hidden in
+  renders is left out with its parts. A part whose image cannot be read is plain, and the log names
+  the file.
+- Cameras, joints, lattices, groups and the grid are not drawn.
+
+A render shows bright colours darker than the shaded views do. Batch Render and an export to RIB
+show the same as Render does.
 
 ## Render every frame to files
 
@@ -95,8 +103,8 @@ The pictures go into the `renders` directory of the open project, with a directo
 camera. Each camera's directory is named by a number the scene gives the camera, such as
 `camera3`. The active view's directory is named `view`. Each frame gives two files, such as
 `camera3.0001.rib` and `camera3.0001.png`. The `.rib` file describes the frame for moya, and the
-`.png` file is the picture. When a mesh wears a material, the `renders` directory also holds
-`materials.mtlx`, which every `.rib` file reads.
+`.png` file is the picture. When a mesh wears a material or a figure is shown, the `renders`
+directory also holds `materials.mtlx`, which every `.rib` file reads.
 
 While a batch runs, the caption says how many frames are rendering and how many are done, as in
 `rendering 4 frames, 2 of 120 done`. You can go on working. A batch renders the animation as

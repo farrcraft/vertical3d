@@ -1,0 +1,47 @@
+##RenderMan RIB-Structure 1.1
+##Scene A paper figure in its own colours, which lights nothing, with a half clear arm and a glow that adds light, over a floor that shines and beside a matte ball and a mirror, under a sun alone
+version 3.03
+Format 64 64 1
+PixelSamples 8 8
+Projection "perspective" "fov" [40]
+Clipping 0.01 100
+Translate 0 0 4
+Rotate -20 1 0 0
+WorldBegin
+LightSource "distantlight" 1 "intensity" [1.5] "from" [0 0 0] "to" [1 -2 1]
+Attribute "identifier" "name" ["floor"]
+Bxdf "ND_open_pbr_surface_surfaceshader" "shiny" "color base_color" [0.5 0.5 0.5] "float specular_roughness" [0.15]
+Polygon "P" [-3 -1 -3  3 -1 -3  3 -1 3  -3 -1 3]
+# the parts, whose light is seen and lights nothing
+AttributeBegin
+Attribute "moya" "int lightless" [1]
+Attribute "moya" "int figure" [1]
+Attribute "moya" "int order" [1]
+Attribute "identifier" "name" ["body"]
+Attribute "moya" "int blend" [0]
+Bxdf "ND_open_pbr_surface_surfaceshader" "body" "color base_color" [0 0 0] "float specular_weight" [0] "float emission_luminance" [1]
+     "color emission_color" [0.1 0.25 0.8] "float geometry_opacity" [1]
+Polygon "P" [-0.4 -0.9 0  0.4 -0.9 0  0.3 0.5 0  -0.3 0.5 0]
+Attribute "moya" "int order" [3]
+Attribute "identifier" "name" ["glow"]
+Attribute "moya" "int blend" [1]
+Bxdf "ND_open_pbr_surface_surfaceshader" "glow" "float transmission_weight" [1] "color transmission_color" [1 1 1] "float specular_ior" [1]
+     "float specular_weight" [0] "float emission_luminance" [1] "color emission_color" [0.4 0.25 0.05] "float geometry_opacity" [1] "int geometry_thin_walled" [1]
+Polygon "P" [-0.3 0.2 0  0.6 0.3 0  0.5 0.9 0  -0.2 0.8 0]
+Attribute "moya" "int order" [2]
+Attribute "identifier" "name" ["arm"]
+Attribute "moya" "int blend" [0]
+Bxdf "ND_open_pbr_surface_surfaceshader" "arm" "color base_color" [0 0 0] "float specular_weight" [0] "float emission_luminance" [1]
+     "color emission_color" [0.8 0.3 0.1] "float geometry_opacity" [0.5]
+Polygon "P" [0.1 -0.1 0  0.9 -0.5 0  1 -0.3 0  0.2 0.15 0]
+AttributeEnd
+AttributeBegin
+Attribute "identifier" "name" ["ball"]
+Bxdf "ND_open_pbr_surface_surfaceshader" "grey" "color base_color" [0.5 0.5 0.5] "float specular_weight" [0]
+Translate -0.75 -0.65 0
+Sphere 0.35 -0.35 0.35 360
+AttributeEnd
+Attribute "identifier" "name" ["mirror"]
+Bxdf "ND_open_pbr_surface_surfaceshader" "silver" "float base_metalness" [1] "color base_color" [0.9 0.9 0.9] "float specular_roughness" [0]
+Polygon "P" [0.7 -1 1.6  1.9 -1 0.4  1.9 0.6 0.4  0.7 0.6 1.6]
+WorldEnd

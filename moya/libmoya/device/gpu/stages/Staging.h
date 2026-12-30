@@ -345,7 +345,6 @@ __device__ void accumulated(const Params<T> & stages, std::uint32_t pixel) {
             covered.red = rgb.x;
             covered.green = rgb.y;
             covered.blue = rgb.z;
-            covered.held = 1.0F - MOYA_PATH(state, coverage);
         }
         const std::uint32_t sample = paths.first + i;
         const bool half = (sample % paths.run) < (paths.run / 2U);

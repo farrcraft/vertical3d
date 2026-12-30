@@ -77,6 +77,11 @@ class Networks final {
      **/
     [[nodiscard]] std::expected<std::string, v3d::type::Failure> text() const;
 
+    /**
+     * Write the document to a file. It is refused when a material was left out.
+     **/
+    [[nodiscard]] std::expected<void, v3d::type::Failure> write(const std::string& file) const;
+
  private:
     /** The materials written, as they are written. **/
     std::vector<v3d::material::Material> written_;

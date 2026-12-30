@@ -104,6 +104,9 @@ enum class Shape : std::uint8_t {
  * - shaded is whether an emitting material's mesh light is shaded for what it emits at each point
  *   of its triangles, rather than emitting its colour and scale, which it does not read. Its
  *   triangles' chances are by their area times what the material emits on each.
+ * - lightless is whether what an emitting material's mesh light emits is seen and lights nothing.
+ *   No light sample draws it, so it has no triangles' chances, no power and no place in the light
+ *   tree. A path gathers it only while it sees such surfaces, as integrate::sees() says.
  **/
 struct Light {
     std::uint32_t id { 0 };
@@ -140,6 +143,7 @@ struct Light {
     std::uint32_t material { surface::kNoMaterial };
     bool twoSided { false };
     bool shaded { false };
+    bool lightless { false };
 };
 
 /** Whether a light has a shape of its own: a rect, disk, sphere or cylinder. **/

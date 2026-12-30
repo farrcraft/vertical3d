@@ -212,6 +212,14 @@ std::string name(Item::Kind kind) {
             return "Group";
         case Item::Kind::Curve:
             return "Curve";
+        case Item::Kind::Joint:
+            return "Joint";
+        case Item::Kind::Joint2D:
+            return "2D Joint";
+        case Item::Kind::Figure:
+            return "Figure";
+        case Item::Kind::Lattice:
+            return "Lattice";
     }
     return std::string();
 }

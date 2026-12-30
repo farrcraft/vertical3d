@@ -1,0 +1,5 @@
+/* A version script that exports no symbol, for v3d_private_symbols(). */
+{
+	local:
+		*;
+};

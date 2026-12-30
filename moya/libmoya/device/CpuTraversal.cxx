@@ -18,11 +18,13 @@
 #include <moya/libmoya/geometry/Prototypes.h>
 #include <moya/libmoya/geometry/World.h>
 #include <moya/libmoya/kernel/geometry/BruteForce.h>
+#include <moya/libmoya/kernel/geometry/figure/Part.h>
 #include <moya/libmoya/kernel/geometry/Hit.h>
 #include <moya/libmoya/kernel/geometry/Key.h>
 #include <moya/libmoya/kernel/geometry/Ray.h>
 #include <moya/libmoya/kernel/geometry/Traversal.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <expected>
 #include <functional>
@@ -36,6 +38,9 @@ CpuTraversal::CpuTraversal(Device & device, const geometry::Prototypes & prototy
     references_ = uploaded(device, assembly.references);
     keys_ = uploaded(device, assembly.keys);
     instances_ = uploaded(device, assembly.instances);
+    const bool figures = std::ranges::any_of(assembly.instances, [](const cpu::Instance & instance) {
+        return instance.figure != kernel::geometry::figure::kNoFigure;
+    });
     hierarchy_ = cpu::Traversal { .nodes = view<cpu::Node>(*nodes_),
         .motionNodes = view<cpu::MotionNode>(*motionNodes_),
         .references = view<std::uint32_t>(*references_),
@@ -44,6 +49,7 @@ CpuTraversal::CpuTraversal(Device & device, const geometry::Prototypes & prototy
         .instances = view<cpu::Instance>(*instances_),
         .world = assembly.world.node,
         .worldMoving = assembly.world.moving ? 1U : 0U,
+        .figures = figures ? 1U : 0U,
         .open = prototypes.open,
         .close = prototypes.close };
 }

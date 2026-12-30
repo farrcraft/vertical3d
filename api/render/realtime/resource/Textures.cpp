@@ -182,7 +182,7 @@ std::size_t Textures::poll(std::size_t budget) {
         [this](const TextureHandle& handle, const std::string& reason) {
             const std::map<TextureHandle, Request>::iterator found = requests_.find(handle);
             if (logger_) {
-                logger_->get()->error("The texture {} could not be loaded, and is drawn white: {}", found->second.path, reason);
+                logger_->get()->error("Could not load texture {}, using white: {}", found->second.path, reason);
             }
             // the handle keeps the white texture until it is released, and the path is free for
             // a request that reads the file again

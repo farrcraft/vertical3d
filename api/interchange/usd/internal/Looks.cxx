@@ -5,6 +5,7 @@
 
 #include "Looks.h"
 
+#include <api/interchange/figure/Look.h>
 #include <api/interchange/MaterialTools.h>
 #include <api/interchange/Mesh.h>
 #include <api/interchange/mesh/Slot.h>
@@ -24,8 +25,10 @@
 #include <MaterialXCore/Node.h>
 #include <pxr/base/tf/token.h>
 #include <pxr/usd/sdf/path.h>
+#include <pxr/usd/sdf/types.h>
 #include <pxr/usd/usd/common.h>
 #include <pxr/usd/usdShade/material.h>
+#include <pxr/usd/usdShade/shader.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -68,6 +71,11 @@ constexpr std::string_view FIRST_UV = "st";
  **/
 constexpr std::string_view READS_ATTRIBUTE = "ND_geompropvalue";
 constexpr const char* ATTRIBUTE_NAME = "geomprop";
+/**
+ * The render context of the networks, and the input by which moya takes a surface as blended.
+ **/
+constexpr const char* NETWORKS = "mtlx";
+constexpr const char* BLEND = "moya:blend";
 
 };  // namespace
 
@@ -109,7 +117,15 @@ void Looks::run(const pxr::UsdStageRefPtr& stage, const pxr::SdfPath& scope) {
         if (libraries_) {
             addNetwork(stage, path, held(material));
         }
-        addPreview(stage, path, material);
+        const auto look = std::ranges::find(scene_.looks, index, &figure::Look::material);
+        if (look == scene_.looks.end()) {
+            addPreview(stage, path, material);
+            continue;
+        }
+        if (look->blended) {
+            markBlended(stage, path);
+        }
+        addPreview(stage, path, look->preview);
     }
 }
 
@@ -219,6 +235,13 @@ void Looks::addNetwork(const pxr::UsdStageRefPtr& stage, const pxr::SdfPath& pat
         graph->flattenSubgraphs(MaterialX::EMPTY_STRING, translation);
     }
     Network(stage, path).add(*document);
+}
+
+void Looks::markBlended(const pxr::UsdStageRefPtr& stage, const pxr::SdfPath& path) {
+    const pxr::UsdShadeMaterial material(stage->GetPrimAtPath(path));
+    if (pxr::UsdShadeShader surface = material.ComputeSurfaceSource({ pxr::TfToken(NETWORKS) })) {
+        surface.CreateInput(pxr::TfToken(BLEND), pxr::SdfValueTypeNames->Bool).Set(true);
+    }
 }
 
 void Looks::addPreview(const pxr::UsdStageRefPtr& stage, const pxr::SdfPath& path, const Material& material) {

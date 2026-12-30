@@ -18,5 +18,8 @@ out/docs/
 out/tools/
 out/pictures/
 
+# what scripts/portable/whole.sh and mac.sh build on a Mac, with their vcpkg and its packages
+out/mac/
+
 # the install tree a release ships, which cmake --install writes from a build
 out/install/

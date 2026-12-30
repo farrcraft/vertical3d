@@ -76,6 +76,8 @@ opens no window. Its test suites therefore run in CI on machines with no GPU.
   memory. A **snapshot** is the picture the film holds, resolved into each pixel's means.
 - **Channel**: a value the film holds per pixel beside the beauty, such as a depth or the light
   of a light path expression. The **beauty** is the picture's colour.
+- **Figure**: a cut-out drawing whose **parts** lie in one plane. Each part has a number, and the
+  highest a ray meets is in front.
 - **Guiding field**: what a guided render learns of where light arrives from, in earlier
   samples, and draws directions from.
 - **Caustic caster**: an instance marked for manifold next event estimation (**MNEE**), which
@@ -255,8 +257,8 @@ built:
   shading language. A surface shader moya cannot find shades as `matte`.
 - An OSL shader as a material's volume, OSL's `texture3d()` and `environment()`, and OSL on the
   HIP device, which renders a material without its OSL, as [Osl.md](Osl.md) says.
-- Any request the reader does not recognise, such as `Orientation`, `ReadArchive`,
-  `Patch` and `NuPatch`.
+- Any request the reader does not recognise, such as `Orientation`, `Patch` and `NuPatch`. RI's
+  inline archives, `ArchiveBegin` and `ArchiveEnd`, are among them.
 - A caustic reflected rather than refracted, one through a dispersive caster, and one onto a
   point in a medium, found by a manifold walk. A path that scatters finds each from a light it can
   meet, as [Lights.md](Lights.md#caustics-through-glass) says.

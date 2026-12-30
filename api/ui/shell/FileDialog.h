@@ -31,6 +31,8 @@ namespace v3d::ui::shell {
  * answer on a thread of its own. The answer is kept until the app calls update(), which hands it
  * over on the caller's thread, so an app calls update() once a frame.
  *
+ * openSeveral() asks for any number of files to open at once, and is otherwise as open() is.
+ *
  * A headless app has no window and gets no dialog: open() fails, and whatever drives the app, such
  * as a script, passes a path itself.
  *
@@ -78,6 +80,20 @@ class FileDialog final {
     typedef std::function<void(const Request& request, const Answered& reply)> Show;
 
     /**
+     * The files chosen, which are never none, or nothing when the person cancelled, or why the
+     * platform could not ask. They are in the order the platform gives them, which need not be the
+     * order they were chosen in or the order of their names.
+     **/
+    typedef std::expected<std::optional<std::vector<boost::filesystem::path>>, v3d::type::Failure> Several;
+
+    /**
+     * What happens to the answer of a dialog for several files, and what puts such a dialog up, as
+     * Show does one for a single path.
+     **/
+    typedef std::function<void(const Several& answer)> AnsweredSeveral;
+    typedef std::function<void(const Request& request, const AnsweredSeveral& reply)> ShowSeveral;
+
+    /**
      * The platform's dialogs, over a window.
      *
      * @param window the window a dialog is opened over, or null for an app that is headless. No
@@ -88,9 +104,10 @@ class FileDialog final {
     /**
      * Dialogs from another source, such as a test's.
      *
-     * @param show what puts a dialog up, or an empty function for none
+     * @param show what puts a dialog for one path up, or an empty function for none
+     * @param several what puts a dialog for several files up, or an empty function for none
      **/
-    explicit FileDialog(const Show& show);
+    explicit FileDialog(const Show& show, const ShowSeveral& several = {});
 
     /**
      * Put a dialog up. Called from the main thread.
@@ -101,6 +118,15 @@ class FileDialog final {
      *         answer is then never called
      **/
     [[nodiscard]] std::expected<void, v3d::type::Failure> open(const Request& request, const Answered& answered);
+
+    /**
+     * Put up a dialog that chooses any number of files to open. Called from the main thread.
+     *
+     * @param request what it is for, whose mode has to be Mode::Open
+     * @param answered called by update() with the answer
+     * @return why no dialog was opened, as open() returns it, or that the mode is not Mode::Open
+     **/
+    [[nodiscard]] std::expected<void, v3d::type::Failure> openSeveral(const Request& request, const AnsweredSeveral& answered);
 
     /**
      * @return whether a dialog has been opened whose answer update() has not handed over
@@ -136,12 +162,21 @@ class FileDialog final {
      **/
     struct Mailbox final {
         std::mutex guard;
-        std::optional<Answer> answer;
+        std::optional<Several> answer;
     };
+
+    /**
+     * Begin to wait for an answer.
+     *
+     * @param able whether there is something to put the dialog up
+     * @return what passes the answer on, from any thread, or why no dialog can be opened
+     **/
+    std::expected<AnsweredSeveral, v3d::type::Failure> wait(bool able, const AnsweredSeveral& answered);
 
     boost::shared_ptr<v3d::window::Window> window_;  // null for a source that needs none
     Show show_;
-    Answered answered_;
+    ShowSeveral several_;
+    AnsweredSeveral answered_;
     boost::shared_ptr<Mailbox> mailbox_;  // held while a dialog is waited on
 };
 

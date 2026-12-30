@@ -8,7 +8,12 @@
 #include <api/brep/Attributes.h>
 #include <api/brep/BRep.h>
 #include <api/ui/Immediate.h>
+#include <vertical3d/src/control/deform/LatticeRows.h>
+#include <vertical3d/src/control/deform/Parts.h>
+#include <vertical3d/src/control/deform/StackRows.h>
+#include <vertical3d/src/control/figure/properties/Sections.h>
 #include <vertical3d/src/control/Panel.h>
+#include <vertical3d/src/control/rig/Sections.h>
 #include <vertical3d/src/command/Edit.h>
 #include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/document/Document.h>
@@ -18,6 +23,9 @@
 #include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Units.h>
+#include <vertical3d/src/selection/ChosenSlots.h>
+#include <vertical3d/src/tool/WeightBrush.h>
+#include <vertical3d/src/view/weight/Shown.h>
 
 #include <cstddef>
 #include <functional>
@@ -48,7 +56,12 @@ namespace v3d::editor::control {
  * crease of the selected edges and vertices, and the colour of the selected vertices and faces,
  * each as the mean of the parts. A drag sets every selected part to the value shown, and is
  * one change when it ends. A new parent is a change of its own, which keeps the item where it
- * is in the world.
+ * is in the world. A 2D joint adds its rest, its length and what it inherits, and a figure the
+ * skin it wears and the pixels to a unit of its images. With a slot of a figure chosen on the item,
+ * the slot and what it shows come first. A mesh adds its deformers, and a lattice its counts of
+ * points, how it blends between them, and the offset of a selected point. A 3D joint adds its rest,
+ * its length and its axis. A mesh adds its weight groups, the weights of its selected points
+ * and the brush that paints them.
  *
  * An edit is written into the item as it happens, so the views follow a drag of a number. When
  * the edit ends, or its item stops being the one shown, it is recorded in the history as one
@@ -79,6 +92,13 @@ class PropertiesEditor final : public Panel {
     static Field field(const std::string& path);
 
     /**
+     * @return how a property path of one item is shown and dragged. A number of a deformer is
+     *         grouped under the deformer's name, and one of a lattice's point under the point's
+     *         number
+     **/
+    static Field field(const scene::item::Item& item, const std::string& path);
+
+    /**
      * What an operation on the document did, for the editor to log and show.
      **/
     using Report = std::function<void(const document::Outcome& outcome)>;
@@ -90,6 +110,28 @@ class PropertiesEditor final : public Panel {
      * @param report what is told what an operation did
      **/
     PropertiesEditor(const boost::shared_ptr<document::Document>& document, const Report& report);
+
+    /**
+     * Share which slots of figures are chosen. Without it the editor shows no slot.
+     **/
+    void slots(const boost::shared_ptr<selection::ChosenSlots>& slots);
+
+    /**
+     * Give what runs a command by its name, for a button that asks for files.
+     **/
+    void commands(const std::function<void(const std::string& command)>& run);
+
+    /**
+     * Share which weights the views show, whose group is the one chosen here, and the brush that
+     * paints them. Without them the editor has a choice of its own, and shows no brush and no lock.
+     **/
+    void weights(const boost::shared_ptr<view::weight::Shown>& shown, const boost::shared_ptr<tool::WeightBrush>& brush);
+
+    /**
+     * Resolve the icons of the deformers' rows and the locks of the weight groups through this.
+     * Without it none shows an icon, no deformer can be switched and no group locked.
+     **/
+    void icons(const deform::StackRows::Icons& resolve);
 
     /**
      * @return what a property path's value is shown with. A distance takes the scene's unit of
@@ -104,12 +146,14 @@ class PropertiesEditor final : public Panel {
      *
      * With nothing selected it shows the scene's own settings: its unit of length. With one
      * item selected it shows tabs. Item holds every number and setting the item has, under
-     * three headings that each fold. Transform holds its placement and its rotation order. The
-     * kind's name holds what a camera, a light or a curve has of its own. Item holds its name,
-     * its parent and whether it is shown in renders. Mesh, for a mesh, counts its vertices and
-     * faces. Keys lists the item's curves. A group of numbers along x, y and z is one row of
-     * three, each led by its axis's letter and edged on its left in the axis's colour. Each
-     * editor keeps its own folds while the editor runs.
+     * headings that each fold. Slot, and one of the kind of what the slot shows, are there while a
+     * slot is chosen. Transform holds the item's placement and its rotation order. The kind's name
+     * holds what a camera, a light, a curve or a figure has of its own, and Rest what a joint of
+     * either kind has. Deformers holds what bends a mesh. Item holds its name, its parent and
+     * whether it is shown in renders. Mesh, for a mesh, counts its vertices and faces and
+     * has its weight groups. Keys lists the item's curves. A group of numbers along x, y and z is
+     * one row of three, each led by its axis's letter and edged on its left in the axis's colour.
+     * Each editor keeps its own folds while the editor runs.
      *
      * @param editor the editor's id, which keeps its widgets apart from another's
      **/
@@ -121,7 +165,7 @@ class PropertiesEditor final : public Panel {
     void draw(const Drawn& drawn) override;
 
     /**
-     * Drop which headings an editor has folded.
+     * Drop which headings an editor has folded, and record the change under way in it.
      **/
     void forget(std::size_t editor) override;
 
@@ -145,8 +189,8 @@ class PropertiesEditor final : public Panel {
     static const std::map<std::string, Field>& fields();
 
     /**
-     * @return whether values can be written into an item: a camera's lens, a light's emission and a
-     *         curve item's style are each valid, and the other kinds' are not written
+     * @return whether values can be written into an item: its pose is one it can hold, and so is
+     *         the style of a curve item
      **/
     static bool valid(const scene::item::Item& item, const command::Edit::Values& values);
 
@@ -161,6 +205,25 @@ class PropertiesEditor final : public Panel {
         std::string what;   /**< the name of the change, such as "rename" **/
         std::size_t clears = 0;
     };
+
+    /**
+     * @return what the rows of deformers and of a lattice act on
+     **/
+    deform::Parts deforming();
+
+    /**
+     * An item's numbers as the current frame shows them.
+     **/
+    struct Seen final {
+        scene::Pose pose;
+        std::map<std::string, float> values;    /**< by their paths, with the rotation's angles closest to those last shown **/
+        scene::Length length = scene::Length::Metre;
+    };
+
+    /**
+     * Read an item's numbers from the current frame, and keep its angles for the next.
+     **/
+    Seen see(const scene::Scene& scene, const boost::shared_ptr<scene::item::Item>& item);
 
     /**
      * Draw the Item tab: the item's placement, what its kind has of its own, and its name and
@@ -185,18 +248,15 @@ class PropertiesEditor final : public Panel {
      * Draw numbers a curve can drive, and write what is dragged or typed.
      *
      * @param paths the property paths to draw, in order. Consecutive paths of one group are drawn
-     *        under its name
+     *        under its name. A deformer's are drawn with no name, since its row has it
      **/
-    void numbers(v3d::ui::Immediate* ui, const boost::shared_ptr<scene::item::Item>& item, const scene::Pose& shown, scene::Length length,
-        const std::vector<std::string>& paths);
+    void numbers(v3d::ui::Immediate* ui, const boost::shared_ptr<scene::item::Item>& item, const Seen& seen, const std::vector<std::string>& paths);
 
     /**
      * Draw one number, and write it into the item when it is dragged or typed.
-     *
-     * @param now every number as shown, with the rotation's angles as they were last shown
      **/
-    void number(v3d::ui::Immediate* ui, const boost::shared_ptr<scene::item::Item>& item, const scene::Pose& shown,
-        const std::map<std::string, float>& now, const std::string& path, const v3d::ui::Immediate::NumberLook& look);
+    void number(v3d::ui::Immediate* ui, const boost::shared_ptr<scene::item::Item>& item, const Seen& seen, const std::string& path,
+        const v3d::ui::Immediate::NumberLook& look);
 
     /**
      * Draw the list of rotation orders, with the item's chosen. A choice gives the item that
@@ -291,6 +351,13 @@ class PropertiesEditor final : public Panel {
     boost::shared_ptr<scene::Scene> scene_;
     std::optional<Pending> pending_;
     std::optional<PendingAttributes> painting_;
+    // the rows of a mesh's deformers, and of a lattice
+    deform::StackRows stack_;
+    deform::LatticeRows lattice_;
+    // the rows of a 3D joint, and of a mesh's weights
+    rig::Sections rig_;
+    // the rows of a figure, of a 2D joint, and of the slot chosen on one
+    figure::properties::Sections sections_;
     // the item the angles were last shown for, and the angles
     boost::shared_ptr<scene::item::Item> turned_;
     glm::vec3 angles_{ 0.0F };

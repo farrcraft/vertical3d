@@ -6,15 +6,21 @@
 #include "Translate.h"
 
 #include <api/render/realtime/canvas/Line.h>
+#include <api/type/camera/Camera.h>
+#include <api/type/geometry/Plane.h>
+#include <api/type/geometry/Ray.h>
 
 #include <cmath>
+#include <optional>
 
 #include "Motion.h"
 #include "Screen.h"
 #include "Target.h"
 
 #include <boost/shared_ptr.hpp>
+#include <glm/geometric.hpp>
 #include <glm/gtc/constants.hpp>
+#include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
@@ -39,6 +45,9 @@ void Translate::draw(const Target& target, const Screen& screen,
 
     const Axis axes[3] = { Axis::X, Axis::Y, Axis::Z };
     for (const Axis handle : axes) {
+        if (!offers(seat, handle)) {
+            continue;
+        }
         const glm::vec3 unit = direction(seat, handle);
         const glm::vec3 tip = seat.origin + unit * seat.size;
         const glm::vec4 tint = colour(handle);
@@ -66,10 +75,32 @@ void Translate::draw(const Target& target, const Screen& screen,
 
 /**
  **/
+bool Translate::inPlane(const Placement& seat, const Screen& screen, const glm::vec2& from, const glm::vec2& to, glm::vec3* offset) {
+    const glm::vec3 normal = direction(seat, Axis::Z);
+    v3d::type::geometry::Plane plane;
+    plane.calculate(normal, seat.origin);
+    const glm::vec4& region = screen.region;
+    const int viewport[4] = { static_cast<int>(region.x), static_cast<int>(region.y), static_cast<int>(region.z), static_cast<int>(region.w) };
+    for (const glm::vec2& cursor : { from, to }) {
+        if (std::abs(glm::dot(screen.camera->ray(cursor, viewport).direction(), normal)) < faceOn) {
+            return false;
+        }
+    }
+    const std::optional<glm::vec3> before = screen.camera->pick(from, viewport, plane);
+    const std::optional<glm::vec3> after = screen.camera->pick(to, viewport, plane);
+    if (!before || !after) {
+        return false;
+    }
+    *offset = *after - *before;
+    return true;
+}
+
+/**
+ **/
 bool Translate::measure(const Placement& seat, const Screen& screen, const glm::vec2& from,
     const glm::vec2& to, Motion* motion) const {
     glm::vec3 offset(0.0F, 0.0F, 0.0F);
-    if (axis() == Axis::None) {
+    if (axis() == Axis::None && !(seat.flat && inPlane(seat, screen, from, to, &offset))) {
         // the centre handle: both components of the gesture move the object, in the
         // plane of the screen. Screen y points down, so a downward drag runs against
         // the camera's up
@@ -78,8 +109,9 @@ bool Translate::measure(const Placement& seat, const Screen& screen, const glm::
         const glm::vec3& up = axes.up;
         const float scale = unitsPerPixel(screen, seat.origin);
         const glm::vec2 delta = to - from;
+        // a flat target takes the part of this that lies in its plane
         offset = right * (delta.x * scale) - up * (delta.y * scale);
-    } else {
+    } else if (axis() != Axis::None) {
         offset = direction(seat, axis()) * along(screen, seat, axis(), from, to);
     }
 

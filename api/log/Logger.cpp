@@ -70,7 +70,7 @@ std::shared_ptr<spdlog::logger> Logger::create(const std::string& path, bool* op
     }
     *opened = why.empty();
     if (!*opened) {
-        logger->warn("the log cannot be written to {}, so it goes to stderr: {}", path, why);
+        logger->warn("could not open the log file {}, logging to stderr instead: {}", path, why);
     }
     logger->set_level(spdlog::level::debug);
     // the file sink writes each line as it is logged. stderr's sink flushes at info and above, so

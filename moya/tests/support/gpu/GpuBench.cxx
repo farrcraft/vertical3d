@@ -42,7 +42,7 @@ std::vector<std::string> rowOf(const std::string & scene, const std::string & de
 void aShortPassTracesEveryScene(const std::string & backend) {
     BOOST_TEST_REQUIRE(shortPass().succeeded, shortPass().printed);
     BOOST_TEST(shortPass().printed.find("No " + backend + " GPU is timed") == std::string::npos, shortPass().printed);
-    for (const char * scene : { "small triangles", "large triangles", "curves", "instances", "motion" }) {
+    for (const char * scene : { "small triangles", "large triangles", "curves", "instances", "cards", "figure", "motion" }) {
         // the cells after the leading bar: scene, gpu, primitives, gather, build, coherent rate
         // and hits, incoherent rate and hits
         const std::vector<std::string> cells = rowOf(scene, deviceOf(backend));

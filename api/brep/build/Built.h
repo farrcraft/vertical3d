@@ -20,8 +20,8 @@ namespace v3d::brep::build {
  *
  * mesh is never null. skipped counts the faces left out because they had fewer than three
  * distinct corners, which files hold where a triangle has collapsed to a line or a point.
- * vertices holds the vertex each of the input's points became, or INVALID_ID for a point no
- * face names.
+ * vertices holds the vertex each of the input's points became, or INVALID_ID for a point that was
+ * to be welded and that no face names.
  **/
 struct Built {
     boost::shared_ptr<BRep> mesh;

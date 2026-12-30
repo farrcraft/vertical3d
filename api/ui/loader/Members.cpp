@@ -30,7 +30,7 @@ std::optional<std::string> optionalString(const v3d::log::Logger& logger, const 
     }
     std::optional<std::string> value = v3d::asset::readString(entry, key);
     if (!value) {
-        logger.get()->warn("The ui member [{}] is not a string, so it is ignored", key);
+        logger.get()->warn("Ignoring ui member [{}]: expected a string", key);
     }
     return value;
 }
@@ -42,7 +42,7 @@ std::optional<float> optionalNumber(const v3d::log::Logger& logger, const boost:
     }
     const std::optional<double> value = v3d::asset::readNumber(entry, key);
     if (!value || std::abs(*value) > static_cast<double>(std::numeric_limits<float>::max())) {
-        logger.get()->warn("The ui member [{}] is not a number, so it is ignored", key);
+        logger.get()->warn("Ignoring ui member [{}]: expected a number", key);
         return std::nullopt;
     }
     return static_cast<float>(*value);
@@ -55,7 +55,7 @@ std::optional<int> optionalInt(const v3d::log::Logger& logger, const boost::json
     }
     const std::optional<int> value = v3d::asset::readInt(entry, key);
     if (!value || *value < minimum) {
-        logger.get()->warn("The ui member [{}] is not a whole number from {} up, so it is ignored", key, minimum);
+        logger.get()->warn("Ignoring ui member [{}]: expected an integer of at least {}", key, minimum);
         return std::nullopt;
     }
     return value;
@@ -68,7 +68,7 @@ bool optionalFlag(const v3d::log::Logger& logger, const boost::json::object& ent
     }
     const std::optional<bool> value = v3d::asset::readBool(entry, key);
     if (!value) {
-        logger.get()->warn("The ui member [{}] is not true or false, so it is ignored", key);
+        logger.get()->warn("Ignoring ui member [{}]: expected true or false", key);
         return fallback;
     }
     return *value;
@@ -81,7 +81,7 @@ const boost::json::array* optionalArray(const v3d::log::Logger& logger, const bo
     }
     const boost::json::array* value = v3d::asset::readArray(entry, key);
     if (value == nullptr) {
-        logger.get()->warn("The ui member [{}] is not an array, so it is ignored", key);
+        logger.get()->warn("Ignoring ui member [{}]: expected an array", key);
     }
     return value;
 }
@@ -117,7 +117,7 @@ std::unexpected<v3d::type::Failure> within(std::string_view part, const v3d::typ
 }
 
 void unknownWord(const v3d::log::Logger& logger, std::string_view key, std::string_view word) {
-    logger.get()->warn("The ui member [{}] has no value [{}], so it is ignored", key, word);
+    logger.get()->warn("Ignoring ui member [{}]: unknown value [{}]", key, word);
 }
 
 };  // namespace v3d::ui::loader

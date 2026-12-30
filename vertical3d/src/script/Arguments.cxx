@@ -23,6 +23,7 @@
 #include <vector>
 
 #include <boost/json.hpp>
+#include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 
 namespace v3d::editor::script {
@@ -30,11 +31,17 @@ namespace v3d::editor::script {
 namespace {
 
 /**
+ * @return whether a value is an array, and each value in it is of a kind
+ **/
+bool every(const boost::json::value& value, const std::function<bool(const boost::json::value& each)>& kind) {
+    return value.is_array() && std::all_of(value.as_array().begin(), value.as_array().end(), kind);
+}
+
+/**
  * @return whether a value is an array of strings only
  **/
 bool strings(const boost::json::value& value) {
-    return value.is_array() && std::all_of(value.as_array().begin(), value.as_array().end(),
-        [](const boost::json::value& each) { return each.is_string(); });
+    return every(value, [](const boost::json::value& each) { return each.is_string(); });
 }
 
 /**
@@ -70,12 +77,20 @@ std::string_view described(Type type) {
             return "a whole number";
         case Type::Vector:
             return "a list of three numbers";
+        case Type::Vectors:
+            return "a list of lists of three numbers";
         case Type::Pair:
             return "a list of two numbers";
+        case Type::Pairs:
+            return "a list of pairs of numbers";
         case Type::Numbers:
             return "a list of two, three or four numbers";
+        case Type::Integers:
+            return "a list of whole numbers";
         case Type::Text:
             return "text";
+        case Type::Texts:
+            return "a list of text";
         case Type::Item:
             return "an item's name";
         case Type::Items:
@@ -101,13 +116,20 @@ bool fits(const boost::json::value& value, Type type) {
             return whole(value);
         case Type::Vector:
             return list(value, { 3, 3 });
+        case Type::Vectors:
+            return every(value, [](const boost::json::value& each) { return list(each, { 3, 3 }); });
         case Type::Pair:
             return list(value, { 2, 2 });
+        case Type::Pairs:
+            return every(value, [](const boost::json::value& each) { return list(each, { 2, 2 }); });
         case Type::Numbers:
             return list(value, { 2, 4 });
+        case Type::Integers:
+            return every(value, whole);
         case Type::Text:
         case Type::Item:
             return value.is_string();
+        case Type::Texts:
         case Type::Items:
         case Type::Parts:
         case Type::Keys:
@@ -216,6 +238,42 @@ std::vector<float> Arguments::numbers(std::string_view name) const {
     if (const boost::json::value* value = values_.if_contains(name)) {
         for (const boost::json::value& each : value->as_array()) {
             given.push_back(each.to_number<float>());
+        }
+    }
+    return given;
+}
+
+/**
+ **/
+std::vector<int> Arguments::integers(std::string_view name) const {
+    std::vector<int> given;
+    if (const boost::json::value* value = values_.if_contains(name)) {
+        for (const boost::json::value& each : value->as_array()) {
+            given.push_back(each.to_number<int>());
+        }
+    }
+    return given;
+}
+
+/**
+ **/
+std::vector<glm::vec2> Arguments::pairs(std::string_view name) const {
+    std::vector<glm::vec2> given;
+    if (const boost::json::value* value = values_.if_contains(name)) {
+        for (const boost::json::value& each : value->as_array()) {
+            given.emplace_back(each.at(0).to_number<float>(), each.at(1).to_number<float>());
+        }
+    }
+    return given;
+}
+
+/**
+ **/
+std::vector<glm::vec3> Arguments::vectors(std::string_view name) const {
+    std::vector<glm::vec3> given;
+    if (const boost::json::value* value = values_.if_contains(name)) {
+        for (const boost::json::value& each : value->as_array()) {
+            given.emplace_back(each.at(0).to_number<float>(), each.at(1).to_number<float>(), each.at(2).to_number<float>());
         }
     }
     return given;

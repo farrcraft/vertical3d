@@ -34,7 +34,7 @@ set_property(GLOBAL PROPERTY V3D_MOYA_CPU_ISAS "${isas}")
 # compiles for its instruction set reaches libmoya or another library. Its symbols are hidden but
 # for the table it exports, so none of its inline functions stands in for an executable's own.
 foreach(isa IN LISTS isas)
-	add_library("moya_cpu_${isa}" SHARED "Entry.cxx" "internal/Boxes.h" "internal/Search.h")
+	add_library("moya_cpu_${isa}" SHARED "Entry.cxx" "internal/Around.h" "internal/Boxes.h" "internal/Search.h")
 	set_target_properties("moya_cpu_${isa}" PROPERTIES PREFIX "" CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
 	string(TOUPPER "${isa}" upper)
 	target_compile_definitions("moya_cpu_${isa}" PRIVATE "MOYA_CPU_${upper}")
@@ -56,6 +56,16 @@ else()
 	target_compile_options("moya_cpu_sse42" PRIVATE -march=x86-64-v2)
 	target_compile_options("moya_cpu_avx2" PRIVATE -march=x86-64-v3)
 	target_compile_options("moya_cpu_avx512" PRIVATE -march=x86-64-v4)
+endif()
+
+# Every ray and every bounce of a render runs in these libraries. Under GCC and Clang they are
+# optimised in a Debug build too, where unoptimised code takes several times as long to draw the
+# same picture. The asserts stay. MSVC's Debug build is optimised throughout, and a build under the
+# sanitizers has a level of its own.
+if(NOT MSVC AND NOT V3D_SANITIZE)
+	foreach(isa IN LISTS isas)
+		target_compile_options("moya_cpu_${isa}" PRIVATE "$<$<CONFIG:Debug>:-O2>")
+	endforeach()
 endif()
 
 # Builds the CPU's libraries before an executable that loads them, and copies them beside it. The

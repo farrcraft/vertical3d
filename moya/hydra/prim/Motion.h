@@ -84,6 +84,9 @@ glm::mat4 transformOf(const PXR_NS::HdContainerDataSourceHandle & prim);
  **/
 scene::Samples transformsOf(const PXR_NS::HdContainerDataSourceHandle & prim, const Interval & interval);
 
+/** A prim's transformation at each of some times, or the frame's alone when there are none. **/
+scene::Samples transformsOf(const PXR_NS::HdContainerDataSourceHandle & prim, const std::vector<float> & times);
+
 /** A matrix of OpenUSD's, which takes a row vector, as one that takes a column vector. **/
 glm::mat4 matrixOf(const PXR_NS::GfMatrix4d & matrix);
 

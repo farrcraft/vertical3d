@@ -3,8 +3,8 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/animation/rig/PolygonClip.h>
 #include <api/render/realtime/DeviceContext.h>
-#include <api/render/realtime/canvas/PolygonClip.h>
 #include <api/render/realtime/canvas/World.h>
 #include <api/render/realtime/frame/Frame.h>
 #include <api/render/realtime/frame/Pass.h>
@@ -69,9 +69,9 @@ BOOST_AUTO_TEST_CASE(a_part_is_clipped_inside_and_outside_a_concave_polygon) {
         glm::vec2(8.0F, 16.0F), glm::vec2(0.0F, 16.0F) };
 
     canvas::World world;
-    BOOST_REQUIRE(world.clip(ell, canvas::PolygonClip::Keep::Inside));
+    BOOST_REQUIRE(world.clip(ell, v3d::animation::rig::PolygonClip::Keep::Inside));
     world.quad(whole, glm::vec4(1.0F, 0.0F, 0.0F, 1.0F));
-    BOOST_REQUIRE(world.clip(ell, canvas::PolygonClip::Keep::Outside));
+    BOOST_REQUIRE(world.clip(ell, v3d::animation::rig::PolygonClip::Keep::Outside));
     world.quad(whole, glm::vec4(0.0F, 0.0F, 1.0F, 1.0F));
     world.unclip();
 

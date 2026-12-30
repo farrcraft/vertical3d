@@ -11,6 +11,7 @@
 #   moya        moya, built and its suite run
 #   rgb         moya's RGB build, built and its suite run
 #   fuzz        the fuzz targets, built alone and each one fuzzed
+#   threads     the editor's evaluator and its cases, built and run under the thread sanitizer
 #   hip         moya's HIP back end, built and its suite run, with no GPU
 #   cuda        moya's CUDA back end, built and its suite run, with no GPU
 #   moya-packages
@@ -20,9 +21,11 @@
 #               the toolkit and the vcpkg packages of the hip or cuda stage, installed by
 #               configuring, with nothing built
 #
-# With no argument every stage but those of the GPU back ends runs, one after another. hip.yml runs
-# the hip stages, cuda.yml the cuda stages, and portable.yml the others. On arm64, portable.yml runs
-# the moya stage alone, and packages.yml installs its packages with the moya-packages stage.
+# With no argument every stage but threads and those of the GPU back ends runs, one after another.
+# The threads stage needs a container that is given more than the others, as stage_threads says.
+# hip.yml runs the hip stages, cuda.yml the cuda stages, and portable.yml the others. On arm64,
+# portable.yml runs the moya stage alone, and packages.yml installs its packages with the
+# moya-packages stage.
 #
 # The tree is mounted read-only at /src. Everything the build writes goes under /work: the
 # vcpkg checkout, the binary cache, a build directory for each stage and the fuzzing corpus.
@@ -34,11 +37,17 @@ set -euo pipefail
 src="${V3D_SRC:-/src}"
 work="${V3D_WORK:-/work}"
 stage="${1:-all}"
-cores=$(getconf _NPROCESSORS_ONLN)
+cores="${V3D_JOBS:-$(getconf _NPROCESSORS_ONLN)}"
 
 # What OpenUSD allocates once and never frees is not reported as a leak. Every program a stage
 # runs reads the suppressions, the moya.exe a suite starts included.
 export LSAN_OPTIONS="suppressions=$src/scripts/portable/lsan.supp"
+
+# libc++ marks a vector's unused capacity so that AddressSanitizer reports a read of it. The vcpkg
+# packages are not instrumented, so a vector one of them changes keeps old marks, and the tree's
+# next read of it is a false report. A report exits rather than aborts, as it does by default on
+# Linux: on macOS a suite that aborted with a report hung.
+export ASAN_OPTIONS="detect_container_overflow=0:abort_on_error=0"
 
 # The image installs vcpkg.sh as v3d-vcpkg. Outside it, the script sits beside this one.
 here=$(dirname "${BASH_SOURCE[0]}")
@@ -76,10 +85,12 @@ configure() {
 
 # The libraries whose closure names neither SDL3, Vulkan nor OpenUSD. interchange_gltf brings
 # material_materialx, whose MaterialX is one of moya's packages. ctest runs as many suites at once
-# as the machine has cores.
+# as the machine has cores. The slowest suite takes about ten seconds, so one that runs for five
+# minutes has hung. The configure gives each suite that limit, at which ctest stops it and prints
+# what it wrote.
 stage_libraries() {
-    local libraries="asset;asset_media;brep;curve;database;ecs;event;font;grid;image;interchange;interchange_gltf;log;rib;type"
-    configure "$work/build" -DV3D_BUILD_MOYA=OFF "-DV3D_LIBRARIES=$libraries"
+    local libraries="asset;asset_media;brep;curve;database;ecs;event;font;grid;image;interchange;interchange_gltf;interchange_rig;log;rib;type"
+    configure "$work/build" -DV3D_BUILD_MOYA=OFF -DV3D_TEST_TIMEOUT=300 "-DV3D_LIBRARIES=$libraries"
     cmake --build "$work/build"
     ctest --test-dir "$work/build" --output-on-failure -j "$cores"
 }
@@ -95,7 +106,8 @@ configure_moya() {
     configure "$build" -DV3D_BUILD_MOYA=ON "-DV3D_LIBRARIES=log" "$@"
 }
 
-# Builds everything under moya/ and runs moya's suite.
+# Builds everything under moya/ and runs moya's suite. The slowest part takes about twelve minutes
+# in CI, and ctest stops one at the limit the build gives every suite, thirty minutes.
 #
 # @param 1 the build directory
 # @param ... the options that set the build apart
@@ -147,6 +159,26 @@ stage_fuzz() {
         echo "These fuzz targets failed, and left their inputs under $work/crashes: ${failed[*]}" >&2
         exit 1
     fi
+}
+
+# The editor's evaluator and the cases that run it on many threads, under ThreadSanitizer. The
+# project beside this script names what it is built from. It is not configured as the other stages
+# are, because ThreadSanitizer cannot be used with the sanitizers they turn on. The cases run
+# THREADS_ROUNDS times, since a race shows only when the threads meet in the wrong order.
+#
+# ThreadSanitizer turns off the randomizing of addresses before it starts, which Docker's default
+# profile refuses. The container is run with --security-opt seccomp=unconfined.
+stage_threads() {
+    local build="$work/threads"
+    # vcpkg_options is set by vcpkg.sh
+    cmake -S "$src/scripts/portable/threads" -B "$build" -G Ninja \
+        -DCMAKE_BUILD_TYPE=Debug \
+        -DCMAKE_TOOLCHAIN_FILE="$vcpkg/scripts/buildsystems/vcpkg.cmake" \
+        -DVCPKG_MANIFEST_DIR="$src" \
+        -DVCPKG_MANIFEST_NO_DEFAULT_FEATURES=ON \
+        "${vcpkg_options[@]}"
+    cmake --build "$build"
+    ctest --test-dir "$build" --output-on-failure --repeat "until-fail:${THREADS_ROUNDS:-10}"
 }
 
 # Installs ROCm from AMD's Python wheels, at ROCM_VERSION, under $work the first time, and
@@ -237,7 +269,7 @@ stage_cuda() {
 }
 
 case "$stage" in
-    libraries | moya | rgb | fuzz | hip | cuda) "stage_$stage" ;;
+    libraries | moya | rgb | fuzz | threads | hip | cuda) "stage_$stage" ;;
     moya-packages) configure_moya "$work/moya" ;;
     hip-packages) configure_hip ;;
     cuda-packages) configure_cuda ;;
@@ -248,7 +280,7 @@ case "$stage" in
         stage_fuzz
         ;;
     *)
-        echo "Unknown stage $stage: give libraries, moya, rgb, fuzz, hip, cuda, moya-packages, hip-packages, cuda-packages or nothing" >&2
+        echo "Unknown stage $stage: give libraries, moya, rgb, fuzz, threads, hip, cuda, moya-packages, hip-packages, cuda-packages or nothing" >&2
         exit 2
         ;;
 esac

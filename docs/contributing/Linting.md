@@ -298,6 +298,17 @@ checks every sentence that overlaps one. It reports:
 - a Markdown line, or a comment line with no code before it, longer than 100 columns;
 - a comment line more than 10 columns longer than every other line of its paragraph.
 
+It also reads the messages a C++ file logs, where a change adds one of the message's literals. A
+message is checked with the rules for a sentence, and the script reports:
+
+- a message of more than 25 words, where each value put into it counts as one;
+- "X, so Y", as in "is not found, so it holds zero";
+- "is no material" for "is not a material", or a clause that ends in "has not".
+
+It does not see a message built before the call that logs it, or the reason in a failure. It cannot
+tell whether a message is clear, so read each one a change adds against
+[the rules](Conventions.md#messages).
+
 Code fences, code spans, tables, headings, URLs and front matter are not checked. Neither are
 `vendor/`, [audits/](../audits), the completed plans and roadmaps, or an ADR that is not new.
 

@@ -34,6 +34,7 @@
 #include <api/colour/Config.h>
 #include <api/log/Logger.h>
 #include <api/type/Failure.h>
+#include <moya/Ending.h>
 #include <moya/bench/Edited.h>
 #include <moya/bench/Host.h>
 #include <moya/bench/Measured.h>
@@ -964,21 +965,15 @@ int run(int argc, char * argv[]) {
     sampled(isas, quick, repeats);
     stages(scale, pixels, samples, repeats);
     gpu(scale, side, pixels, samples, repeats);
-    // the tables are written out before the process exits. Under LeakSanitizer the leak report
-    // is written to stderr at exit before stdout's buffer is, and it would split a row in two
-    std::cout.flush();
     return EXIT_SUCCESS;
 }
 
-};  // namespace
-
-};  // namespace v3d::moya::bench
-
-int main(int argc, char * argv[]) {
+/** Runs the command line, and prints what stops it. Gives the program's exit code. **/
+int guarded(int argc, char * argv[]) {
     // the option parser reports an error by throwing, and so does a failed allocation. An
     // exception leaving main aborts with no message, so each is written to stderr here
     try {
-        return v3d::moya::bench::run(argc, argv);
+        return run(argc, argv);
     } catch (const std::exception & error) {
         std::fputs("error: ", stderr);
         std::fputs(error.what(), stderr);
@@ -988,4 +983,13 @@ int main(int argc, char * argv[]) {
         std::fputs("error: unrecognised failure\n", stderr);
         return EXIT_FAILURE;
     }
+}
+
+};  // namespace
+
+};  // namespace v3d::moya::bench
+
+int main(int argc, char * argv[]) {
+    // everything the run made is destroyed by now, and its files are closed
+    v3d::moya::endProcess(v3d::moya::bench::guarded(argc, argv));
 }

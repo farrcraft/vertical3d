@@ -23,17 +23,17 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
 #include "Looks.h"
+#include "Marks.h"
 
 #include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/path.hpp>
-#include <boost/json.hpp>
-#include <boost/system/error_code.hpp>
 #include <glm/gtc/type_ptr.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
@@ -125,10 +125,10 @@ const std::vector<std::string>& Materials::notes() const {
     return notes_;
 }
 
-void Materials::read(const boost::filesystem::path& libraries) {
+void Materials::read(const boost::filesystem::path& libraries, const std::set<const cgltf_material*>& left) {
     std::vector<Material> previews;
     for (cgltf_size index = 0; index < data_.materials_count; index++) {
-        if (plain(data_.materials[index])) {
+        if (plain(data_.materials[index]) || left.contains(&data_.materials[index])) {
             continue;
         }
         places_.emplace(&data_.materials[index], previews.size());
@@ -151,16 +151,7 @@ std::optional<std::size_t> Materials::placeOf(const cgltf_material& source) cons
 }
 
 bool Materials::plain(const cgltf_material& source) {
-    if (source.extras.data == nullptr) {
-        return false;
-    }
-    boost::system::error_code error;
-    const boost::json::value extras = boost::json::parse(source.extras.data, error);
-    if (error || !extras.is_object()) {
-        return false;
-    }
-    const boost::json::value* const marked = extras.as_object().if_contains(PLAIN);
-    return marked != nullptr && marked->is_bool() && marked->as_bool();
+    return marked(source.extras, PLAIN);
 }
 
 bool Materials::tinted(const cgltf_material& source) const {
@@ -400,7 +391,7 @@ std::optional<std::string> Materials::file(const cgltf_image& image) {
     std::optional<std::string> read = resolve(image);
     if (!read) {
         const std::string index = std::to_string(&image - data_.images + 1);
-        notes_.push_back("image " + (image.name != nullptr ? std::string(image.name) : index) + " cannot be read, and is left out of its materials");
+        notes_.push_back("image " + (image.name != nullptr ? std::string(image.name) : index) + " cannot be read, and is left out");
     }
     files_.emplace(&image, read);
     return read;

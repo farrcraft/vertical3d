@@ -6,6 +6,7 @@
 #include "Panels.h"
 
 #include <vertical3d/src/control/ConsoleEditor.h>
+#include <vertical3d/src/control/figure/order/OrderPanel.h>
 #include <vertical3d/src/control/GraphEditor.h>
 #include <vertical3d/src/control/Outliner.h>
 #include <vertical3d/src/control/Panel.h>
@@ -37,6 +38,7 @@ const std::vector<Panels::Kind>& Panels::kinds() {
         { .kind = std::string(view::AreaViews::KIND), .label = "Viewport" },
         { .kind = std::string(Outliner::KIND), .label = "Outliner" },
         { .kind = std::string(PropertiesEditor::KIND), .label = "Properties" },
+        { .kind = std::string(figure::order::OrderPanel::KIND), .label = "Draw Order" },
         { .kind = std::string(TimelineEditor::KIND), .label = "Timeline" },
         { .kind = std::string(GraphEditor::KIND), .label = "Graph Editor" },
         { .kind = std::string(ConsoleEditor::KIND), .label = "Console" },

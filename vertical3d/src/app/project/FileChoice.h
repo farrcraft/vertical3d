@@ -11,6 +11,7 @@
 
 #include <functional>
 #include <optional>
+#include <vector>
 
 #include <boost/filesystem/path.hpp>
 #include <boost/shared_ptr.hpp>
@@ -42,6 +43,12 @@ class FileChoice final {
      **/
     typedef std::function<void(const boost::filesystem::path& chosen)> Chosen;
 
+    /**
+     * What happens to several files chosen, of which there is at least one. They are in the
+     * platform's order, which cannot be relied on.
+     **/
+    typedef std::function<void(const std::vector<boost::filesystem::path>& chosen)> SeveralChosen;
+
     explicit FileChoice(const Parts& parts);
 
     /**
@@ -53,6 +60,11 @@ class FileChoice final {
      * @param chosen called with the file, unless the user cancels
      **/
     void open(const boost::filesystem::path& directory, const v3d::ui::shell::FileDialog::Filter& kind, const Chosen& chosen) const;
+
+    /**
+     * Ask for any number of files to read, as open() asks for one.
+     **/
+    void openSeveral(const boost::filesystem::path& directory, const v3d::ui::shell::FileDialog::Filter& kind, const SeveralChosen& chosen) const;
 
     /**
      * Ask for a name to write a file under. A name with none of the kind's extensions is given

@@ -117,6 +117,9 @@ scene::Handle Materials::make(const Attributes & state, const std::string & shad
         if (networkMade->volume) {
             scene_->set(made, "volume", scene::Value::handle(*networkMade->volume));
         }
+        if (state.blend || networkMade->blend) {
+            scene_->set(made, "blend", scene::Value::integer(1));
+        }
         return made;
     }
     // a material and its nodes are named after the surface shader, whatever geometry made them
@@ -129,6 +132,9 @@ scene::Handle Materials::make(const Attributes & state, const std::string & shad
     const scene::Handle made = made_->make("material", made_->unique("material", name.empty() ? state.surface.name : name));
     scene_->set(made, "surface", scene::Value::handle(surface));
     displace(made, state);
+    if (state.blend) {
+        scene_->set(made, "blend", scene::Value::integer(1));
+    }
     return made;
 }
 

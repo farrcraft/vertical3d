@@ -89,4 +89,4 @@ jobs:
           printf '\n---\n\n[Code signing policy](%s/%s#code-signing-policy)\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" >> notes.md
           prerelease=()
           case "$TAG" in *-rc.*) prerelease=(--prerelease) ;; esac
-          gh release create "$TAG" dist/* --verify-tag --title "Vertical3D ${TAG#v}" --notes-file notes.md "${prerelease[@]}"
+          gh release create "$TAG" dist/* --verify-tag --title "Vertical|3D ${TAG#v}" --notes-file notes.md "${prerelease[@]}"

@@ -120,15 +120,15 @@ void sampleDeform(const Rig& rig, const Clip::DeformChannel& channel, float time
     // tangents, the weights or the out tangents
     const auto at = [&](std::size_t of, std::size_t which, std::size_t target) { return channel.weights[(((of * per) + which) * count) + target]; };
     const std::size_t value = per == 3 ? 1 : 0;
-    slot->deformed = static_cast<std::int32_t>(channel.attachment);
-    slot->deform.resize(count);
+    std::vector<float>& weights = slot->deforms[channel.attachment];
+    weights.resize(count);
     for (std::size_t target = 0; target < count; target++) {
         if (segment.span <= 0.0F || channel.interpolation == Interpolation::Step) {
-            slot->deform[target] = at(key, value, target);
+            weights[target] = at(key, value, target);
         } else if (channel.interpolation == Interpolation::Linear) {
-            slot->deform[target] = std::lerp(at(key, 0, target), at(key + 1, 0, target), segment.u);
+            weights[target] = std::lerp(at(key, 0, target), at(key + 1, 0, target), segment.u);
         } else {
-            slot->deform[target] = hermite(at(key, 1, target), at(key, 2, target), at(key + 1, 0, target), at(key + 1, 1, target), segment);
+            weights[target] = hermite(at(key, 1, target), at(key, 2, target), at(key + 1, 0, target), at(key + 1, 1, target), segment);
         }
     }
 }

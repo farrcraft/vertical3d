@@ -81,6 +81,14 @@ float Rotate::ringDistance(const Placement& placement, const glm::vec3& unit,
     return nearest;
 }
 
+/**
+ **/
+bool Rotate::offers(const Placement& seat, Axis axis) const noexcept {
+    return !seat.flat || axis == Axis::Z;
+}
+
+/**
+ **/
 bool Rotate::grab(const Target& target, const Screen& screen,
     const glm::vec2& cursor, Axis* axis) const {
     const Placement seat = placement(target, screen);
@@ -95,7 +103,7 @@ bool Rotate::grab(const Target& target, const Screen& screen,
 
     // the centre handle is the disc inside the rings rather than a point, so that a
     // tumble is as easy to start as a constrained turn
-    if (glm::distance(root, cursor) <= tolerance * centreReach) {
+    if (offers(seat, Axis::None) && glm::distance(root, cursor) <= tolerance * centreReach) {
         if (axis != nullptr) {
             *axis = Axis::None;
         }
@@ -110,6 +118,9 @@ bool Rotate::grab(const Target& target, const Screen& screen,
     bool found = false;
     float nearest = 0.0F;
     for (const Axis handle : axes) {
+        if (!offers(seat, handle)) {
+            continue;
+        }
         const glm::vec3 unit = direction(seat, handle);
         if (std::fabs(glm::dot(unit, forward)) < faceOn) {
             continue;
@@ -144,13 +155,18 @@ void Rotate::draw(const Target& target, const Screen& screen,
 
     const Axis axes[3] = { Axis::X, Axis::Y, Axis::Z };
     for (const Axis handle : axes) {
+        if (!offers(seat, handle)) {
+            continue;
+        }
         glm::vec3 first;
         glm::vec3 second;
         perpendiculars(direction(seat, handle), &first, &second);
         canvas->circle({.centre = seat.origin, .axisU = first, .axisV = second, .radius = seat.size, .sides = ringSides}, colour(handle));
     }
 
-    marker(canvas, seat, seat.origin, seat.size * centreSize, colour(Axis::None));
+    if (offers(seat, Axis::None)) {
+        marker(canvas, seat, seat.origin, seat.size * centreSize, colour(Axis::None));
+    }
 }
 
 /**

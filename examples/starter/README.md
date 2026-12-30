@@ -1,6 +1,6 @@
 # Starter
 
-The smallest complete Vertical3D application. It opens a window at the size its config sets,
+The smallest complete Vertical|3D application. It opens a window at the size its config sets,
 clears it to a dark blue, and draws one orange rectangle inset 40 pixels from each edge. Use it
 as the starting point for an app in a repository of your own.
 

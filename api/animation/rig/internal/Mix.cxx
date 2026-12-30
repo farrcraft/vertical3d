@@ -13,6 +13,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <functional>
+#include <vector>
 
 #include <glm/common.hpp>
 #include <glm/gtc/constants.hpp>
@@ -26,11 +28,34 @@ namespace v3d::animation::rig::internal {
 
 namespace {
 
+using Deforms = decltype(Pose::Slot::deforms);
+
 /**
  * An angle mixed the short way round.
  **/
 float mixAngle(float from, float to, float weight) {
     return from + (std::remainder(to - from, 2.0F * glm::pi<float>()) * weight);
+}
+
+/**
+ * Put another slot's deform weights into a slot's, target by target. A mesh that only one of them
+ * bends has weights of 0 in the other.
+ *
+ * @param made gives a weight from the two slots' weights
+ **/
+template <typename Made>
+void join(Deforms* deforms, const Deforms& other, const Made& made) {
+    for (const auto& [mesh, weights] : other) {
+        std::vector<float>& kept = (*deforms)[mesh];
+        kept.resize(std::max(kept.size(), weights.size()), 0.0F);
+    }
+    for (auto& [mesh, weights] : *deforms) {
+        const Deforms::const_iterator found = other.find(mesh);
+        for (std::size_t target = 0; target < weights.size(); target++) {
+            const bool has = found != other.end() && target < found->second.size();
+            weights[target] = made(weights[target], has ? found->second[target] : 0.0F);
+        }
+    }
 }
 
 template <typename Colour>
@@ -77,14 +102,13 @@ Pose::Joint added(const Pose::Joint& base, const Pose::Joint& change, float weig
 }
 
 Pose::Slot mixed(const Pose::Slot& from, const Pose::Slot& to, float weight) {
+    if (weight <= 0.0F) {
+        return from;
+    }
     Pose::Slot slot = from;
     slot.colour = glm::mix(from.colour, to.colour, weight);
     slot.dark = glm::mix(from.dark, to.dark, weight);
-    if (from.deformed == to.deformed && from.deform.size() == to.deform.size()) {
-        for (std::size_t target = 0; target < slot.deform.size(); target++) {
-            slot.deform[target] = std::lerp(from.deform[target], to.deform[target], weight);
-        }
-    }
+    join(&slot.deforms, to.deforms, [weight](float was, float next) { return std::lerp(was, next, weight); });
     return slot;
 }
 
@@ -92,10 +116,7 @@ Pose::Slot difference(const Pose::Slot& slot, const Pose::Slot& reference) {
     Pose::Slot change = slot;
     change.colour = slot.colour - reference.colour;
     change.dark = slot.dark - reference.dark;
-    change.deform.resize(std::min(slot.deform.size(), reference.deform.size()));
-    for (std::size_t target = 0; target < change.deform.size(); target++) {
-        change.deform[target] = slot.deform[target] - reference.deform[target];
-    }
+    join(&change.deforms, reference.deforms, std::minus<float>());
     return change;
 }
 
@@ -103,10 +124,7 @@ Pose::Slot added(const Pose::Slot& base, const Pose::Slot& change, float weight)
     Pose::Slot slot = base;
     slot.colour = tinted(base.colour, change.colour * weight);
     slot.dark = tinted(base.dark, change.dark * weight);
-    const std::size_t targets = std::min(base.deform.size(), change.deform.size());
-    for (std::size_t target = 0; target < targets; target++) {
-        slot.deform[target] = base.deform[target] + (change.deform[target] * weight);
-    }
+    join(&slot.deforms, change.deforms, [weight](float was, float moved) { return was + (moved * weight); });
     return slot;
 }
 

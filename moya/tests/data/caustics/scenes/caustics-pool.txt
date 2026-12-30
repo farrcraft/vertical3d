@@ -43,9 +43,12 @@ instance "Polygon 1"
     camera integer = 1
     caster integer = 0
     doubleSided integer = 1
+    figure integer = 0
     group handle = none
     indirect integer = 1
+    lightless integer = 0
     material handle[1] = material "material"
+    order integer = 0
     priority integer = 0
     prototype handle = mesh "Polygon 1"
     shadow integer = 1
@@ -54,9 +57,12 @@ instance "Polygon 2"
     camera integer = 1
     caster integer = 0
     doubleSided integer = 1
+    figure integer = 0
     group handle = none
     indirect integer = 1
+    lightless integer = 0
     material handle[1] = material "material"
+    order integer = 0
     priority integer = 0
     prototype handle = mesh "Polygon 2"
     shadow integer = 1
@@ -65,9 +71,12 @@ instance "Polygon 3"
     camera integer = 1
     caster integer = 0
     doubleSided integer = 1
+    figure integer = 0
     group handle = none
     indirect integer = 1
+    lightless integer = 0
     material handle[1] = material "material"
+    order integer = 0
     priority integer = 0
     prototype handle = mesh "Polygon 3"
     shadow integer = 1
@@ -76,9 +85,12 @@ instance "Polygon 4"
     camera integer = 1
     caster integer = 0
     doubleSided integer = 1
+    figure integer = 0
     group handle = none
     indirect integer = 1
+    lightless integer = 0
     material handle[1] = material "material"
+    order integer = 0
     priority integer = 0
     prototype handle = mesh "Polygon 4"
     shadow integer = 1
@@ -87,9 +99,12 @@ instance "Polygon 5"
     camera integer = 1
     caster integer = 0
     doubleSided integer = 1
+    figure integer = 0
     group handle = none
     indirect integer = 1
+    lightless integer = 0
     material handle[1] = material "material"
+    order integer = 0
     priority integer = 0
     prototype handle = mesh "Polygon 5"
     shadow integer = 1
@@ -98,14 +113,18 @@ instance "water"
     camera integer = 1
     caster integer = 1
     doubleSided integer = 1
+    figure integer = 0
     group handle = none
     indirect integer = 1
+    lightless integer = 0
     material handle[1] = material "material 2"
+    order integer = 0
     priority integer = 0
     prototype handle = mesh "water"
     shadow integer = 1
     transform matrix = [1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1]
 material "material"
+    blend integer = 0
     displacement handle = none
     displacementOutput string = "out"
     surface handle = shader "tiles"
@@ -113,6 +132,7 @@ material "material"
     volume handle = none
     volumeOutput string = "out"
 material "material 2"
+    blend integer = 0
     displacement handle = none
     displacementOutput string = "out"
     surface handle = shader "water"

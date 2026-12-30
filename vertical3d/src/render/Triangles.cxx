@@ -15,6 +15,7 @@
 #include <api/brep/Topology.h>
 #include <api/brep/Triangulation.h>
 #include <api/brep/Vertex.h>
+#include <api/brep/weight/Influence.h>
 
 #include <algorithm>
 #include <array>
@@ -142,11 +143,16 @@ Triangles::Named namedOf(const brep::Layer& layer, const std::vector<T>& values,
         .corners = varying.corners };
 }
 
-/** A layer as one of a mesh's named attributes, with namedOf()'s parameters. **/
+/**
+ * A layer as one of a mesh's named attributes, with namedOf()'s parameters. Weights are given no
+ * value.
+ **/
 Triangles::Named layerOf(const brep::Layer& layer, const std::vector<brep::Index>* parts, const std::vector<std::int32_t>& indices, std::size_t points) {
     return std::visit([&layer, parts, &indices, points](const auto& values) {
         using Value = std::decay_t<decltype(values)>::value_type;
-        if constexpr (std::is_same_v<Value, bool> || std::is_same_v<Value, std::int32_t>) {
+        if constexpr (std::is_same_v<Value, brep::weight::Influences>) {
+            return Triangles::Named{ .name = layer.name, .floats = {} };
+        } else if constexpr (std::is_same_v<Value, bool> || std::is_same_v<Value, std::int32_t>) {
             std::vector<float> floats;
             floats.reserve(values.size());
             for (const Value value : values) {
@@ -228,7 +234,8 @@ Triangles Triangles::of(const brep::BRep& mesh, const std::set<std::string>& nam
         { brep::Domain::Corner, &corners } };
     for (const brep::Layer& layer : mesh.attributes().layers()) {
         const auto part = parts.find(layer.domain);
-        if (part != parts.end() && names.contains(layer.name)) {
+        // a point's weights are a list, which a shader cannot read
+        if (part != parts.end() && layer.type != brep::Type::Weights && names.contains(layer.name)) {
             made.named.push_back(layerOf(layer, part->second, made.indices, made.points.size()));
         }
     }

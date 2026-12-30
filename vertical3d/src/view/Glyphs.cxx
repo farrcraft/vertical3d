@@ -7,8 +7,9 @@
 
 #include <api/curve/Curves.h>
 #include <api/render/realtime/canvas/Line.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/item/Camera.h>
-#include <vertical3d/src/scene/Evaluation.h>
+#include <vertical3d/src/scene/item/lattice/Cage.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/view/Picture.h>
 
@@ -76,7 +77,7 @@ void ring(float depth, float radius, const glm::vec4& colour, v3d::render::realt
 /**
  **/
 glm::mat4 glyphPlacement(const glm::mat4& world) {
-    return scene::withoutScale(world);
+    return scene::evaluation::withoutScale(world);
 }
 
 /**
@@ -176,6 +177,28 @@ void drawCurves(const v3d::curve::Curves& curves, const glm::vec4& colour, v3d::
         const std::vector<glm::vec3>& points = curves.evaluated(index);
         for (std::size_t each = 0; each + 1 < points.size(); each++) {
             canvas->line(points[each], points[each + 1], colour);
+        }
+    }
+}
+
+/**
+ **/
+void drawLattice(const scene::item::lattice::Cage& cage, const glm::vec4& colour, v3d::render::realtime::canvas::Line* canvas) {
+    if (canvas == nullptr) {
+        return;
+    }
+    const scene::item::lattice::Counts& counts = cage.counts();
+    scene::item::lattice::Counts place{};
+    for (place[2] = 0; place[2] < counts[2]; place[2]++) {
+        for (place[1] = 0; place[1] < counts[1]; place[1]++) {
+            for (place[0] = 0; place[0] < counts[0]; place[0]++) {
+                for (std::size_t axis = 0; axis < counts.size(); axis++) {
+                    scene::item::lattice::Counts next = place;
+                    if (++next[axis] < counts[axis]) {
+                        canvas->line(cage.position(cage.at(place)), cage.position(cage.at(next)), colour);
+                    }
+                }
+            }
         }
     }
 }

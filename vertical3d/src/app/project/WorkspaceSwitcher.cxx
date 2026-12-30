@@ -268,7 +268,7 @@ void WorkspaceSwitcher::saveSettings() {
     }
     store->set(std::string(control::Workspaces::LAST), shown_);
     if (const std::expected<void, v3d::type::Failure> saved = store->save(); !saved) {
-        parts_.reporter.logger->get()->warn("{}, so the workspaces last only until the editor quits", saved.error().describe());
+        parts_.reporter.logger->get()->warn("Could not save workspaces: {}", saved.error().describe());
     }
 }
 

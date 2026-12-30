@@ -29,7 +29,8 @@ namespace v3d::moya::device::cpu {
  *
  * A ray enters an instance only when the instance is visible to its kind and the chain it is
  * inside has room for one more. A hit's chain is the instances it entered, outermost first. The
- * filter is asked about a hit only when the chain names a material that is cut out.
+ * filter is asked about a hit only when the chain names a material that is cut out, or places a
+ * part of a figure.
  *
  * Only the CPU's libraries define nearest() and any(), each for its own instruction set. libmoya
  * fills the arrays and passes the traversal to a library's entry point, and never calls either.
@@ -57,6 +58,9 @@ struct Traversal {
 
     /** One when the world's hierarchy is of moving nodes. **/
     std::uint32_t worldMoving { 0 };
+
+    /** One when any instance is a part of a figure. **/
+    std::uint32_t figures { 0 };
 
     /** The times the shutter opens and closes. **/
     float open { 0.0F };

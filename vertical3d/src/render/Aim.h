@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include <vertical3d/src/scene/Placed.h>
+#include <vertical3d/src/scene/evaluation/Placed.h>
 
 #include <glm/vec3.hpp>
 
@@ -17,7 +17,7 @@ struct Aim {
     glm::vec3 to{ 0.0F, 0.0F, 1.0F };
 
     /** A light's aim from its placement. A light is not scaled, so it points as it is turned. **/
-    static Aim of(const scene::Placed& placed);
+    static Aim of(const scene::evaluation::Placed& placed);
 };
 
 };  // namespace v3d::editor::render

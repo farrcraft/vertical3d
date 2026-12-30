@@ -55,6 +55,7 @@ BOOST_AUTO_TEST_CASE(moya_scene_a_material_network_describes_as_it_was_built_tes
         "    output string = \"out\"\n"
         "    to handle = shader \"plastic\"\n"
         "material \"tiles\"\n"
+        "    blend integer = 0\n"
         "    displacement handle = none\n"
         "    displacementOutput string = \"out\"\n"
         "    surface handle = shader \"plastic\"\n"

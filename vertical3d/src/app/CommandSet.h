@@ -11,6 +11,11 @@
 #include <api/ui/shell/Prompt.h>
 #include <vertical3d/src/app/AreaCommands.h>
 #include <vertical3d/src/app/CommandTable.h>
+#include <vertical3d/src/app/deform/BlendCommands.h>
+#include <vertical3d/src/app/deform/DeformerCommands.h>
+#include <vertical3d/src/app/deform/LatticeCommands.h>
+#include <vertical3d/src/app/deform/SkinCommands.h>
+#include <vertical3d/src/app/deform/WrapCommands.h>
 #include <vertical3d/src/app/EditCommands.h>
 #include <vertical3d/src/app/MaterialCommands.h>
 #include <vertical3d/src/app/project/FileChoice.h>
@@ -19,6 +24,15 @@
 #include <vertical3d/src/app/project/Files.h>
 #include <vertical3d/src/app/RenderCommands.h>
 #include <vertical3d/src/app/Reporter.h>
+#include <vertical3d/src/app/rig/BrushCommands.h>
+#include <vertical3d/src/app/rig/ChainCommands.h>
+#include <vertical3d/src/app/rig/FigureCommands.h>
+#include <vertical3d/src/app/rig/FigureSkinCommands.h>
+#include <vertical3d/src/app/rig/JointCommands.h>
+#include <vertical3d/src/app/rig/MeshCommands.h>
+#include <vertical3d/src/app/rig/OrderCommands.h>
+#include <vertical3d/src/app/rig/OutlineCommands.h>
+#include <vertical3d/src/app/rig/WeightCommands.h>
 #include <vertical3d/src/app/ToolCommands.h>
 #include <vertical3d/src/app/Tools.h>
 #include <vertical3d/src/app/ViewCommands.h>
@@ -73,8 +87,8 @@ class CommandSet final {
 
     explicit CommandSet(const Parts& parts);
 
-    // the workspaces and the project's files hold the file choice, and the files the workspaces,
-    // by their addresses
+    // the figures, the workspaces and the project's files hold the file choice, and the files the
+    // workspaces, by their addresses
     CommandSet(const CommandSet&) = delete;
     CommandSet& operator=(const CommandSet&) = delete;
     CommandSet(CommandSet&&) = delete;
@@ -115,10 +129,24 @@ class CommandSet final {
  private:
     EditCommands edits_;
     MaterialCommands materials_;
+    deform::DeformerCommands deformers_;
+    deform::SkinCommands skins_;
+    deform::BlendCommands blends_;
+    deform::LatticeCommands lattices_;
+    deform::WrapCommands wraps_;
+    rig::JointCommands joints_;
+    rig::ChainCommands chains_;
+    rig::WeightCommands weights_;
+    rig::BrushCommands brush_;
     ToolCommands tools_;
     ViewCommands views_;
     AreaCommands areas_;
     project::FileChoice choice_;
+    rig::FigureCommands figures_;
+    rig::MeshCommands meshes_;
+    rig::OutlineCommands outlines_;
+    rig::FigureSkinCommands figureSkins_;
+    rig::OrderCommands orders_;
     project::WorkspaceSwitcher workspaces_;
     project::Files files_;
     PlaybackCommands playback_;
