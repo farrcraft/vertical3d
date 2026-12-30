@@ -70,6 +70,7 @@ test('markdown makes the anchor of a heading as GitHub does', () => {
     assert.equal(slug('`Engine::quit()` and `run<T>`'), 'enginequit-and-runt');
     assert.equal(slug('The [`Grid`](Grid.md) of *all* and _some_ snake_case'), 'the-grid-of-all-and-some-snake_case');
     assert.equal(slug('4. Größe — v1.2'), '4-größe--v12');
+    assert.equal(slug('A <b>bold</b> word &amp; `run<T>`'), 'a-bold-word--runt');
 });
 
 test('markdown numbers the anchors of repeated headings', () => {

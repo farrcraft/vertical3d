@@ -158,13 +158,14 @@ export function undefinedReferences(text: string): { label: string; line: number
 export function slug(heading: string): string {
     const text = heading
         .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-        .split(/(`+[^`]+`+)/)
-        // the odd parts of the split are code spans, whose text is kept as it is
-        .map((part, index) =>
-            index % 2 === 1
-                ? part
-                : part.replace(/<[^>]*>|&#?\w+;/g, '').replace(/(?<![\p{L}\p{N}_])(_+)([^_]+)\1(?![\p{L}\p{N}_])/gu, '$2'),
-        )
+        .split(/(`+[^`]+`+|<[^>]*>|&#?\w+;)/)
+        .map((part, index) => {
+            if (index % 2 === 0) {
+                return part.replace(/(?<![\p{L}\p{N}_])(_+)([^_]+)\1(?![\p{L}\p{N}_])/gu, '$2');
+            }
+            // a code span keeps its text, and a tag or a character reference adds none
+            return part.startsWith('`') ? part : '';
+        })
         .join('');
     return text
         .trim()
