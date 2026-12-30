@@ -23,8 +23,10 @@ namespace v3d::animation {
  * key the curve holds the first key's value, and after the last key it holds the last key's.
  *
  * An automatic key has its slopes worked out again whenever the keys change. Its slope is that
- * of the line through the keys either side of it. It is flat at a peak, a trough, the first key
- * and the last key, so the curve does not overshoot them.
+ * of the line through the keys either side of it, held to at most three times the slope of the
+ * flatter of the two lines from the key to them. It is flat at a peak, a trough, the first key and
+ * the last key. A cubic between two automatic keys therefore never passes the value of either, and
+ * a key that all but holds its neighbour's value is all but flat.
  **/
 class Curve final {
  public:

@@ -732,9 +732,11 @@ an in and an out slope, in value per frame.
 - Before the first key the curve holds the first key's value, and after the last it holds the
   last's. A curve with no keys is 0, and a frame that is not finite reads as the first key.
 - An automatic key has its slopes worked out whenever the keys change. Its slope is that of the
-  line through the keys either side, and it is flat at a peak, a trough, the first key and the
-  last, so the curve never overshoots those. A key that is not automatic keeps the slopes it was
-  given.
+  line through the keys either side, held to at most three times the slope of the flatter of the two
+  lines from the key to them. It is flat at a peak, a trough, the first key and the last. A cubic
+  between two automatic keys therefore never passes the value of either, and a key that all but
+  holds its neighbour's value is all but flat.
+- A key that is not automatic keeps the slopes it was given, and the curve can pass its value.
 - `set(frame, value)` replaces the value of the key on that frame, keeping its interpolation and
   slopes, or adds an automatic Bezier key. Two frames within `SAME_FRAME` are one frame.
 - `remove(frame)` takes away the key on that frame.

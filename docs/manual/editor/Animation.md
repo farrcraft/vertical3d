@@ -130,6 +130,10 @@ curve of an X, Y or Z property is red, green or blue. Each key is a diamond.
   replaces it.
 - **Drag a handle** to change the slope of the curve through the key. Both sides of the key take
   the new slope.
+- **Leave a key's handles alone** and the editor gives the key a slope from the keys either side
+  of it. The curve then stays between the values of each two such keys, and is flat at the first
+  key, the last, and any key higher or lower than both its neighbours. A handle you drag can take
+  the curve past a key.
 - **Click Frame All** to fit the view to the selected items' curves.
 
 Each move of a key or a handle is one step of the history.

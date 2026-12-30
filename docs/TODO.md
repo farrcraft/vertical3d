@@ -439,3 +439,10 @@ ran the same steps. Untried by hand are the file dialogs for images, drags in th
 outliner, Draw Joints, the weight brush, and the panels for joints, skins and weights. Follow both
 pages in the editor, and take new pictures of it, since `first-scene.png` lacks two of the shelf's
 tools.
+
+[] **Rounding can change the angles the editor keys near a quarter turn.** `eulerNear()` in
+`vertical3d/src/scene/Properties.cxx` splits a turn between the first and the last axis by an exact
+comparison when the middle angle is a quarter turn. The pose on the key is the same either way, but
+the motion between keys is not. Found by reading and not reproduced. In the same file `changed()`
+compares with `!=`, so auto key may key a value that a drag only rounded. Reproduce each with a
+last-bit difference, then make the choice steady.

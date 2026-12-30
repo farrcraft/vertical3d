@@ -82,7 +82,8 @@ it is given.
 A curve is a `v3d::animation::Curve`, which [Animation.md](../api/Animation.md#curve) describes.
 Its keys sit on frames, each with its own interpolation (step, linear or Bezier) and its own
 slopes. Before its first key a curve holds the first key's value, and after its last it holds
-the last's.
+the last's. An automatic key's slopes are worked out again when a document is opened, whatever its
+file holds.
 
 The scene holds the curves. Each one is named by its item's document id and the path it drives,
 as a parent is, so a key does not move its item's revision.
