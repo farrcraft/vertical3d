@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <expected>
 #include <map>
 #include <optional>
@@ -114,6 +115,23 @@ MeshRegistry::MeshRegistry(const boost::shared_ptr<log::Logger>& logger, const b
     context_(context),
     assets_(assets),
     worker_(worker) {
+}
+
+/**
+ **/
+MeshRegistry::~MeshRegistry() {
+    // a destructor must not throw. Retiring a mesh throws only when out of memory, and the
+    // meshes not yet retired are then destroyed at once
+    try {
+        meshes_.each([this](const Slot& slot) {
+            if (slot.entry.mesh) {
+                // its upload may still be running, and a frame in flight may still be drawing it
+                context_->ring()->retire([mesh = slot.entry.mesh]() mutable { mesh.reset(); });
+            }
+        });
+    } catch (const std::exception& error) {
+        logger_->get()->error("A mesh registry could not retire its meshes: {}", error.what());
+    }
 }
 
 /**

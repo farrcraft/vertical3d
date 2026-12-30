@@ -478,6 +478,23 @@ BOOST_AUTO_TEST_CASE(a_part_outside_the_model_is_refused) {
 }
 
 /**
+ * A registry can be destroyed while its meshes are still being uploaded. No frame is begun here,
+ * so nothing has waited for the copies when the registry goes. The meshes are retired and not
+ * destroyed, and the validation layer reports no errors.
+ **/
+BOOST_AUTO_TEST_CASE(a_registry_destroyed_in_flight_outlives_its_uploads) {
+    v3d::test::Headless headless(colourFormat, width, height);
+    boost::shared_ptr<MeshRegistry> meshes = registry(&headless);
+    meshes->add("triangle", triangle(""));
+    const std::size_t uploads = headless.context->ring()->retiring();
+
+    meshes.reset();
+
+    BOOST_CHECK_EQUAL(headless.context->ring()->retiring(), uploads + 1U);
+    BOOST_CHECK(headless.silent());
+}
+
+/**
  * A mesh released while the frame drawing it is still in flight is not destroyed under that
  * frame, as with a texture: it is destroyed once the frames in flight have finished. The case
  * passes if the validation layer reports no errors.

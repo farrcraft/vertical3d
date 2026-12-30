@@ -74,6 +74,15 @@ Headless::~Headless() {
     if (context) {
         context->ring()->waitIdleNoThrow();
     }
+    // silent() runs while the case's objects still exist, so it cannot see an error from
+    // destroying them. The case has destroyed its own by now, and the context and the device go
+    // here, so their errors are counted too
+    context.reset();
+    device.reset();
+    if (instance && instance->errors() > 0) {
+        BOOST_ERROR("the validation layer reported " << instance->errors() << " error(s) by the end of the case, the first: "
+            << instance->firstError());
+    }
 }
 
 /**

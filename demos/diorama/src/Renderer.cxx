@@ -247,8 +247,8 @@ const v3d::type::camera::Camera& Renderer::camera() const noexcept {
 /**
  **/
 void Renderer::shutdown() {
-    // the shell has waited for the device to finish every frame, so the scene's targets and the
-    // models' buffers are released at once
+    // the shell has waited for the device to finish every frame, so the scene's targets are
+    // released at once. The models' buffers are retired, and go with the engine's context
     scene_.reset();
     signs_.reset();
     signText_.reset();

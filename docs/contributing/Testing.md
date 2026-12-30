@@ -494,7 +494,8 @@ back with `vulkan::frame::Capture`. Every case asserts two things:
   reports `firstError()` and `firstWarning()` when a count is not zero. A warning is a call the
   layer accepts but expects to be a mistake, such as a vertex attribute no shader reads.
   `silent()` is false when the layer is not on, whether it is not installed or its library cannot
-  be loaded, so the case fails.
+  be loaded, so the case fails. `Headless` counts the errors again when it is destroyed, and fails
+  the case if there are any, because `silent()` runs before the case's own objects are destroyed.
 - The pixels or values are what was drawn. A few cases compare against a committed reference
   image (see [Reference images](#reference-images)). The rest check chosen pixels or values by
   hand.

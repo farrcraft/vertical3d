@@ -207,5 +207,6 @@ by then or the surface leaks. In `release()`:
 2. Drop everything you built from the context: a `resource::MeshRegistry`, a `Lit`, a
    `renderer::Grade`, your render targets and your own renderers.
 
-`resource::MeshRegistry` destroys its meshes at once when it is destroyed, so destroy it only after
-the GPU is idle. The app lifecycle is described in [engine/](../engine/README.md).
+`resource::MeshRegistry` may be destroyed while its meshes are still being uploaded or drawn. It
+releases each one, which is destroyed once its last frame has finished, or with the context. The app
+lifecycle is described in [engine/](../engine/README.md).

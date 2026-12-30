@@ -138,11 +138,12 @@ class MeshRegistry final {
         const boost::shared_ptr<asset::Manager>& assets, const boost::shared_ptr<asset::Worker>& worker = {});
 
     /**
-     * Destroys every mesh still registered at once, as Resources does, so destroy the registry
-     * only after the frames in flight have finished. An albedo still registered with the
-     * context's Textures stays there until the context is destroyed.
+     * Releases every mesh still registered, as release() does. An upload or a frame in flight may
+     * still use one, so each is destroyed once that frame has finished, or with the context. An
+     * albedo still registered with the context's Textures stays there until the context is
+     * destroyed.
      **/
-    ~MeshRegistry() = default;
+    ~MeshRegistry();
 
     MeshRegistry(const MeshRegistry&) = delete;
     MeshRegistry& operator=(const MeshRegistry&) = delete;

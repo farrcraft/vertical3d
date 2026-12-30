@@ -138,6 +138,8 @@ Background: [ADR-0053](../../adr/rendering/0053-memory-optional-vma-suballocatio
 - Command buffers are reused once their frame has finished, from a pool the retirements share, so an
   `Uploader` may be destroyed while its uploads are in flight. `frame::RenderTarget` makes one of
   its own for its layout transitions this way. Uploads are made from the thread that begins frames.
+- The object an upload fills is retired through the ring too, never destroyed while the copy may
+  still run. `resource::MeshRegistry` retires the meshes it still holds when it is destroyed.
 - `resource::Mesh` is filled once. Changing geometry means building a new mesh, because a refill
   would have to wait for every frame still drawing the old one. `resource::Mesh::describe(&item)`
   fills an item's buffers, index type and counts.

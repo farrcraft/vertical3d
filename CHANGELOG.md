@@ -17,6 +17,12 @@ that section to its version, and the section becomes the release's notes.
   clipping groups, adjustment layers, layer effects and artboards. `v3dlib_image_production` now
   needs zlib.
 
+### Fixed
+
+- A `resource::MeshRegistry` may be destroyed while its meshes are still being uploaded or drawn. It
+  destroyed their buffers at once, which could crash a program that closed soon after loading a
+  model.
+
 ## [0.4.0] - 2026-12-29
 
 ### Added
