@@ -79,7 +79,8 @@ A batch render and a RIB export render on the device the settings name too.
 ## What a render shows
 
 - Every mesh, in the [materials](Materials.md) its faces wear. A mesh with no material is a plain
-  matte surface, in its own colours or white.
+  matte surface, in its own colours or white. A mesh with [deformers](Deformers.md) shows as they
+  bend it, and one bound to [joints](Characters.md) as they pose it.
 - Each curve whose **Renders** box is checked, at its **Width**.
 - Every light. A scene with no light is lit by a distant light from the camera.
 - Each [cut-out figure](CutOutFigures.md), in the skin it wears, with its parts in their draw

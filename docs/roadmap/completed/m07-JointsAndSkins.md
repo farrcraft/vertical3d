@@ -2,14 +2,14 @@
 
 Milestone 7 of the [production suite roadmap](../ProductionSuite.md). The editor gains joints,
 skins and weight painting, running on the evaluator of
-[M6](../completed/m06-EvaluationAndDeformers.md). A character skinned in the editor reaches a game
+[M6](m06-EvaluationAndDeformers.md). A character skinned in the editor reaches a game
 as a glTF skin and a film as UsdSkel.
 
-- **Plan**: [JointsAndSkins](../../plans/JointsAndSkins.md).
+- **Plan**: [JointsAndSkins](../../plans/completed/JointsAndSkins.md).
 - **Gated by**: nothing. Where the editor's skins live is decided.
-- **Needs**: [M6](../completed/m06-EvaluationAndDeformers.md).
-- **Leads to**: [M8](m08-ConstraintsIkAndClips.md), [M14](m14-Grooming.md) and
-  [M20](m20-BakingLodsAndCollision.md).
+- **Needs**: [M6](m06-EvaluationAndDeformers.md).
+- **Leads to**: [M8](../production/m08-ConstraintsIkAndClips.md), [M14](../production/m14-Grooming.md) and
+  [M20](../production/m20-BakingLodsAndCollision.md).
 
 ## What exists
 
@@ -27,29 +27,34 @@ as a glTF skin and a film as UsdSkel.
   buffer, as [api/rendering/Lighting.md](../../api/rendering/Lighting.md#skinned-models)
   describes.
 - **The editor has joints and skins.** A joint is an item, drawn and picked as a bone, and keyed
-  from its rest. A skin is a deformer that bends a mesh by its joints.
-  [editor/Scene.md](../../editor/Scene.md#skins) describes both.
+  from its rest. A skin is a deformer that bends a mesh by its joints, linearly or by dual
+  quaternions. [editor/Scene.md](../../editor/Scene.md#skins) describes both.
+- **Joints are drawn as a chain in the views**, inserted, removed, connected, mirrored and turned
+  along their bones. They return to their rest or their bind pose. A bound mesh stays as it shows
+  while they are changed. [editor/Scene.md](../../editor/Scene.md#chains-of-joints) gives the rules.
 - **Weights are made and painted in the editor**: automatically from the mesh and its joints, by
   command, and with a brush in the views.
   [editor/Scene.md](../../editor/Scene.md#weights) describes them.
+- **The panels show and change it all**: a joint's rest, a skin's groups and their joints, a mesh's
+  weight groups, the weights of the selected points, and the brush's settings.
 - **A view can show a skin as a game does**, with four influences to a point.
 - **glTF skins and UsdSkel are read and written**, by the editor's import and exports.
   [editor/Files.md](../../editor/Files.md#skins-in-an-export) says what each keeps.
 - **moya renders a skinned mesh deformed**, from the editor and through Hydra, whose delegate reads
   UsdSkel.
 
-[The plan's steps](../../plans/JointsAndSkins.md#the-steps) say which of the rest is done.
+- **The example `cat.ts` makes a cat**, bound to 24 joints and keyed over four seconds. Diorama
+  plays its glTF export, as [Demos.md](../../Demos.md#diorama) describes.
+
+The manual's page [Characters.md](../../manual/editor/Characters.md) says how to rig a character.
 
 [api/Animation.md](../../api/Animation.md) and [api/Models.md](../../api/Models.md) describe the
 games half.
 
 ## What it needs
 
-- **Joint tools**: a chain drawn in the views, joints inserted, removed and mirrored, and a return
-  to the rest or the bind pose.
-- **Joints and skins in the panels**: a joint's rest pose, a skin's groups and their joints, the
-  weights of the selected points, and the brush's settings.
-- **The cat**, skinned by a script, and a demo that poses it from its glTF export.
+Nothing more. What the milestone built can still be improved, and those items are in
+[TODO.md](../../TODO.md).
 
 ## Decisions
 
@@ -60,11 +65,20 @@ games half.
 - **How a geometry holds its weights** is decided by
   [ADR-0335](../../adr/editor/0335-editor-weights-are-an-attribute-listing-each-points-groups.md).
   They are one attribute on the points, and its value is a list of groups and weights.
+- **Where a joint rests and a skin was bound** is decided by
+  [ADR-0334](../../adr/editor/0334-editor-a-joint-is-keyed-from-its-rest-each-skin-keeps-its-bind.md).
+- **How a skin blends its joints** is decided by
+  [ADR-0336](../../adr/editor/0336-editor-a-skin-blends-linearly-or-by-dual-quaternions.md).
+- **How weights are made automatically** is decided by
+  [ADR-0337](../../adr/editor/0337-editor-automatic-weights-measure-distance-inside-the-mesh.md).
+- **What a blend shape after a skin is exported as** is decided by
+  [ADR-0352](../../adr/editor/0352-editor-a-shape-after-the-skin-is-exported-beneath-it.md).
 
 ## Beside this milestone
 
 [CutOutAuthoring](../CutOutAuthoring.md) builds the editor's cut-out rigs on this milestone's
-joints, skins and weight painting. A 2D mesh is painted with the same tools.
+joints and weights. [CO4](../cutout/co04-Weights.md) brings the automatic weights and the brush to a
+figure's mesh.
 
 ## Done when
 

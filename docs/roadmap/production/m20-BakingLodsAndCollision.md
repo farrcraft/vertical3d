@@ -1,14 +1,14 @@
 # M20. Baking, Levels of Detail and Collision
 
-Milestone 20 of the [production suite roadmap](../ProductionSuite.md). The games half's share of
-the editor's work, beyond the exports of [M1](../completed/m01-MeshAttributesAndExport.md) and
-[M7](m07-JointsAndSkins.md). moya bakes detail onto a game mesh, and an asset carries its levels
-of detail and its collision shapes to a game.
+Milestone 20 of the [production suite roadmap](../ProductionSuite.md). The games half's share of the
+editor's work, beyond the exports of [M1](../completed/m01-MeshAttributesAndExport.md) and
+[M7](../completed/m07-JointsAndSkins.md). moya bakes detail onto a game mesh, and an asset carries
+its levels of detail and its collision shapes to a game.
 
 - **Gated by**: nothing.
 - **Needs**: [M4](m04-UvsAndSubdivision.md), for UVs to bake onto, and
-  [M7](m07-JointsAndSkins.md), so a skinned asset's levels keep its skin. Its collision shapes
-  need [GP1](../GamePlay.md#gp1-collision-shapes).
+  [M7](../completed/m07-JointsAndSkins.md), so a skinned asset's levels keep its skin. Its collision
+  shapes need [GP1](../GamePlay.md#gp1-collision-shapes).
 - **Leads to**: nothing.
 
 ## What exists

@@ -11,6 +11,7 @@
     - [Modelling](manual/editor/Modelling.md)
     - [Working with the scene](manual/editor/Scene.md)
     - [Bending meshes with deformers](manual/editor/Deformers.md)
+    - [Rigging a character](manual/editor/Characters.md)
     - [Making a cut-out figure](manual/editor/CutOutFigures.md)
     - [Working with materials](manual/editor/Materials.md)
     - [Working in the viewports](manual/editor/Views.md)

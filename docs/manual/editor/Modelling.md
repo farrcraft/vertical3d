@@ -3,6 +3,7 @@
 How to add meshes, select them and their parts, move them with the manipulators, change their
 shape with the modelling operations, and set their shading, creases and colours.
 [Concepts.md](Concepts.md) defines items, components and select masks.
+[Characters.md](Characters.md) says how to bend a mesh by joints and paint its weights.
 
 ## Add a primitive
 
@@ -207,49 +208,6 @@ materials.
 
 A script names its value instead, as [Commands.md](Commands.md#name-a-command-in-a-script)
 shows.
-
-## Paint weights
-
-A mesh that is bound to joints follows each by its weights. Paint them to change how the mesh bends:
-
-1. Select the mesh.
-2. In the properties editor, click the **Mesh** tab, and click the group to paint under **Weight
-   Groups**. A mesh with one group needs no choice.
-3. Choose **Modify > Paint Weights > Brush**, press B, or click the brush on the toolbar. The views
-   show the weights, from blue at none to red at all.
-4. Drag over the mesh. The weights change as you paint, and a posed mesh moves with them.
-
-The two rings on the mesh are the brush. The outer one is as far as it reaches, and the inner one
-grows with its strength. Press [ and ] to make the brush smaller or larger, and Shift+[ and Shift+]
-to make it weaker or stronger. The status bar gives both.
-
-| Modify > Paint Weights | What a stroke does |
-|---|---|
-| Add | Adds to the weight |
-| Remove | Takes from the weight |
-| Replace | Moves the weight toward one value, which is 1 at first |
-| Smooth | Moves the weight toward that of the points around it |
-
-A stroke counts once where it crosses itself. Paint a second stroke for more. The other groups of
-each point give or take the difference. The brush paints the side of the mesh you see.
-
-Undo takes a whole stroke back, and Escape drops the one you are drawing. Choose **Modify >
-Select**, or a manipulator, to put the brush away.
-
-**Weight Brush**, under the Mesh tab, has all the brush's settings. **Mirror** paints the other side
-of the mesh too, and **Limit Groups** keeps each point in a few groups. A script sets them with
-[`brush.set()`](Commands.md#bind-a-mesh-to-a-skeleton).
-
-Under **Weight Groups** you can also:
-
-- **Click the lock** at the end of a group's row to keep its weights as they are, and click it again
-  to let them change.
-- **Type in Name** to rename the chosen group.
-- **Click Add Group or Remove Group** to add one, or to take out the chosen one.
-
-To set weights as numbers, select points, edges or faces of the mesh, and drag or type a group's
-number under **Point Weights**. Every selected point gets that weight, and its other groups give or
-take the difference. The number shows the mean where the points differ.
 
 ## Undo and redo
 

@@ -316,6 +316,8 @@ wrap.bind({ item: "Coat", surface: "Body" });
 
 ## Bind a mesh to a skeleton
 
+[Characters.md](Characters.md) says how to rig a character from the menus.
+
 These lines make two joints, bind the mesh `Body` to them and turn one, which bends the mesh:
 
 ```
@@ -330,15 +332,16 @@ edit.set({ items: ["Joint.001"], path: "rotation.z", value: 45 });
 | `deform.bind()` | Binds the mesh `item` to `joints` where they stand now, with a weight group for each |
 | `weight.automatic()` | Weighs the points of the mesh `item` again by its joints. `parts` or `groups` weighs only some, and `locked` names the groups to leave alone |
 | `weight.paint()` | Paints the weights of a `group` with a stroke of a brush |
-| `brush.set()` | Sets the brush that [a drag paints with](Modelling.md#paint-weights) |
+| `brush.set()` | Sets the brush that [a drag paints with](Characters.md#paint-weights) |
 | `view.weights()` | Chooses the `group` whose weights View > Show > Weights shows, and the brush paints |
 | `deform.unbind()` | Lets the mesh go from its joints. It keeps its weights |
 | `deform.map_group()` | Has a weight `group` of the mesh follow another `joint`, or none with `joint: ""` |
 | `deform.skin_method()` | Sets how the joints blend: `"linear"`, as a game does it, or `"dual_quaternion"`, which keeps the volume of a twist |
 
-Binding weighs the points by the joints near them. `deform.bind()` and `weight.automatic()` take a
-`resolution`, which is 128. Raise it, up to 256, when fingers that are close together share weights.
-A `falloff` below 4 blends the joints over a wider part of the mesh.
+Binding weighs the points by the joints near them. Only the points in no group of the skin are
+weighed. `weight.automatic()` weighs the others again. `deform.bind()` and `weight.automatic()` take
+a `resolution`, which is 128. Raise it, up to 256, when fingers that are close together share
+weights. A `falloff` below 4 blends the joints over a wider part of the mesh.
 
 A mesh with several skins needs the `deformer` too, which is the name of one.
 
@@ -363,6 +366,33 @@ brush.set({ brush: "smooth", strength: 0.3, mirror: "x", locked: ["Joint"] });
 ```
 
 The mirror `""` turns the mirror off, and the limit 0 the limit.
+
+These change weights by number. Each acts on the points in `parts`, or on the selected ones, or on
+all of them when none is selected. The first line gives half the weight of two points to the group
+`Joint`, and the second leaves every point the four groups it has most weight in, which is all a
+game reads:
+
+```
+weight.set({ parts: ["Body.v[0:1]"], group: "Joint", weight: 0.5 });
+weight.limit({ item: "Body", count: 4 });
+```
+
+| Command | What it does |
+|---|---|
+| `weight.set()` | Gives the points a `weight` in the `group`, from 0 to 1 |
+| `weight.add()`, `weight.scale()` | Adds an `amount` to the weights of the `group`, or multiplies them by a `factor` |
+| `weight.normalize()` | Scales the weights of each point to sum to one |
+| `weight.limit()` | Leaves each point the `count` groups it has most weight in |
+| `weight.prune()` | Takes each point out of the groups its weight is `below` a number in |
+| `weight.smooth()` | Moves the weights toward those of the points around, by a `strength` from 0 to 1 |
+| `weight.mirror()` | Gives the points the weights of the group `from` across the mesh, in the group `to` or the one of the opposite name |
+| `weight.copy()` | Gives the points the weights of the mesh `from`, at the nearest place on it |
+| `weight.add_group()`, `weight.rename_group()`, `weight.remove_group()` | Adds a group of a `name`, gives the `group` another, or takes it out |
+| `weight.reorder_group()` | Moves the `group` to a `place` in the list, 0 for the first |
+| `select.weight_group()`, `select.unweighted()` | Selects the points in the `group`, or those in none |
+
+Except in `weight.normalize()`, the other groups of each point give or take the difference, unless
+they are `locked`.
 
 ## Change a chain of joints
 

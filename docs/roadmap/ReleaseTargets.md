@@ -63,7 +63,7 @@ production milestone changes the editor.
 
 | Release | Lane 1 | Lane 2 |
 |---|---|---|
-| 0.4.0 | [CutOutRigs](../plans/completed/CutOutRigs.md), [JointsAndSkins](../plans/JointsAndSkins.md) and [EvaluationAndDeformers](../plans/completed/EvaluationAndDeformers.md), split between both lanes by directory | The same three plans |
+| 0.4.0 | [CutOutRigs](../plans/completed/CutOutRigs.md), [JointsAndSkins](../plans/completed/JointsAndSkins.md) and [EvaluationAndDeformers](../plans/completed/EvaluationAndDeformers.md), split between both lanes by directory | The same three plans |
 | 0.5.0 | CO2, CO3, CO4, then M8 | A reader of layered images for CO2, then MoyaMetal, with RT1 while Metal waits for a run on a Mac |
 | 0.6.0 | CO5, CO6, then M4 | RT2, M3's material evaluation and its comparison with moya, RT3, CO8's atlas packing, GP3 |
 | 0.7.0 | CO7, CO8, then M5 | RT4, RT5, RT6 |

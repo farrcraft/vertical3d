@@ -2,8 +2,9 @@
 
 How to find and name items, hide them, group them, add cameras, lights and curves, and edit their
 values. [Concepts.md](Concepts.md) defines items and parents, [Materials.md](Materials.md) says how
-to give a mesh a material, [Deformers.md](Deformers.md) how to bend one, and
-[CutOutFigures.md](CutOutFigures.md) how to make a character from images.
+to give a mesh a material, [Deformers.md](Deformers.md) how to bend one,
+[Characters.md](Characters.md) how to give one joints, and [CutOutFigures.md](CutOutFigures.md) how
+to make a character from images.
 
 ## Find an item in the outliner
 
@@ -81,7 +82,7 @@ Select one item. The properties editor shows it under three tabs:
   a copy of its own. Under the counts it shows the crease and the colour of the selected parts,
   as [Modelling.md](Modelling.md#crease-edges-and-vertices) describes. Below those are **Weight
   Groups**, **Point Weights** and **Weight Brush**, which
-  [Modelling.md](Modelling.md#paint-weights) describes too.
+  [Characters.md](Characters.md#paint-weights) describes.
 - **Keys** lists each property that has keys, with how many it has.
 
 The Item tab shows these values:
@@ -145,6 +146,11 @@ While a slot of a figure is chosen, both act on the slot and not on its joint.
 [CutOutFigures.md](CutOutFigures.md#work-with-slots-in-the-outliner) says more.
 
 Each is one step of the history, and one undo brings back everything a delete took.
+
+## Add joints
+
+**Create > Joint** and **Create > Draw Joints** make the skeleton of a character.
+[Characters.md](Characters.md) says how to draw one and bind a mesh to it.
 
 ## Add a cut-out figure
 

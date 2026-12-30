@@ -205,7 +205,7 @@ from moya's folder needs two more things:
 
 ## What moya reads from a stage
 
-[CommandLine.md](CommandLine.md#what-moya-writes) lists what moya reads from a stage, prim type
-by prim type: meshes and subdivision surfaces, curves, points, spheres, cones and cylinders,
-instances, materials, lights, volumes, cameras and motion blur. Whatever moya leaves out, the log
-names, as [CommandLine.md](CommandLine.md#the-log) describes.
+[CommandLine.md](CommandLine.md#what-moya-writes) lists what moya reads from a stage, prim type by
+prim type: meshes and subdivision surfaces, skinned characters, curves, points, spheres, cones and
+cylinders, instances, materials, lights, volumes, cameras and motion blur. Whatever moya leaves out,
+the log names, as [CommandLine.md](CommandLine.md#the-log) describes.

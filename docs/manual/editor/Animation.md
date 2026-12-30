@@ -11,12 +11,15 @@ graph editor and the console as tabs. Click its tab at the top of the window to 
 
 | Item | Properties |
 |---|---|
-| Every item but a 2D joint | Translation, Rotation and Scale, each X, Y and Z |
+| Every item but a 2D joint | Translation, Rotation and Scale, each X, Y and Z. A joint's are measured from its rest |
 | 2D Joint | Translation, Scale and Shear, each X and Y, and Rotation, which is one angle |
 | Camera | Field of View, Extent, Near and Far |
 | Light | Intensity, Red, Green, Blue, Cone and Soft Edge |
 | Mesh | The Weight of each blend shape |
 | Lattice | How far each point is moved, along X, Y and Z |
+
+To pose a character, key its joints, as [Characters.md](Characters.md#pose-and-key-the-character)
+describes. A mesh bound to them needs no keys, and its weights cannot be keyed.
 
 For a [cut-out figure](CutOutFigures.md#pose-and-key-the-figure), only its own place and its joints
 are keyed. The images its slots show and its draw order are not.

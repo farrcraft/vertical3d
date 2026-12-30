@@ -96,8 +96,9 @@ the import are selected afterwards.
 
 - Each node of the file becomes an item: a mesh, a camera, a light, a curve, or a group for a
   node with none of these. The file's parents are kept.
-- A node that bends a mesh becomes a joint. The mesh follows its joints as it does in the file,
-  with a weight group named after each.
+- A node that bends a mesh becomes a [joint](Characters.md). The mesh follows its joints as it does
+  in the file, with a weight group named after each. Every weight of a point is read, however many
+  joints it follows.
 - A cut-out rig in a glTF file becomes a figure, with its 2D joints, slots, images and skins. Its
   first clip goes on the timeline. Its other clips, constraints and events are left out, and so
   are the keys of its slots, its mesh shapes and its draw order.
@@ -166,10 +167,13 @@ changes nothing in the project.
 - **A RIB file holds the picture of a cut-out figure** at the current frame, in the skin it wears.
   moya draws its parts in their order. Another RenderMan renderer has no order for them, and can
   show the wrong part in front.
-- **Skins** stay skins, with their joints and keys, so a game can pose the mesh. The skin has to
-  be the last of the mesh's deformers, or have only blend shapes after it. One with another
-  deformer after it is baked, and in USD so is one with a keyed deformer before it. glTF has only
-  the linear method, so a dual quaternion skin looks different there. The log says by how much.
+- **Skins** stay skins, with their joints and keys, so a game can pose the mesh. A glTF file holds
+  four joints for each point, those with the most weight, and the log says when a point had more.
+  The skin has to be the last of the mesh's deformers, or have only blend shapes after it. One with
+  another deformer after it is baked, and in USD so is one with a keyed deformer before it. glTF has
+  only the linear method, so a dual quaternion skin looks different there. The log says by how much.
+- **Names** in a USD file hold letters, digits and underscores alone. Any other character is written
+  as an underscore, so the joint `Arm.L` is `Arm_L` there. A glTF file keeps names as they are.
 - **Blend shapes** stay blend shapes, with their weights and keys. One that runs after a skin is
   written before it, where both formats play it. The log says how far the mesh then is from the
   editor's. One with a moving lattice or wrap after it is baked with that deformer.

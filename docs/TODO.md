@@ -420,9 +420,11 @@ weight such as 0.75 changes nothing, and the command says that everything is as 
 it say that the point has no other joint to share with. The message is made in
 `command/figure/Change.cxx`.
 
-[] **`scripts/pictures.ts` cannot make the manual's `lamplighter.png`.** It has no kind for a
-picture rendered from an editor's script. That one was made by running `lamplighter.ts` headless,
-then rendering its RIB file in `moya.exe` with `Format 800 600 1` and `PixelSamples 16 16`.
+[] **`scripts/pictures.ts` cannot make two of the manual's pictures.** It has no kind for a
+picture rendered from an editor's script. `lamplighter.png` was made by running `lamplighter.ts`
+headless, then rendering its RIB file in `moya.exe` with `Format 800 600 1` and `PixelSamples 16
+16`. `cat.png` was made from `cat.ts` in the same way, at frame 73, with a floor, a wall and a light
+added.
 
 [] **A shaded view is slow to draw a large mesh that changes shape.** A skin of 50,000 points takes
 160 to 230 ms a frame after its evaluation, and the same shape drawn again takes 0.6 ms. Only the
@@ -436,3 +438,9 @@ Have the shapes share the layers that a deformer does not change.
 normals of the bent points. `moya.exe` turns the USD file's rest normals with the joints, and one
 pixel of the cat's frame 73 differs by 8.7 standard errors. Without normals in the file the two
 agree. Leave the normals of a skinned mesh out of the USD export where the editor would find them.
+
+[] **The manual's pages on figures and characters have not been followed with the mouse.** Scripts
+ran the same steps. Untried by hand are the file dialogs for images, drags in the draw order and the
+outliner, Draw Joints, the weight brush, and the panels for joints, skins and weights. Follow both
+pages in the editor, and take new pictures of it, since `first-scene.png` lacks two of the shelf's
+tools.

@@ -358,7 +358,9 @@ reads it.
   `USDSKELIMAGING_ENABLE_NORMAL_COMPUTATIONS` is 1** in the environment the host starts in. The
   delegate then takes those normals, hard edges included, and finds none itself for that mesh.
 - **moya.exe sets that variable for itself**, so it renders a bent mesh with the hard edges it was
-  given. A value the user has set wins, so 0 renders the mesh smooth. moya sets it before it makes
+  given. The editor finds a bent mesh's normals from its bent points. A character it exports
+  therefore has the same shape in both, and is shaded a little differently where it bends far. A
+  value the user has set wins, so 0 renders the mesh smooth. moya sets it before it makes
   the stage's scene index, since OpenUSD reads it once, as it loads its plugin for skeletons.
   OpenUSD would warn on stderr that the variable is not at its default, and moya drops the warning
   for the value it set itself. The delegate never sets it: in another host, such as Blender, the

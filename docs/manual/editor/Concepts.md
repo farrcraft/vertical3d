@@ -26,7 +26,7 @@ An **item** is one thing in the scene. These are the kinds:
 | Camera | A point of view a render can be made from, perspective or orthographic |
 | Light | A point, distant or spot light |
 | Group | An empty item that other items are placed under |
-| Joint | A bone of a skeleton, posed and keyed from its rest |
+| Joint | A bone of a skeleton, which bends the meshes bound to it. See [Characters.md](Characters.md) |
 | 2D Joint | A bone of a cut-out figure, which stays in one plane and can be sheared |
 | Lattice | A box of control points that bends the meshes that name it |
 | Figure | A cut-out figure: the 2D joints under it, and their images. See [CutOutFigures.md](CutOutFigures.md) |
@@ -35,8 +35,9 @@ Every item has a name, a translation, a rotation and a scale. No two items in a 
 name.
 
 An item can be placed under another item, its **parent**. It then moves, turns and scales with
-its parent. The items under a parent are its **children**. In the editor, Create > Group is how
-you give items a parent. An imported file can bring its own parents with it.
+its parent. The items under a parent are its **children**. Create > Group puts items
+under a new parent, and the Parent list in the properties editor puts one under another item. A new
+joint goes under the selected one. An imported file can bring its own parents with it.
 
 Several mesh items can **share** one shape. A file you import that places one mesh in several
 places comes in this way. A change to a shared shape changes every item that shows it, and
@@ -47,7 +48,7 @@ Edit > Make Unique gives an item a copy of its own.
 A **deformer** bends what a mesh item shows and leaves the mesh itself as it was. A blend shape, a
 lattice, a skin and a wrap are the kinds. A mesh item can have several, and they run in order. Items
 that share a shape each have deformers of their own. [Deformers.md](Deformers.md) says how to use
-them.
+them, and [Characters.md](Characters.md) how to bend a mesh by joints with a skin.
 
 ## Selection and select masks
 

@@ -51,7 +51,7 @@ The numbers begin with CO, because M and a number names a milestone of
 
 | # | Milestone | What it builds | Gated by | Needs |
 |---|---|---|---|---|
-| CO1 | [Rigs in the editor's scene](completed/co01-RigsInTheScene.md), done by [CutOutRigs](../plans/completed/CutOutRigs.md) | 2D joints, slots, attachments, skins and a draw order in the scene, the views, the panels, glTF, and moya's renders | Nothing | [M7](production/m07-JointsAndSkins.md)'s joints and weights |
+| CO1 | [Rigs in the editor's scene](completed/co01-RigsInTheScene.md), done by [CutOutRigs](../plans/completed/CutOutRigs.md) | 2D joints, slots, attachments, skins and a draw order in the scene, the views, the panels, glTF, and moya's renders | Nothing | [M7](completed/m07-JointsAndSkins.md)'s joints and weights |
 | CO2 | [Images in](cutout/co02-ImagesIn.md) | A layered image read into a figure's parts, and read again after it is painted | Which layered formats | CO1 |
 | CO3 | [Meshes from images](cutout/co03-MeshesFromImages.md) | Outlines traced from an image, triangles inside them, and meshes edited in the views | Nothing | CO1 |
 | CO4 | [Weights](cutout/co04-Weights.md) | Automatic weights and the weight brush on a figure's mesh, and meshes welded where they meet | Nothing | CO3, and M7's weight painting |

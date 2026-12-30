@@ -14,10 +14,8 @@ it left the vertices. The views, renders and exports all show the bent mesh.
 | Skin | Bends the mesh by joints |
 | Wrap | Has the mesh follow the surface of another mesh |
 
-To give a mesh a skin, choose a skeleton from **Skin** under Add, as
-[Change a mesh's deformers](#change-a-meshs-deformers) describes, or choose
-**Modify > Skin > Bind to Joints**, as [Menus.md](Menus.md#modify) describes.
-[Modelling.md](Modelling.md#paint-weights) says how to paint the skin's weights.
+[Characters.md](Characters.md) says how to make joints, bind a mesh to them and paint the weights it
+follows them by. This page covers the other three, and the list every deformer is changed in.
 
 ## Bend a mesh with a lattice
 

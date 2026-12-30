@@ -21,7 +21,8 @@ that section to its version, and the section becomes the release's notes.
   points are keyed at rest, with a note.
 - The editor has joints. Create > Joint adds one at the end of the selected joint's bone, and
   `create::joint` and `joint::rest` make one and set its rest from a script. A joint is posed and
-  keyed from its rest. An older build does not open a scene that holds a joint.
+  keyed from its rest. An older build does not open a scene that holds a joint. The manual's page
+  "Rigging a character" goes from the first joint to an export for a game.
 - The editor's views draw a joint as a ball, with a bone to each joint beneath it, over the meshes.
   A click on either selects the joint. View > Show and the Overlays menu can hide joints, or let
   meshes hide them.

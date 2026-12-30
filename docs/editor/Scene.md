@@ -387,8 +387,9 @@ these, so that each keeps the same ones:
 | `mixed(held, from)` | The list of a point made from others, by the rule for operations |
 
 A scene document saves the groups and the weights with the geometry, as
-[Files.md](Files.md#scene-documents) describes. An export does not write them, and a render gives a
-shader no value for them.
+[Files.md](Files.md#scene-documents) describes. An export writes the weights of the groups a
+[skin](#skins) follows, as the [influences of that skin](Files.md#skins-in-an-export). It leaves out
+every other group. A render gives a shader no value for weights.
 
 #### Changing weights in the editor
 

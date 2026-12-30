@@ -842,6 +842,9 @@ the skin bends:
   joint at the top of the chain. Items whose skins are the same share one, and share a mesh when the
   rest of it is the same too. A group whose joint the scene does not have is left out, so its share
   goes to the point's other joints. A skin that follows no joint moves nothing, and is not written.
+- **The normals are those of the mesh before its joints move it.** What plays the file turns them
+  with the joints, as a game and `moya.exe` do. The editor and its renders find them from the bent
+  points, so a mesh that bends far is shaded a little differently there. Its shape is the same.
 - **A joint bound at two poses** by one skin has a second node, beneath the joint and where it
   stands, because a skin names each node once.
 - **Reach is measured after the skin.** What is fitted beneath one is held closer by the most that

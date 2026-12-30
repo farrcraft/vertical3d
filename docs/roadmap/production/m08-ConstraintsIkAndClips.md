@@ -6,12 +6,20 @@ gains clips, so a walk can be blended into a turn. Everything bakes to keys, so 
 the editor animated.
 
 - **Gated by**: nothing.
-- **Needs**: [M7](m07-JointsAndSkins.md).
+- **Needs**: [M7](../completed/m07-JointsAndSkins.md).
 - **Leads to**: [CO6](../cutout/co06-ConstraintsLive.md) and
   [CO7](../cutout/co07-PlayingAsAGamePlays.md) of the cut-out authoring roadmap.
 
 ## What exists
 
+- **The editor has skeletons to pose.** A [joint](../../editor/Scene.md#joints) is an item, keyed
+  from its rest. A chain is drawn, mirrored and turned along its bones, and returns to its rest or
+  its bind pose. A [skin](../../editor/Scene.md#skins) bends a mesh by the joints.
+- **The editor makes the engine's skeleton and pose from its joints**, for the preview of a skin as
+  a game shows it. [editor/Scene.md](../../editor/Scene.md#skins-as-a-game-shows-them) describes the
+  translation, which a solver of `api/animation` can use too.
+- **The example cat is posed by keys alone.** `cat.ts` works out in the script how each leg bends to
+  keep its foot in place, and keys the turns. It has no walk.
 - **The editor keys scalar curves.** `Curve` in
   [api/animation/Curve.h](../../../api/animation/Curve.h) holds keys with step, linear or Bezier
   interpolation and slopes. The scene names each curve by an item and a property path. A rotation
@@ -26,7 +34,8 @@ the editor animated.
   kind. Their weights can be keyed, and glTF holds them in the engine's `V3D_rig` extension, as
   [Models.md](../../api/Models.md#constraints-in-gltf) states.
 - **glTF's cubic splines import as Bezier keys.**
-- **There is no IK, no constraint and no clip** in the editor.
+- **There is no IK, no constraint and no clip** in the editor. An export writes the whole timeline
+  as one animation, which diorama plays for the cat.
 
 [ADR-0105](../../adr/editor/0105-editor-animation-is-scalar-curves-on-item-properties.md) makes
 animation scalar curves on item properties.
@@ -54,9 +63,9 @@ animation scalar curves on item properties.
 
 ## Decisions
 
-None beyond [M6](../completed/m06-EvaluationAndDeformers.md)'s and [M7](m07-JointsAndSkins.md)'s. A
-choice that turns out to be hard to reverse, such as how a clip stores its keys, gets an ADR in the
-milestone's plan.
+None beyond [M6](../completed/m06-EvaluationAndDeformers.md)'s and
+[M7](../completed/m07-JointsAndSkins.md)'s. A choice that turns out to be hard to reverse, such as
+how a clip stores its keys, gets an ADR in the milestone's plan.
 
 ## Done when
 

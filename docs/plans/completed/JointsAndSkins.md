@@ -1,28 +1,28 @@
 # Joints and Skins — Characters Rigged in the Editor
 
 Drafted 2026-12-24 against `fa72ce137`. This plan takes up [milestone
-7](../roadmap/production/m07-JointsAndSkins.md) of [the production suite
-roadmap](../roadmap/ProductionSuite.md). When it closes, the editor has joints as items and meshes
+7](../../roadmap/completed/m07-JointsAndSkins.md) of [the production suite
+roadmap](../../roadmap/ProductionSuite.md). When it closes, the editor has joints as items and meshes
 bound to them, with weights set by command, by a brush and automatically. Skins are read from glTF
 and USD and written to both. A skinned mesh renders deformed in moya, from the editor and from a
 USD stage. A demo poses the character as the editor does.
 
-[CO1](../roadmap/completed/co01-RigsInTheScene.md), the first milestone of [Cut-Out
-Authoring](../roadmap/CutOutAuthoring.md), needs joints as items, and its later milestones need
+[CO1](../../roadmap/completed/co01-RigsInTheScene.md), the first milestone of [Cut-Out
+Authoring](../../roadmap/CutOutAuthoring.md), needs joints as items, and its later milestones need
 weights as named groups. Those come first here. [What blocks what](#what-blocks-what) says which
 milestone can start after which step.
 
 The plan starts from four accepted records:
 
-* [ADR-0331](../adr/editor/0331-editor-a-graph-between-items-a-deformer-stack-on-each.md): the
+* [ADR-0331](../../adr/editor/0331-editor-a-graph-between-items-a-deformer-stack-on-each.md): the
   scene evaluates a graph of results, and each mesh item holds an ordered stack of deformers. A
   deformer moves points and never changes their numbering.
-* [ADR-0332](../adr/editor/0332-editor-rigs-are-scene-items-translated-for-the-engine.md): a joint
+* [ADR-0332](../../adr/editor/0332-editor-rigs-are-scene-items-translated-for-the-engine.md): a joint
   is an item. Weights are named groups on the geometry, with any number to a point, and each mesh
   item maps its groups to joints. The editor translates these into the engine's skeleton.
-* [ADR-0333](../adr/editor/0333-editor-exports-bake-only-the-deformation-a-format-lacks.md): an
+* [ADR-0333](../../adr/editor/0333-editor-exports-bake-only-the-deformation-a-format-lacks.md): an
   export keeps each deformation the format can hold, and bakes the rest.
-* [ADR-0105](../adr/editor/0105-editor-animation-is-scalar-curves-on-item-properties.md):
+* [ADR-0105](../../adr/editor/0105-editor-animation-is-scalar-curves-on-item-properties.md):
   animation is scalar curves on item properties, so a joint is keyed as any item is.
 
 ---
@@ -41,7 +41,7 @@ The plan starts from four accepted records:
 ## What the survey found
 
 The tree was read at `fa72ce137`, with step 6c of
-[EvaluationAndDeformers](completed/EvaluationAndDeformers.md) in progress and not committed.
+[EvaluationAndDeformers](EvaluationAndDeformers.md) in progress and not committed.
 
 **The graph is ready for a joint.** `PoseNode` and `PlacedNode` give an item's pose and world
 matrix from its curves and its parent. A joint needs no more to be placed. A `Placed` is a node of
@@ -146,7 +146,7 @@ tools make the choice, and the owner chooses before the record is drafted.
 | [17a](#step-17--a-demo-poses-the-cat) | The cat, made by a script | `data/scripts/examples` | — | done |
 | [17b](#step-17--a-demo-poses-the-cat) | A demo poses the cat | `demos/diorama`, `api/render/realtime` | — | done |
 | [18](#step-18--the-milestones-checks) | The milestone's checks | `tests` | — | done |
-| [19](#step-19--the-documents) | The documents | `docs` | — | open |
+| [19](#step-19--the-documents) | The documents | `docs` | — | done |
 
 Paths without a root are under `vertical3d/`.
 
@@ -172,7 +172,7 @@ Paths without a root are under `vertical3d/`.
   meshes by its commands or save what it saves. Step 14 needs only 6a.
 * **Step 10 needs no record of this plan and no step.** A joint there is a node, and an influence
   is a number beside it. Step 11 follows it, since it fills the same records.
-* **Three steps need a step of [EvaluationAndDeformers](completed/EvaluationAndDeformers.md).** Step
+* **Three steps need a step of [EvaluationAndDeformers](EvaluationAndDeformers.md).** Step
   13 needs its 6c, and step 16 its 12. Step 18 needs its 7 and 8 for the check of cached playback.
 * **Steps 12 and 13 need steps 6, 10 and 11.** They change different files of
   `src/scene/exchange`, but step 13's round trips read through step 12, so 12 goes first.
@@ -185,7 +185,7 @@ Paths without a root are under `vertical3d/`.
 | CO2, images in, and CO3, meshes from images | CO1 |
 | CO4, weights | [Step 7](#step-7--automatic-weights) and [step 8](#step-8--the-weight-brush), with CO3 |
 | CO5, keys a rig needs | CO1 |
-| CO6, constraints, live | [M8](../roadmap/production/m08-ConstraintsIkAndClips.md), which needs [step 14](#step-14--the-skin-as-a-game-plays-it) |
+| CO6, constraints, live | [M8](../../roadmap/production/m08-ConstraintsIkAndClips.md), which needs [step 14](#step-14--the-skin-as-a-game-plays-it) |
 
 CO1 to CO5 wait for nothing after step 8, so steps 1 to 8 go before the rest where
 the two compete for a turn. CO1 has a plan of its own, and that plan adds what a 2D
@@ -196,7 +196,7 @@ joint needs beyond step 3.
 * **The build and the gates.** Everything compiles at `/W4 /WX`, and cpplint, `/analyze`,
   clang-tidy and every review gate stay clean. Each step builds the objects of the files it
   changes in the `verify` tree, and the whole tree is analysed before the branch is pushed, as
-  [Linting.md](../contributing/Linting.md#analysing-a-change) has it.
+  [Linting.md](../../contributing/Linting.md#analysing-a-change) has it.
 * **The suites.** `v3dtest_vertical3d` and `v3dtest_vertical3d_device` pass for a step in the
   editor. A step in `api/brep`, `api/interchange`, `moya/hydra` or diorama runs that directory's
   suites. Each step with code adds cases, and `failsfirst.ts` is run on the branch before it is
@@ -253,10 +253,10 @@ also writes its own section of `docs/editor/`, and names the section in its stat
 
 ### The rest
 
-* **[MacosHomebrew](MacosHomebrew.md)** changes the editor's render process and controller in its
+* **[MacosHomebrew](../MacosHomebrew.md)** changes the editor's render process and controller in its
   steps 8 and 11, and `api` in step 6. Steps 3, 6 and 8 here do not run beside those.
-* **[MoyaOptix](MoyaOptix.md), [MoyaGpuReleases](MoyaGpuReleases.md) and
-  [CiPackagesAndTiers](CiPackagesAndTiers.md)** share no source with this plan. Step 15 changes
+* **[MoyaOptix](../MoyaOptix.md), [MoyaGpuReleases](../MoyaGpuReleases.md) and
+  [CiPackagesAndTiers](../CiPackagesAndTiers.md)** share no source with this plan. Step 15 changes
   `moya/hydra` alone.
 * **Numbers.** This plan takes ADR-0334 to ADR-0337. A schema version, or a kind's type version,
   is the next free one when the step that needs it starts. The step names it in its state note.
@@ -297,7 +297,7 @@ The record also settles:
 * **What a skeleton is**: every joint beneath one root, or a set a skin names.
 
 **State, 2026-12-24: the owner chose option A, and
-[ADR-0334](../adr/editor/0334-editor-a-joint-is-keyed-from-its-rest-each-skin-keeps-its-bind.md)
+[ADR-0334](../../adr/editor/0334-editor-a-joint-is-keyed-from-its-rest-each-skin-keeps-its-bind.md)
 records it.** The scene section of
 `docs/editor/Scene.md` states its rule once step 3a is built. The options:
 
@@ -353,7 +353,7 @@ What follows for later steps:
 * **Cut-out rigs**: `rig::attachment::Vertices` holds points at the setup pose alone. A mesh bound
   at another pose was off by 0.04 to 0.08 of a bone's length, so Cut-Out Authoring has to give
   those points a bind.
-  [Step 6 of CutOutRigs](completed/CutOutRigs.md#step-6--points-with-a-bind) does so.
+  [Step 6 of CutOutRigs](CutOutRigs.md#step-6--points-with-a-bind) does so.
 * **Placing a joint by value**: ADR-0219's command takes values in the parent's space or the
   scene's, and a joint's own numbers are in neither. Step 3a has to say what the command sets on a
   joint.
@@ -362,7 +362,7 @@ What follows for later steps:
 
 ADR-0332 has named groups with any number to a point. This record says how a `BRep` holds them,
 and says whether it amends
-[ADR-0294](../adr/editor/0294-editor-a-mesh-holds-named-attributes-on-its-parts.md). The options:
+[ADR-0294](../../adr/editor/0294-editor-a-mesh-holds-named-attributes-on-its-parts.md). The options:
 
 * **A list for each point of the groups it is in and their weights**, beside a list of the groups'
   names, as Blender holds vertex groups and the mesh holds its material slots.
@@ -383,7 +383,7 @@ The record also settles whether the weights held for a point always sum to one, 
 when they are read, and what a point in no group does.
 
 **State, 2026-12-24: the owner chose option A, and
-[ADR-0335](../adr/editor/0335-editor-weights-are-an-attribute-listing-each-points-groups.md)
+[ADR-0335](../../adr/editor/0335-editor-weights-are-an-attribute-listing-each-points-groups.md)
 records it.** The Meshes section of
 `docs/editor/Scene.md` states its rule once step 4 is built. The options:
 
@@ -599,7 +599,7 @@ The criteria are what a game shows, what each format holds, how a joint's scale 
 what the export has to bake, and the shapes the cat's shoulders and tail need.
 
 **State, 2026-12-26: the owner has chosen, and
-[ADR-0336](../adr/editor/0336-editor-a-skin-blends-linearly-or-by-dual-quaternions.md) records it.**
+[ADR-0336](../../adr/editor/0336-editor-a-skin-blends-linearly-or-by-dual-quaternions.md) records it.**
 A skin blends linearly by default, and each skin can choose dual quaternions. glTF gets a dual
 quaternion skin as a linear one, with a note of the greatest distance between the two shapes, which
 amends ADR-0333.
@@ -758,7 +758,7 @@ The criteria:
 * the same weights on every run and platform
 
 **State, 2026-12-26: the owner has chosen, and
-[ADR-0337](../adr/editor/0337-editor-automatic-weights-measure-distance-inside-the-mesh.md) records
+[ADR-0337](../../adr/editor/0337-editor-automatic-weights-measure-distance-inside-the-mesh.md) records
 it.** Weights follow the distance through the mesh's inside
 on a grid, measured along straight lines. Heat over the surface, bounded biharmonic weights and heat
 through the grid are rejected. The grid's resolution and the falloff are settings, a small least
@@ -1146,7 +1146,7 @@ Skins in an export in `docs/editor/Files.md`, and under the two writers in
 * **A blend shape that runs after the skin.** Neither format plays that order. The owner chose on
   2026-12-27 to keep both. The blend shape is written beneath the skin, turned back through it at
   the frame of its greatest weight. A note gives the greatest distance from the editor's shape.
-  [ADR-0352](../adr/editor/0352-editor-a-shape-after-the-skin-is-exported-beneath-it.md)
+  [ADR-0352](../../adr/editor/0352-editor-a-shape-after-the-skin-is-exported-beneath-it.md)
   records it and amends ADR-0333. The older rule is in the code until step 9 of
   EvaluationAndDeformers makes blend shapes: the skin is baked and glTF keeps the blend shape, while
   USD bakes both.
@@ -1195,11 +1195,11 @@ preview, the constraints and the export's checks share.
 
 Cases hold the translation to a skeleton worked out by hand, joint by joint and point by point.
 [Step 18](#step-18--the-milestones-checks) holds it to the one the asset loader reads from an
-export. [M8](../roadmap/production/m08-ConstraintsIkAndClips.md)'s constraints solve on what this
+export. [M8](../../roadmap/production/m08-ConstraintsIkAndClips.md)'s constraints solve on what this
 step makes.
 
 **State, 2026-12-27: done.** `v3dtest_vertical3d` and `v3dtest_vertical3d_device` pass. The rules
-are in [Scene.md](../editor/Scene.md#skins-as-a-game-shows-them).
+are in [Scene.md](../../editor/Scene.md#skins-as-a-game-shows-them).
 
 * **The translation** is `src/scene/game/Translation`, made from a `game::Source`. It covers each
   whole skeleton, not only the bound joints. It rests at `Joint::rest()`, and what moves the items
@@ -1326,8 +1326,8 @@ the editor's script as the model's source.
 
 The demo's suite checks that the cat loads with a skeleton, a clip and influences.
 
-**State of 17b, 2026-12-29: done.** The rules are in [Demos.md](../Demos.md#diorama) and
-[Lighting.md](../api/rendering/Lighting.md#the-outline).
+**State of 17b, 2026-12-29: done.** The rules are in [Demos.md](../../Demos.md#diorama) and
+[Lighting.md](../../api/rendering/Lighting.md#the-outline).
 
 - **The cat** stands in front of the well at 2.5 times its size, since at its own it is lost beside
   the houses. `demos/diorama/data/models/cat.glb` is what `cat.ts` exports, and `cat_files_test`
@@ -1385,8 +1385,8 @@ What was found:
   off, where 5 are allowed, and on frame 25 it is 2.2. The case takes the normals out of the
   stage, so that moya.exe finds them as the editor does. The furthest pixel is then 3.0 off on
   frame 25, and 2.3 on frame 73.
-* **Blender's USD exporter writes `Thigh.L` as `Thigh_L`.** Such a name has no side for a mirrored
-  stroke. The glTF one keeps the dot.
+* **Blender's USD exporter writes `Thigh.L` as `Thigh_L`**, since USD allows no dot in a name. The
+  editor's does the same. A mirrored stroke still finds the side. The glTF one keeps the dot.
 * **A shaded view is slow to draw a large mesh that changes shape**, as the table below shows.
 
 Notes on what was added:
@@ -1425,12 +1425,65 @@ each shape has a copy of the weights. A range played again is then evaluated aga
 
 Each step states its own rules in the reference documents. This one reads them together.
 
-* **[Scene.md](../editor/Scene.md)** states what a joint, a group and a skin are,
-  **[Files.md](../editor/Files.md)** what is read, written and saved, and
-  **[Interchange.md](../api/Interchange.md)** and **[Hydra.md](../offline/Hydra.md)** what each
+* **[Scene.md](../../editor/Scene.md)** states what a joint, a group and a skin are,
+  **[Files.md](../../editor/Files.md)** what is read, written and saved, and
+  **[Interchange.md](../../api/Interchange.md)** and **[Hydra.md](../../offline/Hydra.md)** what each
   format carries.
-* **[Demos.md](../Demos.md)** describes the cat in diorama.
+* **[Demos.md](../../Demos.md)** describes the cat in diorama.
 * **The user manual** gains pages on joints, binding and painting, and its menus and bindings are
   current.
 * **The changelog** has an entry for each change a user sees.
 * **The roadmap** marks M7 done, and M8 and Cut-Out Authoring describe the tree as it then is.
+
+**State, 2026-12-29: step 19 is done.** Every step of the plan is closed.
+
+* **The manual** has the page [Characters.md](../../manual/editor/Characters.md): joints, binding,
+  painting, posing, a check for a game, and export. The part on painting came from `Modelling.md`,
+  and the paragraphs on joints and binding from `Menus.md`. `Commands.md` gained the commands that
+  change weights by number. The menu page was compared with `data/vgui.json`.
+* **The page's steps were run as commands**, in the headless editor: the arm modelled, its joints
+  made, the mesh bound, painted, mirrored, limited, weighed again, keyed, duplicated and exported.
+  Nobody has tried its clicks: drawing the joints, the brush, the list of groups, and the
+  manipulators.
+* **What was wrong in the documents.**
+  * `Scene.md` said that an export does not write weights. It writes those of the groups a skin
+    follows.
+  * `Concepts.md` gave a group as the only way to put an item beneath another.
+  * Step 18's note said that `Thigh_L` has no side. It has one, and a mirrored stroke on Blender's
+    character paints `Thigh_R`.
+* **What was missing** and is now stated: that an exported skin's normals are turned with its
+  joints, in `Files.md`, `Hydra.md` and the manual, and that a mesh beneath a `SkelRoot` is bent, in
+  moya's manual.
+* **The picture** `images/cat.png` is frame 73 of `cat.ts`, exported to RIB and rendered by
+  `moya.exe` with `Format 800 600 1` and `PixelSamples 16 16`. The script was run with lines added
+  that make a floor, a wall and a distant light `Fill` of intensity 1 turned 20, 110, 0. The `Sun`
+  has an intensity of 3 and is turned 42, 205, 0. The `Shot` stands at 0.72, 0.36, 0.86, is turned
+  9.5, 221, 0 and has a field of view of 26.
+* **The roadmap.** M7's document says what exists, and M8 and CO4 say what they start from.
+* **Left**: nothing. When this plan moves to `completed/`, M7's document moves to
+  `docs/roadmap/completed/`, and the links to both follow.
+
+## Outcome
+
+Closed on 2026-12-29, with every step done. The editor has joints as items, and tools to draw,
+change and mirror them. A mesh holds named weight groups, and a skin in its stack of deformers bends
+it by joints, linearly or by dual quaternions. Weights are made automatically, painted with a brush
+or set as numbers, and the panels show them all. A view can show a skin as a game does. Skins are
+read from glTF and UsdSkel and written to both, and moya renders UsdSkel through Hydra. A cat that a
+script makes in the editor plays in the diorama.
+
+* **How the milestone was held.** The game's cat is within 1.5e-7 of a unit of the editor's at every
+  point, on all 97 frames. Its UsdSkel renders as the editor's skin does within the renders' noise,
+  once the normals are taken out of the stage. A character of Blender's is read in, painted and sent
+  back in both formats.
+* **What turned out differently.** Steps 3, 6, 7, 8 and 17 were each done in two parts, and ADR-0352
+  was added. A script file may now run for 10 minutes, since the cat's took more than the second it
+  had.
+* **What it costs.** With 50,000 points and 100 joints, a frame takes about 45 ms to evaluate, and
+  about 250 ms with the shaded view drawn.
+* **What was left open.** These are in [TODO.md](../../TODO.md): a shaded view is slow to draw a
+  large mesh that changes shape, a kept shape copies the skin's weights, moya shades an exported
+  skin a little differently, an undo of a group's new name leaves its lock behind, and the brush's
+  radius reads 1 until it meets a mesh.
+* **What the roadmap holds.** Painting the weights of a cut-out figure's mesh is
+  [CO4](../../roadmap/cutout/co04-Weights.md)'s.

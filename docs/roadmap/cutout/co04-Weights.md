@@ -2,10 +2,11 @@
 
 Milestone 4 of the [cut-out authoring roadmap](../CutOutAuthoring.md). A figure's mesh follows its
 joints by weights that are made automatically and then painted, with the tools of
-[M7](../production/m07-JointsAndSkins.md).
+[M7](../completed/m07-JointsAndSkins.md).
 
 - **Gated by**: nothing.
-- **Needs**: [CO3](co03-MeshesFromImages.md), and M7's automatic weights and weight brush.
+- **Needs**: [CO3](co03-MeshesFromImages.md), and M7's automatic weights and weight brush, which
+  are done.
 - **Leads to**: nothing.
 
 ## What exists
@@ -19,6 +20,8 @@ joints by weights that are made automatically and then painted, with the tools o
   groups and a limit on influences, as
   [PickingAndManipulators.md](../../editor/PickingAndManipulators.md#the-weight-brush) describes.
   It takes its mesh from the selected mesh items, so it cannot paint a figure's mesh.
+- **The properties editor lists a mesh item's weight groups**, sets the selected points' weights as
+  numbers and has the brush's settings. It shows none of these for a figure's mesh.
 - **`api/brep/weight` prunes, limits, normalizes, smooths and mirrors weights**, and copies them
   from one surface to another. [editor/Scene.md](../../editor/Scene.md#weights) lists the
   functions.
@@ -29,12 +32,13 @@ joints by weights that are made automatically and then painted, with the tools o
   mesh's shape and not straight distance.
 - **The brush on a figure's mesh**, with its weights shown as colours over the image.
 - **Smoothing, pruning and the limit** by command on a figure's mesh.
+- **The properties editor's weight groups and point weights** for a figure's mesh.
 - **Two meshes welded**: where they meet, the points along their edge get the same weights, so no
   gap opens between them.
 
 ## Decisions
 
-None beyond [M7](../production/m07-JointsAndSkins.md)'s.
+None beyond [M7](../completed/m07-JointsAndSkins.md)'s.
 
 ## Done when
 

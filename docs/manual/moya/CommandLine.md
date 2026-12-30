@@ -174,6 +174,9 @@ its settings prim, its geometry, its materials and its lights.
   invisible, or of a purpose the settings prim's `includedPurposes` leaves out, is not rendered.
   With no settings prim, `default` and `render` meshes are. The same holds for every other
   geometry prim.
+- **A mesh beneath a `SkelRoot` is bent by its skeleton and its blend shapes**, as UsdSkel says,
+  with any number of joints to a point. Curves and points are bent too. The skeleton itself is not
+  drawn. The normals a mesh holds turn with its joints.
 - **Basis curves are tubes, or ribbons when they have normals**, as USD images them, with
   `widths` as their diameters. Pinned curves pass through their end points. Points are spheres
   of their `widths`.

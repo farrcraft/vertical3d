@@ -129,7 +129,7 @@ Weights are drawn in blue where a point is not in the chosen weight group, throu
 to red where it is wholly in it. Choose the group under **Weight Groups**, in the properties
 editor's **Mesh** tab, or with the [`view.weights()`](Commands.md#bind-a-mesh-to-a-skeleton)
 command. A mesh with one group needs no choice. Every view that shows meshes shows weights while the
-[weight brush](Modelling.md#paint-weights) is on. A white box marks a point in no group, and a
+[weight brush](Characters.md#paint-weights) is on. A white box marks a point in no group, and a
 magenta one a point in more than four. A rendered view does not show weights.
 
 A game moves each point of a mesh by four joints at most, and blends them linearly. **Skins as in a

@@ -79,8 +79,9 @@ joint is selected instead of the figure. One undo removes what was made.
 | Figure Images | | Asks for image files, and shows each on the selected joint of a figure |
 | Group | | Puts the selected items under a new group |
 
-[Modelling.md](Modelling.md#add-a-primitive), [Scene.md](Scene.md) and
-[CutOutFigures.md](CutOutFigures.md) describe them.
+[Modelling.md](Modelling.md#add-a-primitive), [Scene.md](Scene.md),
+[Characters.md](Characters.md#draw-the-joints) and [CutOutFigures.md](CutOutFigures.md) describe
+them.
 
 ### Select
 
@@ -125,7 +126,7 @@ to the Vertex mask, and selects the points of the selected mesh that are in no w
 | Weights > Normalize | | Scales the weights of each point to sum to one |
 | Weights > Smooth | | Moves the weights of each point toward those of its neighbours |
 | Weights > Automatic | | Weighs each point again by the joints near it, for a mesh that is bound to joints |
-| Paint Weights > Brush | B | Turns on the brush that [paints weights](Modelling.md#paint-weights) |
+| Paint Weights > Brush | B | Turns on the brush that [paints weights](Characters.md#paint-weights) |
 | Paint Weights > Add, Remove, Replace, Smooth | | Turns on the brush, and chooses what it does |
 | Paint Weights > Larger, Smaller | ], [ | Makes the brush larger or smaller |
 | Paint Weights > Stronger, Weaker | Shift+], Shift+[ | Makes the brush stronger or weaker |
@@ -164,19 +165,10 @@ to the Vertex mask, and selects the points of the selected mesh that are in no w
 | Figure Mesh > Bind to Joints | | Binds that mesh to the joints of its figure where they stand now. It works on a clip, a bounding box and a path too |
 | Figure Mesh > Unbind | | Lets the mesh follow the joint of its slot alone again |
 
-To draw a chain of joints, choose Create > Draw Joints and click in a view. Each click adds a
-joint beneath the last one, in the middle of the mesh under the cursor, or on the grid's plane
-where there is no mesh. Click a joint to go on from it. Press Escape to end the chain, and again
-to turn the tool off.
-
-The Joints items keep a bound mesh as it shows, whatever they do to its joints. At another frame
-the mesh can show elsewhere than before, when a joint that was changed has keys.
-
-To bind a mesh, select it and the top joint of its skeleton together. Each point follows the joints
-near it, by the distance through the inside of the mesh. A joint has to be in the mesh to move it.
-The notice names the joints that are not, and says how many points no joint reaches. With no joint
-selected, Bind to Joints binds the mesh again to the joints it has, in the pose they are in, and
-its weights stay.
+[Characters.md](Characters.md) describes the Weights, Paint Weights, Joints and Skin items. The
+Joints items keep a bound mesh as it shows, but for Go to Rest Pose and Go to Bind Pose, which pose
+it. With no joint selected, Bind to Joints binds the mesh again to the joints it has, in the pose
+they are in.
 
 The Figure Slot and Figure Mesh items act on the chosen slot, or on the only one on the selected
 joint. Click a part in a view, or a slot in the outliner, to choose it. With several slots chosen,
