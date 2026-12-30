@@ -32,8 +32,8 @@
  *
  * Api libraries are not checked here. The configure checks them against the manifest in
  * cmake/v3dApiLibraries.cmake: what each one links, and whether a link is PUBLIC or PRIVATE.
- * examples/ is not checked either. It is a project outside the tree's build, and CI builds it
- * separately.
+ * examples/ and scripts/portable/threads/ are not checked either. Each is a project outside the
+ * tree's build, and CI builds it separately.
  *
  * Includes are found by reading the text, after comments and #if 0 blocks are removed. A
  * conditional include is counted whether or not its condition holds.
@@ -72,11 +72,13 @@ export function violations(root: string, cmakeFiles: readonly string[], apiFiles
     return found;
 }
 
+/** The directories that hold a project of their own, outside the tree's build. */
+const OUTSIDE = ['examples/', 'scripts/portable/threads/'];
+
 function main(): number {
     // the check takes no arguments, so an option meant for it is refused rather than ignored
     options('usage: node scripts/linkrule.ts', {});
-    // examples/ is a project outside the tree's build
-    const cmake = tracked('*CMakeLists.txt', '*.cmake').filter((f) => !f.startsWith('examples/'));
+    const cmake = tracked('*CMakeLists.txt', '*.cmake').filter((f) => !OUTSIDE.some((directory) => f.startsWith(directory)));
     return report(violations(ROOT, cmake, tracked('api')), 'breaks the linking rules in docs/contributing/Build.md.');
 }
 

@@ -9,10 +9,10 @@
 #include <api/animation/constraint/Space.h>
 #include <api/animation/constraint/Values.h>
 #include <api/animation/internal/Numbers.h>
+#include <api/animation/rig/Compose.h>
 #include <api/animation/rig/Pose.h>
 #include <api/animation/rig/Solved.h>
 #include <api/animation/rig/constraint/Solver.h>
-#include <api/animation/rig/internal/Compose.h>
 #include <api/animation/rig/internal/Mix.h>
 #include <api/animation/rig/internal/Placed.h>
 
@@ -80,7 +80,7 @@ Pose::Joint Transform::placeOf(const Solved& pose, std::uint16_t joint, animatio
 Pose::Joint Transform::followed(const animation::constraint::Values& values, const Solved& pose) const {
     const std::vector<float>& numbers = values.numbers;
     Pose::Joint place = internal::placeOf(pose, settings_.target, settings_.from);
-    const glm::mat3 target = internal::compose(place, nullptr);
+    const glm::mat3 target = compose(place, nullptr);
     // a mirrored target turns and shears the other way
     const float side = place.scale.x * place.scale.y < 0.0F ? -1.0F : 1.0F;
     place.translation = glm::vec2(target * glm::vec3(twoAt(numbers, OFFSET_TRANSLATION, 0.0F), 1.0F));

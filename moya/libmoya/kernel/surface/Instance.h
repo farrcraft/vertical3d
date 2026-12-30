@@ -51,6 +51,10 @@ struct Instance {
      * places, and those of every instance below it.
      **/
     std::uint32_t caster { 0 };
+
+    /** The figure it is a part of, or zero for none, and its number in the figure's order. **/
+    std::int32_t figure { 0 };
+    std::int32_t order { 0 };
 };
 
 };  // namespace v3d::moya::kernel::surface

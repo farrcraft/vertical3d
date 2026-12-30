@@ -9,12 +9,23 @@
 #include <api/brep/BRep.h>
 #include <api/material/Id.h>
 #include <api/material/Material.h>
+#include <api/type/Failure.h>
+#include <api/type/Transform.h>
+#include <vertical3d/src/scene/deform/Kinds.h>
+#include <vertical3d/src/scene/deform/Stack.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
+#include <vertical3d/src/scene/evaluation/Evaluator.h>
+#include <vertical3d/src/scene/image/File.h>
 #include <vertical3d/src/scene/item/Components.h>
+#include <vertical3d/src/scene/item/flat/Figure.h>
+#include <vertical3d/src/scene/item/flat/Pose.h>
+#include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <map>
 #include <optional>
 #include <set>
@@ -23,7 +34,6 @@
 #include <unordered_set>
 #include <vector>
 
-#include "Evaluation.h"
 #include "RenderSettings.h"
 #include "Timeline.h"
 #include "Units.h"
@@ -57,6 +67,12 @@ using Curves = std::map<std::string, v3d::animation::Curve>;
 using Materials = std::vector<boost::shared_ptr<const v3d::material::Material>>;
 
 /**
+ * The image files a scene's figures show, in the order of their names. One the scene holds never
+ * changes. An edit puts another in its place, as an edit of a material does.
+ **/
+using Images = std::vector<boost::shared_ptr<const image::File>>;
+
+/**
  * What the editor is editing: the items of one document, of every kind, in one list.
  *
  * Its cameras are part of the document. They are not the views' cameras: the views own
@@ -85,10 +101,22 @@ using Materials = std::vector<boost::shared_ptr<const v3d::material::Material>>;
  * uses. A mesh item names the material of each of its geometry's slots by its id, and a material
  * taken out of the scene is taken off every slot that had it.
  *
+ * **Figures and images.** The 2D joints of a figure item are those in an unbroken chain up to it.
+ * Its slots stand on them, and its attachments show parts of the image files the scene holds. A
+ * slot's joint stays in the figure: a joint that is removed takes its slots with it, and a parent
+ * that would take a joint from its slots is refused. An image file is kept when nothing shows it,
+ * and stays while something does.
+ *
  * **Animation.** The scene holds the curves that drive its items' properties, each by its
  * item's document id and the property's path, and the document's timeline. An item holds only
  * the values the user gave it. An evaluation gives each keyed property its curve's value, and
  * evaluating changes nothing in the scene.
+ *
+ * **Deformers.** Each mesh item holds a stack of them, and an evaluation gives the geometry each
+ * mesh item shows once its deformers have run. The scene holds the kinds there are, and a curve
+ * that drives a deformer's number goes when the deformer does. A deformer refers to another item by
+ * its document id. While the scene does not have that item the deformer goes on without it, and
+ * finds it again when an undo puts it back.
  *
  * **Pending edits.** A keyed property is pending when its value in its item has changed since
  * the frame was last set, or since the item was added. An evaluation of the current frame shows
@@ -99,9 +127,13 @@ using Materials = std::vector<boost::shared_ptr<const v3d::material::Material>>;
  * **Revisions.** revision() changes whenever anything the scene shows does, so a reader that
  * keeps what it made from the scene compares revisions to know whether to make it again. The
  * scene keeps its latest evaluation of a frame with the revision it was made at, and an
- * evaluation of the same frame at the same revision is that one again.
+ * evaluation of the same frame at the same revision is that one again. Any other evaluation
+ * computes only what is not kept: the items a change reaches, and at a frame not evaluated since
+ * the keyed items, each with what is beneath it. The results of many frames are kept, up to a
+ * bound in bytes, and a change drops only those it reaches.
  *
- * The scene is read and changed on one thread. An evaluation is kept by a const method.
+ * The scene is read and changed on one thread. An evaluation is kept by a const method. The
+ * evaluator has threads of its own. They never read the scene, and they end with it.
  **/
 class Scene final {
  public:
@@ -109,11 +141,11 @@ class Scene final {
      * A point in the scene's history. Two scenes never share one, and one scene shows the same
      * thing at two equal revisions.
      *
-     * The scene counts its own changes: an item added or removed, a link, a curve, a material,
-     * the frame, the timeline, the render settings, the unit and the next document id. Its items
-     * count theirs, a change to their values or their geometry, which only go up. Between two
-     * of the scene's own changes it holds the same items, so the sum of their counts goes up with
-     * every change to one.
+     * The scene counts its own changes: an item added or removed, a link, a curve, a material, an
+     * image file, the frame, the timeline, the render settings, the unit and the next document id.
+     * Its items count theirs, a change to their values or their geometry, which only go up.
+     * Between two of the scene's own changes it holds the same items, so the sum of their counts
+     * goes up with every change to one.
      **/
     struct Revision final {
         std::uint64_t scene = 0;
@@ -130,6 +162,19 @@ class Scene final {
         std::string slot;
     };
 
+    /**
+     * An attachment that shows a part of an image file, and its figure.
+     **/
+    struct Showed final {
+        boost::shared_ptr<item::flat::Figure> figure;
+        std::int64_t attachment = 0;
+    };
+
+    /**
+     * An image file as the scene holds it, or why the scene did not take it.
+     **/
+    using Imaged = std::expected<boost::shared_ptr<const image::File>, v3d::type::Failure>;
+
     Scene();
 
     /**
@@ -139,7 +184,8 @@ class Scene final {
 
     /**
      * Append an item, give it the next document id if it has none, and give it a name no other
-     * item has, as available() makes one from its own.
+     * item has, as available() makes one from its own. A new figure's default skin is given an id
+     * too.
      *
      * @return the id of the item, or 0 for an empty pointer. A selection names an item by
      *         this id.
@@ -147,8 +193,15 @@ class Scene final {
     unsigned int add(const boost::shared_ptr<item::Item>& item);
 
     /**
+     * Add an item at a place in the scene's order, 0 for the first, as an undo puts back one that
+     * was removed. A place past the end is the end.
+     **/
+    unsigned int add(const boost::shared_ptr<item::Item>& item, std::size_t place);
+
+    /**
      * Take an item out of the scene, and everything beneath it. The links among them and their
-     * curves go too, so adding the items back does not bring back the hierarchy or the keys.
+     * curves go too, so adding the items back does not bring back the hierarchy or the keys. A
+     * figure that stays loses the slots on each joint that goes, with their attachments.
      *
      * @return whether an item of that id was there to remove
      **/
@@ -160,7 +213,8 @@ class Scene final {
      *
      * @param parent the new parent, or 0 to leave the child with none
      * @return false, changing nothing, when either item is not in the scene, or when the
-     *         parent is the child or beneath it
+     *         parent is the child or beneath it, or when cutOff() finds slots or skins that
+     *         would lose a joint
      **/
     bool parent(unsigned int child, unsigned int parent);
 
@@ -195,8 +249,8 @@ class Scene final {
     /**
      * Set the curve that drives one of an item's properties. An empty curve removes it.
      *
-     * @return false, changing nothing, when the item is not in the scene or its kind does not
-     *         declare the property
+     * @return false, changing nothing, when the item is not in the scene or does not declare the
+     *         property
      **/
     bool curve(unsigned int id, const std::string& path, const v3d::animation::Curve& curve);
 
@@ -208,6 +262,114 @@ class Scene final {
      * @return false, changing nothing, when the item is not in the scene
      **/
     bool order(unsigned int id, item::Item::Order order, const glm::quat& rotation);
+
+    /**
+     * A joint's rest and the placement it holds, which is measured from that rest. A 2D joint has
+     * both in flat, and leaves the other two as they are here.
+     *
+     * settled is the values of its properties that no edit is pending against. With none, no edit
+     * is pending on the joint.
+     **/
+    struct Resting final {
+        v3d::type::Transform rest;
+        v3d::type::Transform placement;
+        std::optional<item::flat::Pose> flat{};     /**< nothing for a joint that is not a 2D one **/
+        std::optional<std::map<std::string, float>> settled{};
+    };
+
+    /**
+     * @return a joint's rest, its placement and its settled values, which rest() puts back, or
+     *         nothing when the scene holds no joint of either kind of that id
+     **/
+    std::optional<Resting> resting(unsigned int id) const;
+
+    /**
+     * Give a joint a rest and a placement, and a 2D joint what it inherits. Its curves are left
+     * alone, so they are measured from the new rest.
+     *
+     * @return false, changing nothing, when the scene holds no joint of either kind of that id,
+     *         or valid() of its kind refuses the rest
+     **/
+    bool rest(unsigned int id, const Resting& resting);
+
+    /**
+     * Give a mesh item its deformers. A curve that drives a number of a deformer it no longer has
+     * goes. A number it did not have when the frame was last set has no edit pending on it.
+     *
+     * @return false, changing nothing, when bendable() refuses them
+     **/
+    bool deformers(unsigned int id, const deform::Stack& deformers);
+
+    /**
+     * Whether a mesh item can be given some deformers.
+     *
+     * @return nothing, or a failure when the scene holds no mesh item of that id, or when the
+     *         item's shape would be made from itself through what the deformers refer to
+     **/
+    [[nodiscard]] std::expected<void, v3d::type::Failure> bendable(unsigned int id, const deform::Stack& deformers) const;
+
+    /**
+     * Give a figure its slots, attachments and skins. A new record takes its id from
+     * nextDocumentId(), which the caller moves on.
+     *
+     * @return nothing, or a failure, which changes nothing. It is refused when the scene holds no
+     *         figure of that id, or Setup::check() refuses the records for the figure's joints and
+     *         the scene's images
+     **/
+    [[nodiscard]] std::expected<void, v3d::type::Failure> setup(unsigned int id, const item::flat::Setup& setup);
+
+    /**
+     * @return the image files figures show, in the order of their names
+     **/
+    const Images& images() const noexcept;
+
+    /**
+     * @return the image file of that id, or an empty pointer
+     **/
+    boost::shared_ptr<const image::File> image(const v3d::material::Id& id) const;
+
+    /**
+     * @return the image file that holds a part, or an empty pointer when none does
+     **/
+    boost::shared_ptr<const image::File> imageOf(std::int64_t part) const;
+
+    /**
+     * Hold an image file, under a name no other has, made as a material's is. An empty name is
+     * "Image". One with the nil id is given a new id, and a part with an id of 0 the next document
+     * id.
+     *
+     * @return the file as the scene holds it, or a failure, changing nothing, when the scene holds
+     *         one of its id, File::check() refuses it, or a part has an id that is not its own
+     **/
+    [[nodiscard]] Imaged add(const image::File& file);
+
+    /**
+     * Put an image file in the place of the one that has its id, as add() holds one.
+     *
+     * @return the file as the scene holds it, or a failure, changing nothing, when the scene holds
+     *         none of its id, add() would refuse it, or a figure shows a part it no longer has
+     **/
+    [[nodiscard]] Imaged replace(const image::File& file);
+
+    /**
+     * Take an image file out of the scene.
+     *
+     * @return false, changing nothing, when there is none of that id or a figure shows a part of it
+     **/
+    bool removeImage(const v3d::material::Id& id);
+
+    /**
+     * Every attachment of every figure that shows a part of an image file, in the scene's order.
+     **/
+    std::vector<Showed> showing(std::int64_t part) const;
+
+    /**
+     * The kinds of deformer a mesh item can be given, and a document can be read with. They are the
+     * editor's rather than the document's, so clear() keeps them. A new scene has deform::Skin
+     * and deform::Blend.
+     **/
+    const deform::Kinds& kinds() const noexcept;
+    deform::Kinds& kinds() noexcept;
 
     /**
      * @return every frame any of the items has a key on, rising, each once
@@ -252,13 +414,28 @@ class Scene final {
      * item's world matrix is its parent's world matrix times its own local one, each parent
      * before its children.
      **/
-    Evaluation evaluate() const;
+    evaluation::Evaluation evaluate() const;
 
     /**
      * Evaluate any frame of the animation, which a pending edit is not part of: each keyed
      * property takes its curve's value there.
+     *
+     * @throws std::invalid_argument when the frame is not finite
      **/
-    Evaluation evaluate(float frame) const;
+    evaluation::Evaluation evaluate(float frame) const;
+
+    /**
+     * Have the frames after the current one evaluated while the scene is drawn and edited, so that
+     * playback finds them kept. It returns at once. Playback calls it for each step while it plays.
+     * An edit drops what it reaches of what has begun, as it does of what is kept.
+     **/
+    void ahead() const;
+
+    /**
+     * @return the frames evaluate(frame) computes nothing at, rising. There is none when no curve
+     *         drives anything, since every frame then shows the same
+     **/
+    std::vector<float> keptFrames() const;
 
     /**
      * @return the item of that id, or an empty pointer
@@ -273,7 +450,9 @@ class Scene final {
     /**
      * A name for an item that no other item in the scene has. The name wanted is kept when it is
      * free. Otherwise a number of three or more digits after its last dot is taken off, and the
-     * lowest free one from ".001" is put on. An empty name is the item's kind.
+     * lowest free one from ".001" is put on. An empty name is the item's kind. A 2D joint of the
+     * scene that is named in its rig by its item's name also avoids the names its figure's other
+     * joints have there.
      * @param item the item the name is for, whose own name does not count as taken
      **/
     std::string available(const std::string& wanted, const item::Item& item) const;
@@ -375,15 +554,16 @@ class Scene final {
     std::size_t count() const noexcept;
 
     /**
-     * Drop everything, the hierarchy, the curves and the materials with it, as closing a document
-     * does. The next document id goes back to 1, and the timeline and the render settings to their
-     * defaults.
+     * Drop everything, the hierarchy, the curves, the materials and the images with it, as closing
+     * a document does. The next document id goes back to 1, and the timeline and the render
+     * settings to their defaults.
      **/
     void clear() noexcept;
 
     /**
-     * The document id the next item without one is given. Reading a document sets it to the
-     * document's own, which is above every id the document has held.
+     * The document id the next item without one is given, or the next deformer, record of a figure
+     * or part of an image file. Reading a document sets it to the document's own, which is above
+     * every id the document has held.
      **/
     std::int64_t nextDocumentId() const noexcept;
     void nextDocumentId(std::int64_t id) noexcept;
@@ -395,13 +575,15 @@ class Scene final {
 
     /**
      * Where an item is shown once its ancestors are counted: in the views while it and every
-     * item above it are, and in renders likewise. Neither, for an item not in the scene.
+     * item above it are, and in renders likewise. Neither, for an item not in the scene, or for one
+     * that is or is beneath a joint its figure's skin leaves out.
      **/
     item::Item::Shown shown(unsigned int id) const;
 
     /**
      * Which items a walk visits: all of them, those shown in the views, or those shown in
-     * renders. A walk that leaves an item out leaves out everything beneath it too.
+     * renders. The last two leave out the joints that a figure's skin does, as shown() has it. A
+     * walk that leaves an item out leaves out everything beneath it too.
      **/
     enum class Showing : std::uint8_t { Every, Views, Renders };
 
@@ -415,7 +597,7 @@ class Scene final {
     /**
      * Walk the items as accept(visitor) does, with what a given evaluation of the scene found.
      **/
-    void accept(Visitor* visitor, const Evaluation& evaluation, Showing showing = Showing::Every) const;
+    void accept(Visitor* visitor, const evaluation::Evaluation& evaluation, Showing showing = Showing::Every) const;
 
     /**
      * Which parts of each mesh item are selected. Removing an item, or clearing the scene,
@@ -450,14 +632,15 @@ class Scene final {
     using Tree = std::unordered_map<std::int64_t, Items>;
 
     /**
-     * What one walk is given: the visitor, the evaluation it reads, the tree, and which items it
-     * visits.
+     * What one walk is given: the visitor, the evaluation it reads, the tree, which items it
+     * visits, and the document ids of the joints the figures' skins leave out.
      **/
     struct Walk final {
         Visitor* visitor;
-        const Evaluation& evaluation;
+        const scene::evaluation::Evaluation& evaluation;
         const Tree& tree;
         Showing showing;
+        std::set<std::int64_t> leftOut;
     };
 
     /**
@@ -480,6 +663,17 @@ class Scene final {
     boost::shared_ptr<const v3d::material::Material> hold(const boost::shared_ptr<v3d::material::Material>& held);
 
     /**
+     * Put an image file in the list, at its name's place, and count the change. One of its id
+     * that is there goes. add() says what is given and refused.
+     **/
+    Imaged hold(const image::File& file);
+
+    /**
+     * Give a figure records made from its own, which it always takes.
+     **/
+    static void put(item::flat::Figure* figure, const item::flat::Setup& setup);
+
+    /**
      * The item of a document id, or an empty pointer.
      **/
     boost::shared_ptr<item::Item> document(std::int64_t id) const;
@@ -488,12 +682,13 @@ class Scene final {
      * Evaluate a frame, with the pending edits or without them: the evaluation kept, when it is
      * of that frame made that way at the revision the scene is at, and a new one kept otherwise.
      **/
-    Evaluation evaluated(float frame, bool pending) const;
+    evaluation::Evaluation evaluated(float frame, bool pending) const;
 
     /**
-     * Compose an evaluation of a frame, with the pending edits or without them.
+     * Tell the evaluator what the items hold now, unless it was told at this revision. An item
+     * changes without the scene being told, so each one's values are read again.
      **/
-    Evaluation composed(float frame, bool pending) const;
+    void tell(const Revision& now) const;
 
     /**
      * @return the paths of an item's properties whose values have changed since it was last
@@ -520,7 +715,7 @@ class Scene final {
         Revision revision;
         float frame = 0.0F;
         bool pending = false;
-        Evaluation evaluation;
+        scene::evaluation::Evaluation evaluation;
     };
 
     Items items_;
@@ -535,6 +730,9 @@ class Scene final {
     std::unordered_map<std::int64_t, std::map<std::string, float>> settled_;
     // in the order of their names
     Materials materials_;
+    // in the order of their names
+    Images images_;
+    deform::Kinds kinds_;
     Timeline timeline_;
     v3d::animation::Curve::Interpolation keying_ = v3d::animation::Curve::Interpolation::Bezier;
     RenderSettings renderSettings_;
@@ -542,6 +740,9 @@ class Scene final {
     std::int64_t nextDocumentId_ = 1;
     item::Components components_;
     std::uint64_t changes_ = 0;
+    // told of every link and curve as it is set, and of the items' values at each evaluation
+    mutable evaluation::Evaluator evaluator_;
+    mutable std::optional<Revision> told_;      // the revision the evaluator was last told the items at
     mutable std::optional<Evaluated> evaluated_;
 };
 

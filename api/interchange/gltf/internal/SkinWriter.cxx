@@ -1,0 +1,232 @@
+/*
+ * Vertical3D
+ * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
+ */
+
+#include "SkinWriter.h"
+
+#include <api/interchange/Channel.h>
+#include <api/interchange/Mesh.h>
+#include <api/interchange/mesh/Influence.h>
+#include <api/interchange/Node.h>
+#include <api/interchange/rig/write/Buffer.h>
+#include <api/interchange/rig/write/Skin.h>
+#include <api/interchange/rig/write/Weighed.h>
+#include <api/interchange/Scene.h>
+#include <api/interchange/skin/Skin.h>
+#include <api/interchange/skin/Wearers.h>
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "Marks.h"
+
+#include <boost/json.hpp>
+#include <glm/mat4x4.hpp>
+
+namespace v3d::interchange::gltf::internal {
+
+SkinWriter::SkinWriter(const Scene& scene, rig::write::Buffer* buffer) : scene_(scene), buffer_(buffer) {
+}
+
+void SkinWriter::plan(std::vector<std::string>* notes) {
+    worn_ = skin::wearers(scene_, MOST_JOINTS, notes);
+    for (std::size_t index = 0; index < scene_.nodes.size(); index++) {
+        if (!worn_[index]) {
+            continue;
+        }
+        const Node& node = scene_.nodes[index];
+        const Mesh& mesh = scene_.meshes[*node.mesh];
+        const std::size_t joints = scene_.skins[*node.skin].joints.size();
+        const auto [dressed, made] = dressed_.try_emplace(*node.mesh, Dressed{ .count = joints });
+        dressed->second.count = std::min(dressed->second.count, joints);
+        dressed->second.still = dressed->second.still || (made && std::ranges::any_of(mesh.indices, [&mesh](std::uint32_t point) {
+            return point < mesh.points.size() && mesh.influences[point].empty();
+        }));
+    }
+    std::set<std::size_t> dual;
+    for (std::size_t index = 0; index < scene_.nodes.size(); index++) {
+        if (worn_[index] && scene_.skins[*scene_.nodes[index].skin].method == skin::Skin::Method::DualQuaternion) {
+            dual.insert(*scene_.nodes[index].skin);
+        }
+    }
+    for (const std::size_t skin : dual) {
+        notes->push_back("skin " + scene_.skins[skin].name + " blends its joints by dual quaternions, and is written as a linear one");
+    }
+    for (std::size_t index = 0; index < scene_.meshes.size(); index++) {
+        const Mesh& mesh = scene_.meshes[index];
+        const auto lost = std::ranges::count_if(mesh.influences, [](const mesh::Influences& influences) { return influences.size() > rig::write::Weighed::MOST; });
+        if (dressed_.contains(index) && lost > 0) {
+            notes->push_back("mesh " + mesh.name + " has " + std::to_string(lost) + " points of more than " + std::to_string(rig::write::Weighed::MOST) +
+                " influences, and only the largest " + std::to_string(rig::write::Weighed::MOST) + " of each are written");
+        }
+    }
+}
+
+std::optional<rig::write::Weighed> SkinWriter::weigh(std::size_t mesh) const {
+    const auto dressed = dressed_.find(mesh);
+    if (dressed == dressed_.end()) {
+        return std::nullopt;
+    }
+    const Mesh& source = scene_.meshes[mesh];
+    std::vector<mesh::Influences> kept;
+    kept.reserve(source.points.size());
+    for (const mesh::Influences& influences : source.influences) {
+        kept.push_back(mesh::largest(influences, rig::write::Weighed::MOST));
+        if (kept.back().empty()) {
+            kept.back().push_back({ .joint = static_cast<std::uint32_t>(dressed->second.count), .weight = 1.0F });
+        }
+    }
+    rig::write::Weighed weighed;
+    weighed.joints.reserve(source.indices.size() * rig::write::Weighed::MOST);
+    weighed.weights.reserve(source.indices.size() * rig::write::Weighed::MOST);
+    for (const std::uint32_t point : source.indices) {
+        weighed.add(kept[point]);
+    }
+    return weighed;
+}
+
+std::size_t SkinWriter::topOf(std::size_t node) const {
+    // a parent comes before its children, and a node that says otherwise is written at the top
+    while (scene_.nodes[node].parent && *scene_.nodes[node].parent < node) {
+        node = *scene_.nodes[node].parent;
+    }
+    return node;
+}
+
+bool SkinWriter::hidden(std::size_t node) const {
+    while (scene_.nodes[node].visible && scene_.nodes[node].parent && *scene_.nodes[node].parent < node) {
+        node = *scene_.nodes[node].parent;
+    }
+    return !scene_.nodes[node].visible;
+}
+
+std::vector<std::size_t> SkinWriter::jointsOf(std::size_t node) const {
+    std::vector<std::size_t> joints;
+    for (const skin::Skin::Joint& joint : scene_.skins[*scene_.nodes[node].skin].joints) {
+        joints.push_back(joint.node);
+    }
+    const Dressed& dressed = dressed_.at(*scene_.nodes[node].mesh);
+    if (dressed.still) {
+        joints.insert(joints.begin() + static_cast<std::ptrdiff_t>(dressed.count), node);
+    }
+    return joints;
+}
+
+void SkinWriter::join(const std::vector<std::size_t>& joints) {
+    std::set<std::size_t> tops;
+    for (const std::size_t joint : joints) {
+        tops.insert(topOf(joint));
+    }
+    if (tops.size() > 1) {
+        gathered_.insert(tops.begin(), tops.end());
+    }
+}
+
+boost::json::array SkinWriter::replaceGathered(std::size_t above, boost::json::array* roots) const {
+    boost::json::array beneath;
+    boost::json::array left;
+    for (const boost::json::value& root : *roots) {
+        const bool under = gathered_.contains(root.to_number<std::size_t>());
+        if (under && beneath.empty()) {
+            left.emplace_back(above);
+        }
+        (under ? beneath : left).push_back(root);
+    }
+    *roots = std::move(left);
+    return beneath;
+}
+
+std::size_t SkinWriter::skinFor(std::size_t node, boost::json::array* skins) {
+    const skin::Skin& skin = scene_.skins[*scene_.nodes[node].skin];
+    const Dressed& dressed = dressed_.at(*scene_.nodes[node].mesh);
+    std::vector<std::size_t> key{ *scene_.nodes[node].skin };
+    if (dressed.still) {
+        key.insert(key.end(), { dressed.count, node });
+    }
+    const auto [found, made] = written_.try_emplace(std::move(key), skins->size());
+    if (!made) {
+        return found->second;
+    }
+    std::vector<glm::mat4> matrices;
+    matrices.reserve(skin.joints.size() + 1);
+    for (const skin::Skin::Joint& joint : skin.joints) {
+        matrices.push_back(joint.inverseBind);
+    }
+    if (dressed.still) {
+        // the mesh is in the node's own space, so the node moves a point as it would with no skin
+        matrices.insert(matrices.begin() + static_cast<std::ptrdiff_t>(dressed.count), glm::mat4(1.0F));
+    }
+    boost::json::object written = rig::write::skinOf(skin.name, jointsOf(node), matrices, buffer_);
+    if (dressed.still) {
+        written["extras"] = boost::json::object{ { STILL, dressed.count } };
+    }
+    skins->push_back(std::move(written));
+    return found->second;
+}
+
+void SkinWriter::place(boost::json::array* nodes, boost::json::array* roots, boost::json::object* document) {
+    std::vector<std::size_t> wearers;
+    for (std::size_t node = 0; node < worn_.size(); node++) {
+        // a mesh with no face is not written, and then neither is its skin
+        if (worn_[node] && (*nodes)[node].as_object().contains("mesh")) {
+            wearers.push_back(node);
+        }
+    }
+    for (const std::size_t node : wearers) {
+        join(jointsOf(node));
+    }
+    if (!gathered_.empty()) {
+        nodes->push_back(boost::json::object{ { "name", "skeletons" }, { "children", replaceGathered(nodes->size(), roots) },
+            { "extras", { { GENERATED, true } } } });
+    }
+    if (wearers.empty()) {
+        return;
+    }
+    std::set<std::size_t> keyed;
+    for (const Channel& channel : scene_.channels) {
+        if (channel.path == Channel::Path::Translation || channel.path == Channel::Path::Rotation || channel.path == Channel::Path::Scale) {
+            keyed.insert(channel.node);
+        }
+    }
+    boost::json::array skins;
+    for (const std::size_t node : wearers) {
+        const std::size_t skin = skinFor(node, &skins);
+        boost::json::object& own = (*nodes)[node].as_object();
+        const bool placed = own.contains("translation") || own.contains("rotation") || own.contains("scale") || keyed.contains(node);
+        if (topOf(node) == node && !gathered_.contains(node) && !placed) {
+            own["skin"] = skin;
+            continue;
+        }
+        boost::json::object holder;
+        for (const char* const moved : { "name", "mesh", "weights" }) {
+            if (const boost::json::value* const value = own.if_contains(moved)) {
+                holder[moved] = *value;
+            }
+        }
+        own.erase("mesh");
+        own.erase("weights");
+        holder["skin"] = skin;
+        holder["extras"] = boost::json::object{ { HOLDS, node } };
+        if (hidden(node)) {
+            holder["extensions"] = boost::json::object{ { "KHR_node_visibility", { { "visible", false } } } };
+        }
+        holders_[node] = nodes->size();
+        roots->emplace_back(nodes->size());
+        nodes->push_back(std::move(holder));
+    }
+    (*document)["skins"] = std::move(skins);
+}
+
+std::size_t SkinWriter::holderOf(std::size_t node) const {
+    const auto found = holders_.find(node);
+    return found != holders_.end() ? found->second : node;
+}
+
+};  // namespace v3d::interchange::gltf::internal

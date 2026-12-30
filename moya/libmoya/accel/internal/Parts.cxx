@@ -134,6 +134,8 @@ bool placeMembers(const geometry::Prototypes & prototypes, const geometry::Group
         placed.geometry = shape ? instance.prototype : device::cpu::kGroup;
         placed.id = instance.id;
         placed.visibility = instance.visibility;
+        placed.figure = instance.figure;
+        placed.order = instance.order;
         if (!instance.materials.empty()) {
             placed.cut = geometry::slot::CutOuts::listed(prototypes, instance) ? device::cpu::Cut::Out : device::cpu::Cut::Solid;
         }

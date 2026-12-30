@@ -14,6 +14,10 @@
 #include <api/interchange/Mesh.h>
 #include <api/interchange/Node.h>
 #include <api/interchange/Scene.h>
+#include <api/interchange/usd/internal/shape/ShapeWriter.h>
+#include <api/interchange/usd/internal/skel/Motion.h>
+#include <api/interchange/usd/internal/skel/Rigs.h>
+#include <api/interchange/usd/internal/skel/SkelWriter.h>
 #include <pxr/base/tf/token.h>
 #include <pxr/base/vt/types.h>
 #include <pxr/usd/sdf/path.h>
@@ -32,6 +36,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "Bindings.h"
@@ -128,6 +133,11 @@ class Writer final {
      **/
     std::vector<double> frames() const;
     /**
+     * The times of the first and last key of every kind the scene has, or nothing when nothing is
+     * keyed.
+     **/
+    std::optional<std::pair<float, float>> keyedSpan() const;
+    /**
      * Set the stage's axes, unit and timeline.
      **/
     void addMetadata();
@@ -135,6 +145,10 @@ class Writer final {
      * Write each mesh more than one node holds once, beneath the abstract prim Prototypes.
      **/
     void addPrototypes();
+    /**
+     * Write the skeletons of a rig, at the first of its joints.
+     **/
+    void addSkeletons(std::size_t rig);
     /**
      * Write each of the scene's materials beneath the root's mtl scope.
      **/
@@ -181,19 +195,25 @@ class Writer final {
      **/
     static void show(const pxr::UsdPrim& prim, const Node& node);
     /**
-     * Write a node's mesh at a path, or a reference to its prototype when it is shared.
+     * Write a node's mesh at a path, or a reference to its prototype when it is shared. A mesh
+     * that wears a skin is never shared. Any other mesh with blend shapes is beneath a
+     * skeleton's root at the path.
      **/
-    void addMeshPrim(const pxr::SdfPath& path, std::size_t mesh, bool holder);
-    void fillMesh(const pxr::UsdGeomMesh& prim, const Mesh& mesh);
+    void addMeshPrim(const pxr::SdfPath& path, std::size_t node, bool holder);
     /**
-     * Write each of a mesh's normals, UV sets, colours and other attributes as a primvar, or as
-     * the normals attribute.
+     * Write a mesh with blend shapes and the skeleton they need beneath a skeleton's root.
+     *
+     * @param prototype the root's path when it is a prototype, or an empty path
+     **/
+    void addBlended(const pxr::SdfPath& root, const Mesh& mesh, const pxr::SdfPath& prototype);
+    /**
+     * @param targets the name an animation plays each target by, or nothing for the targets' own
+     **/
+    void fillMesh(const pxr::UsdGeomMesh& prim, const Mesh& mesh, const std::vector<std::string>& targets = {});
+    /**
+     * Write each of a mesh's UV sets, colours and other attributes as a primvar.
      **/
     void addPrimvars(const pxr::UsdGeomMesh& prim, const Mesh& mesh);
-    /**
-     * Write the normals attribute, on the points where every corner of a point agrees.
-     **/
-    static void addNormals(const pxr::UsdGeomMesh& prim, const Mesh& mesh);
     /**
      * Write the first colour as displayColor, with displayOpacity where any is not opaque, and
      * each other colour as a primvar of its name.
@@ -242,11 +262,6 @@ class Writer final {
      * Set a curves prim's points, counts, constant width when it has one, and extent.
      **/
     static void finishCurves(pxr::UsdGeomCurves prim, const pxr::VtVec3fArray& points, const pxr::VtIntArray& counts, float width);
-    /**
-     * The channel that keys a node's part, or nothing when none does.
-     **/
-    const Channel* channelOf(std::size_t node, Channel::Path path) const;
-
     Scene scene_;
     Looks looks_;
     Bindings bindings_;
@@ -260,7 +275,17 @@ class Writer final {
     std::uint32_t steps_ = 0;
     pxr::UsdStageRefPtr stage_;
     std::vector<std::string> notes_;
+    shape::ShapeWriter shapes_;
+    skel::Motion motion_;
+    skel::Rigs rigs_;
+    skel::SkelWriter skeletons_;
+    /**
+     * The path of each node written, which is empty for a joint that has no prim.
+     **/
     std::vector<pxr::SdfPath> paths_;
+    /**
+     * How many nodes hold each mesh without a skin.
+     **/
     std::vector<std::size_t> users_;
     std::vector<pxr::SdfPath> prototypes_;
     std::vector<bool> parents_;

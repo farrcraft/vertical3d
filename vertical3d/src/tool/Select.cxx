@@ -10,7 +10,9 @@
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Parts.h>
 #include <vertical3d/src/scene/Scene.h>
+#include <vertical3d/src/selection/ChosenSlots.h>
 #include <vertical3d/src/selection/SelectMask.h>
+#include <vertical3d/src/view/figure/Figures.h>
 #include <vertical3d/src/view/ViewPort.h>
 
 #include "Picker.h"
@@ -49,6 +51,18 @@ Select::Select(const boost::shared_ptr<scene::Scene>& scene, const boost::shared
     cursor_(0.0F, 0.0F),
     held_(false),
     anchor_(0.0F, 0.0F) {
+}
+
+/**
+ **/
+void Select::figures(const boost::shared_ptr<view::figure::Figures>& figures) {
+    picker_.figures(figures);
+}
+
+/**
+ **/
+void Select::slots(const boost::shared_ptr<selection::ChosenSlots>& slots) {
+    slots_ = slots;
 }
 
 /**
@@ -177,6 +191,13 @@ void Select::apply(const Picker::Hit& hit) {
     }
 
     if (selectsItems(mask_)) {
+        if (slots_ && hit.valid && hit.slot != 0) {
+            chooseSlot(hit);
+            return;
+        }
+        if (slots_ && !adding_) {
+            slots_->clear();
+        }
         selectObject(hit.valid ? hit.item : 0);
         return;
     }
@@ -208,6 +229,15 @@ void Select::selectObject(unsigned int id) {
     item->selected(wanted);
     if (logger_) {
         logger_->get()->info("{} item {}", wanted ? "selected" : "deselected", id);
+    }
+}
+
+/**
+ **/
+void Select::chooseSlot(const Picker::Hit& hit) {
+    slots_->click(scene_.get(), { .slot = hit.slot }, adding_);
+    if (logger_) {
+        logger_->get()->info("{} slot {} of item {}", slots_->has(hit.slot) ? "chose" : "let go of", hit.slot, hit.item);
     }
 }
 

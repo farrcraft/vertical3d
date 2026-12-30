@@ -152,6 +152,94 @@ At AVX2 in the same run, the CPU's first picture came 1966.6 ms after nothing. I
 change. Its volumes took no time. The GPU's take about 31 ms after each edit that makes the
 surfaces again, in a room with no volume.
 
+## The parts of a figure
+
+200 rectangles that overlap in one plane, first as cards and then as the parts of one figure. About
+fifty lie under the middle. They were run in the `hip-release` build on the same machine, with
+nothing else running.
+
+| scene | device | primitives | coherent Mrays/s | hit % | incoherent Mrays/s | hit % |
+|---|---|---:|---:|---:|---:|---:|
+| cards | CPU, avx2 | 400 | 7.83 | 97.8 | 16.61 | 32.1 |
+| figure | CPU, avx2 | 400 | 1.14 | 97.8 | 2.93 | 32.1 |
+| cards | HIP on AMD Radeon RX 6600, gfx1032 | 400 | 1.66 | 97.8 | 1.04 | 32.1 |
+| figure | HIP on AMD Radeon RX 6600, gfx1032 | 400 | 1.09 | 97.8 | 0.65 | 32.1 |
+
+A ray through the figure looks at every part it meets, so its cost grows with the depth of the
+stack.
+
+The same rectangles were rendered under a dome, in front of a floor, at 512 by 512 pixels and 64
+samples. As a figure they lie in one plane, and as cards each stands 0.0001 behind the one before.
+Each time is the faster of two whole runs of `moya`, in seconds.
+
+| opacity | CPU, figure | CPU, cards | HIP, figure | HIP, cards |
+|---:|---:|---:|---:|---:|
+| 1 | 14.3 | 8.3 | 18.3 | 6.2 |
+| 0.5 | 17.3 | 18.0 | 25.5 | 19.0 |
+| 0.1 | 20.5 | 32.4 | 34.0 | 44.3 |
+
+## Blended parts
+
+The same rectangles with blended surfaces, at 256 by 256 pixels and 16 samples. The build and the
+machine are the same. A glow passes at least nine tenths of each colour and emits up to a tenth.
+A lit part passes nine tenths and reflects the rest as a matte. In the last row every tenth part is
+a glow and the others are opaque. Each time is the fastest of three whole runs of `moya`, in
+seconds. About 1.6 seconds of each run on HIP is spent before the first sample.
+
+| parts | CPU, figure | CPU, cards | HIP, figure | HIP, cards |
+|---|---:|---:|---:|---:|
+| opaque | 1.4 | 0.8 | 2.7 | 1.9 |
+| of half opacity | 1.5 | 1.5 | 3.0 | 2.9 |
+| glows | 37.8 | 14.4 | 50.2 | 17.9 |
+| lit | 16.7 | 22.1 | 25.4 | 26.8 |
+| a tenth glows | 1.4 | 0.9 | 2.9 | 2.1 |
+
+A path passes every glow under it, about fifty, where it stops at the second or third part of half
+opacity. In a figure the ray to each looks again at every part under it, so the time grows with the
+square of the depth. Glows among opaque parts add almost nothing.
+
+The noise of one card in front of a light, under a dome of one everywhere, as the relative standard
+error of one sample. It was measured at 1024 samples over 64 pixels, on the CPU.
+
+| card | light it sends | relative error of one sample |
+|---|---:|---:|
+| an opaque matte of 0.3 | 0.3 | 0.17 |
+| a matte of 0.6 at half opacity | 0.5 | 0.25 |
+| a glow of 0.3 that passes a half | 0.5 | 0.04 |
+| a lit part of 0.3 that passes a half | 0.5 | 0.44 |
+| a lit part of 0.3 that passes all | 0.7 | 0.43 |
+
+A glow makes hardly any noise, since every path passes it. A lit part takes about three times the
+samples of the half-opaque matte for the same error, because its light and what lies behind it are
+drawn in turns.
+
+A scene with no blended surface takes as long as before the change. The opaque figure and cards
+above were rendered at 512 by 512 pixels and 64 samples by the two builds in turn. On HIP the
+fastest times differ by less than a hundredth, and on the CPU by less than three hundredths either
+way. The parts of half opacity take about a sixth less, since an opacity that is a constant no
+longer looks for a program.
+
+## Surfaces that light nothing
+
+The same rectangles at 256 by 256 pixels and 16 samples, timed as the blended parts are. A painted
+part only emits its colour. A marked part has `lightless` set, so no light sample is drawn on it.
+
+| parts | CPU, figure | CPU, cards | HIP, figure | HIP, cards |
+|---|---:|---:|---:|---:|
+| opaque mattes | 1.5 | 0.9 | 2.8 | 2.1 |
+| painted | 1.3 | 0.7 | 2.6 | 1.9 |
+| painted and marked | 1.3 | 0.7 | 2.5 | 1.9 |
+| glows | 41.1 | 15.8 | 49.5 | 17.7 |
+| glows, marked | 40.9 | 15.6 | 49.6 | 17.6 |
+
+The mark costs nothing. A painted part reflects nothing, so a path ends there and draws no light
+sample with or without the mark.
+
+A scene with no marked part takes as long as before the change. The opaque figure and cards were
+rendered at 512 by 512 pixels and 64 samples by the two builds in turn. On HIP the fastest times
+differ by less than a hundredth. `moya_bench` gives the same rates for both builds, within what
+two runs of one build differ by.
+
 ## Sorting on the GPU
 
 The painted room and the mixed room on the GPU, shaded unsorted and sorted by material. They

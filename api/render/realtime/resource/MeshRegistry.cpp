@@ -271,7 +271,7 @@ MeshHandle MeshRegistry::upload(const std::string& key, const model::Model& mode
     slot.key = key;
     slot.entry.mesh = device(context_, model);
     if (!model.skeleton().empty()) {
-        slot.entry.skin = boost::make_shared<const Skin>(Skin{ model.skeleton(), model.clips() });
+        slot.entry.skin = boost::make_shared<const Skin>(Skin{ model.skeleton(), model.clips(), model.events() });
     }
     slot.entry.bound = bound(model);
     MeshHandle handle = pending;
@@ -325,7 +325,7 @@ std::string MeshRegistry::acquire(const DecodedModel::Albedo& source, Part* part
     if (found == albedos_.end()) {
         const boost::shared_ptr<image::Image>& image = source.pixels;
         if (!image) {
-            logger_->get()->warn("The albedo {} is drawn white: {}", key, source.missing.empty() ? "it was not found" : source.missing);
+            logger_->get()->warn("Could not load albedo texture {}, using white: {}", key, source.missing.empty() ? "it was not found" : source.missing);
             return std::string();
         }
 

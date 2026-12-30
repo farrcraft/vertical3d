@@ -46,7 +46,7 @@ BOOST_AUTO_TEST_CASE(every_placed_model_decodes) {
     for (const diorama::Placement& placement : diorama::layout()) {
         models.insert(placement.model);
     }
-    BOOST_REQUIRE_EQUAL(models.size(), 5U);
+    BOOST_REQUIRE_EQUAL(models.size(), 6U);
     for (const std::string& model : models) {
         BOOST_TEST_CONTEXT(model) {
             const v3d::render::realtime::resource::DecodedModel decoded = v3d::render::realtime::resource::decodeModel(assets, model).value();

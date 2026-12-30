@@ -209,7 +209,7 @@ bool Window::textInput(bool on) {
     }
     const bool ok = on ? SDL_StartTextInput(window_) : SDL_StopTextInput(window_);
     if (!ok) {
-        logger_->get()->warn("Text input could not be turned {}, so typing may not reach a ui: {}",
+        logger_->get()->warn("Could not turn text input {}: {}",
             on ? "on" : "off", SDL_GetError());
     }
     return ok;

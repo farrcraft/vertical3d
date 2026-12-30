@@ -5,12 +5,14 @@
 
 #pragma once
 
+#include <api/interchange/figure/Part.h>
 #include <api/type/Transform.h>
 
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace v3d::interchange {
 
@@ -44,9 +46,23 @@ struct Node {
      **/
     Order order = Order::XYZ;
     std::optional<std::size_t> mesh;
+    /**
+     * The weight at rest of each of the mesh's targets, in their order. It is empty when every
+     * weight is zero, or the mesh has no targets.
+     **/
+    std::vector<float> weights {};
+    /**
+     * The skin the node's mesh wears, by its index in the scene. A node with no mesh has none.
+     **/
+    std::optional<std::size_t> skin {};
     std::optional<std::size_t> camera;
     std::optional<std::size_t> light;
     std::optional<std::size_t> curves;
+    /**
+     * What the node's mesh is of a cut-out figure that is written as meshes, or none. Only the USD
+     * writer reads it.
+     **/
+    std::optional<figure::Part> part {};
 };
 
 };  // namespace v3d::interchange

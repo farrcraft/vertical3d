@@ -7,6 +7,7 @@
 
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/Properties.h>
 
 #include <string>
@@ -19,8 +20,10 @@
 namespace v3d::editor::command {
 
 /**
- * An edit of items' own values: a name, a placement, a camera's lens, a light's emission or a
- * curve item's style, as the properties editor or a script sets them.
+ * An edit of items' own values, as the properties editor or a script sets them. They are a name, a
+ * placement, a camera's lens, a light's emission, the numbers of a mesh's deformers, a lattice's
+ * points and a curve item's style. A joint of either kind has its rest. A 3D joint has its axis,
+ * and a 2D joint its inheritance and rig name.
  *
  * The edit is made as it happens, as a drag of a number moves it, so by the time the command is
  * made the change is done. The command records each item's values at both ends of the edit, and
@@ -29,13 +32,15 @@ namespace v3d::editor::command {
 class Edit final : public Command {
  public:
     /**
-     * What an edit can change of an item. A kind that has no lens, emission or style keeps that
-     * one at its default, and it is not written.
+     * What an edit can change of an item. A kind that has no lens, emission, style or axis keeps
+     * that one at its default, and it is not written.
      **/
     struct Values {
         std::string name;
         scene::Pose pose;
         scene::item::Curve::Style style;
+        std::string givenName{};     /**< a 2D joint's name for its rig, or empty for none **/
+        scene::item::Joint::Axis axis = scene::item::Joint::Axis::X;     /**< the way a 3D joint's bone runs **/
     };
 
     /**
@@ -53,8 +58,8 @@ class Edit final : public Command {
     static Values of(const scene::item::Item& item);
 
     /**
-     * Write values into an item: the name and the placement, and the lens, emission or style
-     * its kind has.
+     * Write values into an item: the name and the placement, and the lens, emission, deformers'
+     * numbers, points, rest, axis or style its kind has.
      **/
     static void apply(scene::item::Item* item, const Values& values);
 

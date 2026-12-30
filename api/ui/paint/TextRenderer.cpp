@@ -123,24 +123,24 @@ TextRenderer::TextRenderer(const boost::shared_ptr<v3d::asset::Manager>& assetMa
     const boost::shared_ptr<font::face::Family> fallback = boost::make_shared<font::face::Family>("fallback");
     fallback->add(open(faces.fallback));
     if (!faces.fallback.empty() && fallback->empty()) {
-        logger->get()->warn("{} could not be loaded, so a character the faces lack draws as their missing glyph", faces.fallback);
+        logger->get()->warn("Could not load fallback font {}. Some characters may not display.", faces.fallback);
     }
     std::vector<boost::shared_ptr<font::face::Family>> scripts;
     for (const std::string& file : faces.scripts) {
         const boost::shared_ptr<font::face::Family> script = boost::make_shared<font::face::Family>(file);
         script->add(open(file));
         if (!file.empty() && script->empty()) {
-            logger->get()->warn("{} could not be loaded, so a character only it has draws as the faces' missing glyph", file);
+            logger->get()->warn("Could not load font {}. Some characters may not display.", file);
         }
         scripts.push_back(script);
     }
     const boost::shared_ptr<font::face::Family> emoji = boost::make_shared<font::face::Family>("emoji");
     emoji->add(open(faces.emoji));
     if (!faces.emoji.empty() && emoji->empty()) {
-        logger->get()->warn("{} could not be loaded, so an emoji the faces lack draws as their missing glyph", faces.emoji);
+        logger->get()->warn("Could not load emoji font {}. Some emoji may not display.", faces.emoji);
     }
     if (primary->empty()) {
-        logger->get()->error("{} could not be opened, so nothing drawn through it will have text", faces.regular);
+        logger->get()->error("Could not load font {}. Text will not be drawn.", faces.regular);
         return;
     }
     chain_ = boost::make_shared<font::face::FallbackChain>();

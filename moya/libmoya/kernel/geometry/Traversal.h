@@ -38,8 +38,12 @@ struct EveryHit {
  * A traversal asks the filter about every hit on a surface whose material is cut out, and counts
  * every other hit without asking. It may ask about those too. Where the filter refuses a place on
  * a primitive, it asks about the primitive's places beyond it, so a ray sees the far side of a cut
- * out sphere. It asks about each place on a primitive at most once for each ray, so that a filter
- * that gathers sees each surface the ray crosses once.
+ * out sphere. any() asks about each place on a primitive at most once for each ray, so that a
+ * filter that gathers sees each surface the ray crosses once.
+ *
+ * nearest() takes the hits on a figure's parts by the parts' order and not by their distances, as
+ * figure::Front keeps them. It asks the filter about a hit on any part, cut out or not, and may ask
+ * about one twice, so a filter it is given gathers nothing.
  **/
 template <typename T>
 concept Traversal = requires(const T & traversal, const Ray & ray, EveryHit & filter) {

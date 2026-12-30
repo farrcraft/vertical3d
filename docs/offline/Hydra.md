@@ -2,9 +2,10 @@
 
 This page is for anyone changing hdMoya, moya's Hydra render delegate, in `moya/hydra/`, in the
 namespace `v3d::moya::hydra`. The readers of each prim type the walk takes are in `prim/`, in
-`v3d::moya::hydra::prim`. A USD application renders through moya by loading it, as it loads any
-of Hydra's renderers. [Interactive.md](Interactive.md) covers the session it renders through,
-and [Scene.md](Scene.md) the scene it fills.
+`v3d::moya::hydra::prim`, and what only a cut-out figure needs is in `prim/figure/`. A USD
+application renders through moya by loading it, as it loads any of Hydra's renderers.
+[Interactive.md](Interactive.md) covers the session it renders through, and [Scene.md](Scene.md) the
+scene it fills.
 
 The delegate is moya's third client of the scene, beside the RIB client and the editor. It reads
 the prims of a Hydra scene and makes moya's objects through the same builders. The **walk**,
@@ -19,6 +20,7 @@ then the render pass, the buffers, the commands, the settings and the hosts.
 | `camera` | a `camera`, which the options look through when a pass or the scene globals name it | [Cameras](#cameras-and-render-settings) |
 | `renderSettings`, with its products and vars | the `options` parameters its `moya:` settings name, an `output` for each product and a `channel` for each var | [Products](#products-vars-and-channels) |
 | `mesh`, and the `cube`, `capsule` and `plane` made meshes | a `mesh`, or a `subdivision` by its scheme | [Meshes](#meshes) |
+| a mesh, curves or points under a `SkelRoot` | the object of its type, with the points its skeleton and blend shapes give it | [Skins and blend shapes](#skins-and-blend-shapes) |
 | `geomSubset` of a mesh's faces | a slot of the mesh, and the material its instance lists for it | [Geometry subsets](#geometry-subsets) |
 | `basisCurves` | a `curves` | [Curves and points](#curves-and-points) |
 | `points` | a `points` | [Curves and points](#curves-and-points) |
@@ -57,11 +59,17 @@ on without it.
   `triangleSubdivisionRule` of `smooth`**, are logged. moya's subdivision fixes both.
 - **A primvar moya's scene cannot hold** is logged: one of another type, one interpolated by
   instance, and one whose element size is above one.
+- **A primvar with no value is left out without a log**, on a geometry prim or an instancer.
+  OpenUSD names the normals, velocities and accelerations of a prim that authors none. A primvar
+  that is declared and given no value, or whose value is blocked, is one too.
 - **A product of a type other than `raster` or `deepRaster`** is logged, since moya writes no
   other file. **A var of the `intrinsic` source type**, or of any type but `raw`, `primvar` and
   `lpe`, is logged too.
 - **A material with no network of the `mtlx` render context or the universal one** is logged, and
   has no terminal.
+- **The normals of a skinned prim** are dropped without a log, because OpenUSD takes them away and
+  does not say whether the prim had any. [Skins and blend shapes](#skins-and-blend-shapes) says
+  what a mesh is given in their place. Curves are given none, and are round.
 - **A `fieldIndex` above zero** is logged, and the field reads the first grid of its name.
 - **The `instanceId` AOV** is logged and left as it was allocated. moya's instance is the
   innermost, and no raw value names a placement's index.
@@ -94,6 +102,16 @@ on without it.
   that directory with Plug, or by naming it in `PXR_PLUGINPATH_NAME`.
 - **On Linux the module links the tree's static libraries in**, so
   `v3d_position_independent(hdMoya)` compiles each of them position independent.
+- **The module exports no symbol, on Linux and macOS**, which `v3d_private_symbols(hdMoya)` sees
+  to. moya links libmoya, OpenEXR and OpenVDB too, and those are static libraries on macOS, so its
+  process holds each of them twice. macOS binds an ordinary function to the image that calls it, but
+  binds a template's or an inline function to the first image that exports one. A module that
+  exported its own would run partly in moya's copy. OpenEXR would then register its attribute types
+  in moya's table twice, and fail the render. OpenVDB would register its grid types in moya's table
+  and look for them in the module's, and the volume would be left out. Plug finds the module's
+  types with no exported symbol, and values pass between the module and OpenUSD as before, since
+  their types are compared by name. On Windows a module exports only what is marked, and nothing in
+  the delegate is.
 - **moya's run-time files are found in its run-time directory**: the CPU's instruction set
   libraries, MaterialX's libraries and the GPU's libraries. It is the running executable's
   directory unless `plugInfo.json` says otherwise. The key `moya`, `runtime` in the plugin's
@@ -119,9 +137,11 @@ Background: [ADR-0280](../adr/offline/0280-offline-the-hydra-delegate-is-built-f
   copies each point instancer's prototypes for it, and makes an instancer for each set of native
   instances that share a prototype, with that prototype copied under it. The prims the delegate
   reads are those copies.
-- **It observes the terminal scene index through four of OpenUSD's filters.** The render settings
-  filter comes first. It gives each settings prim its `unionedSamplingInterval`, as [the section
-  on motion](#motion-over-the-shutter) says. The light linking scene index follows. It gives each
+- **It observes the terminal scene index through five of OpenUSD's filters.** The computed
+  primvar filter comes first. It runs each computation a stage gives a primvar by, as [the section
+  on skins](#skins-and-blend-shapes) says. The render settings filter follows. It gives each
+  settings prim its `unionedSamplingInterval`, as [the section on
+  motion](#motion-over-the-shutter) says. The light linking scene index follows. It gives each
   light the categories of its light and shadow links, and each geometry prim and instancer the
   categories it is in, as [the section on lights](#lights) says. The implicit surface scene index
   follows that. It makes cubes, capsules and planes meshes, and turns each cone and cylinder to
@@ -194,6 +214,17 @@ Background: [ADR-0281](../adr/offline/0281-offline-the-hydra-delegate-observes-t
   none. A `raster` product is a file, as PNG or EXR by the file's name, and a `deepRaster` product
   a deep EXR. A product of another type is logged once and left out. Its channels are its vars,
   in the order of its `orderedVars`.
+- **The settings prims are read again when the scene globals' `currentFrame` moves**, with their
+  products and vars. OpenUSD sends no notice of a product or a var whose values move with the time,
+  so the delegate goes by the frame. A `productName` with a time sample for each frame writes each
+  frame to its own file. The delegate adds no number to it, so each frame of a `productName` that
+  does not move writes over the one before.
+- **Two products that name one file leave the file of the one written last.** The products are
+  written in the order the scene holds their outputs, which is the order of the settings prim's
+  `products` unless an edit has added or removed one. The delegate logs the two products and the
+  file as a warning, once for each two products. Two spellings of one path are one file. The files
+  are compared once they are written, so a first product whose file `moya:write` replaces no
+  longer shares its own.
 - **Each var is a `channel`**, named by its `driver:parameters:aov:name`, as RenderMan's and
   Karma's drivers name one, or else by its prim's name. The name is the channel's in the file.
 - **The var of the beauty is no channel.** A raw var whose source is `color`, `Ci`, `C`, `rgb`,
@@ -255,16 +286,21 @@ reads it.
   left out.
 - **A constant primvar in moya's namespace sets moya's parameter of its name**, one UsdGeom has
   no term for, as a light's inputs in that namespace do. `int primvars:moya:priority = 1` sets
-  the instance's `priority`, which decides which of two nested media a ray is in,
-  `int primvars:moya:caster = 1` makes the instance a caustic caster, and
-  `string primvars:moya:profile = "flat"` makes curves ribbons that face the ray. It sets the
+  the instance's `priority`, which decides which of two nested media a ray is in, and
+  `int primvars:moya:caster = 1` makes the instance a caustic caster. `int primvars:moya:figure = 1`
+  and `int primvars:moya:order = 3` make it a part of a cut-out figure, as
+  [Traversal.md](Traversal.md#figures) says. `int primvars:moya:lightless = 1` has what the prim's
+  material emits be seen and light nothing, as [Lights.md](Lights.md#surfaces-that-light-nothing)
+  says. `string primvars:moya:profile = "flat"` makes curves
+  ribbons that face the ray. Such a primvar sets the
   parameter of the instance that places the prim, when an instance has one. Otherwise it sets the
   parameter of each object the prim makes whose kind has one, in place of what the prim's schema
   gave. It is no primvar of the geometry, and its value is read at the frame. A primvar is logged
   and left out when it names no such parameter, or one the walk sets itself: `prototype`,
   `group`, `transform`, `material`, `doubleSided` and `slot`. A parameter that moves over the
   shutter, such as `radius`, is the prim's schema's to give, and is left out too. A primvar that is
-  not constant, or a value the parameter does not take, is logged and left out as well.
+  not constant, or a value the parameter does not take, is logged and left out as well. One with
+  no value sets nothing, and is not logged.
 - **An instance names the material bound to its prim**, as [the section on
   materials](#materials) says. Geometry bound to none shades as a surface of no material does, as
   [Materials.md](Materials.md) says of `bsdf::atSurface()`. That is one diffuse closure of its
@@ -288,12 +324,51 @@ reads it.
 - **The holes of a mesh of flat faces are left out**, with their elements of each uniform and
   face-varying primvar.
 - **A subdivision surface takes no `normals`**, since its limit surface gives its own.
+- **A mesh of flat faces keeps its `normals`**, and has facets when it has none. A skinned one is
+  given normals of its own, as [the next section](#skins-and-blend-shapes) says.
 - **A subdivision surface's `displacementBound` is `float primvars:moya:displacementBound`**, as
   a primvar in moya's namespace sets any parameter. Hydra gives a mesh no bound of its own. A mesh
   of flat faces has no bound and is not displaced, so its bound is logged and left out.
 - **A cube is a bilinear `subdivision` and a capsule a catmull-clark one**, since those are the
   schemes the implicit surface scene index gives the meshes it makes. A plane is a mesh the same
   way.
+
+### Skins and blend shapes
+
+- **OpenUSD bends a prim before the delegate reads it.** A stage's scene index resolves each
+  skeleton of UsdSkel, its animation, its joints' influences and its blend shapes. It gives a prim
+  they bend its points as a computation. OpenUSD's
+  `HdSiExtComputationPrimvarPruningSceneIndex` runs the computation on the CPU when the points are
+  read. The delegate reads them as it reads any other points.
+- **The points are those `UsdSkelBakeSkinning` writes**, with any number of influences to a point
+  and either of UsdSkel's skinning methods. Blend shapes are applied first, then the skeleton.
+- **The primvars that bind a prim to its skeleton are not kept**: those named `skel:`, such as its
+  joints' weights.
+- **A prim is bent only beneath a `SkelRoot`**, as UsdSkel says. The skeleton itself draws nothing.
+- **A character that moves is sampled over the shutter.** The points are read at each time the
+  animation, the skeleton's place or the prim's own transform gives, as
+  [the section on motion](#motion-over-the-shutter) says.
+- **A skinned mesh of flat faces has smooth normals, unless OpenUSD is asked to skin its own.** By
+  default OpenUSD takes away the normals of a prim it skins. The delegate then gives the mesh a
+  normal at each point, the mean of the normals of the faces about it, weighted by area and found
+  from the bent points. It does so whether or not the mesh had normals, so a hard edge between two
+  faces that share points renders smooth. A mesh keeps an edge hard when its faces there have points
+  of their own, or when it is a subdivision surface with a crease.
+- **OpenUSD skins a mesh's own normals when
+  `USDSKELIMAGING_ENABLE_NORMAL_COMPUTATIONS` is 1** in the environment the host starts in. The
+  delegate then takes those normals, hard edges included, and finds none itself for that mesh.
+- **moya.exe sets that variable for itself**, so it renders a bent mesh with the hard edges it was
+  given. The editor finds a bent mesh's normals from its bent points. A character it exports
+  therefore has the same shape in both, and is shaded a little differently where it bends far. A
+  value the user has set wins, so 0 renders the mesh smooth. moya sets it before it makes
+  the stage's scene index, since OpenUSD reads it once, as it loads its plugin for skeletons.
+  OpenUSD would warn on stderr that the variable is not at its default, and moya drops the warning
+  for the value it set itself. The delegate never sets it: in another host, such as Blender, the
+  variable is the host's to set.
+- **`HD_ENABLE_DEFERRED_SKINNING` has to stay off**, as it is by default. It leaves the skinning to
+  the renderer, and moya has none, so each prim would render at rest.
+- **An edit of an animation, a skeleton or a blend shape reaches a render in progress.** OpenUSD
+  dirties the points of each prim it bends, and the delegate reads the prim again.
 
 ### Geometry subsets
 
@@ -397,6 +472,8 @@ in its `instancedBy` schema.
 - **An instancer places its instances while it is visible and of a purpose included**, and each
   instance only while the instancer's mask leaves it in. A point instancer's `invisibleIds` reach
   the delegate as that mask.
+- **The parts of a cut-out figure stay one figure within one prototype.** Parts that are
+  instanced apart are placed by different instances, so each is a figure of its own.
 - **Instancers nest.** An instancer that lies in another's prototype places its instances in that
   prototype's group, from its own transform there, as a geometry prim in the prototype is placed.
 - **A prim is not placed when the walk holds no instancer of its `instancedBy`**, or when that
@@ -407,7 +484,7 @@ in its `instancedBy` schema.
   Every instancer removes the instances it no longer places before any makes one, so a name one
   instancer gives up is free for another.
 - **An instancer's other primvars are logged and left out**, such as a colour for each instance,
-  since moya's instances hold no primvars.
+  since moya's instances hold no primvars. One with no value is not logged.
 
 ## Motion over the shutter
 
@@ -423,6 +500,14 @@ in its `instancedBy` schema.
   over the interval: the stage's samples within it, and its ends or the samples beyond them. Each
   object keeps its own times. A value that does not vary over the interval, or whose samples are
   all alike, is one value at every time. An interval of no length samples nothing.
+- **A part of a cut-out figure has more samples than the stage.** Between two of the stage's
+  samples, moya blends each part's transform by itself and its points in straight lines. A part that
+  turns in its figure while the figure turns out of its plane would then leave the plane, and one
+  that a skeleton turns would shrink. The stage has every part in the plane at every time, so
+  `figure::Pose::timesOf()` halves the span between two samples until the blend is close enough. In
+  the middle of each step, every point is then within a thousandth of the part's size of where the
+  stage has it. A span has 32 steps at most, and one that already holds is not cut. A part is a prim
+  with a `primvars:moya:figure` other than 0. Any other prim has the stage's own samples.
 - **Everything else is read at the frame**: a geometry prim's topology and its other primvars, a
   quadric's dimensions, a `constantWidth`, and where a part lies in its prim's group. RIB's motion
   blocks move only what moya declares for motion, and the delegate moves the same.
@@ -448,6 +533,12 @@ written in OSL. A material of neither is logged, and has no terminal.
 - **A material prim is a `material` object** of its path. Its `surface`, `displacement` and
   `volume` name the nodes the network's terminals of those names name, with their outputs. A
   terminal of another name is logged and left out.
+- **A stage may reference a material of a `.mtlx` document**, as
+  `@looks/wood.mtlx@</MaterialX/Materials/wood>`. OpenUSD's `usdMtlx` plugin opens the document
+  as a layer, and the delegate reads the material as any other. The port builds the plugin, and it
+  is copied beside each program with OpenUSD's others. The plugin gives the material an input for
+  each input of its surface, and connects the two. An input set on the referencing prim therefore
+  replaces the document's, and one set on the surface's prim is not read.
 - **A node written in OSL is a `shader` of language `osl`**, whose `shader` is its file. UsdShade
   names such a shader by its source: an `info:implementationSource` of `sourceAsset` and an
   `info:osl:sourceAsset`, whose source type may be written in any case, or an `info:sourceAsset`
@@ -475,7 +566,13 @@ written in OSL. A material of neither is logged, and has no terminal.
   parameter takes the types a geometry's primvar takes. A vector of three takes its type from the
   parameter's role, so a `color3f` is a colour and keeps the colour space it names. A colour that
   names none is in the space `moya:materialSpace` names, or else in moya's working space. A
-  parameter of another type is logged and left out.
+  parameter of another type is logged and left out. One with no value is left out without a log.
+  OpenUSD names a UsdUVTexture's `sourceColorSpace` with no value, once it has given it to the
+  file.
+- **`bool inputs:moya:blend = 1` on the surface terminal's node makes the material blended**, as
+  [Materials.md](Materials.md#a-blended-material) says. An integer other than 0 does too. It is no
+  input of the node, whose definition does not have it. On any other node it is left out and marks
+  nothing, and one of another type is logged.
 - **A legacy network's `typeName:` parameters give their parameters' types.** A host that gives
   its materials through Hydra's legacy scene delegate, as Blender's Hydra export does, holds each
   parameter's value type as a parameter of its own, `typeName:` and the parameter's name. The
@@ -729,6 +826,14 @@ Background: [ADR-0282](../adr/offline/0282-offline-a-hydra-render-pass-runs-a-se
   globals' `currentFrame` to the frame, syncs, asks for `moya:write`, and executes the pass until
   it converges. moya writes no file itself and reads no buffer back. Under `--hits` it asks for
   `moya:hits` and executes the pass once, in place of rendering.
+- **moya.exe ends without the teardown of its libraries.** Windows ends every other thread before
+  it destroys a library's static objects. OpenUSD's can then wait for ever for work that one of
+  oneTBB's threads held. Once the render has destroyed what it made and closed its files,
+  `endProcess()` in `moya/Ending.cxx` writes out the standard streams and ends the process with its
+  exit code. It calls `TerminateProcess` on Windows, since `_Exit` still tears the libraries down
+  there, and `_Exit` elsewhere. This holds for every run of moya.exe, whether it succeeds or fails,
+  and `moya_bench` ends the same way.
+  A Linux build under AddressSanitizer checks for leaks before it ends.
 
 Background: [ADR-0283](../adr/offline/0283-offline-moyaexe-renders-a-usd-stage-through-the-delegate.md)
 
@@ -748,10 +853,19 @@ Background: [ADR-0283](../adr/offline/0283-offline-moyaexe-renders-a-usd-stage-t
   `cameraDepth`, Normal `normal`, Position `position`, UV `st` and Vector `motion`, each the
   setting `aovToken:` and the pass's name. Hydra's `depth` is clip-space depth, where Blender's
   Depth pass is the distance along the view.
-- **Either export method renders the same picture.** Blender's Hydra export gives materials
-  through Hydra's legacy scene delegate, with each colour in Blender's working space and naming
-  none. Its USD export writes a stage whose root names the space. MaterialX's export is off,
-  since its networks render other than the stage Blender's USD export writes.
+- **An armature is bent by the export the scene names.** Blender's Hydra export bends the mesh and
+  gives the delegate its points and normals. Its USD export writes a `SkelRoot`, and Blender's
+  OpenUSD bends the mesh. Such a mesh has smooth normals, as
+  [Skins and blend shapes](#skins-and-blend-shapes) says.
+- **Either export method renders the same picture** of a scene with no armature. Blender's Hydra
+  export gives materials through Hydra's legacy scene delegate, with each colour in Blender's
+  working space and naming none. Its USD export writes a stage whose root names the space.
+  MaterialX's export is off, since its networks render other than the stage Blender's USD export
+  writes.
+- **A cut-out figure of a stage renders without its marks.** Blender's USD import keeps no constant
+  primvar in moya's namespace and no MaterialX network, so neither export method gives them to the
+  delegate. The parts are then in order only by the gap the stage has between them, and only from in
+  front of the figure. A part of any blend mode is a normal one, as its preview material says.
 - **The add-on's module is hdMoya built a second time**, `hdMoya_blender`, from the delegate's
   own sources. `moya/hydra/Blender.cmake` builds it when `V3D_BLENDER_LIBRARIES` names a checkout
   of Blender's prebuilt libraries for Windows, at the tag of the release the add-on is for. It
@@ -791,16 +905,16 @@ Background: [ADR-0280](../adr/offline/0280-offline-the-hydra-delegate-is-built-f
   index over an in-memory stage's scene index with a render pass, as an application with no
   `hdx` tasks does. It calls `ApplyPendingUpdates()` on the stage's scene index, `Sync()` on the
   pass, then `SyncAll()`, then `Execute()`, until the pass converges.
-- **A case goes in the file for what the delegate reads.** The files are in
-  `moya/hydra/tests/`. `CamerasTest.cxx` holds cameras, the pass's framing and the options a
-  settings prim gives. `GeometryTest.cxx` holds meshes, curves, points, implicit surfaces and
-  instancers. `MotionTest.cxx` holds what is sampled over the shutter. `MaterialsTest.cxx` holds
-  material networks and `moya:materialSpace`. `LightsTest.cxx` holds lights and their links, and
-  `VolumesTest.cxx` volumes and their fields. `SettingsTest.cxx` holds render products, vars,
-  bound AOVs and the settings that change the beauty. `EditsTest.cxx` holds edits made while
-  rendering and the device setting. `PluginTest.cxx` holds finding the plugin and the
-  delegate's lifetime. `Hosted.h` holds the host the cases drive and the readers of a
-  description.
+- **A case goes in the file for what the delegate reads.** The files are in `moya/hydra/tests/`.
+  `CamerasTest.cxx` holds cameras, the pass's framing and the options a settings prim gives.
+  `GeometryTest.cxx` holds meshes, curves, points, implicit surfaces and instancers.
+  `MotionTest.cxx` holds what is sampled over the shutter, and `FiguresTest.cxx` how the parts of a
+  cut-out figure are. `MaterialsTest.cxx` holds material networks, a referenced `.mtlx` document and
+  `moya:materialSpace`. `LightsTest.cxx` holds lights and their links, and `VolumesTest.cxx` volumes
+  and their fields. `SettingsTest.cxx` holds render products, vars, bound AOVs and the settings that
+  change the beauty. `EditsTest.cxx` holds edits made while rendering and the device setting.
+  `PluginTest.cxx` holds finding the plugin, its exports and the delegate's lifetime. `Hosted.h`
+  holds the host the cases drive and the readers of a description.
 - **A described case renders nothing.** It syncs, asks for `moya:describe`, and executes the pass
   once. It compares the objects of the description with the ones it expects. The described cases
   cover each prim type the walk reads. They describe cameras, settings prims with their products
@@ -810,6 +924,18 @@ Background: [ADR-0280](../adr/offline/0280-offline-the-hydra-delegate-is-built-f
   set a parameter, and ones that set none. They edit, remove and make again each kind of prim, and
   check that a prim read again sets only what changed. They sample transforms, points, widths,
   instances and cameras over the shutter, by the stage's time samples and by velocities.
+- **A skinned case holds the delegate to OpenUSD's own skinning.** `SkinsTest.cxx` opens a stage
+  twice and bakes the second with `UsdSkelBakeSkinning`. The points of the two descriptions agree
+  at each time of the shutter, and so do the two pictures, for a skin, a blend shape and both.
+  Others hold an instanced character, normals found from bent points, and an animation edited while
+  it renders. `data/skinned.usda` is a column an armature bends, as Blender's USD exporter writes
+  it, and `make_skinned_scene.py` makes it in Blender. A build that names Blender and builds the
+  add-on renders the same scene, `data/skinned.blend`, in Blender, and holds the picture to the
+  stage's.
+- **The editor's suite renders a figure through both of its exports.** `FigureStageTest.cxx` in
+  `vertical3d/tests/render/` holds moya.exe's picture of the USD export to its picture of the RIB
+  export, with the shutter open. The figure has a soft edge, a clip, each blend mode and a part two
+  joints weight. In one case it also turns out of its plane, and is seen from behind.
 - **A rendered case checks what a description cannot.** One renders a mesh that fills the
   camera's view, and checks that it covers every pixel. Another renders a cylinder whose top fills
   the view, which only the disk its group places can cover. Others render a wall lit by a material
@@ -830,26 +956,27 @@ Background: [ADR-0280](../adr/offline/0280-offline-the-hydra-delegate-is-built-f
   the same samples. `make_blender_scene.py` makes both files in Blender.
 - **moya's command line cases render stages through moya.exe**, in `v3dtest_moya`. They render an
   empty stage, a stage that cannot be opened, and each choice of the settings prim and the camera.
-  They render a range of frames, and the settings prim's framing. One case describes a USD camera
-  and a RIB file of the same camera, and holds their `camera` objects' parameters to each other.
-  Another holds a USD mesh and subdivision surface to a RIB file's `PointsPolygons` and
-  `SubdivisionMesh`, which an `identifier` attribute names by the prim's path. It holds their
-  instances to each other too, but for the RIB file's default material. A third holds USD curves
-  with normals, points and a sphere to a RIB file's `Curves`, `Points` and `Sphere`. A fourth
-  holds a USD point instancer's instances and its prototype's sphere to a RIB file's
-  `ObjectInstance`s and the `Sphere` of its `ObjectBegin`. A fifth holds a USD material of an
-  image that feeds OpenPBR's base colour to a RIB file's `Pattern` and `Bxdf`, whose handles are
+  They render a range of frames, and the settings prim's framing. They hold a mesh a blend shape
+  bends to the hard edges it was given, and moya to the user's own value of the variable that keeps
+  them. One case describes a USD camera and a RIB file of the same camera, and holds their `camera`
+  objects' parameters to each other. Another holds a USD mesh and subdivision surface to a RIB
+  file's `PointsPolygons` and `SubdivisionMesh`, which an `identifier` attribute names by the
+  prim's path. It holds their instances to each other too, but for the RIB file's default material.
+  A third holds USD curves with normals, points and a sphere to a RIB file's `Curves`, `Points` and
+  `Sphere`. A fourth holds a USD point instancer's instances and its prototype's sphere to a RIB
+  file's `ObjectInstance`s and the `Sphere` of its `ObjectBegin`. A fifth holds a USD material of
+  an image that feeds OpenPBR's base colour to a RIB file's `Pattern` and `Bxdf`, whose handles are
   the shader prims' paths. A sixth holds a USD rect light linked to one of two meshes to a RIB
   file's `PxrRectLight`, which `Illuminate` turns off for the other. A seventh holds a USD volume
-  of two OpenVDB fields to a RIB file's `Volume` of the same grids, its fields and its instance.
-  An eighth holds a USD quad under a moving Xform and a deforming USD quad to a RIB file's motion
-  blocks of a `Translate` and of a `Polygon`. A ninth holds a USD product of raw values with
-  their filters, of light path expressions and of a Cryptomatte layer to a RIB file's
-  `DisplayChannel`s, `Display` and `PxrCryptomatte`, their channels and outputs. A tenth renders
-  a stage with `--denoise`, and finds the denoised beauty in the file. Others render a stage on
-  the device `--device`, the settings prim and `--gpu` ask for. They resume a stage from its
-  checkpoint to the same picture, fail on a checkpoint that cannot be read, and write a stage's
-  hit view.
+  of two OpenVDB fields to a RIB file's `Volume` of the same grids, its fields and its instance. An
+  eighth holds a USD quad under a moving Xform and a deforming USD quad to a RIB file's motion
+  blocks of a `Translate` and of a `Polygon`. A ninth holds a USD product of raw values with their
+  filters, of light path expressions and of a Cryptomatte layer to a RIB file's `DisplayChannel`s,
+  `Display` and `PxrCryptomatte`, their channels and outputs. A tenth renders a stage with
+  `--denoise`, and finds the denoised beauty in the file. Others render a stage on the device
+  `--device`, the settings prim and `--gpu` ask for. They resume a stage from its checkpoint to the
+  same picture, fail on a checkpoint that cannot be read, and write a stage's hit view. One has
+  OpenUSD trace the program, and finds none of the report that OpenUSD's teardown prints.
 - **The reference scenes are written in USD too**, as `<scene>.usda` beside each `.rib` file in
   `moya/tests/data/<group>/`, and a case for each group of scenes in `moya/tests/stages` holds each
   to its RIB file. moya.exe describes both, and the two descriptions agree but for the differences
@@ -893,15 +1020,14 @@ Background: [ADR-0280](../adr/offline/0280-offline-the-hydra-delegate-is-built-f
   texture an RI surface names is an `asset` input, which USD resolves against its layer, where
   RIB searches `Option "searchpath" "texture"` for it. A `Bxdf` that names a VDF is a material's
   `volume` terminal of an `ND_volume` node that its VDF feeds, as the RIB client makes it. A
-  material of a MaterialX document is its network written out as shader prims, since the port
-  builds no `usdMtlx` file format to reference the document by. RIB's
-  `Attribute "shade" "intersectpriority"` is `primvars:moya:priority`, and RIB's curves, which
-  are ribbons that face the ray, say `primvars:moya:profile` of `flat`. RIB's `Display` is a
-  render product of its file, and each `DisplayChannel` a render var. A `PxrCryptomatte`
-  sample filter is a product of a var of `crypto_object` or `crypto_material`, and a
-  `deepexr` display a product of the type `deepRaster`. RIB's `Option "moya" "denoise"` is
-  the settings prim's `moya:denoise`. A light's `lightGroup` is a string `lightGroup`
-  attribute.
+  material of a MaterialX document is its network written out as shader prims, though a stage can
+  also reference the document, as [Materials](#materials) says. RIB's
+  `Attribute "shade" "intersectpriority"` is `primvars:moya:priority`, and RIB's curves of no
+  `"profile"`, which are ribbons that face the ray, say `primvars:moya:profile` of `flat`. RIB's
+  `Display` is a render product of its file, and each `DisplayChannel` a render var. A
+  `PxrCryptomatte` sample filter is a product of a var of `crypto_object` or `crypto_material`, and
+  a `deepexr` display a product of the type `deepRaster`. RIB's `Option "moya" "denoise"` is the
+  settings prim's `moya:denoise`. A light's `lightGroup` is a string `lightGroup` attribute.
 - **What the two descriptions say alike is not a difference.** A field of view is a screen at
   90 degrees, and an RI surface its definition. An RI surface's `Cs` and `Os` of 1, which RIB's
   graphics state always gives, are left out of both, since an unset input renders as 1. A

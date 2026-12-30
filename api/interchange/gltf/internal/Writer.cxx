@@ -8,19 +8,25 @@
 #include <api/brep/Triangulation.h>
 #include <api/interchange/Camera.h>
 #include <api/interchange/Channel.h>
+#include <api/interchange/figure/Figure.h>
 #include <api/interchange/Image.h>
 #include <api/interchange/Light.h>
 #include <api/interchange/MaterialTools.h>
 #include <api/interchange/Mesh.h>
 #include <api/interchange/mesh/Attribute.h>
+#include <api/interchange/mesh/Target.h>
 #include <api/interchange/Node.h>
+#include <api/interchange/rig/write/Buffer.h>
+#include <api/interchange/rig/write/Document.h>
+#include <api/interchange/rig/write/Figures.h>
+#include <api/interchange/rig/write/Weighed.h>
 #include <api/interchange/Scene.h>
+#include <api/interchange/WeightKeys.h>
 
 #include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <limits>
 #include <optional>
 #include <set>
 #include <span>
@@ -33,6 +39,7 @@
 #include <vector>
 
 #include "Looks.h"
+#include "SkinWriter.h"
 #include "Tangents.h"
 #include "Uri.h"
 
@@ -48,34 +55,11 @@ namespace v3d::interchange::gltf::internal {
 namespace {
 
 /**
- * The numbers glTF gives the kinds of data a buffer view holds.
- **/
-constexpr std::int64_t ARRAY_BUFFER = 34962;
-constexpr std::int64_t ELEMENT_ARRAY_BUFFER = 34963;
-
-/**
- * The numbers glTF gives an accessor's component types.
- **/
-constexpr std::int64_t FLOAT = 5126;
-constexpr std::int64_t UNSIGNED_INT = 5125;
-
-/**
  * A normal shorter than this has no direction.
  **/
 constexpr float SHORTEST = 1.0e-6F;
 
-std::string_view typeOf(std::size_t width) {
-    switch (width) {
-        case 2:
-            return "VEC2";
-        case 3:
-            return "VEC3";
-        case 4:
-            return "VEC4";
-        default:
-            return "SCALAR";
-    }
-}
+constexpr std::string_view JOINTS = "JOINTS_0";
 
 std::string_view interpolationOf(Channel::Interpolation interpolation) {
     switch (interpolation) {
@@ -201,14 +185,21 @@ boost::json::array arrayOf(std::span<const float> numbers) {
 
 };  // namespace
 
-Writer::Writer(const Scene& scene, const MaterialTools& tools) : scene_(scene), looks_(scene, tools) {
+Writer::Writer(const Scene& scene, const MaterialTools& tools) : scene_(scene), looks_(scene, tools), buffer_(&document_), skins_(scene, &buffer_) {
 }
 
 void Writer::run(const std::string& folder) {
     document_["asset"] = boost::json::object{ { "version", "2.0" }, { "generator", GENERATOR } };
     looks_.run();
     notes_ = looks_.notes();
-    for (const Mesh& mesh : scene_.meshes) {
+    skins_.plan(&notes_);
+    std::vector<std::vector<std::size_t>> textures;
+    textures.reserve(scene_.figures.size());
+    for (const figure::Figure& figure : scene_.figures) {
+        textures.push_back(looks_.texturesOf(figure.rig, &notes_));
+    }
+    meshWeights_.resize(scene_.meshes.size());
+    for (std::size_t mesh = 0; mesh < scene_.meshes.size(); mesh++) {
         meshes_.push_back(addMesh(mesh));
     }
     for (const std::string& extension : looks_.finish(&document_)) {
@@ -219,10 +210,9 @@ void Writer::run(const std::string& folder) {
     addLights();
     addNodes();
     addAnimation();
-    if (!bytes_.empty()) {
-        bytes_.append((4 - (bytes_.size() % 4)) % 4, '\0');
-        document_["buffers"] = boost::json::array{ boost::json::object{ { "byteLength", bytes_.size() } } };
-    }
+    addFigures(textures);
+    addScene();
+    buffer_.finish();
 }
 
 boost::json::object& Writer::document() {
@@ -230,7 +220,7 @@ boost::json::object& Writer::document() {
 }
 
 const std::string& Writer::bytes() const {
-    return bytes_;
+    return buffer_.bytes();
 }
 
 const std::vector<std::string>& Writer::notes() const {
@@ -251,7 +241,7 @@ void Writer::addImages(const std::string& folder) {
         if (folder.empty()) {
             // a .jpg starts with FF D8, and every other image held is a png
             written["mimeType"] = image.bytes.starts_with("\xFF\xD8") ? "image/jpeg" : "image/png";
-            written["bufferView"] = addView(image.bytes, std::nullopt);
+            written["bufferView"] = buffer_.addView(image.bytes, std::nullopt);
         } else {
             written["uri"] = folder + "/" + uriOf(image.name);
         }
@@ -266,50 +256,6 @@ void Writer::use(std::string_view extension) {
     if (std::ranges::find(used, boost::json::value(extension)) == used.end()) {
         used.emplace_back(extension);
     }
-}
-
-std::size_t Writer::addView(std::string_view data, std::optional<std::int64_t> target) {
-    bytes_.append((4 - (bytes_.size() % 4)) % 4, '\0');
-    boost::json::object view{ { "buffer", 0 }, { "byteOffset", bytes_.size() }, { "byteLength", data.size() } };
-    if (target) {
-        view["target"] = *target;
-    }
-    bytes_.append(data);
-    boost::json::value& views = document_["bufferViews"];
-    boost::json::array& list = views.is_array() ? views.as_array() : views.emplace_array();
-    list.push_back(std::move(view));
-    return list.size() - 1;
-}
-
-std::size_t Writer::addFloats(const std::vector<float>& values, std::size_t width, std::optional<std::int64_t> target, bool bounds) {
-    const std::string_view data(reinterpret_cast<const char*>(values.data()), values.size() * sizeof(float));
-    const std::size_t view = addView(data, target);
-    boost::json::object accessor{ { "bufferView", view }, { "componentType", FLOAT }, { "count", values.size() / width },
-        { "type", typeOf(width) } };
-    if (bounds) {
-        std::vector<float> least(width, std::numeric_limits<float>::max());
-        std::vector<float> most(width, std::numeric_limits<float>::lowest());
-        for (std::size_t index = 0; index < values.size(); index++) {
-            least[index % width] = std::min(least[index % width], values[index]);
-            most[index % width] = std::max(most[index % width], values[index]);
-        }
-        accessor["min"] = arrayOf(least);
-        accessor["max"] = arrayOf(most);
-    }
-    boost::json::value& accessors = document_["accessors"];
-    boost::json::array& list = accessors.is_array() ? accessors.as_array() : accessors.emplace_array();
-    list.push_back(std::move(accessor));
-    return list.size() - 1;
-}
-
-std::size_t Writer::addIndices(const std::vector<std::uint32_t>& indices) {
-    const std::string_view data(reinterpret_cast<const char*>(indices.data()), indices.size() * sizeof(std::uint32_t));
-    const std::size_t view = addView(data, ELEMENT_ARRAY_BUFFER);
-    boost::json::value& accessors = document_["accessors"];
-    boost::json::array& list = accessors.is_array() ? accessors.as_array() : accessors.emplace_array();
-    list.push_back(boost::json::object{ { "bufferView", view }, { "componentType", UNSIGNED_INT }, { "count", indices.size() },
-        { "type", "SCALAR" } });
-    return list.size() - 1;
 }
 
 template <typename T, typename Convert>
@@ -414,7 +360,65 @@ std::vector<Writer::Column> Writer::columnsOf(const Mesh& mesh, const std::vecto
             },
             other);
     }
+    addTargets(mesh, faceOf, &columns);
     return columns;
+}
+
+void Writer::addTargets(const Mesh& mesh, const std::vector<std::size_t>& faceOf, std::vector<Column>* columns) {
+    const bool given = mesh.normals && mesh.normals->values.size() == partsOf(mesh, mesh.normals->domain);
+    const bool bends = !given || std::ranges::any_of(mesh.targets, [](const mesh::Target& target) { return !target.normals.empty(); });
+    // read before any column is added, since adding one can move the rest
+    const Column normals = (*columns)[1];
+    for (std::size_t index = 0; index < mesh.targets.size(); index++) {
+        const mesh::Target& target = mesh.targets[index];
+        const bool whole = target.points.size() == mesh.points.size();
+        if (!whole) {
+            notes_.push_back("target " + target.name + " of mesh " + mesh.name + " does not hold one offset for each point, so it moves nothing");
+        }
+        Column points{ .name = "POSITION", .width = 3, .numbers = {}, .target = index };
+        points.numbers.reserve(mesh.indices.size() * 3);
+        for (const std::uint32_t point : mesh.indices) {
+            appendNumbers(whole ? target.points[point] : glm::vec3(0.0F), &points.numbers);
+        }
+        columns->push_back(std::move(points));
+        if (bends) {
+            Column turn{ .name = "NORMAL", .width = 3, .numbers = std::vector<float>(normals.numbers.size(), 0.0F), .target = index };
+            if (whole) {
+                turn.numbers = turned(mesh, target, faceOf, normals);
+            }
+            columns->push_back(std::move(turn));
+        }
+    }
+}
+
+std::vector<float> Writer::turned(const Mesh& mesh, const mesh::Target& target, const std::vector<std::size_t>& faceOf, const Column& normals) {
+    if (!mesh.normals || mesh.normals->values.size() != partsOf(mesh, mesh.normals->domain)) {
+        // the mesh is lit by its faces, so each normal goes to its face's as the target has it
+        Mesh moved;
+        moved.counts = mesh.counts;
+        moved.indices = mesh.indices;
+        moved.points = mesh.points;
+        for (std::size_t point = 0; point < moved.points.size(); point++) {
+            moved.points[point] += target.points[point];
+        }
+        std::vector<float> numbers = flatNormals(moved).numbers;
+        for (std::size_t index = 0; index < numbers.size(); index++) {
+            numbers[index] -= normals.numbers[index];
+        }
+        return numbers;
+    }
+    if (target.normals.size() != mesh.normals->values.size()) {
+        return std::vector<float>(normals.numbers.size(), 0.0F);
+    }
+    std::vector<float> numbers;
+    numbers.reserve(normals.numbers.size());
+    for (std::size_t corner = 0; corner < mesh.indices.size(); corner++) {
+        const std::size_t part = partOf(mesh, faceOf, mesh.normals->domain, corner);
+        // the normal is written one long, so its offset is in proportion
+        const float length = glm::length(mesh.normals->values[part]);
+        appendNumbers(length > SHORTEST ? target.normals[part] / length : glm::vec3(0.0F), &numbers);
+    }
+    return numbers;
 }
 
 std::vector<std::uint32_t> Writer::rowsOf(const std::vector<Column>& columns, const std::vector<std::size_t>& corners, std::vector<std::vector<float>>* streams) {
@@ -541,13 +545,45 @@ boost::json::object Writer::primitiveOf(const Mesh& mesh, const Part& part, std:
         }
     }
     boost::json::object attributes;
+    std::vector<boost::json::object> targets(mesh.targets.size());
     for (std::size_t index = 0; index < columns.size(); index++) {
-        attributes[columns[index].name] = addFloats(streams[index], columns[index].width, ARRAY_BUFFER, index == 0);
+        const Column& column = columns[index];
+        const std::size_t accessor = column.name == JOINTS ? buffer_.addJoints(streams[index]) :
+            buffer_.addFloats(streams[index], column.width, rig::write::Buffer::ARRAY_BUFFER, column.name == "POSITION");
+        (column.target ? targets[*column.target] : attributes)[column.name] = accessor;
     }
-    return { { "attributes", std::move(attributes) }, { "indices", addIndices(indices) }, { "material", part.material ? *part.material : looks_.plain() } };
+    boost::json::object primitive{ { "attributes", std::move(attributes) }, { "indices", buffer_.addIndices(indices) },
+        { "material", part.material ? *part.material : looks_.plain() } };
+    if (!targets.empty()) {
+        primitive["targets"] = boost::json::array(targets.begin(), targets.end());
+    }
+    return primitive;
 }
 
-std::optional<std::size_t> Writer::addMesh(const Mesh& mesh) {
+std::vector<float> Writer::weightsOf(const Node& node) const {
+    std::vector<float> weights = node.weights;
+    weights.resize(scene_.meshes[*node.mesh].targets.size(), 0.0F);
+    return weights;
+}
+
+void Writer::nameTargets(std::size_t mesh, boost::json::object* written) {
+    const std::vector<mesh::Target>& targets = scene_.meshes[mesh].targets;
+    if (targets.empty()) {
+        return;
+    }
+    // glTF gives a target no name of its own, and every tool that names one names it here
+    boost::json::array names;
+    for (const mesh::Target& target : targets) {
+        names.emplace_back(target.name);
+    }
+    (*written)["extras"] = boost::json::object{ { "targetNames", std::move(names) } };
+    const auto holder = std::ranges::find(scene_.nodes, std::optional<std::size_t>(mesh), &Node::mesh);
+    meshWeights_[mesh] = holder != scene_.nodes.end() ? weightsOf(*holder) : std::vector<float>(targets.size(), 0.0F);
+    (*written)["weights"] = arrayOf(meshWeights_[mesh]);
+}
+
+std::optional<std::size_t> Writer::addMesh(std::size_t index) {
+    const Mesh& mesh = scene_.meshes[index];
     const std::string what = "mesh " + mesh.name;
     std::vector<std::size_t> faceOf;
     std::vector<std::size_t> startOf;
@@ -562,7 +598,11 @@ std::optional<std::size_t> Writer::addMesh(const Mesh& mesh) {
         return std::nullopt;
     }
     // one column for each attribute, each holding the value of every corner
-    const std::vector<Column> columns = columnsOf(mesh, faceOf);
+    std::vector<Column> columns = columnsOf(mesh, faceOf);
+    if (std::optional<rig::write::Weighed> weighed = skins_.weigh(index)) {
+        columns.push_back({ .name = std::string(JOINTS), .width = 4, .numbers = std::move(weighed->joints) });
+        columns.push_back({ .name = "WEIGHTS_0", .width = 4, .numbers = std::move(weighed->weights) });
+    }
     boost::json::array primitives;
     for (const Part& part : split(mesh)) {
         if (boost::json::object primitive = primitiveOf(mesh, part, columns, startOf); !primitive.empty()) {
@@ -571,6 +611,9 @@ std::optional<std::size_t> Writer::addMesh(const Mesh& mesh) {
     }
     if (!mesh.creases.empty() || !mesh.pointCreases.empty()) {
         notes_.push_back(what + " has creases, which glTF cannot hold, so they are left out");
+    }
+    if (!mesh.pointKeys.empty()) {
+        notes_.push_back(what + " has keyed points, which glTF cannot hold, so they are left out");
     }
     if (primitives.empty()) {
         notes_.push_back(what + " has no face, so it is left out");
@@ -581,6 +624,7 @@ std::optional<std::size_t> Writer::addMesh(const Mesh& mesh) {
     if (!mesh.name.empty()) {
         written["name"] = mesh.name;
     }
+    nameTargets(index, &written);
     boost::json::value& meshes = document_["meshes"];
     boost::json::array& list = meshes.is_array() ? meshes.as_array() : meshes.emplace_array();
     list.push_back(std::move(written));
@@ -647,31 +691,49 @@ void Writer::addLights() {
 }
 
 void Writer::addNodes() {
-    boost::json::array nodes;
     std::vector<boost::json::array> children(scene_.nodes.size());
-    boost::json::array roots;
     for (std::size_t index = 0; index < scene_.nodes.size(); index++) {
         const Node& node = scene_.nodes[index];
         if (node.parent && *node.parent < index) {
             children[*node.parent].emplace_back(index);
         } else {
-            roots.emplace_back(index);
+            roots_.emplace_back(index);
         }
-        nodes.push_back(nodeOf(node));
+        nodes_.push_back(nodeOf(node));
     }
-    for (std::size_t index = 0; index < nodes.size(); index++) {
+    for (std::size_t index = 0; index < nodes_.size(); index++) {
         if (!children[index].empty()) {
-            nodes[index].as_object()["children"] = std::move(children[index]);
+            nodes_[index].as_object()["children"] = std::move(children[index]);
         }
     }
+    // a figure's joints are the joints of the skins its meshes wear
+    const auto held = [this](std::size_t joint) { return joint < scene_.nodes.size(); };
+    for (const figure::Figure& figure : scene_.figures) {
+        if (std::ranges::all_of(figure.joints, held)) {
+            skins_.join(figure.joints);
+        }
+    }
+    skins_.place(&nodes_, &roots_, &document_);
+}
+
+void Writer::addFigures(const std::vector<std::vector<std::size_t>>& textures) {
+    rig::write::Document written{ .root = &document_, .buffer = &buffer_, .nodes = &nodes_, .roots = &roots_ };
+    rig::write::writeFigures(scene_, textures, &written);
+    notes_.insert(notes_.end(), written.notes.begin(), written.notes.end());
+    for (const std::string& extension : written.extensions) {
+        use(extension);
+    }
+}
+
+void Writer::addScene() {
     boost::json::object scene;
-    if (!roots.empty()) {
-        scene["nodes"] = std::move(roots);
+    if (!roots_.empty()) {
+        scene["nodes"] = std::move(roots_);
     }
     document_["scene"] = 0;
     document_["scenes"] = boost::json::array{ std::move(scene) };
-    if (!nodes.empty()) {
-        document_["nodes"] = std::move(nodes);
+    if (!nodes_.empty()) {
+        document_["nodes"] = std::move(nodes_);
     }
 }
 
@@ -694,6 +756,12 @@ boost::json::object Writer::nodeOf(const Node& node) {
     }
     if (node.mesh && *node.mesh < meshes_.size() && meshes_[*node.mesh]) {
         written["mesh"] = *meshes_[*node.mesh];
+        if (!node.weights.empty() && node.weights.size() != meshWeights_[*node.mesh].size()) {
+            notes_.push_back("node " + node.name + " does not hold one weight for each target of its mesh, so the rest are zero");
+        }
+        if (const std::vector<float> weights = weightsOf(node); weights != meshWeights_[*node.mesh]) {
+            written["weights"] = arrayOf(weights);
+        }
     }
     if (node.camera && *node.camera < scene_.cameras.size()) {
         written["camera"] = *node.camera;
@@ -793,9 +861,41 @@ std::size_t Writer::addSampler(const Channel& channel, std::size_t times, std::s
             add(channel.outTangents[key]);
         }
     }
-    samplers->push_back(boost::json::object{ { "input", times }, { "output", addFloats(values, width, std::nullopt, false) },
+    samplers->push_back(boost::json::object{ { "input", times }, { "output", buffer_.addFloats(values, width, std::nullopt, false) },
         { "interpolation", interpolationOf(channel.interpolation) } });
     return samplers->size() - 1;
+}
+
+void Writer::addWeightKeys(boost::json::array* samplers, boost::json::array* channels) {
+    for (const WeightKeys& keys : scene_.weightKeys) {
+        const Node* node = keys.node < scene_.nodes.size() ? &scene_.nodes[keys.node] : nullptr;
+        const bool held = node != nullptr && node->mesh && *node->mesh < meshes_.size() && meshes_[*node->mesh];
+        const std::size_t targets = held ? scene_.meshes[*node->mesh].targets.size() : 0;
+        if (!fits(keys, targets)) {
+            notes_.push_back("the keyed weights of node " + (node != nullptr ? node->name : std::string()) +
+                " do not match the targets of a mesh it holds, so they are left out");
+            continue;
+        }
+        std::vector<float> outputs;
+        const auto add = [&outputs, targets](const std::vector<float>& weights, std::size_t key) {
+            const auto first = weights.begin() + static_cast<std::ptrdiff_t>(key * targets);
+            outputs.insert(outputs.end(), first, first + static_cast<std::ptrdiff_t>(targets));
+        };
+        const bool cubic = keys.interpolation == Channel::Interpolation::CubicSpline;
+        for (std::size_t key = 0; key < keys.times.size(); key++) {
+            if (cubic) {
+                add(keys.inTangents, key);
+            }
+            add(keys.values, key);
+            if (cubic) {
+                add(keys.outTangents, key);
+            }
+        }
+        const std::size_t times = buffer_.addFloats(keys.times, 1, std::nullopt, true);
+        samplers->push_back(boost::json::object{ { "input", times }, { "output", buffer_.addFloats(outputs, 1, std::nullopt, false) },
+            { "interpolation", interpolationOf(keys.interpolation) } });
+        channels->push_back(boost::json::object{ { "sampler", samplers->size() - 1 }, { "target", { { "node", skins_.holderOf(keys.node) }, { "path", "weights" } } } });
+    }
 }
 
 void Writer::addAnimation() {
@@ -812,7 +912,7 @@ void Writer::addAnimation() {
             continue;
         }
         if (channel.path == Path::Translation || channel.path == Path::Rotation || channel.path == Path::Scale) {
-            const std::size_t times = addFloats(channel.times, 1, std::nullopt, true);
+            const std::size_t times = buffer_.addFloats(channel.times, 1, std::nullopt, true);
             const std::size_t width = channel.path == Path::Rotation ? 4 : 3;
             const std::size_t sampler = addSampler(channel, times, 0, width, 1.0F, &samplers);
             channels.push_back(boost::json::object{ { "sampler", sampler },
@@ -825,7 +925,7 @@ void Writer::addAnimation() {
             continue;
         }
         use("KHR_animation_pointer");
-        const std::size_t times = addFloats(channel.times, 1, std::nullopt, true);
+        const std::size_t times = buffer_.addFloats(channel.times, 1, std::nullopt, true);
         for (const Pointer& pointer : pointers) {
             const std::size_t sampler = addSampler(channel, times, pointer.first, pointer.width, pointer.factor, &samplers);
             const boost::json::object target{ { "path", "pointer" },
@@ -833,6 +933,7 @@ void Writer::addAnimation() {
             channels.push_back(boost::json::object{ { "sampler", sampler }, { "target", target } });
         }
     }
+    addWeightKeys(&samplers, &channels);
     if (!channels.empty()) {
         document_["animations"] = boost::json::array{ boost::json::object{ { "channels", std::move(channels) },
             { "samplers", std::move(samplers) } } };

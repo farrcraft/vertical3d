@@ -120,7 +120,8 @@ MOYA_KERNEL inline volume::Enclosed treeEnclosed(const float * registers, const 
  * its registers hold from the first after it runs. A thin-walled material's dielectrics are thin.
  * A material whose emission is shaded adds the emission its program gives to the BSDF's, and one
  * whose medium is shaded gives the BSDF the medium its program gives. One that subsurfaces gives
- * the BSDF the medium below its tree's first subsurface node.
+ * the BSDF the medium below its tree's first subsurface node. A blended one passes the share
+ * Flattened::clear() gives, in place of its dielectrics.
  **/
 template <texture::Texels X>
 MOYA_KERNEL void programmed(Bsdf & out, const surface::Surfaces & surfaces, const X & textures, const surface::ShadingPoint & point,
@@ -132,6 +133,9 @@ MOYA_KERNEL void programmed(Bsdf & out, const surface::Surfaces & surfaces, cons
     Flattened::Place place = placeOf(surfaces, point, outgoing);
     place.thin = material.surface.thinWalled != 0U;
     Flattened::add(out, registers, program::kRegisters, table, wavelengths, place);
+    if (material.blended != 0U) {
+        out.pass(spectrum::reflectance(table, Flattened::clear(registers, program::kRegisters), wavelengths));
+    }
     if (material.emissive != 0U && material.treeEmission != 0U) {
         out.emission += spectrum::illuminant(table, colourAt(registers, material.treeEmission), wavelengths);
     }
@@ -230,6 +234,9 @@ MOYA_KERNEL bool treed(Bsdf & out, const surface::Surfaces & surfaces, const X &
  * flattened material whose emission is shaded adds the emission its program gives: OpenPBR's
  * emission luminance in its emission colour, or a surface node's emission at a luminance of one.
  *
+ * A blended material's BSDF holds the share it passes, as Layering::clear() or Flattened::clear()
+ * gives it, and no thin dielectric.
+ *
  * The BSDF's enclosed medium is set for a material whose medium is shaded: the sum of a closured
  * material's medium closures, or the medium a flattened material's program gives. Its walked
  * medium is set for a flattened or closured material that subsurfaces.
@@ -282,6 +289,9 @@ MOYA_KERNEL Bsdf atSurface(const surface::Surfaces & surfaces, const X & texture
             return out;
         }
         Layering::add(out, layers, table, wavelengths, std::fabs(glm::dot(outgoing, out.frame.normal)), std::fabs(glm::dot(outgoing, out.coatFrame.normal)));
+        if (material.blended != 0U) {
+            out.pass(spectrum::reflectance(table, Layering::clear(layers), wavelengths));
+        }
         return out;
     }
     const spectrum::SampledSpectrum reflectance = spectrum::reflectance(table, colour, wavelengths);

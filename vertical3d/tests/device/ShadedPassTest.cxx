@@ -3,6 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/animation/Curve.h>
 #include <api/brep/Assign.h>
 #include <api/brep/BRep.h>
 #include <api/brep/build/Builder.h>
@@ -16,6 +17,9 @@
 #include <api/brep/Primitives.h>
 #include <api/brep/Topology.h>
 #include <api/brep/Vertex.h>
+#include <api/brep/weight/brush/Brush.h>
+#include <api/brep/weight/Edit.h>
+#include <api/brep/weight/Groups.h>
 #include <api/image/Image.h>
 #include <api/image/reader/Png.h>
 #include <api/material/Constant.h>
@@ -33,13 +37,19 @@
 #include <api/type/camera/Camera.h>
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/command/Look.h>
+#include <vertical3d/src/command/Stack.h>
+#include <vertical3d/src/scene/deform/Stack.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
+#include <vertical3d/src/tool/WeightBrush.h>
 #include <vertical3d/src/view/ShadedPass.h>
 #include <vertical3d/src/view/Shading.h>
 #include <vertical3d/src/view/ViewPort.h>
+#include <vertical3d/src/view/weight/Shown.h>
+#include <vertical3d/tests/support/Deformers.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -50,6 +60,7 @@
 #include <boost/shared_ptr.hpp>
 #include <boost/test/unit_test.hpp>
 #include <glm/geometric.hpp>
+#include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
@@ -101,9 +112,12 @@ boost::shared_ptr<v3d::brep::BRep> facing() {
 /**
  * Draw a scene through the shaded pass into a fresh target, as a view of that display would,
  * and read back the pixel at the middle, or that many pixels to its right.
+ * @param weights which weights the view shows, or null for none
+ * @param evaluation what the view shows of the scene, or null for the scene's own
  **/
 glm::vec4 middle(v3d::test::Headless* headless, v3d::editor::view::ShadedPass* shaded, const v3d::editor::scene::Scene& scene,
-    const v3d::editor::view::ViewPort::Display& display, const std::string& name, std::size_t right = 0) {
+    const v3d::editor::view::ViewPort::Display& display, const std::string& name, std::size_t right = 0,
+    const v3d::editor::view::weight::Shown* weights = nullptr, const v3d::editor::scene::evaluation::Evaluation* evaluation = nullptr) {
     using v3d::render::realtime::vulkan::frame::Capture;
     using v3d::render::realtime::frame::Recorder;
     using v3d::render::realtime::frame::RenderTarget;
@@ -117,7 +131,7 @@ glm::vec4 middle(v3d::test::Headless* headless, v3d::editor::view::ShadedPass* s
     pass->clearColour(background);
     pass->depth(true);
     pass->camera(view.view(), view.projection());
-    shaded->submit(scene, display, pass.get());
+    shaded->submit(scene, display, pass.get(), weights, evaluation);
 
     Capture capture(headless->device, headless->context->ring(), headless->logger);
     VkCommandBuffer commands = headless->context->ring()->begin();
@@ -377,6 +391,187 @@ BOOST_AUTO_TEST_CASE(a_face_is_drawn_in_its_materials_base_colour) {
     const glm::vec4 own = middle(&headless, &shaded, scene, display, "shaded_material_bare");
     BOOST_CHECK_CLOSE(own.r, 0.1F, 5.0F);
     BOOST_CHECK_CLOSE(own.b, 0.8F, 2.0F);
+}
+
+/**
+ * A deformed mesh is drawn where its deformers put it, from an upload of its own. A frame that
+ * moves none of its points uploads nothing, and one that does uploads it alone.
+ **/
+BOOST_AUTO_TEST_CASE(a_deformed_mesh_is_drawn_as_its_shape) {
+    v3d::test::Headless headless(colourFormat, size, size);
+    v3d::editor::view::ShadedPass shaded(headless.context);
+    v3d::editor::scene::Scene scene;
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> bent = boost::make_shared<v3d::editor::scene::item::Mesh>(facing());
+    scene.add(bent);
+    BOOST_REQUIRE(scene.deformers(bent->id(), v3d::editor::test::offset(7, 0.0F)));
+    v3d::animation::Curve slide;
+    slide.set(1.0F, 0.0F);
+    slide.set(2.0F, 8.0F);
+    BOOST_REQUIRE(scene.curve(bent->id(), v3d::editor::scene::deform::Stack::path(7, "x"), slide));
+    const v3d::editor::view::ViewPort::Display display;
+
+    scene.frame(1);
+    BOOST_CHECK(lit(middle(&headless, &shaded, scene, display, "shaded_deformed_held")));
+    scene.frame(2);
+    BOOST_CHECK(!lit(middle(&headless, &shaded, scene, display, "shaded_deformed_moved")));
+    BOOST_CHECK_EQUAL(shaded.built(), 2U);
+    BOOST_CHECK_EQUAL(shaded.uploaded(), 1U);
+    scene.frame(3);
+    middle(&headless, &shaded, scene, display, "shaded_deformed_moved");
+    BOOST_CHECK_EQUAL(shaded.built(), 2U);
+
+    // two more items show the same geometry as it is held, and share one upload
+    scene.add(boost::make_shared<v3d::editor::scene::item::Mesh>(bent->geometry()));
+    scene.add(boost::make_shared<v3d::editor::scene::item::Mesh>(bent->geometry()));
+    BOOST_CHECK(lit(middle(&headless, &shaded, scene, display, "shaded_deformed_beside")));
+    BOOST_CHECK_EQUAL(shaded.built(), 3U);
+    BOOST_CHECK_EQUAL(shaded.uploaded(), 2U);
+}
+
+/**
+ * A pass draws the shapes of the evaluation it is given. One view that shows a mesh as a game does
+ * and one that shows the editor's shape each keep an upload, and neither builds the other's again.
+ **/
+BOOST_AUTO_TEST_CASE(a_game_shape_has_an_upload_of_its_own) {
+    v3d::test::Headless headless(colourFormat, size, size);
+    v3d::editor::view::ShadedPass shaded(headless.context);
+    v3d::editor::scene::Scene scene;
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> bent = boost::make_shared<v3d::editor::scene::item::Mesh>(facing());
+    scene.add(bent);
+    BOOST_REQUIRE(scene.deformers(bent->id(), v3d::editor::test::offset(7, 8.0F)));
+    const v3d::editor::view::ViewPort::Display display;
+    v3d::editor::scene::evaluation::Evaluation game = scene.evaluate();
+    // the same revision as the editor's shape, so only the source tells the two apart
+    game.shape(bent->id(), { .geometry = bent->geometry(), .source = { .geometry = bent->geometry(), .item = bent->id(), .game = true },
+        .revision = game.shape(*bent).revision });
+
+    v3d::render::realtime::frame::Frame frame;
+    const boost::shared_ptr<v3d::render::realtime::frame::Pass> pass = frame.pass("beside");
+    for (int each = 0; each < 3; each++) {
+        shaded.submit(scene, display, pass.get(), nullptr, &game);
+        BOOST_CHECK(!lit(middle(&headless, &shaded, scene, display, "shaded_editor_shape")));
+        shaded.submit(scene, display, pass.get());
+        BOOST_CHECK(lit(middle(&headless, &shaded, scene, display, "shaded_game_shape", 0, nullptr, &game)));
+    }
+    BOOST_CHECK_EQUAL(shaded.built(), 2U);
+    BOOST_CHECK_EQUAL(shaded.uploaded(), 2U);
+}
+
+/**
+ * A view that shows weights draws a mesh by its weights in the chosen group, from blue at 0 through
+ * green to red at 1, in place of its own colours. A face whose weights run from 0 to 1 is the green
+ * of a half at its middle, and not a blend of blue and red. A change of weight shows, even when a
+ * deformer that moves nothing stands between.
+ **/
+BOOST_AUTO_TEST_CASE(a_mesh_is_drawn_in_the_colours_of_its_weights) {
+    v3d::test::Headless headless(colourFormat, size, size);
+    v3d::editor::view::ShadedPass shaded(headless.context);
+    const boost::shared_ptr<v3d::brep::BRep> face = facing();
+    BOOST_REQUIRE(v3d::brep::setColor(*face, v3d::brep::Domain::Face, { 0 }, glm::vec4(0.8F, 0.2F, 0.8F, 1.0F)).has_value());
+    for (const char* const name : { "arm", "hand" }) {
+        BOOST_REQUIRE(v3d::brep::weight::addGroup(*face, name).has_value());
+    }
+    std::vector<v3d::brep::Index> every;
+    std::vector<v3d::brep::Index> left;
+    for (v3d::brep::Index vertex = 0; vertex < face->vertexCount(); vertex++) {
+        every.push_back(vertex);
+        if (face->vertex(vertex)->point().x < 0.0F) {
+            left.push_back(vertex);
+        }
+    }
+    BOOST_REQUIRE(v3d::brep::weight::set(*face, every, 0, 1.0F, {}).has_value());
+    v3d::editor::scene::Scene scene;
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> item = boost::make_shared<v3d::editor::scene::item::Mesh>(face);
+    scene.add(item);
+    const v3d::editor::view::weight::Shown arm{ .group = "arm" };
+    const v3d::editor::view::weight::Shown hand{ .group = "hand" };
+
+    for (const v3d::editor::view::Shading shading : { v3d::editor::view::Shading::Flat, v3d::editor::view::Shading::Smooth }) {
+        v3d::editor::view::ViewPort::Display display;
+        display.shading = shading;
+        const glm::vec4 one = middle(&headless, &shaded, scene, display, "shaded_weight_one", 0, &arm);
+        BOOST_CHECK(one.r > 0.8F && one.g < 0.2F && one.b < 0.2F);
+        const glm::vec4 none = middle(&headless, &shaded, scene, display, "shaded_weight_none", 0, &hand);
+        BOOST_CHECK(none.b > 0.7F && none.r < 0.2F && none.g < 0.3F);
+    }
+
+    const v3d::editor::view::ViewPort::Display display;
+    BOOST_REQUIRE(scene.deformers(item->id(), v3d::editor::test::offset(7, 0.0F)));
+    middle(&headless, &shaded, scene, display, "shaded_weight_deformed", 0, &hand);
+    BOOST_REQUIRE(v3d::brep::weight::set(*face, left, 1, 1.0F, {}).has_value());
+    const glm::vec4 half = middle(&headless, &shaded, scene, display, "shaded_weight_half", 0, &hand);
+    BOOST_CHECK(half.g > 0.6F && half.r < 0.4F && half.b < 0.4F);
+}
+
+/**
+ * A mesh is drawn in its own colours, to the last bit, where a view shows no weights, and where it
+ * has no group for the view to show. It is, too, after the same mesh was drawn by its weights.
+ **/
+BOOST_AUTO_TEST_CASE(a_mesh_with_no_weights_shown_keeps_its_colours) {
+    v3d::test::Headless headless(colourFormat, size, size);
+    v3d::editor::view::ShadedPass shaded(headless.context);
+    const v3d::editor::view::weight::Shown shown{ .group = "arm" };
+    const v3d::editor::view::ViewPort::Display display;
+    for (const bool painted : { false, true }) {
+        const boost::shared_ptr<v3d::brep::BRep> face = facing();
+        if (painted) {
+            BOOST_REQUIRE(v3d::brep::setColor(*face, v3d::brep::Domain::Face, { 0 }, glm::vec4(0.8F, 0.2F, 0.4F, 0.0F)).has_value());
+        }
+        v3d::editor::scene::Scene scene;
+        scene.add(boost::make_shared<v3d::editor::scene::item::Mesh>(face));
+        const glm::vec4 colour = painted ? glm::vec4(0.8F, 0.2F, 0.4F, 1.0F) : v3d::editor::view::ShadedPass::surface;
+        const glm::vec4 expected = glm::vec4(glm::ivec4(colour * 255.0F + 0.5F)) / 255.0F;
+        BOOST_CHECK(middle(&headless, &shaded, scene, display, "shaded_weightless") == expected);
+        BOOST_CHECK(middle(&headless, &shaded, scene, display, "shaded_weightless", 0, &shown) == expected);
+
+        BOOST_REQUIRE(v3d::brep::weight::addGroup(*face, "arm").has_value());
+        BOOST_CHECK(middle(&headless, &shaded, scene, display, "shaded_weightless", 0, &shown) != expected);
+        BOOST_CHECK(middle(&headless, &shaded, scene, display, "shaded_weightless") == expected);
+    }
+}
+
+/**
+ * The colours a view draws change under the brush as a stroke is drawn, and go back when it is
+ * undone. The weights are not kept whole, since a point in one group would then be wholly in it. A
+ * view that is not told to show weights shows them while the brush is on.
+ **/
+BOOST_AUTO_TEST_CASE(a_stroke_changes_the_colours_a_view_draws) {
+    using v3d::brep::weight::brush::Brush;
+    using v3d::editor::view::ViewPort;
+    v3d::test::Headless headless(colourFormat, size, size);
+    v3d::editor::view::ShadedPass shaded(headless.context);
+    const boost::shared_ptr<v3d::editor::scene::Scene> scene = boost::make_shared<v3d::editor::scene::Scene>();
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> item = boost::make_shared<v3d::editor::scene::item::Mesh>(facing());
+    BOOST_REQUIRE(v3d::brep::weight::addGroup(*item->geometry(), "arm").has_value());
+    scene->add(item);
+    item->selected(true);
+    const boost::shared_ptr<ViewPort> view = boost::make_shared<ViewPort>("view", camera().profile());
+    view->resize(glm::vec4(0.0F, 0.0F, size, size));
+    const boost::shared_ptr<v3d::editor::view::weight::Shown> shown = boost::make_shared<v3d::editor::view::weight::Shown>();
+    const boost::shared_ptr<v3d::editor::command::Stack> history = boost::make_shared<v3d::editor::command::Stack>();
+    v3d::editor::tool::WeightBrush brush({ .scene = scene, .commands = history, .shown = shown, .refuse = [](const std::string& reason) { BOOST_ERROR(reason); } });
+    brush.view(view);
+    brush.painting({ .brush = { .kind = Brush::Kind::Add, .falloff = Brush::Falloff::Constant, .radius = 4.0F, .strength = 0.5F }, .whole = false });
+    const auto drawn = [&](const std::string& name) {
+        return middle(&headless, &shaded, *scene, view->display(), name, 0, shown->in(*view) ? shown.get() : nullptr);
+    };
+
+    const glm::vec4 own = drawn("shaded_brush_off");
+    BOOST_CHECK(own != glm::vec4(0.0F, 0.0F, 0.0F, 1.0F));
+    brush.on(true);
+    const glm::vec4 none = drawn("shaded_brush_none");
+    BOOST_CHECK(none.b > 0.7F && none.r < 0.2F && none.g < 0.3F);
+    const glm::vec2 centre(static_cast<float>(size) / 2.0F);
+    brush.button(1, true, centre);
+    brush.update();
+    const glm::vec4 half = drawn("shaded_brush_half");
+    BOOST_CHECK(half.g > 0.6F && half.r < 0.4F && half.b < 0.4F);
+    brush.button(1, false, centre);
+    BOOST_CHECK(drawn("shaded_brush_half") == half);
+    BOOST_REQUIRE(history->undo());
+    BOOST_CHECK(drawn("shaded_brush_none") == none);
+    brush.on(false);
+    BOOST_CHECK(drawn("shaded_brush_off") == own);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

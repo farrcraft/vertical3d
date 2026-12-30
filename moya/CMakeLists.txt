@@ -9,13 +9,14 @@ if(V3D_BUILD_TESTS)
 	add_subdirectory("tests")
 endif()
 
-add_executable(moya "moya.cxx" "Stage.h" "Stage.cxx" "StageHost.h" "StageHost.cxx")
+add_executable(moya "moya.cxx" "Ending.h" "Ending.cxx" "Hushed.h" "Hushed.cxx" "SkinnedNormals.h" "SkinnedNormals.cxx" "Stage.h" "Stage.cxx" "StageHost.h" "StageHost.cxx")
 
 # PRIVATE: moya renders a USD file as a Hydra host. It opens the stage through usd, sdf and tf,
 # chooses its settings prim and camera through usdRender and usdGeom, and makes its scene index
 # through usdImaging, with the scene globals of hdsi. It registers hdMoya through plug, found
-# beside itself through arch, and drives hd's render index and render pass, framed through
-# cameraUtil and gf, with values of vt. It limits oneTBB's threads to --threads through TBB::tbb.
+# beside itself through Boost.Filesystem, and drives hd's render index and render pass, framed
+# through cameraUtil and gf, with values of vt. It sets what OpenUSD reads from the environment
+# through arch. It limits oneTBB's threads to --threads through TBB::tbb.
 target_link_libraries(moya
 	PRIVATE
 	v3dlib_moya
@@ -24,6 +25,7 @@ target_link_libraries(moya
 	v3dlib_rib
 	v3dlib_type
 	v3dlib_version
+	Boost::filesystem
 	Boost::program_options
 	TBB::tbb
 	arch cameraUtil gf hd hdsi plug sdf tf usd usdGeom usdImaging usdRender vt
@@ -68,7 +70,7 @@ if(V3D_BUILD_APPS)
 	foreach(isa IN LISTS isas)
 		install(TARGETS "moya_cpu_${isa}" RUNTIME DESTINATION "${V3D_INSTALL_APP_DIR}" LIBRARY DESTINATION "${V3D_INSTALL_APP_DIR}")
 	endforeach()
-	install(DIRECTORY "${CMAKE_BINARY_DIR}/materialx/" DESTINATION "${V3D_INSTALL_APP_DIR}/materialx")
+	v3d_install_beside_moya(DIRECTORY "materialx" "${CMAKE_BINARY_DIR}/materialx")
 	if(V3D_MOYA_OSL)
 		v3d_install_moya_osl()
 	endif()

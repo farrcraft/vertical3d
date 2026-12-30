@@ -14,13 +14,17 @@
 #include <api/material/Texture.h>
 #include <api/material/Type.h>
 #include <api/type/Failure.h>
+#include <vertical3d/src/scene/exchange/Import.h>
 #include <vertical3d/src/scene/look/EachInput.h>
 
+#include <algorithm>
+#include <cctype>
 #include <expected>
 #include <functional>
 #include <map>
 #include <set>
 #include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
 
@@ -48,9 +52,36 @@ void eachFile(std::vector<v3d::material::Material>* materials, const std::functi
     }
 }
 
+/**
+ * A name a file can have in a folder, on any system, from one a file gave an image.
+ **/
+boost::filesystem::path fileName(const std::string& given) {
+    static constexpr std::string_view REFUSED = "<>:\"/\\|?*";
+    std::string name = given;
+    for (char& letter : name) {
+        if (static_cast<unsigned char>(letter) < 0x20U || REFUSED.contains(letter)) {
+            letter = '_';
+        }
+    }
+    // Windows leaves out what trails here, so "..  " would be the folder above
+    name.erase(name.find_last_not_of(". ") + 1);
+    if (name.empty()) {
+        return "image";
+    }
+    // these are devices on Windows, whatever extension follows
+    std::string stem = name.substr(0, name.find('.'));
+    std::ranges::transform(stem, stem.begin(), [](unsigned char letter) { return static_cast<char>(std::toupper(letter)); });
+    stem.erase(stem.find_last_not_of(' ') + 1);
+    const bool numbered = stem.size() == 4 && (stem.starts_with("COM") || stem.starts_with("LPT")) && stem[3] >= '0' && stem[3] <= '9';
+    if (numbered || stem == "CON" || stem == "PRN" || stem == "AUX" || stem == "NUL") {
+        name.insert(0, 1, '_');
+    }
+    return name;
+}
+
 /** Write an image into a folder, or find it there. **/
 std::expected<boost::filesystem::path, v3d::type::Failure> keep(const v3d::interchange::Image& image, const boost::filesystem::path& folder) {
-    const boost::filesystem::path named(image.name);
+    const boost::filesystem::path named = fileName(image.name);
     boost::filesystem::path file = folder / named;
     boost::system::error_code error;
     for (int count = 1; boost::filesystem::exists(file, error); count++) {
@@ -70,9 +101,13 @@ std::expected<boost::filesystem::path, v3d::type::Failure> keep(const v3d::inter
 /**
  **/
 std::expected<void, v3d::type::Failure> keepImages(const std::vector<v3d::interchange::Image>& images,
-    const boost::filesystem::path& folder, std::vector<v3d::material::Material>* materials) {
+    const boost::filesystem::path& folder, std::vector<v3d::material::Material>* materials,
+    std::vector<scene::exchange::Import::Picture>* pictures) {
     std::set<std::string> named;
     eachFile(materials, [&named](const std::string* file) { named.insert(*file); });
+    for (const scene::exchange::Import::Picture& picture : *pictures) {
+        named.insert(picture.file.path);
+    }
     const boost::filesystem::path whole = boost::filesystem::absolute(folder).lexically_normal();
     std::map<std::string, std::string> kept;
     for (const v3d::interchange::Image& image : images) {
@@ -92,11 +127,15 @@ std::expected<void, v3d::type::Failure> keepImages(const std::vector<v3d::interc
         }
         kept.emplace(image.name, file->generic_string());
     }
-    eachFile(materials, [&kept](std::string* file) {
+    const auto rename = [&kept](std::string* file) {
         if (const auto found = kept.find(*file); found != kept.end()) {
             *file = found->second;
         }
-    });
+    };
+    eachFile(materials, rename);
+    for (scene::exchange::Import::Picture& picture : *pictures) {
+        rename(&picture.file.path);
+    }
     return {};
 }
 

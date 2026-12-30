@@ -15,7 +15,8 @@
 #include <api/interchange/mesh/Attribute.h>
 #include <api/interchange/Node.h>
 #include <api/interchange/Scene.h>
-#include <pxr/base/gf/matrix4d.h>
+#include <api/interchange/usd/internal/shape/ShapeReader.h>
+#include <api/interchange/usd/internal/skel/SkelReader.h>
 #include <pxr/base/gf/vec3f.h>
 #include <pxr/base/tf/token.h>
 #include <pxr/base/vt/array.h>
@@ -79,10 +80,6 @@ class Reader final {
      **/
     static constexpr float SPHERE = 4.0F * glm::pi<float>();
     /**
-     * The sharpness of an infinitely sharp crease, as OpenSubdiv takes it.
-     **/
-    static constexpr float SHARPEST = 10.0F;
-    /**
      * The primvars USD's tools take as a mesh's first UV set and first colour.
      **/
     static constexpr std::string_view FIRST_UV = "st";
@@ -93,19 +90,9 @@ class Reader final {
     static constexpr std::string_view OPACITY = "displayOpacity";
 
     /**
-     * A GfMatrix4d is row major and turns a row vector, so its rows are glm's columns, and the
-     * elements copy across in place.
-     **/
-    static glm::mat4 toGlm(const pxr::GfMatrix4d& matrix);
-    /**
      * A run of count points from first.
      **/
     static std::vector<glm::vec3> toGlm(const pxr::VtArray<pxr::GfVec3f>& points, std::size_t first, std::size_t count);
-    /**
-     * An attribute's value at a time, or a fallback when it has none there.
-     **/
-    template <typename T>
-    static T valueOf(const pxr::UsdAttribute& attribute, pxr::UsdTimeCode time, const T& fallback);
     /**
      * The same values in every key, which leave a part of a placement unkeyed.
      **/
@@ -154,7 +141,7 @@ class Reader final {
     bool hidden(const pxr::UsdPrim& prim) const;
     /**
      * Whether a prim is a root an exporter made to hold the scene, which places nothing and
-     * is marked as GENERATED says.
+     * is marked as GENERATED or BLENDER_GENERATED says.
      **/
     static bool generatedRoot(const pxr::UsdPrim& prim);
     /**
@@ -167,8 +154,8 @@ class Reader final {
     static std::size_t childrenOf(const pxr::UsdPrim& prim);
     /**
      * The prim whose mesh, camera, light or curves a prim carries: the prim itself, or the one
-     * child of an instance when that child places nothing and is shown. Nothing when the prim
-     * carries none.
+     * child of an instance or of a skeleton's root, when that child places nothing and is shown.
+     * Nothing when the prim carries none.
      **/
     std::optional<pxr::UsdPrim> contentOf(const pxr::UsdPrim& prim) const;
     /**
@@ -176,8 +163,8 @@ class Reader final {
      *
      * A prim is part of its parent when it places nothing, is shown, and either is marked as
      * HOLDS_PARENT says or is its parent's only child, as Blender writes an object's data. The
-     * parent is an Xform whose node carries nothing yet, or, for marked curves, carries only
-     * curves, which the prim's curves join.
+     * parent is an Xform, or a skeleton's root when the prim is marked. Its node carries nothing
+     * yet, or, for marked curves, carries only curves, which the prim's curves join.
      **/
     std::optional<std::size_t> holderOf(const pxr::UsdPrim& prim, const pxr::UsdPrim& content) const;
     /**
@@ -191,6 +178,11 @@ class Reader final {
      * @return whether its children are read already, through an instance
      **/
     bool addPrim(const pxr::UsdPrim& prim);
+    /**
+     * Read a skeleton's joints as nodes. They are beneath the node of the skeleton's parent when
+     * the skeleton places nothing, and beneath a node of its own otherwise.
+     **/
+    void addSkeleton(const pxr::UsdPrim& prim);
     /**
      * Give a node the mesh, camera, light or curves of a prim, with their keys.
      **/
@@ -237,26 +229,6 @@ class Reader final {
      * @return whether the primvar is of such a type
      **/
     bool addOther(const pxr::UsdGeomPrimvar& primvar, Mesh* mesh);
-    /**
-     * @return a sharpness clamped to the range from 0 to 10
-     **/
-    static float sharpnessOf(float sharpness);
-    /**
-     * @return whether a point index from the file names one of a mesh's points
-     **/
-    static bool hasPoint(const Mesh& mesh, int index);
-    /**
-     * Read a mesh's creases along edges, each sharpness clamped to 10. Creases whose points or
-     * sharpnesses do not match them are left out with a note, and so is an edge that names a
-     * point the mesh does not have.
-     **/
-    void addCreases(const pxr::UsdGeomMesh& source, Mesh* mesh);
-    /**
-     * Read a mesh's creases at points, each sharpness clamped to 10. Corners whose sharpnesses
-     * do not match them are left out with a note, and so is one at a point the mesh does not
-     * have.
-     **/
-    void addPointCreases(const pxr::UsdGeomMesh& source, Mesh* mesh);
     /**
      * Values as an attribute on a domain, each made by convert.
      *
@@ -335,6 +307,8 @@ class Reader final {
     Materials materials_;
     Scene scene_;
     std::vector<std::string> notes_;
+    shape::ShapeReader shapes_;
+    skel::SkelReader skeletons_;
     std::unordered_map<pxr::SdfPath, std::size_t, pxr::SdfPath::Hash> nodes_;
     /**
      * The scene's meshes for each Mesh prim read, an instance's by the prim in its prototype. There

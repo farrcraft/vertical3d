@@ -8,12 +8,12 @@
  *
  *   missing            a component with no README.md.
  *   no-heading         a README whose first line is not a "# " heading.
- *   broken-link        a relative link to a path that does not exist. The part after a "#" is
- *                      not checked.
  *   stale-description  an api library's README whose first paragraph after the heading is not
  *                      the library's description in the table of docs/api/README.md. The two are
  *                      compared with each link read as its text, and each run of whitespace read
  *                      as one space, so the README can link the same page from its own directory.
+ *
+ * scripts/links.ts checks the links of each README.
  *
  * Usage: node scripts/readmes.ts
  */
@@ -70,30 +70,11 @@ export function firstParagraph(text: string): string {
     return plain(lines.slice(start, end < 0 ? undefined : end).join(' '));
 }
 
-/** The relative link targets in a Markdown text, without their "#" parts. */
-export function relativeLinks(text: string): string[] {
-    const targets: string[] = [];
-    for (const match of text.matchAll(/\]\(([^)\s]+)\)/g)) {
-        const target = match[1] ?? '';
-        if (/^[a-z][a-z0-9+.-]*:/i.test(target) || target.startsWith('#')) {
-            continue;
-        }
-        targets.push(target.split('#')[0] ?? '');
-    }
-    return targets;
-}
-
 /**
  * What is wrong with one component's README. text is null when the README does not exist.
  * description is the library's table description when the component is an api library.
- * exists says whether a path relative to the root exists.
  */
-export function problems(
-    directory: string,
-    text: string | null,
-    description: string | undefined,
-    exists: (file: string) => boolean,
-): Finding[] {
+export function problems(directory: string, text: string | null, description: string | undefined): Finding[] {
     const file = `${directory}/README.md`;
     if (text === null) {
         return [{ path: file, line: null, rule: 'missing', message: `${directory} has no README.md` }];
@@ -101,12 +82,6 @@ export function problems(
     const found: Finding[] = [];
     if (!/^# \S/.test(text)) {
         found.push({ path: file, line: 1, rule: 'no-heading', message: 'the first line is not a "# " heading' });
-    }
-    for (const target of relativeLinks(text)) {
-        const resolved = path.posix.normalize(path.posix.join(directory, target)).replace(/\/$/, '');
-        if (!exists(resolved)) {
-            found.push({ path: file, line: null, rule: 'broken-link', message: `${target} does not exist` });
-        }
     }
     if (description !== undefined) {
         const wanted = plain(description);
@@ -134,12 +109,11 @@ function main(): number {
             descriptions.set(`api/${library.directory}`, row.text);
         }
     }
-    const exists = (file: string): boolean => existsSync(path.join(ROOT, file));
     const found: Finding[] = [];
     for (const directory of components([...tracked(), ...untracked()], libraries)) {
         const file = path.join(ROOT, directory, 'README.md');
         const text = existsSync(file) ? readFileSync(file, 'utf8') : null;
-        found.push(...problems(directory, text, descriptions.get(directory), exists));
+        found.push(...problems(directory, text, descriptions.get(directory)));
     }
     return report(found, 'breaks the rule in docs/contributing/Conventions.md, under "READMEs".');
 }

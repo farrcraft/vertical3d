@@ -3,7 +3,7 @@
 **Status**: amended
 **Date**: 2026-10-27
 **Tags**: interchange
-**Amended by**: [ADR-0326](0326-interchange-files-carry-the-editors-openpbr-materials.md)
+**Amended by**: [ADR-0326](0326-interchange-files-carry-the-editors-openpbr-materials.md), [ADR-0341](0341-interchange-an-imported-scene-holds-the-engines-rigs.md)
 **Documented in**: [api/Interchange.md](../../api/Interchange.md)
 
 ## Context

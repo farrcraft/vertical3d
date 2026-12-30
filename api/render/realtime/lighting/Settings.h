@@ -64,7 +64,7 @@ struct Settings final {
 
     /**
      * How far the outline hull is pushed out along each normal, in the model's units. Zero
-     * draws no outline.
+     * draws no outline. An entity's component::Mesh::outline multiplies it.
      **/
     float outline = DEFAULT_OUTLINE;
 

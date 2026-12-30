@@ -20,9 +20,9 @@ namespace v3d::editor::store {
 /**
  * The records a document holds apart from its items, which an item's payload refers to by id.
  *
- * A geometry record is the brep::BRep that one or more mesh items show. A write gives each
- * geometry the scene's mesh items show an id, and a read gives each id the geometry it holds, so
- * every mesh item that refers to one id shows the same BRep.
+ * A geometry record is the brep::BRep that one or more mesh items, or meshes of a figure, show. A
+ * write gives each geometry the scene shows an id, and a read gives each id the geometry it holds,
+ * so everything that refers to one id shows the same BRep.
  *
  * A material record is a material of the scene, under its own id.
  **/

@@ -1,0 +1,204 @@
+#usda 1.0
+(
+    doc = "A paper figure in its own colours, which lights nothing, with a half clear arm and a glow that adds light, over a floor that shines and beside a matte ball and a mirror, under a sun alone"
+    upAxis = "Y"
+)
+
+def Scope "Render"
+{
+    def RenderSettings "settings"
+    {
+        rel camera = </camera>
+        uniform int2 resolution = (64, 64)
+        int moya:samples = 64
+    }
+}
+
+# RI's camera looks down +z, in a world of RIB's handedness: the mirror in z keeps it there
+def Camera "camera"
+{
+    float focalLength = 50
+    float horizontalAperture = 36.39702
+    float verticalAperture = 36.39702
+    float2 clippingRange = (0.01, 100)
+    float xformOp:rotateX = 20
+    double3 xformOp:translate = (0, 0, -4)
+    float3 xformOp:scale = (1, 1, -1)
+    uniform token[] xformOpOrder = ["xformOp:rotateX", "xformOp:translate", "xformOp:scale"]
+}
+
+def DistantLight "sun"
+{
+    float inputs:angle = 0
+    float inputs:intensity = 1.5
+    matrix4d xformOp:transform = ( (-0.707106781, 0, 0.707106781, 0), (0.577350269, 0.577350269, 0.577350269, 0), (-0.40824829, 0.816496581, -0.40824829, 0), (0, 0, 0, 1) )
+    uniform token[] xformOpOrder = ["xformOp:transform"]
+}
+
+def Scope "Looks"
+{
+    def Material "shiny"
+    {
+        token outputs:mtlx:surface.connect = </Looks/shiny/surface.outputs:out>
+        def Shader "surface"
+        {
+            uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+            color3f inputs:base_color = (0.5, 0.5, 0.5)
+            float inputs:specular_roughness = 0.15
+            token outputs:out
+        }
+    }
+    def Material "body"
+    {
+        token outputs:mtlx:surface.connect = </Looks/body/surface.outputs:out>
+        def Shader "surface"
+        {
+            uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+            color3f inputs:base_color = (0, 0, 0)
+            float inputs:specular_weight = 0
+            float inputs:emission_luminance = 1
+            color3f inputs:emission_color = (0.1, 0.25, 0.8)
+            float inputs:geometry_opacity = 1
+            token outputs:out
+        }
+    }
+    def Material "glow"
+    {
+        token outputs:mtlx:surface.connect = </Looks/glow/surface.outputs:out>
+        def Shader "surface"
+        {
+            uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+            float inputs:transmission_weight = 1
+            color3f inputs:transmission_color = (1, 1, 1)
+            float inputs:specular_ior = 1
+            float inputs:specular_weight = 0
+            float inputs:emission_luminance = 1
+            color3f inputs:emission_color = (0.4, 0.25, 0.05)
+            float inputs:geometry_opacity = 1
+            bool inputs:geometry_thin_walled = 1
+            bool inputs:moya:blend = 1
+            token outputs:out
+        }
+    }
+    def Material "arm"
+    {
+        token outputs:mtlx:surface.connect = </Looks/arm/surface.outputs:out>
+        def Shader "surface"
+        {
+            uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+            color3f inputs:base_color = (0, 0, 0)
+            float inputs:specular_weight = 0
+            float inputs:emission_luminance = 1
+            color3f inputs:emission_color = (0.8, 0.3, 0.1)
+            float inputs:geometry_opacity = 0.5
+            token outputs:out
+        }
+    }
+    def Material "grey"
+    {
+        token outputs:mtlx:surface.connect = </Looks/grey/surface.outputs:out>
+        def Shader "surface"
+        {
+            uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+            color3f inputs:base_color = (0.5, 0.5, 0.5)
+            float inputs:specular_weight = 0
+            token outputs:out
+        }
+    }
+    def Material "silver"
+    {
+        token outputs:mtlx:surface.connect = </Looks/silver/surface.outputs:out>
+        def Shader "surface"
+        {
+            uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+            float inputs:base_metalness = 1
+            color3f inputs:base_color = (0.9, 0.9, 0.9)
+            float inputs:specular_roughness = 0
+            token outputs:out
+        }
+    }
+}
+
+# Whether a ray keeps a hit on a part is hashed from its instance's place among the world's
+# instances. Hydra makes prims in the order of their paths, so the floor, the parts, the ball and
+# the mirror are named to sort as RIB makes them
+def Mesh "backdrop" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/shiny>
+    uniform token subdivisionScheme = "none"
+    uniform bool doubleSided = 1
+    point3f[] points = [(-3, -1, -3), (3, -1, -3), (3, -1, 3), (-3, -1, 3)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+}
+
+# The parts, whose light is seen and lights nothing
+def Mesh "part1" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/body>
+    uniform token subdivisionScheme = "none"
+    uniform bool doubleSided = 1
+    point3f[] points = [(-0.4, -0.9, 0), (0.4, -0.9, 0), (0.3, 0.5, 0), (-0.3, 0.5, 0)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+    int primvars:moya:figure = 1
+    int primvars:moya:order = 1
+    int primvars:moya:lightless = 1
+}
+
+def Mesh "part2" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/glow>
+    uniform token subdivisionScheme = "none"
+    uniform bool doubleSided = 1
+    point3f[] points = [(-0.3, 0.2, 0), (0.6, 0.3, 0), (0.5, 0.9, 0), (-0.2, 0.8, 0)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+    int primvars:moya:figure = 1
+    int primvars:moya:order = 3
+    int primvars:moya:lightless = 1
+}
+
+def Mesh "part3" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/arm>
+    uniform token subdivisionScheme = "none"
+    uniform bool doubleSided = 1
+    point3f[] points = [(0.1, -0.1, 0), (0.9, -0.5, 0), (1, -0.3, 0), (0.2, 0.15, 0)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+    int primvars:moya:figure = 1
+    int primvars:moya:order = 2
+    int primvars:moya:lightless = 1
+}
+
+def Sphere "roller" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/grey>
+    double radius = 0.35
+    uniform bool doubleSided = 1
+    double3 xformOp:translate = (-0.75, -0.65, 0)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}
+
+def Mesh "wall" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/silver>
+    uniform token subdivisionScheme = "none"
+    uniform bool doubleSided = 1
+    point3f[] points = [(0.7, -1, 1.6), (1.9, -1, 0.4), (1.9, 0.6, 0.4), (0.7, 0.6, 1.6)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+}

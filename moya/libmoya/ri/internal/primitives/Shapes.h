@@ -42,12 +42,13 @@ class Shapes final {
     static Shape polygon(unsigned int vertices, const v3d::rib::ParameterList & parameters, Warnings * warnings);
     static Shape mesh(const v3d::rib::requests::PointsPolygons & request, const v3d::rib::ParameterList & parameters, Warnings * warnings);
     /**
-     * A curves primitive, with its `"width"` or `"constantwidth"`.
+     * A curves primitive, with its `"width"` or `"constantwidth"`. Its curves are tubes where its
+     * `"profile"` is round, and otherwise ribbons that face the ray.
      *
      * @param basis the basis the attribute state gives a cubic curve
      **/
     static Shape curves(const v3d::rib::requests::Curves & request, const v3d::rib::ParameterList & parameters,
-        const std::string & basis);
+        const std::string & basis, Warnings * warnings);
     /** A points primitive, with its `"width"` or `"constantwidth"`. **/
     static Shape points(const v3d::rib::ParameterList & parameters);
     /**
@@ -95,6 +96,12 @@ class Shapes final {
 
     /** Add a request's `"slot"`, the slot of each face, to a shape of faces. **/
     static void slots(const v3d::rib::ParameterList & parameters, Warnings * warnings, Shape * shape);
+
+    /**
+     * Whether a request's `"profile"` makes its curves tubes. One that is not a single string,
+     * round or flat, is logged, and the curves are flat.
+     **/
+    static bool round(const v3d::rib::ParameterList & parameters, Warnings * warnings);
 
     /** A quadric, whose parameters are its request's dimensions alone. **/
     static Shape quadric(const std::string & kind, const std::string & request, const v3d::rib::ParameterList & parameters,

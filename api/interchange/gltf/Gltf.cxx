@@ -105,7 +105,7 @@ Read read(const std::string& path, const boost::filesystem::path& materialx) {
     if (!file) {
         return std::unexpected(file.error());
     }
-    return internal::Reader(file->data(), boost::filesystem::path(path).parent_path()).read(materialx);
+    return internal::Reader(file->data(), path).read(materialx);
 }
 
 std::expected<std::vector<std::string>, v3d::type::Failure> write(const Scene& scene, const std::string& path, const MaterialTools& tools) {

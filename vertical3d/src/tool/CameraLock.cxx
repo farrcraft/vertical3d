@@ -10,7 +10,7 @@
 #include <vertical3d/src/command/Edit.h>
 #include <vertical3d/src/command/Keyed.h>
 #include <vertical3d/src/command/Stack.h>
-#include <vertical3d/src/scene/Evaluation.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
 #include <vertical3d/src/scene/item/Item.h>
@@ -45,10 +45,10 @@ command::Edit::Values CameraLock::placed(const scene::Scene& scene, const scene:
 
     // where the view is in the world, measured in the space of the camera's parent
     const glm::mat4 world = glm::translate(glm::mat4(1.0F), profile.eye()) * glm::mat4_cast(scene::item::facing(profile));
-    const scene::Evaluation evaluation = scene.evaluate();
+    const scene::evaluation::Evaluation evaluation = scene.evaluate();
     const boost::shared_ptr<scene::item::Item> parent = scene.parent(camera.id());
     const glm::mat4 under = parent ? evaluation.placed(parent->id()).world : glm::mat4(1.0F);
-    const v3d::type::Transform local = scene::placement(glm::inverse(under) * world);
+    const v3d::type::Transform local = scene::evaluation::placement(glm::inverse(under) * world);
     values.pose.placement.position = local.position;
     values.pose.placement.rotation = local.rotation;
 

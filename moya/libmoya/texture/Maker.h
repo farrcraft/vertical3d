@@ -120,8 +120,9 @@ std::vector<Level> mipmap(const Level & image, std::uint32_t channels, const Mak
  * The texture is a tiled OpenEXR file of 64 by 64 texel tiles, every level held, compressed by
  * ZIP. Its values are 32-bit floats when the image's are, and halves otherwise. Its wrapmodes
  * attribute names the s and t modes, as "periodic,clamp", and a colour texture's chromaticities
- * are ACEScg's. The file is written beside the texture first and moved into place, so a reader
- * never sees half of one.
+ * are ACEScg's. The file is written beside the texture first, under a name no other maker uses, and
+ * moved into place, so a reader never sees half of one. A file at the texture's path that holds the
+ * same bytes already is kept, also while a render holds it open, and only its time is set.
  *
  * @param picture the image, as UTF-8
  * @param texture the texture file written, as UTF-8

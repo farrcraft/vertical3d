@@ -13,10 +13,18 @@
 #include <api/type/camera/Camera.h>
 #include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
+#include <vertical3d/src/scene/evaluation/Placed.h>
+#include <vertical3d/src/scene/evaluation/Shape.h>
+#include <vertical3d/src/scene/figure/Rendered.h>
+#include <vertical3d/src/scene/figure/Surface.h>
+#include <vertical3d/src/scene/figure/Surfaces.h>
+#include <vertical3d/src/scene/item/Bone.h>
 #include <vertical3d/src/scene/item/Camera.h>
-#include <vertical3d/src/scene/Evaluation.h>
+#include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/lattice/Cage.h>
+#include <vertical3d/src/scene/item/lattice/Lattice.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/RenderSettings.h>
@@ -33,6 +41,7 @@
 #include <glm/vec3.hpp>
 
 #include "Looks.h"
+#include "Networks.h"
 #include "Triangles.h"
 
 namespace v3d::editor::render {
@@ -48,13 +57,14 @@ namespace v3d::editor::render {
  * renders from. A scene with no light gets a distant light from the camera, shining the way it
  * looks, so that what it sees is lit.
  *
- * **The materials.** The materials the items wear are written as one MaterialX document, in the
- * file documentOf() names. The world begins with a block for each, whose Bxdf of type
- * "materialx" names the document and the material in it, and whose
- * `Attribute "moya" "string materialName"` names it as the scene does. A dressed item lists the
- * material of each slot in `Attribute "moya" "string[n] materials"`, and its mesh gives each
- * triangle its slot in a "uniform int slot". Anything else is listed as having none. A list is
- * written only where it differs from the one in force.
+ * **The materials.** The materials the items and the figures wear are written as one MaterialX
+ * document, in the file documentOf() names. The world begins with a block for each, whose Bxdf of
+ * type "materialx" names the document and the material in it, and whose
+ * `Attribute "moya" "string materialName"` names it as the scene does. A blended one has
+ * `"int blend" [1]` in that attribute too. A dressed item lists the material of each slot in
+ * `Attribute "moya" "string[n] materials"`, and its mesh gives each triangle its slot in a
+ * "uniform int slot". Anything else is listed as having none. A list is written only where it
+ * differs from the one in force.
  *
  * **The picture.** The render settings give the Format, the PixelSamples along each axis, and
  * the device moya renders on, as `Option "moya" "string device"` of `cpu` or `gpu`. No Hider is
@@ -64,18 +74,19 @@ namespace v3d::editor::render {
  * **The hierarchy is kept.** Each item is an AttributeBegin block holding its local matrix and
  * an identifier of its name, and the blocks of the items beneath it nest inside. A light, which
  * is written at world level, has its identifier set there before it. A block is written only
- * when a mesh or a curve that renders is inside it, so a group with neither beneath it, a camera
- * and a light write none. A light's
- * own LightSource is written at world level from its world matrix, because RI turns off a
- * light declared in a block when that block ends.
+ * when a mesh, a curve that renders or a part of a figure is inside it. A group or a joint with
+ * none beneath it, a camera and a light therefore write none. A light's own LightSource is written
+ * at world level from its world matrix, because RI turns off a light declared in a block when that
+ * block ends.
  *
  * **A curve item renders only when its style says so.** Its curves are converted to basis
  * curves, and each run of curves with the same basis and wrap is one Curves request of that
  * many curves, after a Basis request when they are cubic. Each has the style's width as its
  * "constantwidth".
  *
- * **A mesh is one PointsPolygons**: every vertex of the mesh, and the triangles each face is
- * cut into, since RI draws a polygon only when it is flat and convex. Its normals are a normal
+ * **A mesh is one PointsPolygons**, as its deformers leave it. It holds every vertex of the mesh,
+ * and the triangles each face is cut into, since RI draws a polygon only when it is flat and
+ * convex. Its normals are a normal
  * N, its first UV attribute a float[2] st and its first colour a color Cs, as Triangles gives
  * them. A dressed item's mesh has no Cs, which would take the place of its materials' colours.
  * It has the attributes its materials read, each by the name layerPrimvar() gives it. Any other
@@ -83,6 +94,12 @@ namespace v3d::editor::render {
  * point holds the same value, and facevarying otherwise. A mesh whose faces are all flat has no
  * N, and RI lights each triangle by its own normal. Creases are not written, since RI reads
  * them only on a subdivision mesh.
+ *
+ * **A figure's block holds a block for each part it shows**, before those of its joints. A part's
+ * identifier is the names of the figure and the slot, with a space between. Its points are in the
+ * world, so `CoordSysTransform "world"` takes the place of the transformations around it. Its
+ * `Attribute "moya"` lists its one material, and gives the figure's number, the part's place in the
+ * draw order, and whether it is seen and lights nothing. Then it has one PointsPolygons with an st.
  *
  * **Geometry several items show is written once.** A shape that two or more items show, as
  * Looks has it, is an object. The block of the first item the walk meets that shows it holds an
@@ -113,6 +130,11 @@ class RIBExportVisitor final : public scene::Visitor {
          * with the extension .mtlx.
          **/
         std::string materials;
+        /**
+         * The networks the MaterialX document holds already, which have every material the export
+         * wears. Without them the export writes the document.
+         **/
+        boost::shared_ptr<const Networks> written{};
     };
 
     /**
@@ -158,17 +180,20 @@ class RIBExportVisitor final : public scene::Visitor {
      * One mesh: its block with its local matrix, then one PointsPolygons. It is held until
      * end(), so that it comes after every light.
      **/
-    void visit(const boost::shared_ptr<scene::item::Mesh>& item, const scene::Placed& placed) override;
+    void visit(const boost::shared_ptr<scene::item::Mesh>& item, const scene::evaluation::Placed& placed, const scene::evaluation::Shape& shown) override;
 
     /**
      * A camera is not written. A light is written at once, as a LightSource with "from"
-     * where it is and, for a distant or spot light, "to" one unit along its +z axis. A group
-     * has only its block.
+     * where it is and, for a distant or spot light, "to" one unit along its +z axis. A group,
+     * a joint and a lattice have only their blocks. A figure has the parts figures() gave.
      **/
-    void visit(const boost::shared_ptr<scene::item::Camera>& camera, const scene::Placed& placed, const scene::item::Camera::Lens& lens) override;
-    void visit(const boost::shared_ptr<scene::item::Light>& light, const scene::Placed& placed, const scene::item::Light::Emission& emission) override;
-    void visit(const boost::shared_ptr<scene::item::Group>& group, const scene::Placed& placed) override;
-    void visit(const boost::shared_ptr<scene::item::Curve>& curve, const scene::Placed& placed) override;
+    void visit(const boost::shared_ptr<scene::item::Camera>& camera, const scene::evaluation::Placed& placed, const scene::item::Camera::Lens& lens) override;
+    void visit(const boost::shared_ptr<scene::item::Light>& light, const scene::evaluation::Placed& placed, const scene::item::Light::Emission& emission) override;
+    void visit(const boost::shared_ptr<scene::item::Group>& group, const scene::evaluation::Placed& placed) override;
+    void visit(const boost::shared_ptr<scene::item::Curve>& curve, const scene::evaluation::Placed& placed) override;
+    void visit(const boost::shared_ptr<scene::item::Bone>& joint, const scene::evaluation::Placed& placed) override;
+    void visit(const boost::shared_ptr<scene::item::flat::Figure>& figure, const scene::evaluation::Placed& placed) override;
+    void visit(const boost::shared_ptr<scene::item::lattice::Lattice>& lattice, const scene::evaluation::Placed& placed, const scene::item::lattice::Cage& cage) override;
 
     /**
      * Close the item's block, if a mesh inside it opened it.
@@ -180,6 +205,15 @@ class RIBExportVisitor final : public scene::Visitor {
      * Without it, no item is dressed and each mesh is written in full.
      **/
     void looks(const Looks& looks);
+
+    /**
+     * The parts the scene's figures show, whose materials the looks have. Given before the scene is
+     * visited. Without it, a figure is only a block.
+     *
+     * @param figures what made the surfaces, which outlives the export and is not asked for others
+     *        before it ends
+     **/
+    void figures(const scene::figure::Rendered* figures, const scene::figure::Surfaces::Made& surfaces);
 
  private:
     /** The version of RIB the export is written in. **/
@@ -211,7 +245,8 @@ class RIBExportVisitor final : public scene::Visitor {
     void open();
 
     /**
-     * Write the document the materials are in, and a block that names each.
+     * Write the document the materials are in, unless the output has it written, and a block that
+     * names each.
      **/
     void define(const Output& output);
 
@@ -219,6 +254,9 @@ class RIBExportVisitor final : public scene::Visitor {
      * List the materials of what the innermost block holds, by slot, unless they are in force.
      **/
     void wear(const std::vector<std::string>& materials);
+
+    /** One part of a figure, in a block of its own. **/
+    void part(const scene::figure::Surface& surface);
 
     /** A mesh's parameters: its points, and what a dressed one or any other has beside them. **/
     static v3d::rib::ParameterList parametersOf(const Triangles& cut, bool dressed);
@@ -239,6 +277,8 @@ class RIBExportVisitor final : public scene::Visitor {
     glm::vec3 eye_{ 0.0F };
     glm::vec3 looks_{ 0.0F, 0.0F, 1.0F };
     Looks worn_;
+    const scene::figure::Rendered* figures_ = nullptr;
+    scene::figure::Surfaces::Made surfaces_;
     // the handle of each object written so far, by its shape
     std::map<Looks::Shape, std::string> objects_;
 };

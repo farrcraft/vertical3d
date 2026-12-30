@@ -17,6 +17,28 @@
 
 namespace v3d::animation {
 
+namespace {
+
+/**
+ * The slope of an automatic key that has a key either side of it, in value per frame.
+ **/
+float slopeOf(const Curve::Key& before, const Curve::Key& key, const Curve::Key& after) {
+    const float arriving = (key.value - before.value) / (key.frame - before.frame);
+    const float leaving = (after.value - key.value) / (after.frame - key.frame);
+    const bool rises = arriving > 0.0F && leaving > 0.0F;
+    const bool falls = arriving < 0.0F && leaving < 0.0F;
+    if (!rises && !falls) {
+        return 0.0F;
+    }
+    // a cubic whose end slopes are at most three times its line's slope never turns back between
+    // its ends
+    const float steepest = 3.0F * std::min(std::fabs(arriving), std::fabs(leaving));
+    const float across = (after.value - before.value) / (after.frame - before.frame);
+    return std::clamp(across, -steepest, steepest);
+}
+
+};  // namespace
+
 /**
  **/
 Curve::Curve() {
@@ -182,11 +204,7 @@ void Curve::smooth() {
         }
         float slope = 0.0F;
         if (index > 0 && index + 1 < keys_.size()) {
-            const Key& before = keys_[index - 1];
-            const Key& after = keys_[index + 1];
-            // a peak or a trough stays flat, so the curve does not overshoot it
-            const bool turns = (key.value - before.value) * (after.value - key.value) <= 0.0F;
-            slope = turns ? 0.0F : (after.value - before.value) / (after.frame - before.frame);
+            slope = slopeOf(keys_[index - 1], key, keys_[index + 1]);
         }
         key.in = slope;
         key.out = slope;

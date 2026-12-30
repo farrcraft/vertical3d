@@ -62,7 +62,7 @@ void Deforming::end(const std::vector<float> & times) {
         const std::vector<float> at(times.begin(), times.begin() + static_cast<std::ptrdiff_t>(count));
         const std::vector<scene::Value> poses(values.begin(), values.begin() + static_cast<std::ptrdiff_t>(count));
         if (const std::expected<void, v3d::type::Failure> taken = scene_->admits(prototype_, name, at, poses); !taken) {
-            logger_->get()->warn("a deforming primitive's poses differ in their points or its times are not in order, so it keeps its first pose - {}",
+            logger_->get()->warn("invalid deforming primitive, using only its first pose - {}",
                 taken.error().reason);
             continue;
         }

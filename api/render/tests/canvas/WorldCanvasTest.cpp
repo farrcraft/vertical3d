@@ -3,8 +3,8 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/animation/rig/PolygonClip.h>
 #include <api/render/realtime/resource/Handle.h>
-#include <api/render/realtime/canvas/PolygonClip.h>
 #include <api/render/realtime/canvas/World.h>
 
 #include <cstddef>
@@ -400,7 +400,7 @@ BOOST_AUTO_TEST_CASE(a_triangle_list_that_does_not_fit_draws_nothing) {
  * place on the quad gives it. Outside keeps the rest.
  **/
 BOOST_AUTO_TEST_CASE(a_convex_clip_keeps_what_lies_inside) {
-    using v3d::render::realtime::canvas::PolygonClip;
+    using v3d::animation::rig::PolygonClip;
     const std::array<glm::vec2, 4> right{ glm::vec2(1.0F, -1.0F), glm::vec2(3.0F, -1.0F), glm::vec2(3.0F, 3.0F), glm::vec2(1.0F, 3.0F) };
 
     v3d::render::realtime::canvas::World canvas;
@@ -429,7 +429,7 @@ BOOST_AUTO_TEST_CASE(a_convex_clip_keeps_what_lies_inside) {
  * square units inside, and the one in the notch outside.
  **/
 BOOST_AUTO_TEST_CASE(a_concave_clip_keeps_what_its_pieces_cover) {
-    using v3d::render::realtime::canvas::PolygonClip;
+    using v3d::animation::rig::PolygonClip;
     const std::array<glm::vec2, 6> ell{ glm::vec2(0.0F, 0.0F), glm::vec2(2.0F, 0.0F), glm::vec2(2.0F, 1.0F), glm::vec2(1.0F, 1.0F),
         glm::vec2(1.0F, 2.0F), glm::vec2(0.0F, 2.0F) };
 
@@ -454,7 +454,7 @@ BOOST_AUTO_TEST_CASE(a_concave_clip_keeps_what_its_pieces_cover) {
  * leaves no empty batch behind.
  **/
 BOOST_AUTO_TEST_CASE(a_clip_follows_its_transform_and_ends) {
-    using v3d::render::realtime::canvas::PolygonClip;
+    using v3d::animation::rig::PolygonClip;
     const std::array<glm::vec2, 4> left{ glm::vec2(-1.0F, -1.0F), glm::vec2(1.0F, -1.0F), glm::vec2(1.0F, 3.0F), glm::vec2(-1.0F, 3.0F) };
 
     v3d::render::realtime::canvas::World canvas;
@@ -567,7 +567,7 @@ BOOST_AUTO_TEST_CASE(a_dark_colour_reaches_its_own_vertices) {
  * as it mixes the light one.
  **/
 BOOST_AUTO_TEST_CASE(a_clip_cuts_a_two_coloured_picture) {
-    using v3d::render::realtime::canvas::PolygonClip;
+    using v3d::animation::rig::PolygonClip;
     using World = v3d::render::realtime::canvas::World;
     const std::array<glm::vec2, 4> right{ glm::vec2(1.0F, -1.0F), glm::vec2(3.0F, -1.0F), glm::vec2(3.0F, 3.0F), glm::vec2(1.0F, 3.0F) };
 

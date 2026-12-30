@@ -5,16 +5,27 @@
 
 #include "Parent.h"
 
-#include <vertical3d/src/scene/Evaluation.h>
+#include <vertical3d/src/command/figure/Held.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
+#include <vertical3d/src/scene/evaluation/Placed.h>
+#include <vertical3d/src/scene/Figures.h>
+#include <vertical3d/src/scene/item/flat/Figure.h>
+#include <vertical3d/src/scene/item/flat/Joint.h>
+#include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/RigNames.h>
 #include <vertical3d/src/scene/Scene.h>
+#include <vertical3d/src/scene/Slots.h>
 
 #include <algorithm>
+#include <cstdint>
+#include <optional>
+#include <set>
 #include <string>
 
+#include "Placement.h"
+
 #include <boost/shared_ptr.hpp>
-#include <glm/mat4x4.hpp>
-#include <glm/matrix.hpp>
 
 namespace v3d::editor::command {
 
@@ -40,11 +51,45 @@ Parent::Parent(const boost::shared_ptr<scene::Scene>& scene, const Move& move) :
             return;
         }
     }
+    if (!scene::cutOff(*scene_, item_, after_).empty() && !carry()) {
+        return;
+    }
     empty_ = false;
-    placedBefore_ = item_->placement();
-    const scene::Evaluation evaluation = scene_->evaluate();
-    const glm::mat4 under = after_ ? evaluation.placed(after_->id()).world : glm::mat4(1.0F);
-    placedAfter_ = scene::placement(glm::inverse(under) * evaluation.placed(item_->id()).world);
+    placedBefore_ = standOf(*item_);
+    const scene::evaluation::Evaluation evaluation = scene_->evaluate();
+    const std::optional<scene::evaluation::Placed> above = after_ ? std::optional(evaluation.placed(after_->id())) : std::nullopt;
+    placedAfter_ = movedUnder(*item_, evaluation.pose(*item_), evaluation.placed(item_->id()).world, above ? &*above : nullptr);
+    if (item_->kind() == scene::item::Item::Kind::Joint2D && scene::figureWith(*scene_, after_)) {
+        names_ = scene::settle({ .joining = scene::flatJoints(*scene_, item_), .there = scene::figureOf(*scene_, after_) });
+    }
+}
+
+/**
+ **/
+bool Parent::carry() {
+    const boost::shared_ptr<scene::item::flat::Figure> from = scene::figureWith(*scene_, item_);
+    const boost::shared_ptr<scene::item::flat::Figure> to = scene::figureWith(*scene_, after_);
+    if (!to) {
+        return false;
+    }
+    std::set<std::int64_t> moving;
+    for (const boost::shared_ptr<scene::item::flat::Joint>& joint : scene::flatJoints(*scene_, item_)) {
+        moving.insert(joint->documentId());
+    }
+    refused_ = scene::parted(from->setup(), moving);
+    if (!refused_.empty()) {
+        return false;
+    }
+    figure::Held left{ .figure = from, .before = from->setup(), .after = from->setup() };
+    left.after.withoutJoints(moving);
+    figure::Held taken{ .figure = to, .before = to->setup(), .after = to->setup() };
+    const scene::item::flat::Setup slots = scene::slotsOn(left.before, [&moving](std::int64_t joint) { return moving.contains(joint); });
+    if (const auto joined = scene::join(&taken.after, slots, taken.after.slots.size()); !joined) {
+        refused_ = joined.error().reason;
+        return false;
+    }
+    figures_ = { left, taken };
+    return true;
 }
 
 /**
@@ -53,8 +98,18 @@ void Parent::redo() {
     if (empty_) {
         return;
     }
+    // the slots are in neither figure while the joint moves, since it stands in one at a time
+    if (!figures_.empty()) {
+        figure::give(scene_.get(), *figures_.front().figure, figures_.front().after);
+    }
     scene_->parent(item_->id(), after_ ? after_->id() : 0);
-    item_->placement(placedAfter_);
+    if (!figures_.empty()) {
+        figure::give(scene_.get(), *figures_.back().figure, figures_.back().after);
+    }
+    stand(item_.get(), placedAfter_);
+    for (const scene::RigName& name : names_) {
+        name.joint->givenName(name.after);
+    }
 }
 
 /**
@@ -63,8 +118,17 @@ void Parent::undo() {
     if (empty_) {
         return;
     }
+    if (!figures_.empty()) {
+        figure::give(scene_.get(), *figures_.back().figure, figures_.back().before);
+    }
     scene_->parent(item_->id(), before_ ? before_->id() : 0);
-    item_->placement(placedBefore_);
+    if (!figures_.empty()) {
+        figure::give(scene_.get(), *figures_.front().figure, figures_.front().before);
+    }
+    stand(item_.get(), placedBefore_);
+    for (const scene::RigName& name : names_) {
+        name.joint->givenName(name.before);
+    }
 }
 
 /**
@@ -77,6 +141,12 @@ std::string Parent::name() const {
  **/
 bool Parent::empty() const noexcept {
     return empty_;
+}
+
+/**
+ **/
+const std::string& Parent::refused() const noexcept {
+    return refused_;
 }
 
 };  // namespace v3d::editor::command

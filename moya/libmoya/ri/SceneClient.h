@@ -26,6 +26,7 @@
 #include <api/rib/requests/MakeTexture.h>
 #include <api/rib/requests/Paraboloid.h>
 #include <api/rib/requests/PointsPolygons.h>
+#include <api/rib/requests/ReadArchive.h>
 #include <api/rib/requests/ScreenWindow.h>
 #include <api/rib/requests/ShadingNode.h>
 #include <api/rib/requests/Shutter.h>
@@ -39,6 +40,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -167,7 +169,8 @@ class SceneClient final : public Shaping<v3d::rib::Handler> {
     [[nodiscard]] v3d::rib::Accepted pixelVariance(float variation) override;
     /**
      * `Option "searchpath" "texture"` sets the options' textureSearchPath, and `"shader"` their
-     * shaderSearchPath, each `&` in either standing for the path before, as RI says.
+     * shaderSearchPath, each `&` in either standing for the path before, as RI says. Its
+     * `"archive"` sets the directories archive() looks in, and is read the same way.
      * `Option "limits" "texturememory"` sets textureMemory, in kilobytes. A limit below one or
      * above what an integer holds is logged, and changes nothing.
      * `Option "trace" "maxdepth"` sets maxDepth, and a depth below zero or above what an integer
@@ -182,6 +185,11 @@ class SceneClient final : public Shaping<v3d::rib::Handler> {
      * other parameter is logged once by its option and name, and changes nothing.
      **/
     [[nodiscard]] v3d::rib::Accepted option(const std::string & name, const v3d::rib::ParameterList & parameters) override;
+    /**
+     * The archive's file in the first directory of `Option "searchpath" "archive"` that holds it,
+     * or else beside the file that names it.
+     **/
+    [[nodiscard]] std::optional<std::string> archive(const v3d::rib::requests::ReadArchive & request) override;
     /**
      * `"raytrace"` and `"hidden"` are passed over, since both name the renderer's default and moya
      * renders by path tracing alone. Another hider is logged once. Each parameter is logged once
@@ -267,7 +275,12 @@ class SceneClient final : public Shaping<v3d::rib::Handler> {
      * logged, and changes nothing.
      *
      * `"moya"`'s `"caster"` makes the instances made after it in the attribute block caustic
-     * casters, for any number but 0.
+     * casters, for any number but 0. Its `"figure"` makes them parts of the figure of that number,
+     * and of none for 0, and its `"order"` is their number in the figure's order. Each drops any
+     * fraction, and is logged and not used beyond what an integer holds. Its `"lightless"` has the
+     * light their materials emit be seen and light nothing, for any number but 0. Its `"blend"`
+     * makes the materials of the attribute block's shading blended, for any number but 0. It may
+     * come before the shading or after it.
      *
      * `"trace"`'s `"bias"` is passed over, since a ray leaving a surface starts off it by the
      * core's own rule. `"light"`'s `"nsamples"` is passed over, since a path samples one light at
@@ -341,6 +354,12 @@ class SceneClient final : public Shaping<v3d::rib::Handler> {
      * outside the world is logged and not kept.
      **/
     void nameMaterials(const v3d::rib::ParameterList & parameters);
+
+    /**
+     * Read a parameter's number into an integer, with any fraction dropped. A number beyond what
+     * an integer holds is logged by what it is, and leaves the integer as it was.
+     **/
+    void whole(const v3d::rib::ParameterList & parameters, const std::string & name, const std::string & what, std::int32_t & out);
 
     /**
      * Keep a displacement bound in the attribute state, taken into object space from the

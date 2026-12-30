@@ -7,10 +7,12 @@
 
 #include <api/render/realtime/canvas/Line.h>
 #include <api/type/camera/Camera.h>
+#include <api/type/geometry/Plane.h>
 
 #include <cstddef>
 
 #include <glm/common.hpp>
+#include <glm/geometric.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
@@ -98,6 +100,15 @@ ConstructionPlane::Axes ConstructionPlane::axes(const v3d::type::camera::Camera&
     }
     // a perspective view gets the ground plane, which is xz with y up
     return {.right = glm::vec3(1.0F, 0.0F, 0.0F), .up = glm::vec3(0.0F, 0.0F, 1.0F)};
+}
+
+/**
+ **/
+v3d::type::geometry::Plane ConstructionPlane::plane(const v3d::type::camera::Camera& camera) {
+    const Axes spanned = axes(camera);
+    v3d::type::geometry::Plane made;
+    made.set(glm::normalize(glm::cross(spanned.right, spanned.up)), 0.0F);
+    return made;
 }
 
 /**

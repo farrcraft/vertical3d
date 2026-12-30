@@ -11,6 +11,7 @@
 #include <api/material/Material.h>
 #include <api/animation/Curve.h>
 #include <api/type/Failure.h>
+#include <vertical3d/src/scene/image/File.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
 
@@ -37,8 +38,10 @@ namespace v3d::editor::store {
  *
  * A mesh's geometry is a record of its own, with its topology in blobs, and each mesh item's
  * payload refers to one by id. Mesh items that share a BRep refer to one record, and read back
- * sharing one BRep. A geometry no item refers to is not written. The geometry's record names its
- * material slots, and each mesh item's payload refers to the material of each slot by its id.
+ * sharing one BRep. The payload of a figure's mesh attachment refers to one in the same way. A
+ * geometry nothing refers to is not written. The geometry's record names its
+ * material slots and its weight groups, and each mesh item's payload refers to the material of each
+ * slot by its id.
  *
  * The database's header carries APPLICATION_ID, so a database another program wrote is
  * refused, and SCHEMA_VERSION, the version of its tables. Each kind's codec has a version of
@@ -48,8 +51,18 @@ namespace v3d::editor::store {
  * its keys in a blob. The document's timeline, render settings and unit of length are in its meta
  * table, and a document that names no unit measures in metres.
  *
+ * Each deformer of a mesh item is a row of its own, which names the item, its kind and its place in
+ * the item's stack. The rows of an item are written and deleted with the item's own. A read refuses
+ * a kind the scene does not have.
+ *
  * Each material is a row of its own, by its id's text, with its name and a JSON payload that
- * MaterialCodec writes. A material no item uses is written as any other is.
+ * MaterialCodec writes. A material no item uses is written as any other is. Each image file is a
+ * row by its id's text as well, with a row for each of its parts.
+ *
+ * Each slot, attachment and skin of a figure is a row of its own, which names the figure. A slot's
+ * place among them is its place in the draw order. They are written and deleted with the figure's
+ * own row. A read refuses a figure whose records do not agree, or that refer to a joint outside it
+ * or to an image the document does not hold.
  *
  * **A save writes only what changed.** The store remembers each item it last wrote or read,
  * with its revision, its place in the order and its parent, for the one document it last wrote
@@ -76,9 +89,12 @@ class Scene final {
      * column, so every item they hold has an empty name. Versions 1 to 4 have no views or
      * renders column, so every item they hold is shown in both. Versions 1 to 5 have no
      * geometry tables, so each mesh they hold keeps its geometry in its own row. Versions 1 to 6
-     * have no materials table, so they hold no material.
+     * have no materials table, so they hold no material. Versions 1 to 7 have no deformers table,
+     * so no mesh they hold is deformed. Versions 1 to 8 have no images, slots, attachments or skins
+     * table, so they hold no figure. Versions 1 to 9 have no deformer_buffers table, so no mesh
+     * they hold is bound to another.
      **/
-    static constexpr std::int32_t SCHEMA_VERSION = 7;
+    static constexpr std::int32_t SCHEMA_VERSION = 10;
 
     /**
      * The version of a curve's keys, which a curve's row stores beside them.
@@ -86,9 +102,15 @@ class Scene final {
     static constexpr std::int64_t CURVE_VERSION = 1;
 
     /**
+     * The version of a deformer's payload, which a deformer's row stores beside it. A deformer of
+     * version 1 does not say what it follows, so a skin of that version follows no joint.
+     **/
+    static constexpr std::int64_t DEFORMER_VERSION = 2;
+
+    /**
      * The version of a geometry's blobs, which a geometry's row stores beside them.
      **/
-    static constexpr std::int64_t GEOMETRY_VERSION = 3;
+    static constexpr std::int64_t GEOMETRY_VERSION = 4;
 
     /**
      * What the last write did.
@@ -108,6 +130,8 @@ class Scene final {
         std::size_t geometries = 0;
         /** How many materials' rows it wrote or deleted. **/
         std::size_t materials = 0;
+        /** How many image files it wrote or deleted, each with its parts. **/
+        std::size_t images = 0;
     };
 
     explicit Scene(const boost::shared_ptr<v3d::log::Logger>& logger);
@@ -179,15 +203,21 @@ class Scene final {
      **/
     using SavedMaterials = std::map<v3d::material::Id, boost::shared_ptr<const v3d::material::Material>>;
 
+    /**
+     * The image files as the document holds them, by their id.
+     **/
+    using SavedImages = std::map<v3d::material::Id, boost::shared_ptr<const scene::image::File>>;
+
  private:
     /**
      * The tables of a scene document at SCHEMA_VERSION.
      *
      * An item's kind is not checked by the table, so a new kind needs no new schema. Its payload
-     * must be JSON. A buffer belongs to one item and goes when the item does, and a geometry's
-     * buffer belongs to one geometry in the same way. A parent is checked when a write commits
-     * rather than row by row, because a changed row is deleted and written again while its
-     * children still name it. A mesh's payload names its geometry, which no table can check.
+     * must be JSON. A buffer belongs to one item and goes when the item does. A geometry's buffer
+     * belongs to one geometry in the same way, and a deformer's to one deformer. A parent is
+     * checked when a write commits rather than row by row, because a changed row is deleted and
+     * written again while its children still name it. A mesh's payload names its geometry, which no
+     * table can check.
      **/
     static constexpr const char* SCHEMA =
         "CREATE TABLE meta ("
@@ -232,7 +262,68 @@ class Scene final {
         "  id TEXT PRIMARY KEY NOT NULL,"
         "  name TEXT NOT NULL,"
         "  type_version INTEGER NOT NULL,"
-        "  payload TEXT NOT NULL CHECK (json_valid(payload))) STRICT;";
+        "  payload TEXT NOT NULL CHECK (json_valid(payload))) STRICT;"
+        "CREATE TABLE deformers ("
+        "  id INTEGER PRIMARY KEY,"
+        "  item INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,"
+        "  position INTEGER NOT NULL,"
+        "  name TEXT NOT NULL,"
+        "  kind TEXT NOT NULL,"
+        "  enabled INTEGER NOT NULL CHECK (enabled IN (0, 1)),"
+        "  type_version INTEGER NOT NULL,"
+        "  payload TEXT NOT NULL CHECK (json_valid(payload))) STRICT;"
+        "CREATE TABLE deformer_buffers ("
+        "  deformer INTEGER NOT NULL REFERENCES deformers(id) ON DELETE CASCADE,"
+        "  role TEXT NOT NULL,"
+        "  count INTEGER NOT NULL CHECK (count >= 0),"
+        "  data BLOB NOT NULL,"
+        "  PRIMARY KEY (deformer, role)) STRICT;"
+        "CREATE TABLE images ("
+        "  id TEXT PRIMARY KEY NOT NULL,"
+        "  name TEXT NOT NULL,"
+        "  type_version INTEGER NOT NULL,"
+        "  payload TEXT NOT NULL CHECK (json_valid(payload))) STRICT;"
+        "CREATE TABLE image_parts ("
+        "  image TEXT NOT NULL REFERENCES images(id) ON DELETE CASCADE,"
+        "  id INTEGER NOT NULL,"
+        "  position INTEGER NOT NULL,"
+        "  name TEXT NOT NULL,"
+        "  type_version INTEGER NOT NULL,"
+        "  payload TEXT NOT NULL CHECK (json_valid(payload)),"
+        "  PRIMARY KEY (image, id)) STRICT;"
+        "CREATE TABLE slots ("
+        "  figure INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,"
+        "  id INTEGER NOT NULL,"
+        "  position INTEGER NOT NULL,"
+        "  name TEXT NOT NULL,"
+        "  joint INTEGER NOT NULL REFERENCES items(id) DEFERRABLE INITIALLY DEFERRED,"
+        "  type_version INTEGER NOT NULL,"
+        "  payload TEXT NOT NULL CHECK (json_valid(payload)),"
+        "  PRIMARY KEY (figure, id)) STRICT;"
+        "CREATE TABLE attachments ("
+        "  figure INTEGER NOT NULL,"
+        "  id INTEGER NOT NULL,"
+        "  position INTEGER NOT NULL,"
+        "  name TEXT NOT NULL,"
+        "  slot INTEGER NOT NULL,"
+        "  kind TEXT NOT NULL,"
+        "  type_version INTEGER NOT NULL,"
+        "  payload TEXT NOT NULL CHECK (json_valid(payload)),"
+        "  PRIMARY KEY (figure, id),"
+        "  FOREIGN KEY (figure, slot) REFERENCES slots(figure, id) ON DELETE CASCADE) STRICT;"
+        "CREATE TABLE skins ("
+        "  figure INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,"
+        "  id INTEGER NOT NULL,"
+        "  position INTEGER NOT NULL,"
+        "  name TEXT NOT NULL,"
+        "  type_version INTEGER NOT NULL,"
+        "  payload TEXT NOT NULL CHECK (json_valid(payload)),"
+        "  PRIMARY KEY (figure, id)) STRICT;";
+
+    /**
+     * Remember no document, so the next write to any path writes the whole scene.
+     **/
+    void forget();
 
     boost::shared_ptr<v3d::log::Logger> logger_;
     // the document this store last wrote or read, and its items by document id
@@ -241,6 +332,7 @@ class Scene final {
     SavedCurves curves_;
     SavedGeometries geometries_;
     SavedMaterials materials_;
+    SavedImages images_;
     Written written_;
 };
 

@@ -29,9 +29,12 @@ instance "Sphere 1"
     camera integer = 1
     caster integer = 0
     doubleSided integer = 1
+    figure integer = 0
     group handle = none
     indirect integer = 1
+    lightless integer = 0
     material handle[1] = material "material"
+    order integer = 0
     priority integer = 0
     prototype handle = sphere "Sphere 1"
     shadow integer = 1
@@ -40,9 +43,12 @@ instance "Sphere 2"
     camera integer = 1
     caster integer = 0
     doubleSided integer = 1
+    figure integer = 0
     group handle = none
     indirect integer = 1
+    lightless integer = 0
     material handle[1] = material "material 2"
+    order integer = 0
     priority integer = 0
     prototype handle = sphere "Sphere 2"
     shadow integer = 1
@@ -51,9 +57,12 @@ instance "Sphere 3"
     camera integer = 1
     caster integer = 0
     doubleSided integer = 1
+    figure integer = 0
     group handle = none
     indirect integer = 1
+    lightless integer = 0
     material handle[1] = material "material 3"
+    order integer = 0
     priority integer = 0
     prototype handle = sphere "Sphere 3"
     shadow integer = 1
@@ -62,9 +71,12 @@ instance "Sphere 4"
     camera integer = 1
     caster integer = 0
     doubleSided integer = 1
+    figure integer = 0
     group handle = none
     indirect integer = 1
+    lightless integer = 0
     material handle[1] = material "material 4"
+    order integer = 0
     priority integer = 0
     prototype handle = sphere "Sphere 4"
     shadow integer = 1
@@ -73,9 +85,12 @@ instance "Sphere 5"
     camera integer = 1
     caster integer = 0
     doubleSided integer = 1
+    figure integer = 0
     group handle = none
     indirect integer = 1
+    lightless integer = 0
     material handle[1] = material "material 5"
+    order integer = 0
     priority integer = 0
     prototype handle = sphere "Sphere 5"
     shadow integer = 1
@@ -84,14 +99,18 @@ instance "Sphere 6"
     camera integer = 1
     caster integer = 0
     doubleSided integer = 1
+    figure integer = 0
     group handle = none
     indirect integer = 1
+    lightless integer = 0
     material handle[1] = material "material 6"
+    order integer = 0
     priority integer = 0
     prototype handle = sphere "Sphere 6"
     shadow integer = 1
     transform matrix = [1 0 0 0 0 1 0 0 0 0 1 0 1.2 -0.55 0 1]
 material "material"
+    blend integer = 0
     displacement handle = none
     displacementOutput string = "out"
     surface handle = shader "diffuse"
@@ -99,6 +118,7 @@ material "material"
     volume handle = none
     volumeOutput string = "out"
 material "material 2"
+    blend integer = 0
     displacement handle = none
     displacementOutput string = "out"
     surface handle = shader "metal"
@@ -106,6 +126,7 @@ material "material 2"
     volume handle = none
     volumeOutput string = "out"
 material "material 3"
+    blend integer = 0
     displacement handle = none
     displacementOutput string = "out"
     surface handle = shader "glass"
@@ -113,6 +134,7 @@ material "material 3"
     volume handle = none
     volumeOutput string = "out"
 material "material 4"
+    blend integer = 0
     displacement handle = none
     displacementOutput string = "out"
     surface handle = shader "coat"
@@ -120,6 +142,7 @@ material "material 4"
     volume handle = none
     volumeOutput string = "out"
 material "material 5"
+    blend integer = 0
     displacement handle = none
     displacementOutput string = "out"
     surface handle = shader "fuzz"
@@ -127,6 +150,7 @@ material "material 5"
     volume handle = none
     volumeOutput string = "out"
 material "material 6"
+    blend integer = 0
     displacement handle = none
     displacementOutput string = "out"
     surface handle = shader "film"

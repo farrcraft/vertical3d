@@ -91,12 +91,12 @@ scene::build::Parameters Products::fromSettings(const std::string & kind, const 
         setting.append(name).append(" of ").append(about);
         const auto declared = std::ranges::find_if(declarations, [&name](const scene::Declaration & declaration) { return declaration.name == name; });
         if (declared == declarations.end() || std::ranges::find(excluded, name) != excluded.end()) {
-            setter_.warn(setting.append(" names no parameter of a ").append(kind).append(" a setting gives, so it changes nothing"));
+            setter_.warn(setting.append(" is not a setting of a ").append(kind).append(", ignoring it"));
             continue;
         }
         const std::expected<scene::Value, v3d::type::Failure> parameter = prim::parameterOf(*declared, value);
         if (!parameter) {
-            setter_.warn(setting + " " + parameter.error().describe() + ", so it changes nothing");
+            setter_.warn(setting + " " + parameter.error().describe() + ", ignoring it");
             continue;
         }
         out.emplace_back(name, *parameter);
@@ -130,7 +130,7 @@ void Products::plan(Plan & wanted, const prim::Settings::Product & product) {
     if (product.type == "deepRaster") {
         written.written = scene::build::Output::Written::Deep;
     } else if (!product.type.empty() && product.type != "raster") {
-        setter_.warn(about + " is of the type " + product.type + ", which moya writes no file of, so it is left out");
+        setter_.warn(about + " has the unsupported type " + product.type + ", skipping it");
         return;
     }
     Wanted output { .name = product.path.GetString(), .parameters = written.parameters(), .channels = {} };
@@ -150,7 +150,7 @@ void Products::plan(Plan & wanted, Wanted & output, const prim::Settings::Produc
     const std::string about = "the render var " + var.path.GetString();
     std::expected<scene::build::Parameters, v3d::type::Failure> channel = var.channel();
     if (!channel) {
-        setter_.warn(about + " " + channel.error().describe() + ", so it is left out");
+        setter_.warn(about + " " + channel.error().describe() + ", skipping it");
         return;
     }
     for (auto & parameter : fromSettings("channel", var.moya, { "sourceType", "sourceName" }, about)) {
@@ -161,7 +161,7 @@ void Products::plan(Plan & wanted, Wanted & output, const prim::Settings::Produc
         wanted.order.push_back(var.name);
         wanted.namedBy.emplace(var.name, var.path.GetString());
     } else if (before->second != *channel) {
-        setter_.warn(about + " names the channel " + var.name + ", which " + wanted.namedBy[var.name] + " names otherwise, so it is that one");
+        setter_.warn(about + " redefines the channel " + var.name + ", using the definition from " + wanted.namedBy[var.name]);
     }
     if (std::ranges::find(output.channels, var.name) == output.channels.end()) {
         output.channels.push_back(var.name);
@@ -175,7 +175,7 @@ void Products::planAovs(Plan & wanted) {
         if (!wanted.channels.contains(aov.name)) {
             const std::optional<scene::build::Parameters> channel = aovChannel(aov.name, aov.components);
             if (!channel) {
-                setter_.warn("the AOV " + aov.name + " names no channel moya renders, so its buffer is left as it was allocated");
+                setter_.warn("the AOV " + aov.name + " is not supported, leaving its buffer unchanged");
                 continue;
             }
             wanted.channels.emplace(aov.name, *channel);

@@ -4,9 +4,9 @@ Milestone 13 of the [production suite roadmap](../ProductionSuite.md). The edito
 emitted and stepped at a fixed rate and cached to disk. The reference production's rain is built
 from them: streaks, mist, splashes and wet surfaces.
 
-- **Gated by**: nothing beyond [M6](m06-EvaluationAndDeformers.md)'s decision. A particle system
-  is an evaluator.
-- **Needs**: [M6](m06-EvaluationAndDeformers.md) and [M12](m12-Caches.md).
+- **Gated by**: nothing beyond [M6](../completed/m06-EvaluationAndDeformers.md)'s decision. A
+  particle system is an evaluator.
+- **Needs**: [M6](../completed/m06-EvaluationAndDeformers.md) and [M12](m12-Caches.md).
 - **Leads to**: nothing.
 
 ## What exists
@@ -32,7 +32,7 @@ games half.
 - **An emitter item**: emission from a point, a shape or a surface, with rate, velocity, spread,
   drag and wind, seeded.
 - **Stepping on a fixed rate**, independent of the frame rate, as an evaluator of
-  [M6](m06-EvaluationAndDeformers.md).
+  [M6](../completed/m06-EvaluationAndDeformers.md).
 - **Collision** with surfaces, giving each particle that hits one an event.
 - **A cache on disk** of each frame's particles, in [M12](m12-Caches.md)'s format, so a frame
   renders the same on every machine.
@@ -42,7 +42,7 @@ games half.
 
 ## Decisions
 
-None beyond [M6](m06-EvaluationAndDeformers.md)'s. Whether the editor's particles share
+None beyond [M6](../completed/m06-EvaluationAndDeformers.md)'s. Whether the editor's particles share
 `api/ecs/effect`'s emitter is a choice for the milestone's plan, and an ADR if it is hard to
 reverse.
 

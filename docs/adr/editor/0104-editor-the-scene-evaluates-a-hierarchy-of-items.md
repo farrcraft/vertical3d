@@ -1,9 +1,10 @@
 # ADR-0104: Editor: the scene evaluates a hierarchy of items
 
-**Status**: accepted
+**Status**: amended
 **Date**: 2026-10-25
 **Tags**: editor
 **Amends**: ADR-0099
+**Amended by**: [ADR-0331](0331-editor-a-graph-between-items-a-deformer-stack-on-each.md)
 **Documented in**: [editor/Scene.md](../../editor/Scene.md#hierarchy)
 
 ## Context

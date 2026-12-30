@@ -25,8 +25,7 @@ inline constexpr std::uint32_t kUncovered = 0xFFFFFFFFU;
  * collided is one. Its depth is the collision's. Its object, asset and material are the volume's,
  * or those of the closed surface that encloses the medium.
  *
- * held is the share of the sample a holdout at its surface cut from its coverage, one less the
- * coverage it gave the beauty's alpha.
+ * held is the share of the sample a holdout at its surface cut from its coverage.
  **/
 struct Covered {
     std::uint32_t object { kUncovered };

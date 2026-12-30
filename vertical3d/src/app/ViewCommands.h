@@ -10,6 +10,8 @@
 #include <api/engine/CameraProfiles.h>
 #include <vertical3d/src/app/Places.h>
 #include <vertical3d/src/app/Reporter.h>
+#include <vertical3d/src/app/Tools.h>
+#include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/view/ViewPort.h>
 
 #include <cstddef>
@@ -39,6 +41,9 @@ class ViewCommands final {
         const Places& places;
         // the camera profiles a view can show
         const boost::shared_ptr<v3d::engine::CameraProfiles>& profiles;
+        const boost::shared_ptr<document::Document>& document;
+        // the figures as the views show them
+        const Tools& tools;
     };
 
     explicit ViewCommands(const Parts& parts);
@@ -61,6 +66,12 @@ class ViewCommands final {
      * @param view the view the area shows
      **/
     void look(const Places::Placed& at, view::ViewPort* view, const std::string& profile) const;
+
+    /**
+     * Look straight at the selected figure, or the one a selected joint is in, with the whole of
+     * it in the view. With no figure selected, it is the only one shown.
+     **/
+    void faceFigure(const Places::Placed& at, view::ViewPort* view) const;
 
     /**
      * Switch a view between perspective and orthographic.

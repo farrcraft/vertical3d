@@ -16,8 +16,13 @@
 namespace v3d::moya::tracing::runs {
 
 Run moya(const std::string & arguments) {
+    return moyaAt(V3D_MOYA_EXECUTABLE, arguments);
+}
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the program, then its arguments
+Run moyaAt(const std::string & executable, const std::string & arguments) {
     const boost::filesystem::path printed = boost::filesystem::temp_directory_path() / boost::filesystem::unique_path("v3d_moya_run_%%%%%%%%.txt");
-    std::string command = "\"" + std::string(V3D_MOYA_EXECUTABLE) + "\" " + arguments + " > \"" + printed.string() + "\" 2>&1";
+    std::string command = "\"" + executable + "\" " + arguments + " > \"" + printed.string() + "\" 2>&1";
 #ifdef _WIN32
     // cmd.exe drops the first and last quote of a command that starts with one
     command = "\"" + command + "\"";

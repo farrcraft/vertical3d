@@ -2,15 +2,18 @@
 
 `api/interchange` (`v3dlib_interchange`, namespace `v3d::interchange`) holds a scene in terms of no
 format. Two libraries beside it read one from a file another tool wrote, and write one for
-another tool to read:
+another tool to read. A third reads and writes the cut-out rigs of a glTF file:
 
 - `v3dlib_interchange_gltf`, in `api/interchange/gltf`, reads and writes glTF.
 - `v3dlib_interchange_usd`, in `api/interchange/usd`, reads and writes USD, and is the one library
   that links OpenUSD.
+- `v3dlib_interchange_rig`, in `api/interchange/rig`, reads [rigs](#rigs-in-gltf) and
+  [writes them](#rigs-written-as-gltf). It links neither MaterialX nor OpenUSD, so a game's loader
+  uses it too.
 
-Both translate a file's materials through
+The first two translate a file's materials through
 [material_materialx](Materials.md#translations-onto-openpbr), so both link MaterialX. The editor
-imports and exports through both. A game that only draws a model loads glTF through
+imports and exports through them. A game that only draws a model loads glTF through
 [asset_media](Models.md#loading-gltf) instead, which merges a file into one `model::Model`.
 
 The library also owns cgltf's implementation, which is compiled once for every program, and
@@ -24,7 +27,7 @@ Background: [ADR-0123](../adr/scene/0123-interchange-file-readers-fill-a-neutral
 
 ## The scene
 
-`interchange::Scene` ([api/interchange/Scene.h](../../api/interchange/Scene.h)) holds eight
+`interchange::Scene` ([api/interchange/Scene.h](../../api/interchange/Scene.h)) holds eleven
 lists and a timeline. Up is +y, and every length is in metres. A reader fills one, and the
 editor fills one to export. Each list holds one kind of record, and each kind has a header of
 its own beside `Scene.h`, named after it, such as `Node.h` and `Mesh.h`.
@@ -68,6 +71,35 @@ its own beside `Scene.h`, named after it, such as `Node.h` and `Mesh.h`.
   - **Slots.** `slots` holds the materials its faces take: each `Slot` has a name, unique in the
     mesh, and its material's index in the scene. `faceSlots` holds each face's index in `slots`,
     or `Mesh::NO_SLOT` for a face that takes no material. It is empty when the mesh has no slot.
+  - **Targets.** `targets` holds the shapes the mesh blends toward. Each `Target` has a name,
+    unique in the mesh, how far it moves each point, and how far it turns each normal. The second
+    is empty, or has one offset for each value of `normals`. At a weight of one a target adds its
+    offsets whole, and the targets add up.
+  - **Keyed points.** `pointKeys` holds the mesh's points at each of some rising times, for a
+    motion no targets describe. Each `PointKey` has a time in seconds, a place for each point, and
+    the normals there, or none when they do not change. The points move in a straight line between
+    two keys, and hold the first and last outside them. A mesh has targets or keyed points, not
+    both.
+  - **Influences.** `influences` holds, for each point, a list of the joints that move it and their
+    weights. A list has any length, names each joint once, by its place in the skin's joints, and is
+    in that order. A weight is above zero, and a point's weights need not sum to one.
+    `mesh::addInfluence()` keeps a list so. A mesh no skin moves has no lists.
+- **Skins.** A `skin::Skin` ([api/interchange/skin/Skin.h](../../api/interchange/skin/Skin.h)) has
+  a name and a list of joints. Each joint is a node of the scene, with the matrix that takes a point
+  from the mesh's space to the joint's as they stood when the mesh was bound. A node with a mesh
+  names the skin the mesh wears in `Node::skin`, so two nodes can hold one mesh with two skins, and
+  two skins can bind one node at two poses.
+  - A point stands in the scene at the sum, over its influences, of its share times the joint's
+    placement in the scene, times the joint's matrix, times the point. A share is a weight over the
+    sum of the point's weights.
+  - The node that holds the mesh does not move such a point. It places a point with no influence, as
+    it does one of a mesh with no skin.
+  - A mesh's targets move a point before its joints do.
+  - `Skin::method` is how the joints are blended. `Linear`, the default, is the sum above.
+    `DualQuaternion` averages the joints' turns and moves by the same shares instead, which keeps
+    the volume of a twist. USD holds the method. glTF has only the linear one.
+  - `skin::fits()` says whether a skin can move a mesh. Each joint must be a node of the scene and
+    be there once, and the mesh must have a list for each point that names no other joint.
 - **Materials.** Each is a `material::Material`, as [Materials.md](Materials.md) describes one, with
   OpenPBR Surface as its surface. Its textures name a file by its whole path, or one of the
   scene's images by its name.
@@ -98,18 +130,44 @@ its own beside `Scene.h`, named after it, such as `Node.h` and `Mesh.h`.
   - Interpolation is step, linear or cubic spline. A linear rotation turns the short way. A cubic
     spline key also has a tangent on each side, in value per second. It runs to the next key as
     the cubic Hermite curve of its out tangent and the next key's in tangent.
+- **Weights.** A node's `weights` are how far its mesh is toward each of the mesh's targets at
+  rest, so two nodes can hold one mesh at different weights. An empty list is all zeros.
+  `weightKeys` holds their keys, one `WeightKeys` at most for a node. Its `values` have one weight
+  for each target at each time, and a cubic spline has as many tangents on each side. `fits()` says
+  whether the keys match a number of targets, and `sample()` gives the weights at a time.
+- **Figures.** A `figure::Figure`
+  ([api/interchange/figure/Figure.h](../../api/interchange/figure/Figure.h)) is a cut-out figure:
+  the engine's `animation::rig::Rig`, the clips that play it, and the node each of its joints is.
+  [Animation.md](Animation.md#cut-out-rigs) describes a rig.
+  - A joint is a node, since other nodes can hang from it. Its keys are in the figure's clips alone,
+    and are none of the scene's channels.
+  - An attachment is neither a node nor a mesh. The figure alone holds it.
+  - The rig's images name their textures as a material does: a file by its whole path, or one of the
+    scene's images by its name. Each has the rectangle of its texture that it shows.
+- **Parts of a figure.** A format that holds no figure can be given one as meshes, which only the
+  USD writer reads. A node's `part`, a `figure::Part`, says which figure its mesh is of, its place
+  in the draw order and whether it lights nothing. The scene's `looks` say two things of a material
+  that such a mesh wears: whether what it passes is blended, and the plainer material its preview is
+  made from.
 - **The timeline.** `timeline` holds the frames a second the keys were set on, and the times of
   the first and last frame in seconds. The rate is zero when the file does not say, as glTF does
   not.
 
 Both readers give a scene in metres. `interchange::rescale(scene, factor)` in `Rescale.h`
-multiplies every length by a factor, so a caller that measures in another unit can scale the
-scene into it, and the editor scales a scene the other way to export it. The lengths are mesh
-points, node positions, the keys and tangents of a translation, a magnification or a clipping,
-curve points, handles and widths, and a camera's clipping planes and orthographic extent. A
-material's transmission depth, subsurface radius and displacement are lengths too, and a depth or
-a radius that a pattern gives is kept.
-Rotations, scales, angles, a NURBS curve's weights and knots, and a light's power are kept.
+multiplies every length by a factor, so a caller that measures in another unit can scale the scene
+into it, and the editor scales a scene the other way to export it. The lengths of a mesh are its
+points, its targets' offsets and its keyed points. Node positions and the translation of a skin's
+matrices are lengths. The rest are the keys and tangents of a translation, a magnification or a
+clipping, curve points, handles and widths, and a camera's clipping planes and orthographic extent.
+A figure's are its joints' places and lengths, its attachments' points and sizes, its curves'
+lengths, and what its constraints and its clips measure in lengths.
+A material's transmission depth, subsurface radius and displacement are lengths too, and a depth or
+a radius that a pattern gives is kept. Rotations, scales, angles, targets' weights, a NURBS curve's
+weights and knots, and a light's power are kept.
+
+The USD reader also notes each mesh that has keyed points. A caller that does not play them, as the
+editor's import does not, so tells its user what it leaves out. The glTF reader does not note a
+figure. A caller that cannot use the scene's `figures` has to say so itself.
 
 ## Reading glTF
 
@@ -125,7 +183,8 @@ read, its materials have no surface, and a note says why. It returns an `interch
 
 A file that cannot be read, parsed or validated is a `type::Failure` instead. Its reason names
 the file and says which: it could not be read, it is not glTF, it is not valid JSON, it is glTF
-1.0, or it is not valid glTF.
+1.0, or it is not valid glTF. A file with a broken rig is refused too, in the words a game's loader
+has for it.
 
 What it reads:
 
@@ -146,6 +205,17 @@ What it reads:
 - **Materials.** Every material of the file, in its order, as [below](#materials-in-gltf). A mesh
   has a slot for each material its primitives name, and a face is in the slot of its primitive.
   The faces of a primitive with no material are in none.
+- **Morph targets.** Each of a mesh's targets, with the offsets of its points and normals and the
+  name `extras.targetNames` gives it. One without a name is `target`, and a name that is taken is
+  numbered. A node's weights are its own `weights`, or its mesh's when it has none. A `weights`
+  channel, or a `KHR_animation_pointer` to `/nodes/n/weights`, is keys of the node's weights with
+  the interpolation the file gives.
+- **Skins.** Each skin a read node wears, once. A mesh's influences come from every `JOINTS_n` and
+  `WEIGHTS_n` it has, so a point can have more than four. A weight of zero adds none, and two
+  weights of one joint add. A skin with no `inverseBindMatrices` binds each joint by the
+  identity. Every skin is linear, since glTF has no other method. A skin's `skeleton` is not read,
+  since it moves nothing.
+- **Figures.** Each rig of the file, as [below](#rigs-in-gltf).
 - **Visibility.** A node `KHR_node_visibility` makes invisible is neither seen nor rendered.
 - **Cameras and lights.** Lights come from `KHR_lights_punctual`. A directional light is a
   distant one. glTF gives a light in candela or lux, which the reader divides by 683 lumens per
@@ -163,12 +233,15 @@ What it reads:
 Left out, each with a note:
 
 - a primitive of points or lines, or one with no positions
-- a skin, whose mesh is read at rest, and morph targets and their keyed weights
-- a mesh's tangents and its material variants, and an attribute of its own that holds matrices
+- a skin that does not fit its mesh, that has a joint outside the scene that is read, or that has
+  fewer matrices than joints. The mesh is read at rest
+- a mesh's tangents, with those of its targets, its material variants, and an attribute of its own
+  that holds matrices
 - an attribute that some of a mesh's primitives have and others do not
 - a second channel for a part of a node that an earlier channel already keys, and the second of
   a pair of numbers keyed at other times than the first
-- a pointer to anything else, and one whose keys do not each have a value
+- a pointer to anything else, such as one of a node's weights or a mesh's, and one whose keys do not
+  each have a value
 
 ```cpp
 const v3d::interchange::Read read = v3d::interchange::gltf::read("scene.glb", v3d::moya::runtimeDirectory() / "materialx");
@@ -179,6 +252,29 @@ for (const std::string& note : read->notes) {
     logger_->get()->warn("{}", note);
 }
 ```
+
+### Rigs in glTF
+
+`interchange::rig` ([api/interchange/rig/Rigs.h](../../api/interchange/rig/Rigs.h)) reads the rigs
+`V3D_rig` lists, in the form and by the rules of [Models.md](Models.md#cut-out-rigs-in-gltf).
+`asset_media` loads a game's rigs through it, and `gltf::read()` fills a scene's figures through it,
+so both give the same rig and refuse a file in the same words.
+
+- `listed(data)` says whether an open file lists rigs. A model with events or constraints has
+  `V3D_rig` as well, and lists none.
+- `read(data, path)` gives a `Rigs`, or why the file is refused. Each of its figures is a rig and
+  its clips. It also gives the node of each joint and of each attachment, and the file's image for
+  each of the rig's. It lists the animation channels its clips hold.
+
+`gltf::read()` then takes from the scene what is the figure's:
+
+- An attachment is not a node of the scene, and its mesh is not a mesh. One that has a camera, a
+  light or any other node beneath it stays a node without its mesh, since its transform places them.
+- A material that only attachments wear is left out, since the figure holds its texture and its
+  colour.
+- A channel a figure's clip holds is not read again. What a rig leaves out has a note.
+- A figure with a joint outside the scene that is read is left out, with a note. Its nodes,
+  materials and keys are then read as any other is.
 
 ### Materials in glTF
 
@@ -256,20 +352,51 @@ What it writes:
   wears reads the first as its base colour, since glTF multiplies the two. On any other mesh with a
   material a colour is one of the others, with a note. Each of the others is written as floats,
   under its name with an underscore before it, and a flag is 0 or 1.
+- **Targets.** Each of a mesh's targets is a morph target of every primitive, with the mesh's
+  `extras.targetNames` naming them. Two points in one place that a target parts are two glTF points.
+  A target that turns the normals has offsets for them. The normals a mesh without any is given are
+  its faces', so its targets turn them to those of the faces they make. Each node that holds the
+  mesh has its own `weights`, and the mesh has the first node's, for a reader that takes only those.
+- **Skins.** Each skin a node wears, with its joints and their matrices. `JOINTS_0` and `WEIGHTS_0`
+  hold the four largest influences of each point, with weights that sum to one, since many readers
+  take one set alone. A note says how many of a mesh's points had more. A dual quaternion skin is
+  written as a linear one, with a note. glTF asks for three things a
+  scene does not have, and the writer adds each only where it is needed:
+  - glTF places a skinned mesh by its joints alone. A node that has a parent, or a placement that
+    is keyed or is not the identity, therefore stays where it is without its mesh. A node added at
+    the top of the scene has the mesh, the skin and the weights.
+  - glTF gives a point whose weights are all zero no place. A mesh with such a point has the node
+    that holds it as one more joint, which moves the point as that node would.
+  - glTF requires a skin's joints to have an ancestor in common. Joints that have none are put
+    beneath one node, `skeletons`, which does not move them.
+
+  The three are marked in `extras` as `vertical3d:holds`, `vertical3d:still` and
+  `vertical3d:generated`. `read()` takes them out again, but only from a file whose `generator` is
+  `Vertical3D`, since another tool can keep `extras` and number the nodes anew. Blender, a game and
+  any other reader take them as the nodes and the joint they are.
 - **Cameras.** A perspective camera's `yfov`, its `aspectRatio` when it has one, and `znear`,
   with `zfar` when it has a far plane. An orthographic camera's `xmag`, `ymag`, `znear` and
   `zfar`.
 - **Lights.** `KHR_lights_punctual`, with a point or spot light's power times 683 lumens per
   watt as candela, and a distant light's as lux.
-- **Animation.** One animation holds every channel, each with its keys and its interpolation. A
-  channel on a camera's lens or a light's emission is written through `KHR_animation_pointer`,
-  one channel for each property it keys. `Magnification` is `xmag` and `ymag`, `Clipping` is
-  `znear` and `zfar`, and `Cone` is the outer and inner cone angles.
+- **Cut-out figures.** Each figure is a rig of `V3D_rig`, as [below](#rigs-written-as-gltf). Its
+  clips are animations after the scene's own.
+- **Animation.** One animation holds every channel of the scene, each with its keys and its
+  interpolation. A channel on a camera's lens or a light's emission is written through
+  `KHR_animation_pointer`, one channel for each property it keys. `Magnification` is `xmag` and
+  `ymag`, `Clipping` is `znear` and `zfar`, and `Cone` is the outer and inner cone angles. A node's
+  keyed weights are a `weights` channel with their own interpolation.
 
 Left out, each with a note:
 
 - creases, which glTF cannot hold
 - curves
+- a cut-out figure, or a part of one, that a file cannot hold, as [below](#rigs-written-as-gltf)
+- a mesh's keyed points, which glTF has no form for. The mesh is written at rest
+- a target that does not hold one offset for each point, which is written as one that moves nothing
+- keyed weights that do not match the targets of a mesh their node holds
+- a skin that does not fit its node's mesh, whose mesh is written at rest, a skin no node wears, and
+  the influences of a mesh whose nodes wear none
 - that a node is seen and not rendered, which is written as rendered
 - a flag or a whole number, which is written as floats
 - a mesh whose faces do not match its points, or that has no face of three corners
@@ -292,6 +419,63 @@ for (const std::string& note : *written) {
 ```
 
 Background: [ADR-0295](../adr/scene/0295-interchange-the-gltf-writer-is-the-reader-reversed.md)
+
+### Rigs written as glTF
+
+`rig::write::writeFigures()`
+([api/interchange/rig/write/Figures.h](../../api/interchange/rig/write/Figures.h)) adds a scene's
+figures to the document the glTF writer makes, in the form of
+[Models.md](Models.md#cut-out-rigs-in-gltf). What it writes, `rig::read()` gives again: the same
+joints, slots, attachments, skins, events, constraints and clips, in the same order.
+
+- **Joints.** The rig places each joint's node in the plane, and the node keeps its depth. The
+  joint's shear, inheritance and length are in `V3D_rig`. A joint with a node between it and its
+  parent stays where its node is, and its keys are left out.
+- **Attachments.** Each is a node with the name its slot has for it. One that several skins give by
+  that name is one node. One that a later skin gives has the skin's name after its own, as
+  `body.armour`.
+- **Weighted attachments.** They are skinned by all the rig's joints, through the code that writes a
+  scene's skins, with the four largest influences of each point. A skinned mesh is at the top of the
+  scene, since glTF places it by its joints alone. Its matrices make up for the shear and the
+  inheritance the nodes lack, so a viewer stands it right at the setup pose.
+- **A point with no weight** in a weighted attachment is written as weighted to its slot's joint
+  alone, since a glTF skin has to weight each point. It moves as it did.
+- **Linked meshes.** Each names its source's node, and is read with the source's weights. One is
+  written as a mesh of its own instead, with a note, in two cases. The first is a source that no
+  skin gives. The second is a source with a point written as weighted to the joint of its slot, when
+  the linked mesh's slot is on another joint. The source's deform keys that bend the linked mesh are
+  then written on its own node.
+- **A joint with no size at rest.** Nothing can be measured from it, so points on it are written as
+  weighted to it alone. They play as they did.
+- **Images.** Each image file is one image and one texture, which a scene's materials share. A mesh
+  whose uvs do not reach its image's edges has a `rectangle`. One whose uvs pass them has a larger
+  image, on which its uvs show the same texels.
+- **Materials.** Attachments that show one texture in one colour share a material. A figure that is
+  not `lit` has `KHR_materials_unlit` on each, so that a viewer shows its own colours.
+- **Clips.** Each is an animation of its name. A turn of half a circle or more between two keys
+  gains keys between them, since a quaternion turns the short way. The angle is the same at every
+  time. A clip of events alone has one channel that names no node, since glTF asks for a channel.
+- **A slot's attachment keys** are written on one node for each name. That is the first skin's, or
+  the first skin's that has the name.
+
+Left out, each with a note:
+
+- a figure whose joints are not nodes of the scene beneath each other as its rig has them, or whose
+  root joints are not children of one node. Its nodes are written as any other is
+- an attachment that has no size or no points, whose arrays do not match, or that shows an image
+  the rig does not hold
+- a constraint that `rig::read()` would refuse, such as one whose target moves with a joint it
+  poses, or a slider with no clip. Its keys go with it
+- keys whose times do not rise from 0, or that do not each have a value
+- keys of one number of a pair, such as a constraint's x and y, at other times than the other's
+- a clip that then has no keys
+
+A slider's clip that is not one of the figure's is written as one more of its clips, with a note. A
+mirrored image is written the right way round, with a note. An image that cannot be read has a
+note, and its parts have a texture without one.
+
+Background: [ADR-0341](../adr/scene/0341-interchange-an-imported-scene-holds-the-engines-rigs.md),
+[ADR-0313](../adr/scene/0313-animation-cut-out-rigs-are-gltf-with-an-engine-extension.md)
 
 ### Materials written as glTF
 
@@ -353,8 +537,8 @@ What it reads:
   placing. A `Scope` that holds materials alone makes no node. Any other prim that cannot be
   placed is left out with everything beneath it.
 - **The root an exporter adds.** A root that places nothing and whose `customData` marks it
-  `Blender:generated` is the exporter's own, and is left out, so its children are the roots.
-  Blender marks its root so, and so does `write()`.
+  `vertical3d:generated` or `Blender:generated` is the exporter's own, and is left out, so its
+  children are the roots. `write()` marks its root the first way, and Blender the second.
 - **Data in a prim of its own.** A `Mesh`, camera, light or curves prim is part of its parent's
   node when it places nothing and is shown, and its parent is an `Xform` that carries nothing
   else. It must also be its parent's only child, as Blender writes an object's data, or be
@@ -363,6 +547,32 @@ What it reads:
   materials beside it, carries it, and every instance
   of a prototype shares its one mesh. Instances that bind different materials each have a mesh of
   their own. Other instanced prims are read as copies.
+- **Blend shapes.** A mesh's UsdSkel blend shapes are its targets, in the order the mesh names them.
+  The weights of the `SkelAnimation` that plays them are its node's, keyed at every time the stage
+  samples them. UsdSkel plays a blend shape only on a mesh bound to a skeleton, so a file whose
+  meshes have no bones still has one. A skeleton of one joint or none that a mesh of blend shapes is
+  bound to, and whose joint no animation names, makes no node and no skin. A `SkelRoot` that holds
+  one mesh, and otherwise only such a skeleton, an animation or materials, is one node with the
+  mesh, as Blender writes an object with shape keys.
+- **Skeletons.** Each joint of any other `Skeleton` is a node, named by the last part of its path
+  and beneath the joint above it.
+  - Its placement is its `restTransforms`, or its place in `bindTransforms` when the skeleton gives
+    no rest.
+  - The `SkelAnimation` the skeleton is bound to gives its keys, at each time the stage samples
+    them. A part that stays at rest has none, and one that stays anywhere else has one key.
+  - A skeleton that places nothing makes no node of its own, and its topmost joints are beneath its
+    parent's node. Any other skeleton is a node above its joints.
+- **Skins.** A mesh bound to such a skeleton beneath a `SkelRoot` wears a skin, named after the
+  skeleton. Its joints are those the mesh lists in `skel:joints`, or all the skeleton's. Each one's
+  matrix is the inverse of its `bindTransforms` times the mesh's `geomBindTransform`.
+  - Every influence is read, however many a point has. Influences at `constant` interpolation are
+    each point's.
+  - A point whose weights are all zero has no influence, and stays with the node that holds the
+    mesh. OpenUSD itself would put it at the skeleton's origin.
+  - The skin has the method the mesh's `skinningMethod` names. Two meshes that follow one skeleton
+    by different methods wear two skins.
+- **Keyed points.** A mesh whose `points` the stage samples at several times has a key at each, with
+  the normals there. Its points at rest are those at the start time.
 - **Up and units.** The scene is y up and in metres. A stage in another unit has every length
   scaled into metres, as `rescale()` scales them. A z up stage is turned at its top. A still
   prim at the top takes the turn into its own placement. A keyed one goes beneath a group named
@@ -424,7 +634,14 @@ What it reads:
 Left out, each with a note:
 
 - a light of any other kind, whose prim becomes a node that only groups
-- a mesh's keyed points, which are read at rest
+- a mesh's keyed points when its faces, or how many points it has, change over time. It is read at
+  rest
+- a blend shape's shapes in between, and one whose offsets do not match the mesh's points, which is
+  read as a target that moves nothing
+- a skin that does not fit its mesh, or whose skeleton has no bind for each joint, and joint
+  influences that name no skeleton or are too few for the mesh. The mesh is read at rest
+- a skeleton whose joints do not each follow the one above them, and an animation that does not hold
+  a translation, a rotation and a scale for each of its joints
 - a mesh's subdivision scheme, other than `none`, which is read as its polygons. A mesh that
   names none is subdivided by `catmullClark`, as USD has it
 - a mesh's holes, which are read as faces
@@ -467,6 +684,7 @@ Left out, each with a note:
 - a node that is not one of these, and an input its definition does not declare
 - the keys of an input, which is read at rest
 - an occlusion, and a texture's `black` wrap, which is read as clamped
+- an input in the namespace `moya:`, which moya alone reads
 
 A material with no surface that is read is still in the scene, so what is bound to it stays bound. A
 material that is a reference to another of the stage's, and adds nothing to it, is that material.
@@ -489,12 +707,17 @@ What it writes:
   time codes per second are the timeline's rate, a code is a frame, and the start and end codes
   are the timeline's first and last frames. A scene with no rate is written at 24 frames a
   second over the time its keys span, with a note.
-- **Nodes.** Every node is a prim beneath one root `Xform`, `root`, which is the default prim
-  and is marked `Blender:generated` in its `customData`. `read()` and Blender's importer both
-  leave it out. A name USD refuses has each character it refuses written as an underscore, and
-  siblings of the same name gain `_1`, `_2` and so on. A node is placed by a translate, the
-  rotate of its order and a scale, so the order reads back. A node that is not seen is
-  `invisible`, and one seen and not rendered has the `guide` purpose.
+- **Nodes.** Every node is a prim beneath one root `Xform`, `root`, which is the default prim and
+  is marked `vertical3d:generated` in its `customData`. `read()` leaves it out. Blender imports it
+  as an empty named `root`, which turns the scene to Blender's z up and scales it to metres. It
+  must not have Blender's own mark: Blender drops a root with that, whatever its value, and the
+  scene is then left on its back and unscaled. A name USD refuses has each character it refuses
+  written as an underscore, and siblings of the same name gain `_1`, `_2` and so on. A node is
+  placed by a translate, the rotate of its order and a scale, so the order reads back. Half a turn
+  is written as 180 and never as -180, which is the same turn, so that a file does not depend on
+  how the processor that wrote it rounds. Keys after the first each take the angle closest to the
+  one before, which can be -180. A node that is not seen is `invisible`, and one seen and not
+  rendered has the `guide` purpose.
 - **Where the data goes.** A node's prim is its mesh, camera, light or curves where it can be.
   It cannot be when the mesh or curves are a gprim with children, which USD's validators refuse,
   or when the mesh is shared. That data goes in a child prim marked `vertical3d:holdsParent`,
@@ -511,9 +734,48 @@ What it writes:
   other sets and every other attribute are primvars of their own names. An attribute on the
   corners is indexed, so each different value is stored once. Creases on edges are
   `creaseIndices`, `creaseLengths` and `creaseSharpnesses`, and creases on points are corners.
+- **Targets.** Each is a UsdSkel `BlendShape` beneath the mesh, and the mesh names them all in
+  `skel:blendShapes` by their own names. UsdSkel plays them only on a mesh beneath a `SkelRoot` and
+  bound to a `Skeleton`, so the writer adds both, with one joint that does not move. The node's
+  prim is the `SkelRoot` when the node has no children and nothing else to hold. Otherwise the
+  `SkelRoot` is a marked child. The node's weights are a `SkelAnimation`, sampled on every frame of
+  the timeline when they are keyed. A mesh that wears a skin has its targets on it instead, as
+  below. The prototype of a shared mesh is a `SkelRoot`, and each
+  instance is bound to an animation of its own beside it.
+- **Skins.** The joints a skin names are a `Skeleton`, with the nodes between them. Joints beneath
+  one topmost joint are in one skeleton, and so are those of several that one skin names. It is
+  beneath the prim of the lowest node above them all.
+  - `restTransforms` are the joints' placements. Keyed joints are in a `SkelAnimation` beneath the
+    skeleton, sampled on every frame. It holds the weights of the meshes' targets as well. A target
+    whose name another mesh of the skeleton has is played by a name of its own, and reads back by
+    its first.
+  - An animation holds a scale in half precision, about one part in two thousand. A joint that is
+    not keyed keeps its scale exactly, since the animation does not name it.
+  - Skins that bind the joints at one pose share the skeleton, each with a `geomBindTransform` of
+    its own. A skin that binds one at another pose has a second skeleton beside the first, of the
+    same joints and the same animation.
+  - Every influence is written, and a point's weights are divided by their sum.
+  - A mesh whose skin blends by dual quaternions has a `skinningMethod` of `dualQuaternion`. Meshes
+    that follow one skeleton can each have their own method.
+  - The lowest prim that holds the skeleton and all its meshes is a `SkelRoot`. It is `root` itself
+    when they have no node in common.
+  - A joint is no prim. When it holds something, is hidden, or has a node beneath it that is no
+    joint, a prim stands where the joint does, by a matrix sampled on every frame, and holds those.
+    `read()` takes the prim as part of the joint's node.
+  - UsdSkel puts a point with no weight at the skeleton's origin. The writer adds a joint for such
+    points that stands where the mesh's node does, and `read()` leaves it out.
+  - Each node that wears a skin has a mesh of its own, and a mesh two of them hold reads back as
+    two. A skin reads back named after its skeleton, which has the name of the first skin on it.
+- **Keyed points.** `points` is sampled at each key's own time, with the `extent`, and with the
+  `normals` where the key has them. The normals are at `vertex` interpolation only when the corners
+  of every point agree at every key.
 - **Materials.** Every material, worn or not, in the `Scope` `root/mtl`, as
   [below](#materials-written-as-usd). A scene with none has no such scope, and a mesh with none is
   bound to nothing.
+- **Parts of a figure.** The prim of a node with a `part` has it as constant `int` primvars:
+  `moya:figure`, `moya:order`, and `moya:lightless` with a value of 1 where the part lights nothing.
+  moya draws the parts of one figure by their order, as
+  [Hydra.md](../offline/Hydra.md) describes. They read back among the mesh's others.
 - **Slots.** A mesh whose faces all wear one material is bound to it. In any other each material is
   bound to a `GeomSubset` of the `materialBind` family that holds the faces that wear it. A slot's
   name is not written, so a slot reads back named after its material. A shared mesh of one material
@@ -540,14 +802,25 @@ What it writes:
 
 Left out, each with a note:
 
+- a cut-out figure of `figures`. Its joints are written as the nodes they are, without its keys
+- a skin that does not fit its node's mesh, or that has a matrix with no inverse. The mesh is
+  written at rest
+- a skin no node wears, and the influences of a mesh no node holds with a skin
 - a closed NURBS curve other than a uniform cubic B-spline
 - an attribute whose values do not match its parts
+- the targets of a mesh that has keyed points too, since a reader need not play both
+- how a target turns normals that differ at the corners of a point, since a blend shape has one
+  offset for each point. The target moves the points alone
+- a target that does not hold one offset for each point, which is written as one that moves nothing,
+  and keyed points that do not match the mesh's
+- keyed weights that do not match the targets of a mesh their node holds
 - keys on a camera or light the node does not have, or on a lens its camera does not have, such
   as the extent of a perspective camera
 - a second of a mesh, a camera, a light and curves on one node, which is written as a marked
   child, and so reads back as a node of its own beneath it
 
-The stages the tests write are checked by OpenUSD's geometry, light, shading and utility validators,
+The stages the tests write are checked by OpenUSD's geometry, light, shading, skeleton and utility
+validators,
 as [Testing.md](../contributing/Testing.md) describes.
 
 ```cpp
@@ -585,6 +858,10 @@ read. It approximates the surface, and `read()` does not read it when the other 
   and a mask's cutoff is the `opacityThreshold`.
 - An input fed by a pattern has its default, and every other input is left out, with no note.
 - Blender 5.3 does not read a preview's `opacityMode`, so it imports a `presence` as a transmission.
+
+**A material with a look** has the preview of `Look::preview`. When it is blended, the surface
+shader of its network has `bool inputs:moya:blend = true`, by which moya lets what the surface
+passes go straight on. MaterialX's definition has no such input, and other renderers do not read it.
 
 **Names.** A texture's UV set and an attribute are named by the primvars they are written as. When
 the meshes that wear a material hold it under different ones, the material reads the first mesh's,

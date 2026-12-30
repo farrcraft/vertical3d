@@ -24,8 +24,8 @@ namespace v3d::asset::media::loader {
  * Its attachments are the nodes its skins list, each read as its type says. Every point is
  * taken into the rig's space at the setup pose: a skinned mesh's as glTF skins it, and any
  * other through its slot's joint as the rig sets it up, shear included. A region's image is the
- * rectangle its quad's uvs span, and a mesh's the rectangle its uvs span, so a linked mesh shows
- * its own.
+ * rectangle its quad's uvs span. A mesh's is the rectangle its extension gives, or else the one its
+ * uvs span, so a linked mesh shows its own.
  *
  * Each animation that keys a rig becomes a clip of it. A joint's rotation keys are quaternions
  * about z, and become angles that run on from key to key, each turned the short way from the

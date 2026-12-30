@@ -4,9 +4,19 @@ v3d_add_test(vertical3d
 	"TestMain.cxx"
 	"BindingsTest.cxx"
 	"HeadlessTest.cxx"
+	"support/Arms.h"
+	"support/CutOut.h"
+	"support/Deformers.h"
 	"support/Dialogs.h"
+	"support/Figures.h"
+	"support/figure/Fan.h"
+	"support/Look.h"
+	"support/Pictures.h"
 	"support/Exports.h" "support/Exports.cxx"
+	"support/Evaluations.h" "support/Evaluations.cxx"
 	"support/Headless.h" "support/Headless.cxx"
+	"support/Limb.h"
+	"support/render/Framed.h" "support/render/Framed.cxx"
 
 	"view/AreaLayoutTest.cxx"
 	"view/AreaViewsTest.cxx"
@@ -17,32 +27,87 @@ v3d_add_test(vertical3d
 	"view/ViewPortTest.cxx"
 	"view/ThroughTest.cxx"
 	"view/ViewportStateTest.cxx"
+	"view/figure/FiguresTest.cxx"
+	"view/figure/ImagesTest.cxx"
+	"view/game/ReadoutTest.cxx"
+	"view/weight/MarksTest.cxx"
 
 	"scene/ItemTest.cxx"
 	"scene/ComponentsTest.cxx"
 	"scene/CurvePartsTest.cxx"
 	"scene/SceneTest.cxx"
+	"scene/FiguresTest.cxx"
+	"scene/SlotsTest.cxx"
+	"scene/game/ShapesTest.cxx"
+	"scene/game/TranslationTest.cxx"
+	"scene/figure/RenderedTest.cxx"
+	"scene/figure/RigsTest.cxx"
+	"scene/figure/SurfacesTest.cxx"
+	"scene/figure/TranslationTest.cxx"
+	"scene/item/flat/FigureTest.cxx"
+	"scene/item/flat/JointTest.cxx"
+	"scene/item/JointTest.cxx"
+	"scene/item/lattice/CageTest.cxx"
 	"scene/MaterialsTest.cxx"
-	"scene/EvaluationTest.cxx"
+	"scene/deform/BlendTest.cxx"
+	"scene/deform/LatticeTest.cxx"
+	"scene/deform/ReferenceTest.cxx"
+	"scene/deform/ShapeTest.cxx"
+	"scene/deform/SkinTest.cxx"
+	"scene/deform/StackTest.cxx"
+	"scene/deform/wrap/NearestTest.cxx"
+	"scene/deform/wrap/WrapTest.cxx"
+	"scene/evaluation/EvaluationTest.cxx"
+	"scene/evaluation/EvaluatorTest.cxx"
+	"scene/evaluation/PlaybackTest.cxx"
+	"scene/evaluation/ShotTest.cxx"
+	"scene/evaluation/SkinnedTest.cxx"
+	"scene/evaluation/ThreadsTest.cxx"
 	"scene/PropertiesTest.cxx"
 	"scene/CreateItemTest.cxx"
-	"scene/ImportTest.cxx"
-	"scene/ImportAttributesTest.cxx"
-	"scene/ExportTest.cxx"
+	"scene/exchange/ImportTest.cxx"
+	"scene/exchange/ImportAttributesTest.cxx"
+	"scene/exchange/ExportTest.cxx"
+	"scene/exchange/ExportDeformedTest.cxx"
+	"scene/exchange/ExportJointTest.cxx"
+	"scene/exchange/ExportLatticeTest.cxx"
+	"scene/exchange/ExportSkinTest.cxx"
+	"scene/exchange/ExportWrapTest.cxx"
+	"scene/exchange/FitTest.cxx"
+	"scene/exchange/ImportSkinTest.cxx"
+	"scene/exchange/cutout/ExportedTest.cxx"
+	"scene/exchange/cutout/FiguresTest.cxx"
+	"scene/exchange/drawn/DrawnTest.cxx"
+	"scene/exchange/shape/BeneathTest.cxx"
+	"scene/exchange/shape/ShapesTest.cxx"
+	"scene/graph/GraphTest.cxx"
+	"scene/graph/ThreadsTest.cxx"
 	"scene/look/ImportedTest.cxx"
 	"script/ArgumentsTest.cxx"
 	"script/TextTest.cxx"
 	"script/DeclarationsTest.cxx"
 	"view/GlyphsTest.cxx"
+	"view/BonesTest.cxx"
 	"view/WireframeVisitorTest.cxx"
+	"render/FigureLookTest.cxx"
 	"render/RIBExportVisitorTest.cxx"
 	"render/SceneTranslatorTest.cxx"
 	"render/MaterialsTest.cxx"
 	"render/PatternReferenceTest.cxx"
 	"render/RobotTest.cxx"
+	"store/PathsTest.cxx"
 	"store/ProjectTest.cxx"
-	"store/CodecTest.cxx"
-	"store/MaterialsTest.cxx"
+	"store/codec/CodecTest.cxx"
+	"store/internal/BlendsTest.cxx"
+	"store/internal/DeformersTest.cxx"
+	"store/internal/FiguresTest.cxx"
+	"store/internal/LatticesTest.cxx"
+	"store/FlatJointsTest.cxx"
+	"store/JointsTest.cxx"
+	"store/internal/MaterialsTest.cxx"
+	"store/internal/SkinsTest.cxx"
+	"store/internal/WrapsTest.cxx"
+	"store/WeightsTest.cxx"
 	"store/SceneTest.cxx"
 	"store/SceneChangesTest.cxx"
 	"store/SceneFailuresTest.cxx"
@@ -50,8 +115,14 @@ v3d_add_test(vertical3d
 	"command/AttributeTest.cxx"
 	"command/ModellingTest.cxx"
 
+	"document/CatFilesTest.cxx"
+	"document/CharacterFilesTest.cxx"
 	"document/DocumentTest.cxx"
+	"document/ExportFiguresTest.cxx"
+	"document/FiguresTest.cxx"
+	"document/ImportFiguresTest.cxx"
 	"document/ImportMaterialsTest.cxx"
+	"document/LamplighterFilesTest.cxx"
 	"document/RobotFilesTest.cxx"
 	"document/TexturesTest.cxx"
 
@@ -64,7 +135,18 @@ v3d_add_test(vertical3d
 	"control/chrome/DividerHintTest.cxx"
 	"control/chrome/NoticesTest.cxx"
 	"control/OutlinerTest.cxx"
+	"control/deform/OutlinerTest.cxx"
+	"control/deform/PropertiesTest.cxx"
+	"control/figure/OutlinerTest.cxx"
+	"control/rig/JointRowsTest.cxx"
+	"control/rig/OutlinerTest.cxx"
+	"control/rig/Pane.h"
+	"control/rig/SectionsTest.cxx"
+	"control/rig/SkinRowsTest.cxx"
+	"control/figure/OrderPanelTest.cxx"
+	"control/figure/PropertiesTest.cxx"
 	"control/PanelsTest.cxx"
+	"selection/ChosenSlotsTest.cxx"
 	"control/PropertiesEditorTest.cxx"
 	"control/TimelineEditorTest.cxx"
 	"control/GraphEditorTest.cxx"
@@ -72,6 +154,19 @@ v3d_add_test(vertical3d
 	"app/CommandSetTest.cxx"
 	"app/CommandTableTest.cxx"
 	"app/MaterialCommandsTest.cxx"
+	"app/deform/BlendCommandsTest.cxx"
+	"app/deform/DeformerCommandsTest.cxx"
+	"app/deform/LatticeCommandsTest.cxx"
+	"app/deform/SkinCommandsTest.cxx"
+	"app/deform/WrapCommandsTest.cxx"
+	"app/rig/BrushCommandsTest.cxx"
+	"app/rig/ChainCommandsTest.cxx"
+	"app/rig/FigureCommandsTest.cxx"
+	"app/rig/FigureViewTest.cxx"
+	"app/rig/OrderCommandsTest.cxx"
+	"app/rig/SlotEditsTest.cxx"
+	"app/rig/JointCommandsTest.cxx"
+	"app/rig/WeightCommandsTest.cxx"
 	"app/project/FileChoiceTest.cxx"
 	"app/project/FilesTest.cxx"
 	"app/ScriptingTest.cxx"
@@ -89,29 +184,57 @@ v3d_add_test(vertical3d
 	"command/StackTest.cxx"
 	"command/GroupTest.cxx"
 	"command/ParentTest.cxx"
+	"command/DuplicateTest.cxx"
+	"command/RemoveTest.cxx"
+	"command/chain/FlatChainTest.cxx"
+	"command/figure/MeshesTest.cxx"
+	"command/figure/OrderTest.cxx"
+	"command/figure/OutlinesTest.cxx"
+	"command/figure/RegionsTest.cxx"
+	"command/figure/SkinsTest.cxx"
+	"command/figure/SlotsTest.cxx"
 	"command/ShowTest.cxx"
-	"command/KeyTest.cxx"
-	"command/KeyedTest.cxx"
-	"command/KeysTest.cxx"
-	"command/TimelineTest.cxx"
+	"command/keys/KeyTest.cxx"
+	"command/keys/KeyedTest.cxx"
+	"command/keys/KeysTest.cxx"
+	"command/keys/TimelineTest.cxx"
 	"command/SettingsTest.cxx"
 	"command/UnitsTest.cxx"
 	"command/MaterialTest.cxx"
 	"command/ReorderTest.cxx"
 	"command/PlaceTest.cxx"
+	"command/rig/FlatJointTest.cxx"
+	"command/rig/RestTest.cxx"
+	"command/blend/BlendTest.cxx"
+	"command/skin/AutomaticTest.cxx"
+	"command/skin/SkinTest.cxx"
+	"command/weight/PaintTest.cxx"
+	"command/weight/WeightsTest.cxx"
 
 	"render/DelegateTest.cxx"
 	"render/BatchTest.cxx"
+	"render/CatTest.cxx"
+	"render/FigureExportTest.cxx"
+	"render/FigurePicturesTest.cxx"
+	"render/FigureRenderTest.cxx"
+	"render/FigureStageTest.cxx"
 
 	"tool/CameraControlTest.cxx"
 	"tool/CameraLockTest.cxx"
+	"tool/FigurePickTest.cxx"
+	"tool/JointDrawTest.cxx"
 	"tool/PickerTest.cxx"
+	"tool/LatticeTest.cxx"
 	"tool/SelectTest.cxx"
 	"tool/RouterTest.cxx"
 	"tool/TransformTest.cxx"
+	"tool/WeightBrushTest.cxx"
 
+	"manipulator/FlatJointTest.cxx"
 	"manipulator/ManipulatorTest.cxx"
-	"manipulator/TargetTest.cxx")
+	"manipulator/TargetTest.cxx"
+
+	"../../api/interchange/usd/tests/Validate.h" "../../api/interchange/usd/tests/Validate.cxx")
 
 # ExportTest writes a scene as glTF into written, which the glTF validator then checks.
 v3d_validate_gltf(vertical3d)
@@ -133,6 +256,7 @@ target_link_libraries(v3dtest_vertical3d PRIVATE
 	v3dlib_interchange_usd
 	v3dlib_log
 	v3dlib_material
+	v3dlib_material_materialx
 	v3dlib_material_textures
 	v3dlib_moya
 	v3dlib_render
@@ -141,6 +265,20 @@ target_link_libraries(v3dtest_vertical3d PRIVATE
 	v3dlib_ui
 	Imath::Imath
 	OpenEXR::OpenEXR)
+
+# ImportSkinTest holds an imported skin to the skeleton a game loads, and to what OpenUSD itself
+# makes of the stage. Under GCC, OpenUSD's headers include libstdc++'s deprecated <ext/hash_set>,
+# whose #warning would stop the build
+target_link_libraries(v3dtest_vertical3d PRIVATE v3dlib_asset_media v3dlib_model gf sdf usd usdGeom usdSkel vt)
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+	target_compile_options(v3dtest_vertical3d PRIVATE "-Wno-deprecated")
+endif()
+
+# the cases of figures written to USD hold the stage to OpenUSD's validators, as the interchange
+# library's own cases do
+target_link_libraries(v3dtest_vertical3d PRIVATE plug tf usdValidation usdGeomValidators usdLuxValidators usdShadeValidators usdSkelValidators usdUtilsValidators)
+target_compile_definitions(v3dtest_vertical3d PRIVATE V3D_USD_SHADERS="$<TARGET_FILE_DIR:usd>/../plugin/usd/usdShaders/resources"
+	V3D_MATERIALX_LIBRARIES="${MATERIALX_STDLIB_DIR}")
 
 # the pattern case renders moya's reference scenes and compares them with moya's committed
 # renders, both read where they are kept
@@ -158,6 +296,8 @@ target_compile_definitions(v3dtest_vertical3d PRIVATE V3D_HEADLESS="$<TARGET_FIL
 # the diorama demo places the robot example's glTF export, and the robot case holds that file
 # to what the example exports now
 target_compile_definitions(v3dtest_vertical3d PRIVATE V3D_DIORAMA_ROBOT="${CMAKE_SOURCE_DIR}/demos/diorama/data/models/robot.glb")
+# it places the cat example's export too, which the cat case holds in the same way
+target_compile_definitions(v3dtest_vertical3d PRIVATE V3D_DIORAMA_CAT="${CMAKE_SOURCE_DIR}/demos/diorama/data/models/cat.glb")
 
 # make_blender_robot.py writes blender_robot.glb and blender_robot.usda in Blender, from the
 # robot's two exports: the diorama's robot.glb and robot.usda beside the script
@@ -178,23 +318,30 @@ if(V3D_MOYA_HIP)
 endif()
 
 # the import cases read the interchange suite's fixtures where they are kept
-target_compile_definitions(v3dtest_vertical3d PRIVATE V3D_INTERCHANGE_DATA="${V3D_ROOT}/api/interchange/tests/data")
+target_compile_definitions(v3dtest_vertical3d PRIVATE V3D_INTERCHANGE_DATA="${V3D_ROOT}/api/interchange/tests/data"
+	V3D_RIG_DATA="${V3D_ROOT}/api/asset/tests/data/rigs")
 
 v3d_copy_data(v3dtest_vertical3d app "${CMAKE_CURRENT_SOURCE_DIR}/../data")
 v3d_copy_usd_plugins(v3dtest_vertical3d)
 
-# The cases that draw on a device: the shaded pass and a rendered view, through the render
-# device suite's headless device. Where there is no device the binary exits with 77, which ctest
-# reports as a skip.
+# The cases that draw on a device: the shaded pass, the figures and a rendered view, through
+# the render device suite's headless device. Where there is no device the binary exits with 77,
+# which ctest reports as a skip.
 v3d_add_test(vertical3d_device
 	"device/TestMain.cxx"
+	"device/FigurePassTest.cxx"
 	"device/RenderedViewTest.cxx"
 	"device/ShadedPassTest.cxx"
+	"support/CutOut.h"
+	"support/figure/Fan.h"
+	"support/Deformers.h"
 
 	"../../api/render/tests/device/support/Headless.cpp")
 
 target_link_libraries(v3dtest_vertical3d_device PRIVATE
 	v3dlib_editor
+	v3dlib_animation
+	v3dlib_asset
 	v3dlib_brep
 	v3dlib_image
 	v3dlib_log

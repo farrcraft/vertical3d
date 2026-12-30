@@ -12,6 +12,8 @@
 #include <pxr/base/vt/array.h>
 #include <pxr/base/vt/types.h>
 #include <pxr/imaging/hd/dataSource.h>
+#include <pxr/imaging/hd/dataSourceLocator.h>
+#include <pxr/imaging/hd/dataSourceTypeDefs.h>
 #include <pxr/imaging/hd/meshSchema.h>
 #include <pxr/imaging/hd/meshTopologySchema.h>
 #include <pxr/imaging/hd/subdivisionTagsSchema.h>
@@ -30,6 +32,9 @@
 #include "Primvar.h"
 #include "Placing.h"
 #include "Value.h"
+
+#include <glm/geometric.hpp>
+#include <glm/vec3.hpp>
 
 namespace v3d::moya::hydra::prim {
 
@@ -190,6 +195,62 @@ void readPrimvars(const PXR_NS::HdContainerDataSourceHandle & prim, float time, 
     }
 }
 
+/**
+ * Whether OpenUSD bends a prim by a skeleton: the prim is bound to one, beneath a SkelRoot. The
+ * tokens are those of UsdSkel's binding schema, which every host's OpenUSD gives a stage's prims
+ * by, though the module links none of UsdSkel.
+ **/
+bool skinned(const PXR_NS::HdContainerDataSourceHandle & prim) {
+    static const PXR_NS::TfToken kBinding("skelBinding");
+    static const PXR_NS::HdDataSourceLocator kSkeleton(kBinding, PXR_NS::TfToken("skeleton"));
+    static const PXR_NS::HdDataSourceLocator kHasRoot(kBinding, PXR_NS::TfToken("hasSkelRoot"));
+    const auto skeleton = PXR_NS::HdPathDataSource::Cast(PXR_NS::HdContainerDataSource::Get(prim, kSkeleton));
+    const auto hasRoot = PXR_NS::HdBoolDataSource::Cast(PXR_NS::HdContainerDataSource::Get(prim, kHasRoot));
+    return skeleton && hasRoot && !skeleton->GetTypedValue(0.0F).IsEmpty() && hasRoot->GetTypedValue(0.0F);
+}
+
+/**
+ * Gives a mesh a normal at each point: the mean of the normals of the faces about it, each by its
+ * area. A mesh with a corner of no point is given none, for the scene's mesh to report.
+ **/
+void giveNormals(Mesh & mesh) {
+    const std::vector<std::int32_t> & indices = mesh.shape.indices;
+    const std::size_t points = mesh.shape.points.size();
+    const auto names = [points](std::int32_t index) { return index >= 0 && static_cast<std::size_t>(index) < points; };
+    if (!std::ranges::all_of(indices, names)) {
+        return;
+    }
+    std::vector<glm::vec3> sums(points, glm::vec3 { 0.0F });
+    std::size_t first = 0;
+    for (const std::int32_t given : mesh.shape.vertices) {
+        const auto count = static_cast<std::size_t>(std::max(given, 0));
+        if (first + count > indices.size()) {
+            return;
+        }
+        // the triangles of the face about its first corner, whose cross products add to its normal
+        const auto place = [&mesh, &indices, first](std::size_t corner) { return mesh.shape.points.triple(static_cast<std::size_t>(indices[first + corner])); };
+        glm::vec3 normal { 0.0F };
+        for (std::size_t corner = 2; corner < count; corner++) {
+            normal += glm::cross(place(corner - 1) - place(0), place(corner) - place(0));
+        }
+        for (std::size_t corner = 0; corner < count; corner++) {
+            sums[static_cast<std::size_t>(indices[first + corner])] += normal;
+        }
+        first += count;
+    }
+    Primvar normals;
+    normals.name = "N";
+    normals.type = scene::Type::Normal;
+    normals.interpolation = scene::Interpolation::Vertex;
+    normals.floats.reserve(points * 3);
+    for (const glm::vec3 & sum : sums) {
+        const float length = glm::length(sum);
+        const glm::vec3 normal = length > 0.0F ? sum / length : sum;
+        normals.floats.insert(normals.floats.end(), { normal.x, normal.y, normal.z });
+    }
+    mesh.primvars.push_back(std::move(normals));
+}
+
 };  // namespace
 
 Mesh Mesh::read(const PXR_NS::HdContainerDataSourceHandle & prim, float time) {
@@ -215,6 +276,10 @@ Mesh Mesh::read(const PXR_NS::HdContainerDataSourceHandle & prim, float time) {
                 mesh.faces.kept = order->faces;
             }
         }
+    }
+    // OpenUSD takes away the normals of a mesh it skins, unless it skins them too
+    if (!mesh.shape.subdivision && skinned(prim) && !std::ranges::contains(mesh.primvars, "N", &Primvar::name)) {
+        giveNormals(mesh);
     }
 
     mesh.placing = Placing::read(prim, mesh.notes);

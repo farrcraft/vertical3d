@@ -12,6 +12,7 @@
 #include <moya/libmoya/kernel/geometry/Primitives.h>
 #include <moya/libmoya/kernel/geometry/Ray.h>
 #include <moya/libmoya/kernel/geometry/Traversal.h>
+#include <moya/libmoya/kernel/integrate/figure/Beneath.h>
 #include <moya/libmoya/kernel/integrate/opacity/Keeping.h>
 #include <moya/libmoya/kernel/integrate/opacity/Passing.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
@@ -31,7 +32,9 @@ namespace v3d::moya::device::cuda {
  *
  * A ray's time is held to the shutter, its kind masks the instances it meets, and a hit's chain is
  * read from the instances on its path, each named by its index in the scene. The filter is asked
- * about a hit only when the chain names a material that is cut out.
+ * about a hit only when the chain names a material that is cut out, or places a part of a figure.
+ * nearest() never accepts a hit on a part, since OptiX would then pass over the parts behind it. It
+ * keeps them in a figure::Front.
  *
  * OptiX's programs make no indirect calls, so the any-hit and intersection programs reach a
  * filter through a list of the filter types a module's programs trace with, which F names. A ray
@@ -70,17 +73,19 @@ struct Traversal {
     /**
      * The any-hit program's body, which a mesh some cut-out chain reaches runs once for each
      * triangle a ray crosses. The filter is asked about the hit when its chain is cut out, and a
-     * hit it refuses is passed through.
+     * hit it refuses is passed through. A mesh some figure's chain reaches runs it too, and a
+     * search for the nearest hit passes through every part.
      **/
     MOYA_KERNEL static void anyHit();
 };
 
 /**
- * The traversal of the CUDA device's own programs. It lists the filters the stages trace with:
- * every hit, a camera or indirect ray's that keeps a cut-out hit by its opacity, and a shadow
- * ray's that gathers what it passes through. The hit view and traced rays count every hit.
+ * The traversal of the CUDA device's own programs. It lists the filters the stages trace with.
+ * EveryHit is that of the hit view and of traced rays. A camera or an indirect ray keeps a cut-out
+ * hit by its opacity, and a shadow ray gathers what it passes through. A search that passes
+ * surfaces one at a time keeps to the parts beneath the one it passed.
  **/
 using DeviceTraversal = Traversal<kernel::geometry::EveryHit, kernel::integrate::opacity::Keeping<gpu::stages::Textures>,
-kernel::integrate::opacity::Passing<gpu::stages::Textures>>;
+kernel::integrate::opacity::Passing<gpu::stages::Textures>, kernel::integrate::figure::Beneath>;
 
 };  // namespace v3d::moya::device::cuda

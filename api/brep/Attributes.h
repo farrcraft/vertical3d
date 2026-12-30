@@ -28,7 +28,7 @@ namespace v3d::brep {
  * Each attribute has a name of its own across every domain, as an attribute does in Blender, and
  * one value for each part of its domain. The attributes keep the order they were added in, which
  * is the order a writer numbers them in. A part added to the mesh gives every attribute on its
- * domain the type's zero: false, 0, or a vector of zeros.
+ * domain the type's zero: false, 0, a vector of zeros, or an empty list.
  **/
 class Attributes final {
  public:
@@ -43,7 +43,9 @@ class Attributes final {
      * derives, as two numbers relative to the corners it is averaged with. (0, 0) is the derived
      * normal. UV names the first texture coordinate set and COLOR the first colour; a reader
      * names further sets after its file. MATERIAL is an Int on faces, the number of the material
-     * slot each face is in, as BRep::slots() lists them.
+     * slot each face is in, as BRep::slots() lists them. WEIGHTS is a Weights on points, the
+     * weight groups each point is in, as BRep::groups() lists them. It is the only name a Weights
+     * may have, so a mesh has one set of weights.
      **/
     static constexpr std::string_view SHARP = "sharp";
     static constexpr std::string_view FLAT = "flat";
@@ -53,6 +55,7 @@ class Attributes final {
     static constexpr std::string_view UV = "uv";
     static constexpr std::string_view COLOR = "color";
     static constexpr std::string_view MATERIAL = "material";
+    static constexpr std::string_view WEIGHTS = "weights";
 
     /**
      * How many parts each domain has, indexed by Domain.
@@ -79,7 +82,7 @@ class Attributes final {
 
     /**
      * The values of an attribute as the element type they are held in, such as glm::vec2 for a
-     * Uv or a Float2, and bool for a Bool.
+     * Uv or a Float2, bool for a Bool and weight::Influences for a Weights.
      *
      * @return null when there is no attribute of the name, or its values are not of T
      **/
@@ -99,8 +102,8 @@ class Attributes final {
      * Add an attribute, with the type's zero for each of count parts. An attribute already of
      * the name, domain and type is kept as it is.
      *
-     * @return the attribute, or why there is none: the name is empty, or another attribute of
-     *         the name has another domain or type
+     * @return the attribute, or why there is none: the name is empty, another attribute of the
+     *         name has another domain or type, or a Weights is not named WEIGHTS and on points
      **/
     [[nodiscard]] std::expected<Layer*, v3d::type::Failure> add(std::string_view name, Domain domain, Type type, std::size_t count);
 
@@ -152,7 +155,8 @@ class Attributes final {
      *
      * A Float, a vector, a Uv or a Color is the sum of each part's value times its weight. A
      * Bool or an Int cannot be blended, so it takes the value of the part with the most weight,
-     * the first of those that tie. A blend from no part gives the type's zero. Every value is made
+     * the first of those that tie. A Weights is in every group any part is in, as
+     * weight::mixed() has it. A blend from no part gives the type's zero. Every value is made
      * from the values as they were before the call, so a part can be blended into and from at
      * once.
      **/
@@ -160,7 +164,8 @@ class Attributes final {
 
     /**
      * Whether every attribute holds one value for each part of its domain, and its values are
-     * the alternative its type holds.
+     * the alternative its type holds. A Weights must be named WEIGHTS and on points, with each
+     * list in group order, no group twice, and each weight above 0 and at most 1.
      *
      * @param counts how many parts each domain has, by Domain
      * @return nothing, or which attribute is wrong
@@ -182,11 +187,17 @@ class Attributes final {
     static constexpr std::size_t PAIRS = 3;
     static constexpr std::size_t TRIPLES = 4;
     static constexpr std::size_t QUADS = 5;
+    static constexpr std::size_t LISTS = 6;
 
     /**
      * @return which alternative of Values a type's values are held in
      **/
     static std::size_t alternative(Type type);
+
+    /**
+     * Whether a Weights is where one may be, and each of its lists is sound.
+     **/
+    static std::expected<void, v3d::type::Failure> weightsSound(const Layer& layer);
 
     /**
      * @return a domain's parts named in the plural, for a failure's reason

@@ -6,12 +6,17 @@
 #pragma once
 
 #include <api/log/Logger.h>
+#include <vertical3d/src/command/chain/Stay.h>
 #include <vertical3d/src/command/Placement.h>
 #include <vertical3d/src/command/Stack.h>
+#include <vertical3d/src/command/Transform.h>
 #include <vertical3d/src/command/Vertex.h>
 #include <vertical3d/src/manipulator/Manipulator.h>
 #include <vertical3d/src/manipulator/Screen.h>
 #include <vertical3d/src/manipulator/Target.h>
+#include <vertical3d/src/scene/item/flat/Setup.h>
+#include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/selection/SelectMask.h>
 #include <vertical3d/src/view/ViewPort.h>
@@ -37,7 +42,7 @@ namespace v3d::editor::tool {
  * What the handles move follows the select mask: the selected objects in object mode, and
  * the vertices of the selected components in a component mode. A gesture on objects is
  * recorded as a command::Transform, keyed at the current frame while auto key is on, and one on
- * components as a command::Vertex.
+ * components as a command::Vertex. One on joints that are moved alone is a command::chain::Stay.
  *
  * A press grabs a handle if one is under the cursor and does nothing if none is, so the
  * same button can also select. The controller offers the press here first and passes it
@@ -77,6 +82,14 @@ class Transform final : public Tool {
      * nothing it does can then be undone.
      **/
     void commands(const boost::shared_ptr<command::Stack>& commands);
+
+    /**
+     * Whether a drag of joints alone moves their rests, so what follows them and what is beneath
+     * them stays as it is, as command::chain::Stay has it. It applies when every selected item is a
+     * joint, and from the next drag on. No key is set by such a drag.
+     **/
+    bool alone() const noexcept;
+    void alone(bool alone) noexcept;
 
     /**
      * The view a drag is measured in, set as the cursor moves between viewports.
@@ -157,6 +170,45 @@ class Transform final : public Tool {
     void commit();
 
     /**
+     * What each part of a component target held when it was grabbed, in the target's order.
+     **/
+    struct Before final {
+        std::vector<command::Vertex::Shape> shapes{};
+        std::vector<command::Vertex::Outline> outlines{};
+        std::vector<scene::item::flat::Setup> setups{};
+        std::vector<command::lattice::Held> lattices{};
+    };
+
+    /**
+     * Record a gesture on the parts of meshes, curves, figures and lattices, whose points are keyed
+     * while auto key is on. If it moved none, each figure is given back what it held.
+     **/
+    void commitParts(const manipulator::Target& target, const Before& before) const;
+
+    /**
+     * Record a gesture on whole items, keyed while auto key is on. If it moved none, each is given
+     * back what it held.
+     *
+     * @param before what each item held when it was grabbed
+     * @param shown the pose the scene showed each with then
+     **/
+    void commitItems(const scene::Items& items, const std::vector<command::Stand>& before, const std::vector<scene::Pose>& shown) const;
+
+    /**
+     * Append one item's change from what it held when it was grabbed to what it holds now.
+     *
+     * @return whether the gesture moved the item
+     **/
+    static bool change(const boost::shared_ptr<scene::item::Item>& item, const command::Stand& before, const scene::Pose& shown,
+        std::vector<command::Transform::Change>* changes);
+
+    /**
+     * Drag joints by their rests. The handles write each joint's own numbers, so these are written,
+     * read as places and put back, and the rests that give the places are set.
+     **/
+    void moveAlone(const manipulator::Manipulator& current, const glm::vec2& position);
+
+    /**
      * Highlight whatever handle the cursor is over, so the user can see which handle a
      * press would grab.
      **/
@@ -174,9 +226,16 @@ class Transform final : public Tool {
     glm::vec2 last_;
     selection::SelectMask mask_;
     manipulator::Target dragged_;
-    std::vector<v3d::type::Transform> before_;
-    std::vector<command::Vertex::Shape> shapes_;
-    std::vector<command::Vertex::Outline> outlines_;
+    // what each object held when it was grabbed, and the pose the scene showed it with
+    std::vector<command::Stand> before_;
+    std::vector<scene::Pose> shown_;
+    Before parts_;
+    bool alone_;
+    // whether the drag under way moves joints by their rests, what the handles have made of the
+    // joints' own numbers so far, and the change that has done, which is made
+    bool resting_;
+    std::vector<command::Stand> handled_;
+    boost::shared_ptr<command::chain::Stay> stay_;
 };
 
 /**

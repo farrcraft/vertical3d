@@ -11,9 +11,18 @@ graph editor and the console as tabs. Click its tab at the top of the window to 
 
 | Item | Properties |
 |---|---|
-| Every item | Translation, Rotation and Scale, each X, Y and Z |
+| Every item but a 2D joint | Translation, Rotation and Scale, each X, Y and Z. A joint's are measured from its rest |
+| 2D Joint | Translation, Scale and Shear, each X and Y, and Rotation, which is one angle |
 | Camera | Field of View, Extent, Near and Far |
 | Light | Intensity, Red, Green, Blue, Cone and Soft Edge |
+| Mesh | The Weight of each blend shape |
+| Lattice | How far each point is moved, along X, Y and Z |
+
+To pose a character, key its joints, as [Characters.md](Characters.md#pose-and-key-the-character)
+describes. A mesh bound to them needs no keys, and its weights cannot be keyed.
+
+For a [cut-out figure](CutOutFigures.md#pose-and-key-the-figure), only its own place and its joints
+are keyed. The images its slots show and its draw order are not.
 
 A rotation is keyed as three angles in degrees, turned about X, then Y, then Z, unless you
 choose another order for the item.
@@ -69,7 +78,8 @@ while auto key is on.
 
 While auto key is on, each move with a manipulator and each edit in the properties editor keys
 the properties it changed, at the current frame. The change and its keys are one step, which one
-undo takes back. A rename, or a move of a mesh's vertices, sets no key.
+undo takes back. A move of a lattice's points keys them too. A rename, or a move of a mesh's
+vertices, sets no key.
 
 Choose **Animate > Auto Key** again to turn it off. The project saves whether it is on.
 
@@ -89,6 +99,11 @@ Choose **Animate > Play**, or click the play button in the timeline. Playback ru
 rate and starts again from the first frame after the last. While it plays, the button shows a
 square. Choose **Animate > Stop**, or click the button again, to stop. Space plays and stops
 too.
+
+The editor keeps the frames it has worked out, and plays them again without working them out. A
+strip along the bottom of the timeline's ruler covers the frames that are kept. An edit that changes
+those frames takes the strip away, and it comes back as they play. While the animation plays, the
+editor works out the frames that come next, so the strip runs ahead of the playhead.
 
 ## Edit keys in the timeline
 
@@ -115,6 +130,10 @@ curve of an X, Y or Z property is red, green or blue. Each key is a diamond.
   replaces it.
 - **Drag a handle** to change the slope of the curve through the key. Both sides of the key take
   the new slope.
+- **Leave a key's handles alone** and the editor gives the key a slope from the keys either side
+  of it. The curve then stays between the values of each two such keys, and is flat at the first
+  key, the last, and any key higher or lower than both its neighbours. A handle you drag can take
+  the curve past a key.
 - **Click Frame All** to fit the view to the selected items' curves.
 
 Each move of a key or a handle is one step of the history.

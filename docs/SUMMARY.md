@@ -4,12 +4,15 @@
 
 # Using the editor and moya
 
-- [Install Vertical3D](manual/Install.md)
-- [The Vertical3D editor manual](manual/editor/README.md)
+- [Install Vertical|3D](manual/Install.md)
+- [The Vertical|3D editor manual](manual/editor/README.md)
     - [Tutorial: a first scene](manual/editor/Tutorial.md)
     - [Concepts](manual/editor/Concepts.md)
     - [Modelling](manual/editor/Modelling.md)
     - [Working with the scene](manual/editor/Scene.md)
+    - [Bending meshes with deformers](manual/editor/Deformers.md)
+    - [Rigging a character](manual/editor/Characters.md)
+    - [Making a cut-out figure](manual/editor/CutOutFigures.md)
     - [Working with materials](manual/editor/Materials.md)
     - [Working in the viewports](manual/editor/Views.md)
     - [Animating](manual/editor/Animation.md)

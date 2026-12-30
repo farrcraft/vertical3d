@@ -65,6 +65,27 @@ void FileChoice::open(const boost::filesystem::path& directory, const v3d::ui::s
 
 /**
  **/
+void FileChoice::openSeveral(const boost::filesystem::path& directory, const v3d::ui::shell::FileDialog::Filter& kind, const SeveralChosen& chosen) const {
+    const Parts parts = parts_;
+    if (!parts.dialog) {
+        std::ignore = parts.reporter.refuse("No file can be chosen: the editor has no window");
+        return;
+    }
+    const std::expected<void, v3d::type::Failure> shown = parts.dialog->openSeveral({ .location = nearest(directory), .filters = { kind } },
+        [parts, chosen](const v3d::ui::shell::FileDialog::Several& answer) {
+            if (!answer) {
+                std::ignore = parts.reporter.refuse("No file was chosen: " + answer.error().describe());
+            } else if (*answer) {
+                chosen(**answer);
+            }
+        });
+    if (!shown) {
+        std::ignore = parts.reporter.refuse("No file can be chosen: " + shown.error().describe());
+    }
+}
+
+/**
+ **/
 void FileChoice::save(const boost::filesystem::path& directory, const std::optional<v3d::ui::shell::FileDialog::Filter>& kind, const Chosen& chosen) const {
     v3d::ui::shell::FileDialog::Request request = { .mode = v3d::ui::shell::FileDialog::Mode::Save, .location = nearest(directory) };
     std::vector<std::string> extensions;

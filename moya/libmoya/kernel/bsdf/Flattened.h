@@ -224,6 +224,39 @@ struct Flattened {
     }
 
     /**
+     * The share of each channel a blended material's flattened tree passes, in ACEScg. It is the
+     * sum of its dielectric and transparent nodes, each its transmitted colour times its weight and
+     * the weights of the layers it lies in. A layer's top takes nothing from what its base passes.
+     **/
+    MOYA_KERNEL static glm::vec3 clear(const float * flat, std::uint32_t floats) {
+        glm::vec3 out { 0.0F };
+        glm::vec3 scale[kMostGroups];
+        for (glm::vec3 & each : scale) {
+            each = glm::vec3 { 0.0F };
+        }
+        scale[0] = glm::vec3 { 1.0F };
+        const std::uint32_t count = countOf(flat, floats);
+        for (std::uint32_t i = 0; i < count; ++i) {
+            const float * node = nodeAt(flat, i);
+            const std::uint32_t group = groupOf(node, kNodeGroup);
+            if (group >= kMostGroups) {
+                continue;
+            }
+            const glm::vec3 weighed = scale[group] * vectorAt(node, kNodeWeight);
+            const Node kind = kindOf(node);
+            if (kind == Node::Dielectric) {
+                out += weighed * vectorAt(node, kNodeSecond);
+            } else if (kind == Node::Transparent) {
+                out += weighed;
+            } else if (const std::uint32_t top = groupOf(node, kNodeTop); kind == Node::Layer && top + 1U < kMostGroups) {
+                scale[top] = weighed;
+                scale[top + 1U] = weighed;
+            }
+        }
+        return out;
+    }
+
+    /**
      * The medium a flattened tree's medium nodes enclose, with no group's scale, so what a layer
      * above one takes is left out. Its absorption is the sum of each node's weight times its
      * absorption. Each node's scattering, times its weight, joins the lobe of its anisotropy, or

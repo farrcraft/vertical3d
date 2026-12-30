@@ -7,7 +7,7 @@
 
 #include <api/type/camera/Camera.h>
 #include <api/type/camera/Profile.h>
-#include <vertical3d/src/scene/Evaluation.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
 #include <vertical3d/src/scene/item/Item.h>
@@ -86,7 +86,7 @@ v3d::type::camera::Profile shot(const scene::Scene& scene, const ViewPort& view)
     if (!camera) {
         return own;
     }
-    const scene::Evaluation evaluation = scene.evaluate();
+    const scene::evaluation::Evaluation evaluation = scene.evaluate();
     return scene::item::profile_of(evaluation.pose(*camera).lens, evaluation.placed(camera->id()).world, own);
 }
 
@@ -106,7 +106,7 @@ void follow(const scene::Scene& scene, ViewPort* view) {
         view->looking(0);
         return;
     }
-    const scene::Evaluation evaluation = scene.evaluate();
+    const scene::evaluation::Evaluation evaluation = scene.evaluate();
     Framed shown = framed(evaluation.pose(*camera).lens, evaluation.placed(camera->id()).world, view->camera()->profile(), scene.renderSettings().size);
     shown.profile.name(camera->name());
     view->look(shown.profile);

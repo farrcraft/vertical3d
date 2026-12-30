@@ -16,17 +16,20 @@
 #include <api/animation/Channel.h>
 #include <api/animation/Clip.h>
 #include <api/animation/Event.h>
+#include <api/animation/Pose.h>
 #include <api/asset/media/internal/Attributes.h>
 #include <api/asset/media/internal/Bucket.h>
 #include <api/asset/media/internal/Dropped.h>
 #include <api/asset/media/internal/Embedded.h>
-#include <api/asset/media/internal/EventFields.h>
-#include <api/asset/media/internal/GltfData.h>
+#include <api/asset/media/internal/Fold.h>
+#include <api/interchange/rig/Events.h>
+#include <api/interchange/rig/Extension.h>
+#include <api/asset/media/internal/Node.h>
 #include <api/asset/media/internal/Placed.h>
 #include <api/asset/media/internal/Rig.h>
 #include <api/asset/media/internal/Span.h>
-#include <api/asset/media/internal/constraint/Keying.h>
-#include <api/asset/media/internal/constraint/SkeletonConstraints.h>
+#include <api/interchange/rig/constraint/Keying.h>
+#include <api/interchange/rig/constraint/SkeletonConstraints.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -48,7 +51,6 @@
 #include <boost/json.hpp>
 #include <boost/make_shared.hpp>
 #include <glm/geometric.hpp>
-#include <glm/gtc/quaternion.hpp>
 #include <glm/gtc/type_ptr.hpp>
 #include <glm/mat3x3.hpp>
 #include <glm/mat4x4.hpp>
@@ -56,6 +58,9 @@
 namespace v3d::asset::media::loader {
 
 namespace {
+
+// what V3D_rig holds, a model's events and constraints among it
+namespace extended = v3d::interchange::rig;
 
 // the scheme that starts a data uri
 constexpr std::string_view DATA_SCHEME = "data:";
@@ -137,39 +142,6 @@ const cgltf_skin* firstSkin(const cgltf_node& node) {
     return nullptr;
 }
 
-glm::mat4 worldOf(const cgltf_node& node) {
-    glm::mat4 world(1.0F);
-    cgltf_node_transform_world(&node, glm::value_ptr(world));
-    return world;
-}
-
-/**
- * A joint's rest pose, local to its parent. The specification requires a node that a clip
- * animates to give its transform as a translation, a rotation and a scale. A node given as a
- * matrix is decomposed, which is exact for any matrix without shear.
- **/
-void restOf(const cgltf_node& node, v3d::animation::Skeleton::Joint* joint) {
-    if (node.has_matrix != 0) {
-        const glm::mat4 local = glm::make_mat4(node.matrix);
-        joint->translation = glm::vec3(local[3]);
-        joint->scale = glm::vec3(glm::length(glm::vec3(local[0])), glm::length(glm::vec3(local[1])), glm::length(glm::vec3(local[2])));
-        const glm::mat3 turn(glm::vec3(local[0]) / joint->scale.x, glm::vec3(local[1]) / joint->scale.y,
-            glm::vec3(local[2]) / joint->scale.z);
-        joint->rotation = glm::quat_cast(turn);
-        return;
-    }
-    if (node.has_translation != 0) {
-        joint->translation = glm::make_vec3(node.translation);
-    }
-    if (node.has_rotation != 0) {
-        // glTF stores x, y, z, w and glm's constructor takes w first
-        joint->rotation = glm::quat(node.rotation[3], node.rotation[0], node.rotation[1], node.rotation[2]);
-    }
-    if (node.has_scale != 0) {
-        joint->scale = glm::make_vec3(node.scale);
-    }
-}
-
 /**
  * The skin's parent of each of its joints: the nearest ancestor that is also one of its
  * joints, by its index in the skin, or -1.
@@ -195,8 +167,11 @@ std::vector<int32_t> skinParents(const cgltf_skin& skin) {
 /**
  * Read a skin into a skeleton whose parents precede their children, keeping the skin's own
  * order wherever it already does, and record how the rest of the traversal reaches its joints.
+ *
+ * A joint of the skeleton is measured from the joint above it, so the nodes between the two are
+ * folded into the lower one.
  **/
-v3d::animation::Skeleton readSkeleton(const cgltf_skin& skin, internal::Rig* rig) {
+v3d::animation::Skeleton readSkeleton(const cgltf_skin& skin, internal::Rig* rig, internal::Dropped* dropped) {
     const std::vector<int32_t> parents = skinParents(skin);
     rig->skin = &skin;
     rig->order.assign(skin.joints_count, 0);
@@ -215,27 +190,34 @@ v3d::animation::Skeleton readSkeleton(const cgltf_skin& skin, internal::Rig* rig
         }
     }
 
+    // the world matrix of the first joint's parent, typically an armature's scale, becomes
+    // the skeleton's root
     v3d::animation::Skeleton skeleton;
+    const cgltf_node* root = skin.joints[sequence.front()]->parent;
+    if (root != nullptr) {
+        skeleton.root = internal::worldOf(*root);
+    }
+
     for (const cgltf_size joint : sequence) {
         const cgltf_node& node = *skin.joints[joint];
         v3d::animation::Skeleton::Joint read;
         read.name = node.name != nullptr ? node.name : std::string();
         read.parent = parents[joint] < 0 ? -1 : rig->order[static_cast<std::size_t>(parents[joint])];
-        restOf(node, &read);
+        const internal::Fold fold(node, parents[joint] < 0 ? nullptr : skin.joints[parents[joint]], root);
+        const v3d::animation::Pose::Joint rest = fold.rest(dropped);
+        read.translation = rest.translation;
+        read.rotation = rest.rotation;
+        read.scale = rest.scale;
         if (skin.inverse_bind_matrices != nullptr) {
             cgltf_accessor_read_float(skin.inverse_bind_matrices, joint, glm::value_ptr(read.inverseBind), 16);
         }
         rig->joints[&node] = static_cast<std::uint16_t>(skeleton.joints.size());
-        rig->bound.push_back(worldOf(node) * read.inverseBind);
+        rig->bound.push_back(internal::worldOf(node) * read.inverseBind);
+        rig->folds.push_back(fold);
+        rig->between.insert(fold.between().begin(), fold.between().end());
         skeleton.joints.push_back(read);
     }
 
-    // the world matrix of the first joint's parent, typically an armature's scale, becomes
-    // the skeleton's root
-    const cgltf_node* above = skin.joints[sequence.front()]->parent;
-    if (above != nullptr) {
-        skeleton.root = worldOf(*above);
-    }
     return skeleton;
 }
 
@@ -253,12 +235,13 @@ bool bindsEveryJoint(const cgltf_skin& skin) {
  * The joint an unskinned mesh in a skinned model follows: its own node or nearest ancestor that
  * is a joint, or the first root when it is under none.
  **/
-std::uint16_t followed(const cgltf_node& node, const internal::Rig& rig) {
+std::uint16_t followed(const cgltf_node& node, const internal::Rig& rig, internal::Dropped* dropped) {
     for (const cgltf_node* at = &node; at != nullptr; at = at->parent) {
         const std::map<const cgltf_node*, std::uint16_t>::const_iterator found = rig.joints.find(at);
         if (found != rig.joints.end()) {
             return found->second;
         }
+        dropped->carried = dropped->carried || rig.keyed.contains(at);
     }
     return 0;
 }
@@ -273,7 +256,7 @@ std::uint16_t followed(const cgltf_node& node, const internal::Rig& rig) {
 internal::Placed placement(const cgltf_node& node, const internal::Rig& rig, internal::Dropped* dropped) {
     internal::Placed placed;
     if (rig.skin == nullptr) {
-        placed.world = worldOf(node);
+        placed.world = internal::worldOf(node);
         return placed;
     }
     if (node.skin == rig.skin) {
@@ -283,8 +266,8 @@ internal::Placed placement(const cgltf_node& node, const internal::Rig& rig, int
     if (node.skin != nullptr) {
         dropped->skins = true;
     }
-    placed.joint = followed(node, rig);
-    placed.world = glm::inverse(rig.bound[placed.joint]) * worldOf(node);
+    placed.joint = followed(node, rig, dropped);
+    placed.world = glm::inverse(rig.bound[placed.joint]) * internal::worldOf(node);
     return placed;
 }
 
@@ -343,6 +326,12 @@ std::vector<std::string> notesOf(const internal::Dropped& dropped) {
     }
     if (dropped.channels) {
         notes.emplace_back("nodes that are not joints of the skeleton are animated, and no clip keeps them");
+    }
+    if (dropped.carried) {
+        notes.emplace_back("meshes are under animated nodes that stand between two joints, and only the joint above moves them");
+    }
+    if (dropped.shear) {
+        notes.emplace_back("nodes between two joints shear the joint below them, and the shear is left out");
     }
     if (dropped.unweighted) {
         notes.emplace_back("some skinned vertices have no weight, and follow the skeleton's first root");
@@ -483,83 +472,39 @@ void appendPrimitive(const internal::Placed& placed, const internal::Rig& rig, v
 }
 
 /**
- * Read one channel of a clip. Returns false when the channel animates a node that is not a
- * joint, or a path other than translation, rotation and scale. Morph target weights are
- * dropped without a report, because a model has no morph targets.
+ * Every animation in the file as a clip of the skeleton's joints, named as the file named it. Morph
+ * target weights are dropped without a report, because a model has no morph targets.
  **/
-bool readChannel(const cgltf_animation_channel& source, const internal::Rig& rig, v3d::animation::Channel* channel,
-    internal::Dropped* dropped) {
-    using v3d::animation::Channel;
-    if (source.sampler == nullptr || source.target_node == nullptr) {
-        return false;
-    }
-    switch (source.target_path) {
-        case cgltf_animation_path_type_translation:
-            channel->path = Channel::Path::Translation;
-            break;
-        case cgltf_animation_path_type_rotation:
-            channel->path = Channel::Path::Rotation;
-            break;
-        case cgltf_animation_path_type_scale:
-            channel->path = Channel::Path::Scale;
-            break;
-        default:
-            return false;
-    }
-    const std::map<const cgltf_node*, std::uint16_t>::const_iterator joint = rig.joints.find(source.target_node);
-    if (joint == rig.joints.end()) {
-        dropped->channels = true;
-        return false;
-    }
-    channel->joint = joint->second;
-
-    const cgltf_animation_sampler& sampler = *source.sampler;
-    switch (sampler.interpolation) {
-        case cgltf_interpolation_type_step:
-            channel->interpolation = Channel::Interpolation::Step;
-            break;
-        case cgltf_interpolation_type_cubic_spline:
-            channel->interpolation = Channel::Interpolation::CubicSpline;
-            break;
-        default:
-            channel->interpolation = Channel::Interpolation::Linear;
-            break;
-    }
-
-    channel->times.resize(sampler.input->count);
-    for (cgltf_size key = 0; key < sampler.input->count; ++key) {
-        cgltf_accessor_read_float(sampler.input, key, &channel->times[key], 1);
-    }
-    // a translation or a scale is three floats, and a rotation is four. An integer rotation
-    // reads as its normalised value
-    const cgltf_size width = channel->path == Channel::Path::Rotation ? 4 : 3;
-    channel->values.assign(sampler.output->count, glm::vec4(0.0F));
-    for (cgltf_size value = 0; value < sampler.output->count; ++value) {
-        cgltf_accessor_read_float(sampler.output, value, glm::value_ptr(channel->values[value]), width);
-    }
-    return true;
-}
-
-/**
- * Every animation in the file as a clip of the skeleton's joints, named as the file named it.
- **/
-std::vector<v3d::animation::Clip> readClips(const cgltf_data& data, const internal::Rig& rig, internal::Dropped* dropped) {
+std::vector<v3d::animation::Clip> readClips(const cgltf_data& data, internal::Rig* rig, internal::Dropped* dropped) {
     std::vector<v3d::animation::Clip> clips;
     for (cgltf_size index = 0; index < data.animations_count; ++index) {
         const cgltf_animation& animation = data.animations[index];
-        v3d::animation::Clip clip;
-        clip.name = animation.name != nullptr ? animation.name : std::string();
+        internal::Fold::Moves moves;
         for (cgltf_size channel = 0; channel < animation.channels_count; ++channel) {
-            v3d::animation::Channel read;
-            if (!readChannel(animation.channels[channel], rig, &read, dropped)) {
+            const cgltf_animation_channel& source = animation.channels[channel];
+            if (!internal::moves(source)) {
                 continue;
             }
-            if (!read.times.empty()) {
-                clip.duration = std::max(clip.duration, read.times.back());
+            if (rig->between.contains(source.target_node)) {
+                rig->keyed.insert(source.target_node);
+            } else if (!rig->joints.contains(source.target_node)) {
+                dropped->channels = true;
+                continue;
             }
-            clip.channels.push_back(read);
+            moves[source.target_node].push_back(&source);
         }
-        clips.push_back(clip);
+        v3d::animation::Clip clip;
+        clip.name = animation.name != nullptr ? animation.name : std::string();
+        for (std::size_t joint = 0; joint < rig->folds.size(); ++joint) {
+            for (v3d::animation::Channel& read : rig->folds[joint].channels(moves, dropped)) {
+                read.joint = static_cast<std::uint16_t>(joint);
+                if (!read.times.empty()) {
+                    clip.duration = std::max(clip.duration, read.times.back());
+                }
+                clip.channels.push_back(std::move(read));
+            }
+        }
+        clips.push_back(std::move(clip));
     }
     return clips;
 }
@@ -570,16 +515,16 @@ std::vector<v3d::animation::Clip> readClips(const cgltf_data& data, const intern
  * @param clip given the keys, and as long as the last of them
  * @return nothing, or why not: a key is of what the model does not hold, or is broken
  **/
-std::expected<void, v3d::type::Failure> readConstraintKeys(const cgltf_animation& animation, const internal::constraint::Keying& keying, v3d::animation::Clip* clip) {
+std::expected<void, v3d::type::Failure> readConstraintKeys(const cgltf_animation& animation, const extended::constraint::Keying& keying, v3d::animation::Clip* clip) {
     // a pointer to a model's constraint is /extensions/V3D_rig/constraints/{}/{}
     constexpr std::size_t PARTS = 5;
     for (cgltf_size index = 0; index < animation.channels_count; ++index) {
         const cgltf_animation_channel& channel = animation.channels[index];
-        const std::expected<std::optional<std::string>, v3d::type::Failure> pointer = internal::pointerOf(channel);
+        const std::expected<std::optional<std::string>, v3d::type::Failure> pointer = extended::pointerOf(channel);
         if (!pointer) {
             return std::unexpected(pointer.error());
         }
-        const std::vector<std::string> parts = internal::pointerParts(pointer->value_or(std::string()));
+        const std::vector<std::string> parts = extended::pointerParts(pointer->value_or(std::string()));
         if (channel.sampler == nullptr || parts.size() < 3 || parts[0] != "extensions" || parts[1] != "V3D_rig" || parts[2] != "constraints") {
             continue;
         }
@@ -592,7 +537,7 @@ std::expected<void, v3d::type::Failure> readConstraintKeys(const cgltf_animation
         }
         clip->duration = std::max(clip->duration, *last);
     }
-    std::expected<internal::constraint::Keying::Resets, v3d::type::Failure> resets = internal::constraint::Keying::resets(animation);
+    std::expected<extended::constraint::Keying::Resets, v3d::type::Failure> resets = extended::constraint::Keying::resets(animation);
     if (!resets) {
         return std::unexpected(resets.error());
     }
@@ -614,12 +559,12 @@ std::expected<void, v3d::type::Failure> readConstraintKeys(const cgltf_animation
  * @return nothing, or why not: an event or a key is not one the model can hold
  **/
 std::expected<void, v3d::type::Failure> readEvents(const cgltf_data& data, v3d::model::Model* model, internal::Dropped* dropped) {
-    const std::expected<std::optional<boost::json::object>, v3d::type::Failure> extension = internal::extension(data.data_extensions, data.data_extensions_count, "V3D_rig");
+    const std::expected<std::optional<boost::json::object>, v3d::type::Failure> extension = extended::extension(data.data_extensions, data.data_extensions_count, "V3D_rig");
     if (!extension) {
         return std::unexpected(extension.error());
     }
     if (*extension) {
-        std::expected<std::vector<v3d::animation::Event>, v3d::type::Failure> events = internal::readEvents(**extension);
+        std::expected<std::vector<v3d::animation::Event>, v3d::type::Failure> events = extended::readEvents(**extension);
         if (!events) {
             return std::unexpected(events.error());
         }
@@ -628,7 +573,7 @@ std::expected<void, v3d::type::Failure> readEvents(const cgltf_data& data, v3d::
     for (cgltf_size index = 0; index < data.animations_count; ++index) {
         const cgltf_animation& animation = data.animations[index];
         const std::string what = "the animation '" + std::string(animation.name != nullptr ? animation.name : "") + "': ";
-        std::expected<internal::EventKeys, v3d::type::Failure> keys = internal::readEventKeys(animation);
+        std::expected<extended::EventKeys, v3d::type::Failure> keys = extended::readEventKeys(animation);
         if (!keys) {
             return v3d::type::fail(what + keys.error().reason);
         }
@@ -658,9 +603,9 @@ std::expected<void, v3d::type::Failure> readEvents(const cgltf_data& data, v3d::
  * @return nothing, or why not: a constraint or a key is broken
  **/
 std::expected<void, v3d::type::Failure> readConstraints(const cgltf_data& data, const internal::Rig& rig, v3d::model::Model* model) {
-    using internal::constraint::Keying;
-    using internal::constraint::SkeletonConstraints;
-    const std::expected<std::optional<boost::json::object>, v3d::type::Failure> extension = internal::extension(data.data_extensions, data.data_extensions_count, "V3D_rig");
+    using extended::constraint::Keying;
+    using extended::constraint::SkeletonConstraints;
+    const std::expected<std::optional<boost::json::object>, v3d::type::Failure> extension = extended::extension(data.data_extensions, data.data_extensions_count, "V3D_rig");
     if (!extension) {
         return std::unexpected(extension.error());
     }
@@ -739,20 +684,20 @@ Loaded Gltf::load(std::string_view name) {
 
     // a model has one skeleton, read from the first skin a mesh is bound to
     internal::Rig rig;
+    internal::Dropped dropped;
     for (const cgltf_node* start : starts) {
         const cgltf_skin* skin = firstSkin(*start);
         if (skin != nullptr && skin->joints_count > 0) {
             if (!bindsEveryJoint(*skin)) {
                 return v3d::type::fail("the skin of the gltf asset " + path + " does not give each of its joints an inverse bind matrix");
             }
-            model->skeleton() = readSkeleton(*skin, &rig);
+            model->skeleton() = readSkeleton(*skin, &rig, &dropped);
             break;
         }
     }
 
-    internal::Dropped dropped;
     if (rig.skin != nullptr) {
-        model->clips() = readClips(data, rig, &dropped);
+        model->clips() = readClips(data, &rig, &dropped);
     }
     if (const std::expected<void, v3d::type::Failure> events = readEvents(data, model.get(), &dropped); !events) {
         return v3d::type::fail("the gltf asset " + path + " holds events that cannot be read: " + events.error().reason);

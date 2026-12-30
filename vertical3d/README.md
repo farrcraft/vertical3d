@@ -1,6 +1,6 @@
 # vertical3d
 
-The Vertical3D editor, a 3D modelling tool. It shows four viewports of one scene over a
+The Vertical|3D editor, a 3D modelling tool. It shows four viewports of one scene over a
 construction grid, and it creates and picks meshes, moves them with manipulators, undoes changes,
 keys their properties, renders them with moya, and saves projects.
 

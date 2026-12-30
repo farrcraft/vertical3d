@@ -9,12 +9,15 @@
 #include <api/type/Checked.h>
 #include <api/type/camera/Camera.h>
 #include <api/type/camera/Profile.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/selection/SelectMask.h>
+#include <vertical3d/src/view/figure/Depth.h>
 
 #include "ConstructionPlane.h"
+#include "Shading.h"
 #include "WireframeVisitor.h"
 
 #include <cstdint>
@@ -31,7 +34,7 @@ namespace v3d::editor::view {
 ViewPort::ViewPort(const std::string& name, const v3d::type::camera::Profile& profile) :
     name_(name),
     region_(0.0F, 0.0F, 0.0F, 0.0F),
-    showFlags_(SHOW_GRID | SHOW_MESH | SHOW_CAMERA | SHOW_LIGHT | SHOW_HANDLE) {
+    showFlags_(SHOW_GRID | SHOW_MESH | SHOW_CAMERA | SHOW_LIGHT | SHOW_HANDLE | SHOW_JOINT | JOINT_IN_FRONT | SHOW_FIGURE | SHOW_OUTLINE) {
     camera_ = boost::make_shared<v3d::type::camera::Camera>(scene::item::rightHanded(profile));
 }
 
@@ -162,8 +165,13 @@ bool ViewPort::shows(VisibleFilter filter) const noexcept {
 ViewPort::Visible ViewPort::visible(selection::SelectMask mask) const noexcept {
     // a curve's control points are shown while they can be picked
     const bool controls = mask == selection::SelectMask::Vertex || mask == selection::SelectMask::Handle;
-    return Visible{ .meshes = shows(SHOW_MESH), .cameras = shows(SHOW_CAMERA), .lights = shows(SHOW_LIGHT), .controls = controls,
-        .handles = controls && shows(SHOW_HANDLE), .marked = mask == selection::SelectMask::Edge, .manipulator = shows(SHOW_HANDLE), .through = looking_ };
+    const bool parts = mask == selection::SelectMask::Vertex || mask == selection::SelectMask::Edge || mask == selection::SelectMask::Face;
+    return Visible{ .meshes = shows(SHOW_MESH), .cameras = shows(SHOW_CAMERA), .lights = shows(SHOW_LIGHT), .joints = shows(SHOW_JOINT),
+        .jointsInFront = shows(JOINT_IN_FRONT), .figures = shows(SHOW_FIGURE), .outlines = shows(SHOW_OUTLINE),
+        .weights = shows(SHOW_WEIGHTS) && display_.shading != Shading::Rendered,
+        .gameSkins = shows(SHOW_GAME_SKINS) && display_.shading != Shading::Rendered, .controls = controls, .handles = controls && shows(SHOW_HANDLE),
+        .marked = mask == selection::SelectMask::Edge, .parts = parts, .manipulator = shows(SHOW_HANDLE),
+        .through = looking_ };
 }
 
 /**
@@ -186,11 +194,15 @@ ConstructionPlane& ViewPort::grid() noexcept {
 
 /**
  **/
-void ViewPort::draw(const scene::Scene& scene, v3d::render::realtime::canvas::Line* canvas, selection::SelectMask mask) {
+void ViewPort::draw(const scene::Scene& scene, v3d::render::realtime::canvas::Line* canvas, selection::SelectMask mask,
+    v3d::render::realtime::canvas::Line* over, const scene::evaluation::Evaluation* evaluation) {
     if (canvas == nullptr) {
         return;
     }
     canvas->clear();
+    if (over != nullptr) {
+        over->clear();
+    }
 
     // the matrices are rebuilt once a frame rather than on every camera move, so a
     // frame sees one consistent view however many moves went into it
@@ -201,8 +213,12 @@ void ViewPort::draw(const scene::Scene& scene, v3d::render::realtime::canvas::Li
         grid_.draw(*camera_, canvas);
     }
 
-    WireframeVisitor wireframe(canvas, visible(mask), &scene.components());
-    scene.accept(&wireframe, scene::Scene::Showing::Views);
+    WireframeVisitor wireframe(canvas, visible(mask), &scene.components(), over, figure::toward(*camera_, figure::OVER_PARTS));
+    if (evaluation != nullptr) {
+        scene.accept(&wireframe, *evaluation, scene::Scene::Showing::Views);
+    } else {
+        scene.accept(&wireframe, scene::Scene::Showing::Views);
+    }
 }
 
 /**
@@ -215,8 +231,13 @@ bool ViewPort::Visible::item(const scene::item::Item& item) const noexcept {
         return cameras && (through == 0 || item.documentId() != through);
     case scene::item::Item::Kind::Light:
         return lights;
+    case scene::item::Item::Kind::Joint:
+    case scene::item::Item::Kind::Joint2D:
+        return joints;
     case scene::item::Item::Kind::Group:
     case scene::item::Item::Kind::Curve:
+    case scene::item::Item::Kind::Figure:
+    case scene::item::Item::Kind::Lattice:
         return true;
     }
     return false;

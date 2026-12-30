@@ -45,6 +45,7 @@
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/RenderSettings.h>
 #include <vertical3d/src/scene/Scene.h>
+#include <vertical3d/tests/support/Deformers.h>
 
 #include <array>
 #include <cstddef>
@@ -802,6 +803,40 @@ BOOST_AUTO_TEST_CASE(ribexport_a_painted_mesh_writes_its_colours_test) {
         BOOST_REQUIRE_LT(found, box->faceCount());
         for (std::size_t corner = first; corner < first + 3; corner++) {
             BOOST_CHECK(colours.values[corner] == glm::vec3(static_cast<float>(found) / 8.0F, 0.25F, 0.5F));
+        }
+    }
+}
+
+/**
+ * A mesh is written as its deformers leave it. Two items that show one geometry share an object
+ * only while neither is deformed.
+ **/
+BOOST_AUTO_TEST_CASE(ribexport_a_deformed_mesh_writes_its_shape_test) {
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> first = boost::make_shared<v3d::editor::scene::item::Mesh>(v3d::brep::cube());
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> second = boost::make_shared<v3d::editor::scene::item::Mesh>(first->geometry());
+    v3d::editor::scene::Scene scene;
+    scene.add(first);
+    scene.add(second);
+    const auto shot = [&scene](ImportHandler* handler) {
+        v3d::editor::render::RIBExportVisitor::Output output;
+        output.settings.size = glm::uvec2(320, 240);
+        return v3d::editor::render::shoot(handler, scene, scene.evaluate(), camera(false).profile(), output).has_value();
+    };
+    ImportHandler plain;
+    BOOST_REQUIRE(shot(&plain));
+    BOOST_CHECK_EQUAL(plain.objects_.size(), 1U);
+    BOOST_CHECK_EQUAL(plain.triangles_.size(), 12U);
+
+    BOOST_REQUIRE(scene.deformers(first->id(), v3d::editor::test::offset(1, 2.0F)));
+    BOOST_REQUIRE(scene.deformers(second->id(), v3d::editor::test::offset(2, -3.0F)));
+    ImportHandler bent;
+    BOOST_REQUIRE(shot(&bent));
+    BOOST_CHECK(bent.objects_.empty());
+    BOOST_REQUIRE_EQUAL(bent.triangles_.size(), 24U);
+    for (std::size_t triangle = 0; triangle < bent.triangles_.size(); triangle++) {
+        const float by = triangle < 12U ? 2.0F : -3.0F;
+        for (std::size_t point = 0; point < 3U; point++) {
+            BOOST_CHECK_SMALL(bent.triangles_[triangle][point].x - plain.triangles_[triangle % 12U][point].x - by, 0.0001F);
         }
     }
 }

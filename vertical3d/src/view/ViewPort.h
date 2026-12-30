@@ -7,6 +7,7 @@
 
 #include <api/render/realtime/canvas/Line.h>
 #include <api/type/camera/Camera.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/selection/SelectMask.h>
@@ -38,12 +39,18 @@ class ViewPort final {
      * Bit flags, ORed together into showFlags_. Each value owns a bit of its own, or
      * toggling one decoration would hide another.
      **/
-    typedef enum VisibleFilter : std::uint8_t {
+    typedef enum VisibleFilter : std::uint16_t {
         SHOW_GRID = (1 << 0),
         SHOW_CAMERA = (1 << 1),
         SHOW_HANDLE = (1 << 2),
         SHOW_LIGHT = (1 << 3),
-        SHOW_MESH = (1 << 4)
+        SHOW_MESH = (1 << 4),
+        SHOW_JOINT = (1 << 5),
+        JOINT_IN_FRONT = (1 << 6),  /**< not a kind of thing drawn, but that joints are drawn over the meshes **/
+        SHOW_FIGURE = (1 << 7),     /**< the parts of the figures, and not their joints **/
+        SHOW_OUTLINE = (1 << 8),    /**< the clips, the bounding boxes, the points and the paths of the figures **/
+        SHOW_WEIGHTS = (1 << 9),    /**< not a kind of thing drawn, but that meshes are drawn in the colours of their weights **/
+        SHOW_GAME_SKINS = (1 << 10) /**< not a kind of thing drawn, but that skinned meshes are drawn as a game shows them **/
     } VisibleFilter;
 
     /**
@@ -78,20 +85,44 @@ class ViewPort final {
      * What one view draws, and therefore what a click in it can pick. Drawing, the picker and
      * the transform tool all ask it, so an item a view does not draw is never picked there.
      *
-     * Groups and curves are always drawn. An item the scene hides from the views is left out
-     * before this is asked.
+     * Groups, curves, lattices and the glyph of a figure are always drawn. An item the scene hides
+     * from the views is left out before this is asked.
      **/
     struct Visible final {
         bool meshes = true;
         bool cameras = true;
         bool lights = true;
+        bool joints = true;
         /**
-         * Whether a selected curve shows its control points, which it does under the Vertex and
-         * Handle masks.
+         * Whether joints are drawn over everything else in the scene, so that one inside a mesh is
+         * seen and picked through it. Otherwise what stands before a joint hides it.
+         **/
+        bool jointsInFront = true;
+        /**
+         * Whether the parts of the figures are drawn, and hide what is behind them.
+         **/
+        bool figures = true;
+        /**
+         * Whether the clips, the bounding boxes, the points and the paths of the figures are drawn.
+         **/
+        bool outlines = true;
+        /**
+         * Whether meshes are drawn in the colours of their weights, with the points that need work
+         * marked. A rendered view draws none, since its picture has none.
+         **/
+        bool weights = false;
+        /**
+         * Whether skinned meshes are drawn as a game shows them. A rendered view draws none so,
+         * since its picture is of the editor's.
+         **/
+        bool gameSkins = false;
+        /**
+         * Whether a selected curve or lattice, and an outline of a selected joint, shows its
+         * control points, which it does under the Vertex and Handle masks.
          **/
         bool controls = false;
         /**
-         * Whether a selected curve that shows its control points shows its Bezier handles too.
+         * Whether what shows its control points shows its Bezier handles too.
          **/
         bool handles = false;
         /**
@@ -99,6 +130,11 @@ class ViewPort final {
          * are under the Edge mask.
          **/
         bool marked = false;
+        /**
+         * Whether a selected mesh shows its parts where an edit moves them, which it does under
+         * the Vertex, Edge and Face masks. It matters only to a deformed mesh.
+         **/
+        bool parts = false;
         /**
          * Whether the transform tool's handles are drawn over the selection.
          **/
@@ -259,8 +295,13 @@ class ViewPort final {
      * @param canvas where the view's geometry goes
      * @param mask the select mask in force. Under Vertex and Handle a selected curve shows its
      *        control points, and its Bezier handles while the view shows handles
+     * @param over where the joints drawn in front go, and the parts of a deformed mesh while they
+     *        are picked. It is drawn over everything on the canvas, and is cleared first too. Null
+     *        puts them on the canvas
+     * @param evaluation what the scene shows, or null for its own evaluation of the frame it is at
      **/
-    void draw(const scene::Scene& scene, v3d::render::realtime::canvas::Line* canvas, selection::SelectMask mask = selection::SelectMask::Object);
+    void draw(const scene::Scene& scene, v3d::render::realtime::canvas::Line* canvas, selection::SelectMask mask = selection::SelectMask::Object,
+        v3d::render::realtime::canvas::Line* over = nullptr, const scene::evaluation::Evaluation* evaluation = nullptr);
 
  private:
     std::string name_;

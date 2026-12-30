@@ -262,7 +262,7 @@ bool Operands::parameters(Lexer * lexer, const Elements & elements, ParameterLis
             const std::size_t expected = static_cast<std::size_t>(elements.of(declaration)) *
                 declaration.count() * declaration.floats();
             if (floats.size() != expected && reported_.insert("length " + name).second) {
-                logger_->get()->warn("RIB parameter '{}' carries {} values where its declaration asks for {}",
+                logger_->get()->warn("RIB parameter '{}' has {} values, expected {}",
                     name, floats.size(), expected);
             }
         }

@@ -5,6 +5,8 @@
 
 #include "Looks.h"
 
+#include <api/animation/rig/Image.h>
+#include <api/animation/rig/Rig.h>
 #include <api/interchange/Image.h>
 #include <api/interchange/MaterialTools.h>
 #include <api/interchange/Mesh.h>
@@ -13,10 +15,13 @@
 #include <api/material/Material.h>
 #include <api/material/materialx/Document.h>
 #include <api/material/OpenPbr.h>
+#include <api/material/Texture.h>
 
 #include <algorithm>
 #include <cstddef>
 #include <iterator>
+#include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -25,6 +30,7 @@
 #include "Images.h"
 #include "Look.h"
 
+#include <boost/filesystem/path.hpp>
 #include <boost/json.hpp>
 
 namespace v3d::interchange::gltf::internal {
@@ -87,6 +93,38 @@ std::size_t Looks::plain() {
             { "pbrMetallicRoughness", { { "metallicFactor", 0.0 }, { "roughnessFactor", 1.0 } } }, { "extras", { { PLAIN, true } } } });
     }
     return *plain_;
+}
+
+std::vector<std::size_t> Looks::texturesOf(const v3d::animation::rig::Rig& rig, std::vector<std::string>* notes) {
+    using v3d::material::Texture;
+    std::map<std::string, std::size_t> made;
+    std::vector<std::size_t> textures;
+    for (const v3d::animation::rig::Image& image : rig.images) {
+        if (const auto found = made.find(image.texture); found != made.end()) {
+            textures.push_back(found->second);
+            continue;
+        }
+        Texture texture;
+        texture.file = image.texture;
+        texture.wrapU = Texture::Wrap::Clamp;
+        texture.wrapV = Texture::Wrap::Clamp;
+        Texture alpha = texture;
+        alpha.channel = Texture::Channel::Alpha;
+        const std::size_t noted = images_.notes().size();
+        const auto held = image.texture.empty() ? std::nullopt : images_.add({ .colour = texture, .channels = { { Texture::Channel::Alpha, alpha } }, .material = rig.name,
+            .input = boost::filesystem::path(image.texture).stem().string() }, [](const std::string& /*name*/) { return std::size_t{ 0 }; });
+        if (held) {
+            textures.push_back(held->info.at("index").to_number<std::size_t>());
+        } else {
+            // a part has to show a texture, which can have no image
+            notes->push_back("the cut-out figure " + rig.name + "'s texture " + image.texture + " cannot be written, so the parts that show it have none");
+            notes->insert(notes->end(), images_.notes().begin() + static_cast<std::ptrdiff_t>(noted), images_.notes().end());
+            textures.push_back(images_.textures().size());
+            images_.textures().push_back(boost::json::object{ { "name", image.texture } });
+        }
+        made.emplace(image.texture, textures.back());
+    }
+    return textures;
 }
 
 const Look::Reads& Looks::reads(std::size_t material) const {

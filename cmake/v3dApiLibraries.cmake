@@ -12,7 +12,7 @@
 # Every api library, by the name that follows v3dlib_ and v3d::.
 set(V3D_API_LIBRARIES
 	animation asset asset_media audio brep colour curve database ecs engine event font grid image
-	image_production input interchange interchange_gltf interchange_usd log material material_materialx material_textures model render
+	image_production input interchange interchange_gltf interchange_rig interchange_usd log material material_materialx material_textures model render
 	rib script shell type ui version window)
 
 # PATH is the directory under api/ holding the library, which is the name except where a
@@ -34,7 +34,7 @@ set(V3D_API_asset_PACKAGES)
 # Under api/asset but a separate library: the loaders for formats that have to be decoded
 # rather than read. A selection that only reads documents does not pull in their packages.
 set(V3D_API_asset_media_PATH "asset/media")
-set(V3D_API_asset_media_REQUIRES log animation asset image interchange model type)
+set(V3D_API_asset_media_REQUIRES log animation asset image interchange interchange_rig model type)
 set(V3D_API_asset_media_PACKAGES cgltf glm)
 
 set(V3D_API_audio_PATH "audio")
@@ -99,19 +99,25 @@ set(V3D_API_input_REQUIRES event type)
 set(V3D_API_input_PACKAGES SDL3 glm EnTT)
 
 # A scene in no format's terms, and the glTF file a game's models are opened through. It owns
-# cgltf's implementation. asset only for readFile, which every file the api reads goes through, so
-# that one function decides how a file is opened. A leaf library holding it would save interchange
-# only log and Boost.Filesystem.
+# cgltf's implementation. animation for the rigs a scene holds its cut-out figures as. asset only
+# for readFile, which every file the api reads goes through, so that one function decides how a
+# file is opened. A leaf library holding it would save interchange only log and Boost.Filesystem.
 set(V3D_API_interchange_PATH "interchange")
-set(V3D_API_interchange_REQUIRES asset curve material type)
+set(V3D_API_interchange_REQUIRES animation asset curve material type)
 set(V3D_API_interchange_PACKAGES cgltf glm)
 
 # Under api/interchange but a separate library: scenes read from and written to glTF. It translates
 # materials through MaterialX, which a game that opens a model does without. brep for the ear
 # clipping that cuts a polygon into the triangles glTF holds.
 set(V3D_API_interchange_gltf_PATH "interchange/gltf")
-set(V3D_API_interchange_gltf_REQUIRES asset brep interchange material material_materialx type)
+set(V3D_API_interchange_gltf_REQUIRES animation asset brep interchange interchange_rig material material_materialx type)
 set(V3D_API_interchange_gltf_PACKAGES cgltf glm)
+
+# Under api/interchange but a separate library: the engine's glTF extension, V3D_rig. The game's
+# loaders and the scene reader both read it through this, so it links no MaterialX.
+set(V3D_API_interchange_rig_PATH "interchange/rig")
+set(V3D_API_interchange_rig_REQUIRES animation interchange type)
+set(V3D_API_interchange_rig_PACKAGES cgltf glm)
 
 # Under api/interchange but a separate library: the USD reader and writer, the one library that
 # links OpenUSD. The package comes from the manifest's usd feature.

@@ -1,8 +1,8 @@
-# The long checks: the GPU back ends, the Blender add-on, OSL, the Flatpak and the whole-tree Linux
-# builds. Each is a workflow of its own, which this one calls. A pull request runs them only while
-# it carries the label long-checks: adding the label starts them, and each later push runs them
-# again. A push to main runs them every time. The core checks run in their own workflows on every
-# push of a pull request, with or without the label.
+# The long checks: the GPU back ends, the Blender add-on, OSL, the Flatpak and the whole-tree builds
+# on Linux and macOS. Each is a workflow of its own, which this one calls. A pull request runs them
+# only while it carries the label long-checks: adding the label starts them, and each later push
+# runs them again. A push to main runs them every time. The core checks run in their own
+# workflows on every push of a pull request, with or without the label.
 name: long
 
 # push is filtered to the default branch and pull_request is not, for the reason cpplint.yml

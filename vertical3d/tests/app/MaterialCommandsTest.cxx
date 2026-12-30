@@ -28,7 +28,7 @@
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/script/Journal.h>
 #include <vertical3d/src/script/Text.h>
-#include <vertical3d/src/store/MaterialCodec.h>
+#include <vertical3d/src/store/codec/MaterialCodec.h>
 #include <vertical3d/src/tool/Select.h>
 #include <vertical3d/src/tool/Transform.h>
 
@@ -167,7 +167,7 @@ struct Desk {
     std::string look() const {
         std::string made;
         for (const boost::shared_ptr<const v3d::material::Material>& each : document->scene()->materials()) {
-            made += each->name + " " + boost::json::serialize(v3d::editor::store::MaterialCodec::encode(*each)) + "\n";
+            made += each->name + " " + boost::json::serialize(v3d::editor::store::codec::MaterialCodec::encode(*each)) + "\n";
         }
         for (const std::string& slot : cube()->geometry()->slots()) {
             made += "slot " + slot + "\n";

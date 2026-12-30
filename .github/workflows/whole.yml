@@ -1,8 +1,9 @@
-# Builds the whole tree on Linux, the apps included, with Clang and with GCC, and runs every suite,
-# through scripts/portable/whole.sh. Its vcpkg packages come from the feed that packages.yml
-# fills, one set for each compiler. It runs in the image scripts/portable/Dockerfile defines, as
-# portable.yml's jobs do. It is one of the long checks, which long.yml calls and the scheduled
-# run calls.
+# Builds the whole tree, the apps included, and runs every suite, through
+# scripts/portable/whole.sh. The whole job does so on Linux with Clang and with GCC, in the
+# image scripts/portable/Dockerfile defines, as portable.yml's jobs do. The macos job does so
+# on macOS with Apple's Clang, outside the image, and runs each app from its bundle. The vcpkg
+# packages come from the feed that packages.yml fills, one set for each compiler. It is one of
+# the long checks, which long.yml calls and the scheduled run calls.
 name: whole
 
 # The caller decides when it runs and which run it cancels
@@ -78,4 +79,84 @@ jobs:
         with:
           name: data-out-${{ matrix.compiler }}
           path: ${{ env.WORK_DIR }}/whole-*/**/data_out/
+          if-no-files-found: ignore
+
+  # The same on macOS, with Apple's Clang and libc++, from the packages for arm64-osx, which
+  # packages.yml's macos job builds. No image runs on macOS, so the script runs on the runner and
+  # builds under out/mac. The device suites draw with Homebrew's lavapipe, against the references
+  # the other platforms use, since the runner's GPU has no Metal 4, which KosmicKrisp needs. The
+  # window suites open their windows on the runner's desktop.
+  macos:
+    runs-on: macos-26
+    timeout-minutes: 120
+
+    # packages: read lets vcpkg read the feed
+    permissions:
+      contents: read
+      packages: read
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The build draws the bundles' icons and the install writes their notices with Node
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      # What whole.sh asks for on a Mac, which names any that is missing, and Mono, under which
+      # nuget.exe runs
+      - name: Install the tools
+        run: |
+          brew install autoconf autoconf-archive automake cmake jq libtool mesa mono ninja pkgconf \
+            python shaderc vulkan-validationlayers
+
+      # The Vulkan driver the install rules put in each bundle, which the configure names
+      - name: Fetch the driver
+        run: bash scripts/portable/driver.sh
+
+      # vcpkg puts the version of CMake it runs into every package's ABI, so it downloads the
+      # version its baseline pins, as packages.yml's macos job does. The packages then have the ABI
+      # the feed holds them under.
+      - name: Build
+        env:
+          V3D_FEED_TOKEN: ${{ github.token }}
+          VCPKG_FORCE_DOWNLOADED_BINARIES: "1"
+        run: bash scripts/portable/whole.sh build
+
+      # The suites need no package, so the feed is unset and its token is not passed. The runner has
+      # lavapipe and a desktop, so a skipped suite means one of them was not found, and fails the
+      # job.
+      - name: Test
+        env:
+          V3D_FEED: ""
+          V3D_WHOLE_SKIPS: "0"
+        run: bash scripts/portable/whole.sh test
+
+      # The apps draw with lavapipe, and each is run once more to check that the loader opens the
+      # driver in its bundle, on which this GPU has no device. The bundles are checked when a suite
+      # failed too, so one run reports both.
+      - name: Every app runs from its bundle
+        if: ${{ !cancelled() }}
+        env:
+          V3D_BUNDLES_LAVAPIPE: "1"
+        run: bash scripts/portable/bundles.sh check
+
+      # The free space after the build and the suites, so a run that nearly fills the disk shows it
+      - name: The disk after the suites
+        if: ${{ !cancelled() }}
+        run: df -h "$GITHUB_WORKSPACE"
+
+      # What a suite drew when it differs from the committed picture, as for the whole job, and
+      # what the apps drew from their bundles
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: data-out-macos
+          path: |
+            out/mac/whole-*/**/data_out/
+            out/mac/bundles-pictures/
+            out/mac/bundles.log
           if-no-files-found: ignore

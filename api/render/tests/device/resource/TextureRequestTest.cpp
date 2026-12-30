@@ -231,7 +231,7 @@ BOOST_AUTO_TEST_CASE(a_missing_image_is_reported_and_draws_white) {
 
     bool reported = false;
     for (const std::string& line : sink->last_formatted()) {
-        reported = reported || line.find("The texture no_such_image.png could not be loaded") != std::string::npos;
+        reported = reported || line.find("Could not load texture no_such_image.png") != std::string::npos;
     }
     BOOST_CHECK(reported);
     const std::vector<unsigned char> texel = drawn(&headless, requested, "data_out/texture_requested_missing.png");

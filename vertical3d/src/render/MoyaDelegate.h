@@ -17,6 +17,7 @@
 #include <moya/libmoya/integrate/Session.h>
 #include <moya/libmoya/scene/Kinds.h>
 #include <moya/libmoya/scene/Scene.h>
+#include <vertical3d/src/scene/figure/Surfaces.h>
 #include <vertical3d/src/scene/RenderSettings.h>
 #include <vertical3d/src/scene/Scene.h>
 
@@ -68,13 +69,17 @@ namespace v3d::editor::render {
  **/
 class MoyaDelegate final : public Delegate {
  public:
-    explicit MoyaDelegate(const boost::shared_ptr<v3d::log::Logger>& logger);
+    /**
+     * @param locate finds the images of the scene's figures, on the caller's thread. Without it
+     *        every part of a figure is plain
+     **/
+    explicit MoyaDelegate(const boost::shared_ptr<v3d::log::Logger>& logger, const scene::figure::Surfaces::Locate& locate = {});
 
     /**
      * A delegate whose devices choose the GPU as given, in place of as the machine chooses, for a
      * test.
      **/
-    MoyaDelegate(const boost::shared_ptr<v3d::log::Logger>& logger, v3d::moya::device::Choosing choosing);
+    MoyaDelegate(const boost::shared_ptr<v3d::log::Logger>& logger, v3d::moya::device::Choosing choosing, const scene::figure::Surfaces::Locate& locate = {});
 
     /**
      * Stops the render and waits for its thread.
@@ -155,8 +160,8 @@ class MoyaDelegate final : public Delegate {
     // edited and committed on the caller's thread, and applied and read by the render's
     v3d::moya::scene::Scene retained_{ v3d::moya::scene::kinds() };
     // the film holds the guides, so that a picture can be denoised and can show them
-    SceneTranslator translator_{ &retained_, true };
-    // why each material left out has no network, as last logged
+    SceneTranslator translator_;
+    // why each material left out has no network and each figure left out is, as last logged
     std::vector<std::string> faults_;
     const v3d::colour::Config colours_;
 

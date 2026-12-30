@@ -5,7 +5,6 @@
 
 #include "Document.h"
 #include "Counted.h"
-#include "HeldImages.h"
 
 #include "Outcome.h"
 
@@ -13,7 +12,6 @@
 #include <api/brep/Primitives.h>
 #include <api/colour/Config.h>
 #include <api/interchange/gltf/Gltf.h>
-#include <api/interchange/Imported.h>
 #include <api/interchange/MaterialTools.h>
 #include <api/interchange/usd/Usd.h>
 #include <api/log/Logger.h>
@@ -33,9 +31,9 @@
 #include <vertical3d/src/command/Attribute.h>
 #include <vertical3d/src/command/Command.h>
 #include <vertical3d/src/command/Create.h>
+#include <vertical3d/src/command/Deform.h>
 #include <vertical3d/src/command/Edit.h>
 #include <vertical3d/src/command/Group.h>
-#include <vertical3d/src/command/Import.h>
 #include <vertical3d/src/command/Key.h>
 #include <vertical3d/src/command/Keyed.h>
 #include <vertical3d/src/command/Keys.h>
@@ -54,18 +52,20 @@
 #include <vertical3d/src/command/Unique.h>
 #include <vertical3d/src/command/Units.h>
 #include <vertical3d/src/command/Uvs.h>
-#include <vertical3d/src/command/Vertex.h>
-#include <vertical3d/src/manipulator/Target.h>
 #include <vertical3d/src/render/RIBExportVisitor.h>
 #include <vertical3d/src/render/Shot.h>
 #include <vertical3d/src/scene/CurveKey.h>
-#include <vertical3d/src/scene/Evaluation.h>
-#include <vertical3d/src/scene/Export.h>
+#include <vertical3d/src/scene/deform/wrap/Fitting.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
+#include <vertical3d/src/scene/exchange/Baking.h>
+#include <vertical3d/src/scene/exchange/Export.h>
+#include <vertical3d/src/scene/figure/Pictures.h>
+#include <vertical3d/src/scene/figure/Rendered.h>
+#include <vertical3d/src/scene/Figures.h>
 #include <vertical3d/src/scene/FrameKey.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
-#include <vertical3d/src/scene/Import.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
@@ -74,7 +74,7 @@
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Timeline.h>
 #include <vertical3d/src/scene/Units.h>
-#include <vertical3d/src/selection/SelectMask.h>
+#include <vertical3d/src/store/Paths.h>
 #include <vertical3d/src/store/Project.h>
 
 #include <algorithm>
@@ -176,6 +176,11 @@ Outcome Document::createCurve(scene::item::CurveType type) {
 }
 
 Outcome Document::group(const scene::Items& items) {
+    for (const boost::shared_ptr<scene::item::Item>& item : scene_->uppermost(items)) {
+        if (const scene::CutOff cut = scene::cutOff(*scene_, item, nullptr); !cut.empty()) {
+            return v3d::type::fail("group: " + bearing(*item, cut));
+        }
+    }
     const boost::shared_ptr<command::Group> command = boost::make_shared<command::Group>(scene_, items);
     if (command->empty()) {
         return v3d::type::fail("a group gathers items, and none was given");
@@ -239,49 +244,6 @@ Outcome Document::isolate(const scene::Items& items) {
         return v3d::type::fail("isolate: only those items are shown already");
     }
     return commit(command, "isolated " + Document::items(items.size()));
-}
-
-Outcome Document::importScene(const boost::filesystem::path& file) {
-    const std::string name = file.filename().string();
-    std::string extension = file.extension().string();
-    std::transform(extension.begin(), extension.end(), extension.begin(),
-        [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
-    // the renders' own libraries, which a file's materials are translated against
-    const boost::filesystem::path materialx = v3d::moya::runtimeDirectory() / v3d::moya::material::Library::kDirectory;
-    v3d::interchange::Read read;
-    if (extension == ".gltf" || extension == ".glb") {
-        read = v3d::interchange::gltf::read(file.string(), materialx);
-    } else if (extension == ".usd" || extension == ".usda" || extension == ".usdc" || extension == ".usdz") {
-        read = v3d::interchange::usd::read(file.string(), materialx);
-    } else {
-        return v3d::type::fail("import: " + name + " is neither glTF nor USD");
-    }
-    if (!read) {
-        return v3d::type::fail("import: " + read.error().describe());
-    }
-    scene::Import imported = scene::importScene(read->scene, { .rate = scene_->timeline().rate, .metres = scene::metres(scene_->length()) });
-    for (const std::string& note : read->notes) {
-        logger_->get()->warn("import {}: {}", name, note);
-    }
-    for (const std::string& note : imported.notes) {
-        logger_->get()->warn("import {}: {}", name, note);
-    }
-    if (imported.items.empty() && imported.materials.empty()) {
-        return v3d::type::fail("import: " + name + " holds nothing to import");
-    }
-    if (const std::expected<void, v3d::type::Failure> kept = keepImages(read->scene.images, project_->directory() / TEXTURES, &imported.materials); !kept) {
-        return v3d::type::fail("import: " + kept.error().describe());
-    }
-    std::string message = "imported " + items(imported.items.size());
-    if (!imported.materials.empty()) {
-        message += " and " + counted(imported.materials.size(), "material", "materials");
-    }
-    message += " from " + name;
-    const std::size_t left = read->notes.size() + imported.notes.size();
-    if (left > 0) {
-        message += " - " + counted(left, "thing", "things") + " left out, which the log lists";
-    }
-    return commit(boost::make_shared<command::Import>(scene_, imported, name), message);
 }
 
 Outcome Document::readTextures(const boost::filesystem::path& from, const Textures& textures) {
@@ -429,11 +391,19 @@ Outcome Document::settings(const scene::RenderSettings& settings) {
 }
 
 Outcome Document::reparent(const boost::shared_ptr<scene::item::Item>& item, const boost::shared_ptr<scene::item::Item>& parent) {
+    const scene::CutOff cut = scene::cutOff(*scene_, item, parent);
+    if (!cut.empty() && !scene::figureWith(*scene_, parent)) {
+        return v3d::type::fail("parent: " + bearing(*item, cut));
+    }
     const boost::shared_ptr<command::Parent> command = boost::make_shared<command::Parent>(scene_, command::Parent::Move{ .item = item, .parent = parent });
+    if (!command->refused().empty()) {
+        return v3d::type::fail("parent: " + item->name() + " cannot go to another figure, since " + command->refused());
+    }
     if (command->empty()) {
         return v3d::type::fail("parent: " + item->name() + " cannot go there, or is there already");
     }
-    return commit(command, parent ? "put " + item->name() + " beneath " + parent->name() : "took " + item->name() + " from its parent");
+    const std::string along = cut.slots.empty() ? "" : ", with " + counted(cut.slots.size(), "slot", "slots");
+    return commit(command, parent ? "put " + item->name() + " beneath " + parent->name() + along : "took " + item->name() + " from its parent");
 }
 
 Outcome Document::renders(const scene::Items& items, bool shown) {
@@ -467,6 +437,10 @@ Outcome Document::reorder(const scene::Items& items, scene::item::Item::Order or
     const std::string named(scene::item::name(order));
     if (items.empty()) {
         return v3d::type::fail("rotation order: an order is given to items, and none was given");
+    }
+    const auto flat = [](const boost::shared_ptr<scene::item::Item>& item) { return item && item->kind() == scene::item::Item::Kind::Joint2D; };
+    if (std::ranges::all_of(items, flat)) {
+        return v3d::type::fail("rotation order: a 2D joint turns through one angle, and has no order");
     }
     const boost::shared_ptr<command::Reorder> command = boost::make_shared<command::Reorder>(scene_, items, order, keep);
     if (command->empty()) {
@@ -526,7 +500,7 @@ Outcome Document::set(const scene::Items& items, const std::string& path, float 
         scene::Pose from;
         scene::Pose to;
     };
-    const scene::Evaluation shown = scene_->evaluate();
+    const scene::evaluation::Evaluation shown = scene_->evaluate();
     std::vector<Planned> planned;
     bool changes = false;
     for (const boost::shared_ptr<scene::item::Item>& item : items) {
@@ -534,7 +508,7 @@ Outcome Document::set(const scene::Items& items, const std::string& path, float 
         if (!item || given) {
             continue;
         }
-        if (!scene::declares(item->kind(), path)) {
+        if (!scene::declares(*item, path)) {
             return v3d::type::fail("set: " + item->name() + " has no " + path);
         }
         const scene::Pose from = shown.pose(*item);
@@ -542,7 +516,7 @@ Outcome Document::set(const scene::Items& items, const std::string& path, float 
         std::map<std::string, float> wanted = was;
         wanted[path] = value;
         const scene::Pose to = scene::posed(item->kind(), from, wanted);
-        if (!to.lens.valid() || !to.emission.valid()) {
+        if (!scene::valid(*item, to)) {
             return v3d::type::fail("set: " + std::format("{}", value) + " is not a " + path + " " + item->name() + " can take");
         }
         changes = changes || !scene::changed(was, scene::values(item->kind(), to, glm::vec3(0.0F))).empty();
@@ -565,68 +539,34 @@ Outcome Document::set(const scene::Items& items, const std::string& path, float 
     return Done{ .message = "set " + path + " on " + Document::items(planned.size()), .undoable = true };
 }
 
-Outcome Document::moveParts(scene::item::Component kind, const glm::vec3& offset) {
-    selection::SelectMask mask = selection::SelectMask::Vertex;
-    switch (kind) {
-        case scene::item::Component::Vertex:
-            break;
-        case scene::item::Component::Edge:
-            mask = selection::SelectMask::Edge;
-            break;
-        case scene::item::Component::Face:
-            mask = selection::SelectMask::Face;
-            break;
-        case scene::item::Component::Handle:
-            mask = selection::SelectMask::Handle;
-            break;
+Outcome Document::deform(const command::Deform::Made& made) {
+    if (!made) {
+        return std::unexpected(made.error());
     }
-    manipulator::Target target = manipulator::Target::selected(*scene_, mask);
-    if (target.empty()) {
-        return v3d::type::fail("move: no parts are selected");
+    if ((*made)->empty()) {
+        return Done{ .message = (*made)->said(), .undoable = false };
     }
-    if (!std::isfinite(offset.x) || !std::isfinite(offset.y) || !std::isfinite(offset.z)) {
-        return v3d::type::fail("move: an offset is three finite numbers");
-    }
-    if (offset == glm::vec3(0.0F)) {
-        return Done{ .message = "move: an offset of nothing moves nothing", .undoable = false };
-    }
-    std::vector<command::Vertex::Change> changes;
-    for (const manipulator::Target::Part& part : target.parts()) {
-        changes.push_back({ .part = part, .before = command::Vertex::Shape::of(part), .after = {} });
-    }
-    std::vector<command::Vertex::CurveChange> curves;
-    for (const manipulator::Target::CurvePart& part : target.curves()) {
-        curves.push_back({ .part = part, .before = command::Vertex::Outline::of(part), .after = {} });
-    }
-    target.offset(offset);
-    for (command::Vertex::Change& change : changes) {
-        change.after = command::Vertex::Shape::of(change.part);
-    }
-    for (command::Vertex::CurveChange& change : curves) {
-        change.after = command::Vertex::Outline::of(change.part);
-    }
-    history_->push(boost::make_shared<command::Vertex>(changes, curves, "move"));
-    return Done{ .message = "moved the selected parts", .undoable = true };
+    return commit(*made, (*made)->said());
 }
 
 Outcome Document::splitEdges() {
-    return record(history_.get(), command::splitEdges(scene_), {.name = "split edge", .done = "split the selected edges"});
+    return record(command::splitEdges(scene_), {.name = "split edge", .done = "split the selected edges"});
 }
 
 Outcome Document::splitFace() {
-    return record(history_.get(), command::splitFace(scene_), {.name = "split face", .done = "split a face between the selected vertices"});
+    return record(command::splitFace(scene_), {.name = "split face", .done = "split a face between the selected vertices"});
 }
 
 Outcome Document::mergeVertices() {
-    return record(history_.get(), command::mergeVertices(scene_), {.name = "merge vertices", .done = "merged the selected vertices"});
+    return record(command::mergeVertices(scene_), {.name = "merge vertices", .done = "merged the selected vertices"});
 }
 
 Outcome Document::extrudeFaces() {
-    return record(history_.get(), command::extrudeFaces(scene_), {.name = "extrude face", .done = "extruded the selected faces"});
+    return record(command::extrudeFaces(scene_), {.name = "extrude face", .done = "extruded the selected faces"});
 }
 
 Outcome Document::insetFaces() {
-    return record(history_.get(), command::insetFaces(scene_), {.name = "inset face", .done = "inset the selected faces"});
+    return record(command::insetFaces(scene_), {.name = "inset face", .done = "inset the selected faces"});
 }
 
 Outcome Document::shade(bool flat) {
@@ -788,14 +728,6 @@ std::expected<void, v3d::type::Failure> Document::save() {
     return {};
 }
 
-std::expected<void, v3d::type::Failure> Document::saveAs(const boost::filesystem::path& directory) {
-    if (std::expected<void, v3d::type::Failure> saved = project_->saveAs(directory, scene_); !saved) {
-        return saved;
-    }
-    history_->markSaved();
-    return {};
-}
-
 void Document::tick(unsigned int delta) {
     sinceAutosave_ += delta;
     if (sinceAutosave_ < autosaveInterval) {
@@ -805,7 +737,7 @@ void Document::tick(unsigned int delta) {
     // nothing asked for an autosave, so one that fails is only logged. The next one tries again
     if (history_->dirty()) {
         if (const std::expected<void, v3d::type::Failure> saved = project_->autosave(scene_); !saved) {
-            logger_->get()->warn("{}, so the changes are not autosaved", saved.error().describe());
+            logger_->get()->warn("Autosave failed: {}", saved.error().describe());
         }
     }
 }
@@ -844,12 +776,20 @@ Outcome Document::exportRib(const boost::filesystem::path& file, const v3d::type
     if (!stream.is_open()) {
         return v3d::type::fail("could not write " + file.string());
     }
-    const std::expected<void, v3d::type::Failure> written =
-        writeShot(&stream, *scene_, scene_->evaluate(), from, render::RIBExportVisitor::Output{ .settings = scene_->renderSettings(), .file = picture });
+    scene::figure::Pictures pictures([this](const std::string& path) { return store::fileOf(path, project_->directory()).generic_string(); });
+    scene::figure::Rendered figures([&pictures](const std::string& path) { return pictures.of(path); });
+    const std::expected<void, v3d::type::Failure> written = writeShot(&stream, *scene_, scene_->evaluate(), from,
+        render::RIBExportVisitor::Output{ .settings = scene_->renderSettings(), .file = picture }, &figures);
     if (!written) {
         return v3d::type::fail("could not write " + file.string() + ": " + written.error().describe());
     }
-    return Done{ .message = "exported " + items(scene_->count()) + " to " + file.string() };
+    std::vector<std::string> faults = figures.faults();
+    faults.insert(faults.end(), pictures.faults().begin(), pictures.faults().end());
+    for (const std::string& fault : faults) {
+        logger_->get()->warn("export {}: {}", file.filename().string(), fault);
+    }
+    const std::string lost = faults.empty() ? "" : " - " + counted(faults.size(), "thing", "things") + " left out, which the log lists";
+    return Done{ .message = "exported " + items(scene_->count()) + " to " + file.string() + lost };
 }
 
 Outcome Document::exportScene(const boost::filesystem::path& file) {
@@ -866,7 +806,9 @@ Outcome Document::exportScene(const boost::filesystem::path& file) {
     // makes it
     boost::system::error_code made;
     boost::filesystem::create_directories(file.parent_path(), made);
-    const scene::Export exported = scene::exportScene(*scene_);
+    const scene::exchange::Export exported = scene::exchange::exportScene(*scene_,
+        { .motion = gltf ? scene::exchange::Baking::Motion::Targets : scene::exchange::Baking::Motion::Points },
+        [this](const std::string& path) { return store::fileOf(path, project_->directory()).generic_string(); });
     const auto colours = boost::make_shared<const v3d::colour::Config>();
     const v3d::interchange::MaterialTools tools{ .materialx = v3d::moya::runtimeDirectory() / v3d::moya::material::Library::kDirectory,
         .convert = [colours](const glm::vec3& colour, const std::string& space) { return v3d::material::textures::toRec709(colour, space, *colours); },
@@ -883,10 +825,16 @@ Outcome Document::exportScene(const boost::filesystem::path& file) {
     for (const std::string& note : *written) {
         logger_->get()->warn("export {}: {}", name, note);
     }
+    for (const std::string& note : exported.baked) {
+        logger_->get()->warn("export {}: {}", name, note);
+    }
+    std::string lost = exported.baked.empty() ? "" : counted(exported.baked.size(), "deformer", "deformers") + " baked";
+    if (const std::size_t left = exported.notes.size() + written->size(); left > 0) {
+        lost += (lost.empty() ? "" : " and ") + counted(left, "thing", "things") + " left out";
+    }
     std::string message = "exported " + items(scene_->count()) + " to " + name;
-    const std::size_t left = exported.notes.size() + written->size();
-    if (left > 0) {
-        message += " - " + counted(left, "thing", "things") + " left out, which the log lists";
+    if (!lost.empty()) {
+        message += " - " + lost + ", which the log lists";
     }
     return Done{ .message = message };
 }
@@ -940,12 +888,16 @@ Outcome Document::record(command::Stack* history, const command::Assigned& assig
     return Done{ .message = said.done, .undoable = true };
 }
 
-Outcome Document::record(command::Stack* history, const command::Modelled& modelled, const Said& said) {
+Outcome Document::record(const command::Modelled& modelled, const Said& said) {
     if (!modelled) {
         return v3d::type::fail(said.name + ": " + modelled.error().reason);
     }
-    history->push(*modelled);
-    return Done{ .message = said.done, .undoable = true };
+    history_->push(*modelled);
+    const std::size_t targets = (*modelled)->targets();
+    const std::string carried = targets == 0 ? "" : ", and carried " + counted(targets, "blend shape target", "blend shape targets");
+    const std::vector<std::string> unfitted = scene::deform::wrap::unfitted(*scene_, (*modelled)->meshes());
+    const std::string loose = unfitted.empty() ? "" : ". Wraps that do not fit until they are bound again: " + joined(unfitted);
+    return Done{ .message = said.done + carried + loose, .undoable = true };
 }
 
 };  // namespace v3d::editor::document

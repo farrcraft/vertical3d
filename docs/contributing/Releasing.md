@@ -54,12 +54,17 @@ the tree builds toward, and [api/engine/README.md](../api/engine/README.md#the-v
 it reaches the apps.
 
 - **While the major version is 0, a minor release may break the api, and a patch release never
-  does.** 1.0.0 is a later decision that the api is stable.
+  does.**
+- **1.0.0 means feature completeness**: the reference film and the reference game can both be made
+  from start to finish with it. It does not promise that the api is stable.
+  [ReleaseTargets.md](../roadmap/ReleaseTargets.md) lists what it needs, and what each release
+  before it aims for.
 - **A release candidate** adds `-rc.N` to the number it is a candidate for, such as `0.1.0-rc.1`.
 - **After a release, the next change moves the number** to the release it builds toward: the
   minor number for new features or a break, the patch number for fixes alone.
 
-Background: [ADR-0175](../adr/project/0175-releases-semantic-versions-from-0-1-0.md)
+Background: [ADR-0175](../adr/project/0175-releases-semantic-versions-from-0-1-0.md),
+[ADR-0353](../adr/project/0353-releases-1-0-0-means-feature-completeness.md)
 
 ## The changelog
 

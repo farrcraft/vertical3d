@@ -118,6 +118,12 @@ struct Bsdf {
     spectrum::SampledSpectrum holdout;
 
     /**
+     * The share of each wavelength a blended material lets straight on through the point, which
+     * scatters nothing. It is zero for any other material.
+     **/
+    spectrum::SampledSpectrum passes;
+
+    /**
      * The radiance the point emits, which scatters nothing: the sum of its emission closures, and
      * the emission of a material that is shaded for it.
      **/
@@ -168,6 +174,25 @@ struct Bsdf {
             ++count;
         }
         closures[place] = closure;
+    }
+
+    /**
+     * Lets a share of the light straight on through the point, in place of every thin dielectric
+     * closure, whose reflection goes with it.
+     **/
+    MOYA_KERNEL void pass(const spectrum::SampledSpectrum & share) {
+        passes = share;
+        std::uint32_t kept = 0;
+        for (std::uint32_t i = 0; i < count && i < kMostClosures; ++i) {
+            if (closures[i].model == Model::Dielectric && closures[i].thin) {
+                continue;
+            }
+            if (kept != i) {
+                closures[kept] = closures[i];
+            }
+            ++kept;
+        }
+        count = kept;
     }
 
     /**

@@ -11,7 +11,9 @@
 #include <pxr/usd/usd/prim.h>
 #include <pxr/usd/usd/stage.h>
 
+#include <algorithm>
 #include <cstddef>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -112,6 +114,91 @@ BOOST_AUTO_TEST_CASE(hydra_a_mesh_is_described_with_its_primvars_test) {
     holds(described, "instance \"/World/mesh\"", "prototype handle = mesh \"/World/mesh\"");
     holds(described, "instance \"/World/mesh\"", "transform matrix = [1 0 0 0 0 1 0 0 0 0 1 0 1 2 3 1]");
     holds(described, "instance \"/World/mesh\"", "doubleSided integer = 1");
+}
+
+/** The primvars a host's delegate logged that it left out, each as its line names it, sorted. **/
+std::vector<std::string> leftOut(const Host & host) {
+    const std::string lead = " has the primvar ";
+    std::vector<std::string> names;
+    std::istringstream lines(host.logged());
+    for (std::string line; std::getline(lines, line);) {
+        if (const std::size_t at = line.find(lead); at != std::string::npos) {
+            const std::size_t start = at + lead.size();
+            names.push_back(line.substr(start, line.find(',', start) - start));
+        }
+    }
+    std::ranges::sort(names);
+    return names;
+}
+
+/**
+ * A primvar of no value is left out unlogged: one no layer authors, one declared with no value and
+ * one whose value is blocked. An authored one moya cannot hold is logged.
+ *
+ * Covers the base: b8f18485d has readAll() pass over a name with no primvar under it. Checked by
+ * taking that test out of readAll(), which logs the normals, velocities and accelerations of each
+ * prim here and fails this case.
+ **/
+BOOST_AUTO_TEST_CASE(hydra_a_primvar_of_no_value_is_left_out_unlogged_test) {
+    Host host(stageOf(R"(def Mesh "mesh" {
+    uniform token subdivisionScheme = "none"
+    point3f[] points = [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+    float[] primvars:declared (interpolation = "vertex")
+    float[] primvars:blocked = None (interpolation = "vertex")
+    quatf[] primvars:unturned
+    float[] primvars:unpaired (elementSize = 2)
+    quatf[] primvars:turned = [(1, 0, 0, 0)]
+    float[] primvars:paired = [1, 2] (elementSize = 2)
+}
+def Points "points" {
+    point3f[] points = [(0, 0, 0), (1, 0, 0)]
+}
+def BasisCurves "curves" {
+    uniform token type = "linear"
+    int[] curveVertexCounts = [2]
+    point3f[] points = [(0, 0, 0), (1, 0, 0)]
+}
+)"),
+        4, 2);
+    const std::string described = host.describe();
+    BOOST_TEST(!objectIn(described, "mesh \"/mesh\"").empty(), described);
+    BOOST_TEST(leftOut(host) == (std::vector<std::string> { "paired", "turned" }), boost::test_tools::per_element());
+}
+
+// an instancer's primvar is logged only when it has a value. OpenUSD names the velocities, the
+// accelerations and the angular velocities of every point instancer
+BOOST_AUTO_TEST_CASE(hydra_an_instancers_primvar_of_no_value_is_left_out_unlogged_test) {
+    const PXR_NS::UsdStageRefPtr stage = stageOf(kInstancer);
+    {
+        Host host(stage, 4, 2);
+        const std::string described = host.describe();
+        BOOST_TEST(!objectIn(described, "instance \"/PI[0]\"").empty(), described);
+        BOOST_TEST(leftOut(host) == std::vector<std::string> {}, boost::test_tools::per_element());
+    }
+
+    stage->GetPrimAtPath(PXR_NS::SdfPath("/PI")).GetAttribute(PXR_NS::TfToken("velocities")).Set(PXR_NS::VtVec3fArray(3, PXR_NS::GfVec3f(1, 0, 0)));
+    Host host(stage, 4, 2);
+    host.describe();
+    BOOST_TEST(leftOut(host) == std::vector<std::string> { "velocities" }, boost::test_tools::per_element());
+}
+
+// a primvar in moya's namespace that has no value sets nothing and is not logged. One that is not
+// constant is
+BOOST_AUTO_TEST_CASE(hydra_a_primvar_of_no_value_in_moyas_namespace_is_left_out_unlogged_test) {
+    Host host(stageOf(R"(def Sphere "ball" {
+    int primvars:moya:priority
+    int primvars:moya:camera = None
+    int[] primvars:moya:figure = [1] (interpolation = "uniform")
+}
+)"),
+        4, 2);
+    const std::string described = host.describe();
+    holds(described, "instance \"/ball\"", "priority integer = 0");
+    holds(described, "instance \"/ball\"", "camera integer = 1");
+    holds(described, "instance \"/ball\"", "figure integer = 0");
+    BOOST_TEST(leftOut(host) == std::vector<std::string> { "moya:figure" }, boost::test_tools::per_element());
 }
 
 // a mesh subdivided by USD's default scheme keeps its holes and its tags, a crease sharp by edge
@@ -558,6 +645,9 @@ BOOST_AUTO_TEST_CASE(hydra_a_primvar_in_moyas_namespace_sets_its_parameter_test)
     string primvars:moya:profile = "flat"
     int primvars:moya:priority = 2
     bool primvars:moya:camera = 0
+    int primvars:moya:figure = 7
+    int primvars:moya:order = -3
+    int primvars:moya:lightless = 1
 }
 def BasisCurves "wrong" {
     uniform token type = "linear"
@@ -588,6 +678,9 @@ def Mesh "flat" {
     holds(described, "curves \"/lock\"", "profile string = \"flat\"");
     holds(described, "instance \"/lock\"", "priority integer = 2");
     holds(described, "instance \"/lock\"", "camera integer = 0");
+    holds(described, "instance \"/lock\"", "figure integer = 7");
+    holds(described, "instance \"/lock\"", "order integer = -3");
+    holds(described, "instance \"/lock\"", "lightless integer = 1");
     holds(described, "curves \"/wrong\"", "profile string = \"round\"");
     holds(described, "instance \"/wrong\"", "priority integer = 0");
     holds(described, "sphere \"/ball\"", "radius float = 2");

@@ -85,7 +85,7 @@ bool failed(oidn::DeviceRef & device, const std::string & what, const boost::sha
         return false;
     }
     if (logger) {
-        logger->get()->error("OIDN could not denoise {}: {}, so it is written noisy", what, message == nullptr ? "no reason given" : message);
+        logger->get()->error("OIDN could not denoise {}: {}. Writing it without denoising.", what, message == nullptr ? "no reason given" : message);
     }
     return true;
 }
@@ -174,7 +174,7 @@ internal::Device & Denoiser::made() {
             refused = message == nullptr ? "no reason given" : message;
         }
         if (logger_) {
-            logger_->get()->warn("OIDN cannot denoise on {}: {}, so it denoises copies of its pictures on the CPU", device_.name(), refused);
+            logger_->get()->warn("OIDN cannot denoise on {}: {}. Denoising on the CPU instead.", device_.name(), refused);
         }
         made_->copied = true;
     }

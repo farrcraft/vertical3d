@@ -13,19 +13,24 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#elifdef __APPLE__
+#include <mach-o/dyld.h>
 #else
 #include <limits.h>
 #include <unistd.h>
 #endif
 
 #include <cstddef>
+#include <cstdint>
 #include <mutex>
 #include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
+#include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/path.hpp>
+#include <boost/system/error_code.hpp>
 
 namespace v3d::moya {
 
@@ -60,6 +65,21 @@ boost::filesystem::path executableDirectory() {
         }
         buffer.resize(buffer.size() * 2);
     }
+#elifdef __APPLE__
+    // the first call gives the size the path takes, with its closing zero
+    std::uint32_t size = 0;
+    _NSGetExecutablePath(nullptr, &size);
+    std::vector<char> buffer(size);
+    if (size == 0 || _NSGetExecutablePath(buffer.data(), &size) != 0) {
+        throw std::runtime_error("the running executable's path cannot be found");
+    }
+    // the path is the one the executable was started by, which may be a link to it
+    boost::system::error_code error;
+    const boost::filesystem::path executable = boost::filesystem::canonical(buffer.data(), error);
+    if (error) {
+        throw std::runtime_error("the running executable's path cannot be found: " + error.message());
+    }
+    return executable.parent_path();
 #else
     std::vector<char> buffer(PATH_MAX);
     const ssize_t length = readlink("/proc/self/exe", buffer.data(), buffer.size());

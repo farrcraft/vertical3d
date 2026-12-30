@@ -115,6 +115,67 @@ That writes `shot.0001.exr`, `shot.0002.exr` and `shot.0003.exr`. The `--output`
 file a settings prim with no product writes, take the frame's number before the extension. A
 product's own file takes no number, and each frame writes over it.
 
+## A material from a MaterialX document
+
+A stage can take a material from a `.mtlx` file by referencing it, as it references another USD
+file. This document, `painted.mtlx`, holds a material named `painted`:
+
+```
+<?xml version="1.0"?>
+<materialx version="1.39">
+  <open_pbr_surface name="paint" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.1, 0.3, 0.7" />
+    <input name="specular_roughness" type="float" value="0.2" />
+  </open_pbr_surface>
+  <surfacematerial name="painted" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="paint" />
+  </surfacematerial>
+</materialx>
+```
+
+This stage, beside it, binds the material to a ball:
+
+```
+#usda 1.0
+
+def Camera "cam"
+{
+    float focalLength = 35
+    double3 xformOp:translate = (0, 0, 8)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}
+
+def DomeLight "sky"
+{
+    float inputs:intensity = 1
+}
+
+def Material "Painted" (
+    references = @painted.mtlx@</MaterialX/Materials/painted>
+)
+{
+    float inputs:specular_roughness = 0.6
+}
+
+def Sphere "ball" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    double radius = 1
+    rel material:binding = </Painted>
+}
+```
+
+- **The reference names the document and the material in it**, as `/MaterialX/Materials/` and the
+  name of its `surfacematerial`. The document's path is relative to the stage's file.
+- **An input set on the material replaces the surface's.** The `specular_roughness` of 0.6 here
+  is used in place of the document's 0.2. An input set on the shader inside the material,
+  `paint`, changes nothing.
+- **The node graphs the material uses come with it**, though they lie outside it in the document.
+
+In another application, this needs an OpenUSD built with its MaterialX support, which moya's own
+has.
+
 ## In Blender
 
 moya's add-on adds moya to Blender as a render engine. Blender hands its scene to hdMoya, which
@@ -144,7 +205,7 @@ from moya's folder needs two more things:
 
 ## What moya reads from a stage
 
-[CommandLine.md](CommandLine.md#what-moya-writes) lists what moya reads from a stage, prim type
-by prim type: meshes and subdivision surfaces, curves, points, spheres, cones and cylinders,
-instances, materials, lights, volumes, cameras and motion blur. Whatever moya leaves out, the log
-names, as [CommandLine.md](CommandLine.md#the-log) describes.
+[CommandLine.md](CommandLine.md#what-moya-writes) lists what moya reads from a stage, prim type by
+prim type: meshes and subdivision surfaces, skinned characters, curves, points, spheres, cones and
+cylinders, instances, materials, lights, volumes, cameras and motion blur. Whatever moya leaves out,
+the log names, as [CommandLine.md](CommandLine.md#the-log) describes.

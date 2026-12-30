@@ -11,6 +11,8 @@
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Timeline.h>
 
+#include <chrono>
+#include <thread>
 #include <tuple>
 
 #include <boost/filesystem/operations.hpp>
@@ -105,6 +107,33 @@ BOOST_AUTO_TEST_CASE(stepping_by_keys_goes_to_keyed_frames) {
     BOOST_CHECK_EQUAL(document->scene()->timeline().frame, 4);
     playback.nextKey({}, false);
     BOOST_CHECK_EQUAL(document->scene()->timeline().frame, 2);
+}
+
+/**
+ * While the timeline plays, the frames after the current one are found without being shown. A
+ * timeline that is not playing finds none.
+ **/
+BOOST_AUTO_TEST_CASE(playing_finds_the_frames_ahead) {
+    const boost::shared_ptr<v3d::editor::document::Document> document = shortTimeline();
+    const v3d::editor::scene::Scene& scene = *document->scene();
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> mesh =
+        boost::make_shared<v3d::editor::scene::item::Mesh>(boost::make_shared<v3d::brep::BRep>());
+    std::ignore = document->create(mesh, "mesh");
+    std::ignore = document->key({ mesh }, 2);
+    std::ignore = document->key({ mesh }, 4);
+    v3d::editor::control::Playback playback(document);
+    std::ignore = scene.evaluate();
+    playback.simulate(0.0F);
+    BOOST_CHECK_EQUAL(scene.keptFrames().size(), 1U);
+
+    playback.play();
+    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+    while (scene.keptFrames().size() < 4 && std::chrono::steady_clock::now() < until) {
+        playback.simulate(0.0F);
+        std::this_thread::sleep_for(std::chrono::microseconds(100));
+    }
+    BOOST_CHECK_EQUAL(scene.keptFrames().size(), 4U);
+    BOOST_CHECK_EQUAL(scene.timeline().frame, 1);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

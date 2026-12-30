@@ -278,7 +278,7 @@ BOOST_AUTO_TEST_CASE(moya_deep_a_crop_of_no_pixels_renders_the_whole_image_test)
     const v3d::moya::handling::Heard heard(logger->get());
     device::CpuDevice device;
     const film::Snapshot picture = integrate::render(device, cropping.staged.made, logger, v3d::colour::Config()).value();
-    BOOST_TEST(heard.said("covers no pixel"));
+    BOOST_TEST(heard.said("ignoring the crop window: it is empty"));
     BOOST_TEST((picture.resolution == glm::uvec2(kSide)));
     BOOST_TEST((picture.origin == glm::uvec2(0U)));
 }

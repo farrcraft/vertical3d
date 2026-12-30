@@ -24,6 +24,10 @@ struct Dialogs final {
             [this](const v3d::ui::shell::FileDialog::Request& request, const v3d::ui::shell::FileDialog::Answered& answered) {
                 asked.push_back(request);
                 reply = answered;
+            },
+            [this](const v3d::ui::shell::FileDialog::Request& request, const v3d::ui::shell::FileDialog::AnsweredSeveral& answered) {
+                asked.push_back(request);
+                replySeveral = answered;
             })) {
     }
 
@@ -38,10 +42,19 @@ struct Dialogs final {
         dialog->update();
     }
 
+    /**
+     * Answer the dialog that is up, which was asked for several files.
+     **/
+    void answerSeveral(const v3d::ui::shell::FileDialog::Several& answer) {
+        replySeveral(answer);
+        dialog->update();
+    }
+
     std::vector<v3d::ui::shell::FileDialog::Request> asked;
     boost::shared_ptr<v3d::ui::shell::FileDialog> dialog;
     // answers the dialog that is up
     v3d::ui::shell::FileDialog::Answered reply;
+    v3d::ui::shell::FileDialog::AnsweredSeveral replySeveral;
 };
 
 };  // namespace v3d::editor::test

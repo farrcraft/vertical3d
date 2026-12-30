@@ -19,6 +19,7 @@
 #include <vertical3d/src/scene/Timeline.h>
 #include <vertical3d/src/selection/ChosenKeys.h>
 
+#include <algorithm>
 #include <cmath>
 #include <optional>
 #include <string>
@@ -31,6 +32,7 @@
 #include <boost/shared_ptr.hpp>
 #include <boost/test/unit_test.hpp>
 #include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
 namespace {
@@ -204,6 +206,50 @@ BOOST_AUTO_TEST_CASE(a_row_is_drawn_for_each_selected_item) {
     panel.other->selected(true);
     panel.frame(Panel::hover(glm::vec2(690.0F, 490.0F)));
     BOOST_CHECK(panel.pen("Other"));
+}
+
+/**
+ * Frames next to each other make one run. One that is not whole, or is out of the range, makes
+ * none.
+ **/
+BOOST_AUTO_TEST_CASE(kept_frames_make_runs) {
+    using Run = TimelineEditor::Run;
+    const std::vector<Run> found = TimelineEditor::runs({ -3.0F, 1.0F, 2.0F, 2.5F, 3.0F, 7.0F, 9.0F, 10.0F, 11.0F }, { .first = 1, .last = 10 });
+    BOOST_CHECK(found == std::vector<Run>({ { .first = 1, .last = 3 }, { .first = 7, .last = 7 }, { .first = 9, .last = 10 } }));
+    BOOST_CHECK(TimelineEditor::runs({}, { .first = 1, .last = 10 }).empty());
+}
+
+/**
+ * A strip at the foot of the ruler covers the frames the scene keeps, and an edit that reaches them
+ * takes it away.
+ **/
+BOOST_AUTO_TEST_CASE(the_ruler_shows_the_kept_frames) {
+    Panel panel;
+    // from the left end of the strip to its right end, or nothing when there is none
+    const auto strip = [&panel]() -> std::optional<glm::vec2> {
+        panel.canvas.clear();
+        panel.frame(Panel::hover(glm::vec2(690.0F, 490.0F)));
+        std::optional<glm::vec2> found;
+        for (const auto& vertex : panel.canvas.vertices()) {
+            if (vertex.colour == panel.layer.dressing().fill && vertex.position.y > panel.point("20").y) {
+                found = found ? glm::vec2(std::min(found->x, vertex.position.x), std::max(found->y, vertex.position.x)) : glm::vec2(vertex.position.x);
+            }
+        }
+        return found;
+    };
+    BOOST_CHECK(!strip());
+
+    for (int frame = 21; frame <= 40; frame++) {
+        std::ignore = panel.document->scene()->evaluate(static_cast<float>(frame));
+    }
+    const std::optional<glm::vec2> kept = strip();
+    BOOST_REQUIRE(kept);
+    const glm::vec2 ends = kept.value_or(glm::vec2(-1.0F));
+    BOOST_CHECK_CLOSE(ends.x, panel.at("", 20.5F).x, 0.1F);
+    BOOST_CHECK_CLOSE(ends.y, panel.at("", 40.5F).x, 0.1F);
+
+    panel.cube->scale(glm::vec3(2.0F));
+    BOOST_CHECK(!strip());
 }
 
 /**

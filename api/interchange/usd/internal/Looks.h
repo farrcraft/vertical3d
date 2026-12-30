@@ -31,7 +31,8 @@ namespace v3d::interchange::usd::internal {
  * definitions for the mtlx render context and a UsdPreviewSurface for the universal one.
  *
  * Each names the attributes and the UV sets it reads by the primvars they are on the meshes that
- * wear it, and its images by their files in the folder beside the stage. Looks run once.
+ * wear it, and its images by their files in the folder beside the stage. One a part of a figure
+ * wears has its look's preview for the universal context. Looks run once.
  **/
 class Looks final {
  public:
@@ -67,6 +68,9 @@ class Looks final {
 
     void addNetwork(const pxr::UsdStageRefPtr& stage, const pxr::SdfPath& path, const v3d::material::Material& material);
     void addPreview(const pxr::UsdStageRefPtr& stage, const pxr::SdfPath& path, const v3d::material::Material& material);
+
+    /** Mark the surface of a material's network, if it has one, as moya takes a blended one. **/
+    static void markBlended(const pxr::UsdStageRefPtr& stage, const pxr::SdfPath& path);
 
     void note(const std::string& text);
 

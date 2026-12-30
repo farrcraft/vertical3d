@@ -468,6 +468,22 @@ BOOST_FIXTURE_TEST_CASE(a_viewports_header_is_dressed_as_menus, Chrome) {
     BOOST_CHECK(number(grid->event()) == static_cast<int>(layout.areas()[1].id));
     BOOST_CHECK(!grid->checked());
     BOOST_CHECK(bar->find("view::show::mesh")->checked());
+    BOOST_REQUIRE(bar->find("view::show::joint") && bar->find("view::show::joint_in_front"));
+    BOOST_CHECK(bar->find("view::show::joint")->checked());
+    BOOST_CHECK(bar->find("view::show::joint_in_front")->checked());
+    BOOST_CHECK(bar->find("view::show::figure")->checked());
+    views->of(1)->show(ViewPort::JOINT_IN_FRONT, false);
+    views->of(1)->show(ViewPort::SHOW_FIGURE, false);
+    BOOST_REQUIRE(bar->find("view::show::figure_outline"));
+    BOOST_CHECK(bar->find("view::show::figure_outline")->checked());
+    sync();
+    BOOST_CHECK(bar->find("view::show::figure_outline")->checked());
+    views->of(1)->show(ViewPort::SHOW_OUTLINE, false);
+    sync();
+    BOOST_CHECK(!bar->find("view::show::figure_outline")->checked());
+    BOOST_CHECK(!bar->find("view::show::figure")->checked());
+    BOOST_CHECK(bar->find("view::show::joint")->checked());
+    BOOST_CHECK(!bar->find("view::show::joint_in_front")->checked());
 
     BOOST_CHECK(header(0)->menu(1)->emphasis());
     BOOST_CHECK(!bar->menu(1)->emphasis());
@@ -476,6 +492,31 @@ BOOST_FIXTURE_TEST_CASE(a_viewports_header_is_dressed_as_menus, Chrome) {
     BOOST_CHECK(!header(0)->menu(1)->emphasis());
     BOOST_CHECK(bar->menu(1)->emphasis());
     BOOST_CHECK(!bar->menu(0)->emphasis());
+}
+
+/**
+ * A view's Overlays menu has a box for its weights, which is not checked until the view shows them.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_viewports_header_shows_weights, Chrome) {
+    sync();
+    BOOST_REQUIRE(header(1)->find("view::show::weights"));
+    BOOST_CHECK(!header(1)->find("view::show::weights")->checked());
+    views->of(1)->show(ViewPort::SHOW_WEIGHTS, true);
+    sync();
+    BOOST_CHECK(header(1)->find("view::show::weights")->checked());
+}
+
+/**
+ * It has one for the skins as a game shows them, which each view turns on for itself.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_viewports_header_shows_game_skins, Chrome) {
+    sync();
+    BOOST_REQUIRE(header(1)->find("view::show::game_skins"));
+    BOOST_CHECK(!header(1)->find("view::show::game_skins")->checked());
+    views->of(1)->show(ViewPort::SHOW_GAME_SKINS, true);
+    sync();
+    BOOST_CHECK(header(1)->find("view::show::game_skins")->checked());
+    BOOST_CHECK(!header(0)->find("view::show::game_skins")->checked());
 }
 
 /**

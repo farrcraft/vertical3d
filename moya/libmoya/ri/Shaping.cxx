@@ -66,7 +66,7 @@ v3d::rib::Accepted Shaping<Base>::sphere(const v3d::rib::requests::Sphere & requ
 
 template <class Base>
 v3d::rib::Accepted Shaping<Base>::curves(const v3d::rib::requests::Curves & request, const ParameterList & parameters) {
-    return take(Shapes::curves(request, parameters, cubicBasis()));
+    return take(Shapes::curves(request, parameters, cubicBasis(), warnings()));
 }
 
 template <class Base>

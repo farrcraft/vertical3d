@@ -62,6 +62,9 @@ constexpr const char * kDisplacement = "ND_displacement_float";
  **/
 constexpr std::string_view kTyped = "typeName:";
 
+/** The parameter of a surface node that asks for its material to be blended. **/
+constexpr const char * kBlend = "moya:blend";
+
 /** MaterialX's definition of a node of UsdPreviewSurface's, by the node's identifier. **/
 std::optional<std::string> previewDefinitionOf(const std::string & identifier) {
     static const std::map<std::string, std::string> kDefinitions { { "UsdPreviewSurface", "ND_UsdPreviewSurface_surfaceshader" },
@@ -189,17 +192,13 @@ scene::Declaration inputOf(const std::string & name, const scene::Value & value,
 }
 
 /**
- * A parameter's value as an input of a node, or why moya cannot hold it. Its value type is the
- * schema's, or the one given when the schema has none. A colour that names no space takes the
- * unnamed space.
+ * A parameter's value as an input of a node, or why moya cannot hold it, for a parameter that has
+ * a value. Its value type is the schema's, or the one given when the schema has none. A colour
+ * that names no space takes the unnamed space.
  **/
 std::expected<scene::Declaration, v3d::type::Failure> inputOf(const std::string & name, const PXR_NS::HdMaterialNodeParameterSchema & parameter, const PXR_NS::TfToken & given,
     const std::string & unnamed) {
-    const PXR_NS::HdSampledDataSourceHandle source = parameter.GetValue();
-    if (!source) {
-        return v3d::type::fail("has no value");
-    }
-    const PXR_NS::VtValue value = source->GetValue(0.0F);
+    const PXR_NS::VtValue value = parameter.GetValue()->GetValue(0.0F);
     const PXR_NS::HdTokenDataSourceHandle spaceSource = parameter.GetColorSpace();
     const std::string space = spaceSource ? spaceSource->GetTypedValue(0.0F).GetString() : std::string();
     if (value.IsHolding<PXR_NS::SdfAssetPath>()) {
@@ -283,9 +282,14 @@ void readNode(const PXR_NS::SdfPath & path, Material & material, const Identifie
         if (parameter.GetString().starts_with(kTyped)) {
             continue;
         }
+        // a texture's node names its sourceColorSpace with no value once its file holds it
+        const PXR_NS::HdMaterialNodeParameterSchema read = parameters.Get(parameter);
+        if (!read.GetValue()) {
+            continue;
+        }
         const auto type = types.find(parameter.GetString());
         std::expected<scene::Declaration, v3d::type::Failure> input =
-            inputOf(parameter.GetString(), parameters.Get(parameter), type != types.end() ? type->second : PXR_NS::TfToken(), unnamed);
+            inputOf(parameter.GetString(), read, type != types.end() ? type->second : PXR_NS::TfToken(), unnamed);
         if (!input) {
             material.notes.push_back("has the node " + name + ", whose input " + parameter.GetString() + " " + input.error().describe() + ", so it is left out");
             continue;
@@ -373,6 +377,30 @@ void readTerminals(const PXR_NS::SdfPath & path, Material & material, const Iden
     }
 }
 
+/**
+ * Takes the mark that asks for a material to be blended off its nodes. It gives whether the node
+ * of its surface terminal holds one that is not 0.
+ **/
+bool takeBlend(Material & material) {
+    const auto surface = material.terminals.find("surface");
+    bool blend = false;
+    for (Material::Node & node : material.nodes) {
+        const auto mark = std::ranges::find(node.inputs, std::string(kBlend), &scene::Declaration::name);
+        if (mark == node.inputs.end()) {
+            continue;
+        }
+        const bool asks = mark->type == scene::Type::Integer && mark->fallback.size() == 1 && mark->fallback.integerArray().front() != 0;
+        if (surface != material.terminals.end() && surface->second.node == node.name) {
+            blend = asks;
+            if (mark->type != scene::Type::Integer) {
+                material.notes.push_back("has the surface " + node.name + ", whose " + kBlend + " is no bool or int, so it does not blend");
+            }
+        }
+        node.inputs.erase(mark);
+    }
+    return blend;
+}
+
 };  // namespace
 
 Material Material::read(const PXR_NS::SdfPath & path, const PXR_NS::HdContainerDataSourceHandle & prim, const std::string & unnamed) {
@@ -411,6 +439,7 @@ Material Material::read(const PXR_NS::SdfPath & path, const PXR_NS::HdContainerD
         readNode(path, material, identifiers, name.GetString(), nodes.Get(name), unnamed);
     }
     readTerminals(path, material, identifiers, network.GetTerminals());
+    material.blend = takeBlend(material);
     return material;
 }
 

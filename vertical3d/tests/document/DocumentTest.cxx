@@ -12,6 +12,10 @@
 #include <api/curve/Curve.h>
 #include <api/curve/Curves.h>
 #include <api/curve/Nurbs.h>
+#include <api/interchange/gltf/Gltf.h>
+#include <api/interchange/Imported.h>
+#include <api/interchange/Mesh.h>
+#include <api/interchange/usd/Usd.h>
 #include <api/log/Logger.h>
 #include <api/material/Id.h>
 #include <api/material/Material.h>
@@ -19,6 +23,7 @@
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/document/Outcome.h>
+#include <vertical3d/src/scene/deform/Stack.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
@@ -30,6 +35,8 @@
 #include <vertical3d/src/scene/Timeline.h>
 #include <vertical3d/src/scene/Units.h>
 #include <vertical3d/src/store/Project.h>
+#include <vertical3d/tests/support/Deformers.h>
+#include <vertical3d/tests/support/Figures.h>
 
 #include <algorithm>
 #include <array>
@@ -396,6 +403,26 @@ BOOST_AUTO_TEST_CASE(auto_key_is_a_change) {
 }
 
 /**
+ * A joint that slots stand on cannot leave for no figure or a group, and the refusal names the
+ * slots. Within its figure it can move.
+ **/
+BOOST_AUTO_TEST_CASE(a_joint_with_slots_does_not_leave_its_figure) {
+    const Scratch scratch("figure");
+    v3d::editor::document::Document edited = document(scratch.path());
+    const v3d::editor::test::Puppet puppet(edited.scene());
+    const std::size_t depth = edited.history()->undoDepth();
+    const v3d::editor::document::Outcome out = edited.reparent(puppet.body, nullptr);
+    BOOST_REQUIRE(!out.has_value());
+    BOOST_CHECK_EQUAL(out.error().reason, "parent: body cannot leave its figure, since arm, body use it or a joint beneath it");
+    const v3d::editor::document::Outcome grouped = edited.group({ puppet.arm });
+    BOOST_REQUIRE(!grouped.has_value());
+    BOOST_CHECK_EQUAL(grouped.error().reason, "group: arm cannot leave its figure, since arm uses it or a joint beneath it");
+    BOOST_CHECK_EQUAL(edited.history()->undoDepth(), depth);
+    BOOST_CHECK(edited.scene()->parent(puppet.arm->id()) == puppet.body);
+    BOOST_CHECK(edited.reparent(puppet.arm, puppet.figure).has_value());
+}
+
+/**
  * A new parent, what renders and the unit of length are each one change, said and undone, and
  * one that changes nothing is refused.
  **/
@@ -646,6 +673,62 @@ BOOST_AUTO_TEST_CASE(an_export_counts_what_it_left_out) {
     BOOST_REQUIRE(!wrong.has_value());
     BOOST_CHECK_EQUAL(said(wrong), "export: curve.obj is neither glTF nor USD");
     BOOST_CHECK(!boost::filesystem::exists(scratch.path() / "curve.obj"));
+}
+
+/**
+ * An export says how many deformers it baked, and fits a moving one with targets in glTF and keys
+ * the points in USD. It changes nothing in the document.
+ **/
+BOOST_AUTO_TEST_CASE(an_export_bakes_a_deformer_as_its_format_can_hold_it) {
+    const Scratch scratch("export_deformed");
+    v3d::editor::document::Document edited = document(scratch.path());
+    BOOST_REQUIRE(edited.createPrimitive(v3d::editor::document::Document::Primitive::Cube).has_value());
+    const auto cube = v3d::editor::scene::item::as<v3d::editor::scene::item::Mesh>(edited.scene()->items().front());
+    BOOST_REQUIRE(cube);
+    BOOST_REQUIRE(edited.scene()->deformers(cube->id(), v3d::editor::test::offset(40, 0.0F)));
+    v3d::animation::Curve curve;
+    curve.set(1.0F, 0.0F);
+    curve.set(11.0F, 1.0F);
+    BOOST_REQUIRE(edited.scene()->curve(cube->id(), v3d::editor::scene::deform::Stack::path(40, "x"), curve));
+    const std::size_t depth = edited.history()->undoDepth();
+    const v3d::editor::scene::Scene::Revision before = edited.scene()->revision();
+
+    for (const char* const name : { "deformed.glb", "deformed.usda" }) {
+        const v3d::editor::document::Outcome exported = edited.exportScene(scratch.path() / name);
+        BOOST_REQUIRE_MESSAGE(exported.has_value(), said(exported));
+        BOOST_CHECK_EQUAL(said(exported), std::string("exported 1 item to ") + name + " - 1 deformer baked, which the log lists");
+    }
+    const v3d::interchange::Read gltf = v3d::interchange::gltf::read((scratch.path() / "deformed.glb").string(), {});
+    BOOST_REQUIRE(gltf.has_value());
+    BOOST_CHECK_EQUAL(gltf->scene.meshes.at(0).targets.size(), 1U);
+    const v3d::interchange::Read usd = v3d::interchange::usd::read((scratch.path() / "deformed.usda").string(), {});
+    BOOST_REQUIRE(usd.has_value());
+    BOOST_CHECK_EQUAL(usd->scene.meshes.at(0).pointKeys.size(), 11U);
+    BOOST_CHECK_EQUAL(edited.history()->undoDepth(), depth);
+    BOOST_CHECK(edited.scene()->revision() == before);
+}
+
+/**
+ * Blender's shape keys import as blend shapes, and export to each format with nothing baked or left
+ * out. One undo takes the import out.
+ **/
+BOOST_AUTO_TEST_CASE(blend_shapes_import_and_export_whole) {
+    const Scratch scratch("shapes");
+    v3d::editor::document::Document edited = document(scratch.path());
+    const v3d::editor::document::Outcome imported = edited.importScene(boost::filesystem::path(V3D_INTERCHANGE_DATA) / "shapes.glb");
+    BOOST_REQUIRE_MESSAGE(imported.has_value(), said(imported));
+    BOOST_CHECK_EQUAL(said(imported), "imported 2 items from shapes.glb");
+    const auto face = v3d::editor::scene::item::as<v3d::editor::scene::item::Mesh>(edited.scene()->named("Face"));
+    BOOST_REQUIRE(face);
+    BOOST_CHECK_EQUAL(face->deformers().deformers().size(), 2U);
+
+    for (const char* const name : { "again.glb", "again.usda" }) {
+        const v3d::editor::document::Outcome exported = edited.exportScene(scratch.path() / name);
+        BOOST_REQUIRE_MESSAGE(exported.has_value(), said(exported));
+        BOOST_CHECK_EQUAL(said(exported), std::string("exported 2 items to ") + name);
+    }
+    BOOST_CHECK(edited.undo().has_value());
+    BOOST_CHECK_EQUAL(edited.scene()->count(), 0U);
 }
 
 /**

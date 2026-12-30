@@ -74,7 +74,7 @@ std::vector<std::vector<internal::Placed>> gather(const entt::registry& registry
             groups.emplace_back();
         }
         const glm::mat4 model = ecs::interpolated<ecs::component::Transform>(registry, entity, alpha).matrix();
-        groups[at->second].push_back(internal::Placed{entry, model, *first});
+        groups[at->second].push_back(internal::Placed{entry, model, *first, mesh.outline});
     }
     return groups;
 }
@@ -114,7 +114,7 @@ void submit(const std::vector<internal::Placed>& group, resource::PipelineHandle
             renderer::Lit::Object object;
             object.model = group[instance].model;
             object.baseColour = part.baseColour;
-            object.outline = outline;
+            object.outline = outline * group[instance].outline;
             object.firstJoint = group[instance].firstJoint;
             object.albedo = lit->slot(part.texture);
             const uint32_t index = lit->object(object);
@@ -133,17 +133,20 @@ void submit(const std::vector<internal::Placed>& group, resource::PipelineHandle
 void meshes(const entt::registry& registry, float alpha, const resource::MeshRegistry& meshes, renderer::Lit* lit,
     float outline, frame::Pass* pass, const Poses& poses) {
     const std::vector<std::vector<internal::Placed>> groups = gather(registry, alpha, meshes, poses, false);
-    const bool outlined = outline > 0.0F;
 
-    // two loops over the groups, so every hull is submitted before any surface
-    for (int walk = outlined ? 0 : 1; walk < 2; walk++) {
-        const bool surfaces = walk == 1;
+    // a loop of their own for the hulls, so every one is submitted before any surface
+    if (outline > 0.0F) {
+        std::vector<internal::Placed> hulls;
         for (const std::vector<internal::Placed>& group : groups) {
-            const bool skinned = static_cast<bool>(group.front().entry->skin);
-            const resource::PipelineHandle surface = skinned ? lit->skinnedCel() : lit->cel();
-            const resource::PipelineHandle hull = skinned ? lit->skinnedOutline() : lit->outline();
-            submit(group, surfaces ? surface : hull, surfaces ? 0.0F : outline, lit, pass);
+            hulls.clear();
+            std::ranges::copy_if(group, std::back_inserter(hulls), [](const internal::Placed& placed) { return placed.outline > 0.0F; });
+            if (!hulls.empty()) {
+                submit(hulls, hulls.front().entry->skin ? lit->skinnedOutline() : lit->outline(), outline, lit, pass);
+            }
         }
+    }
+    for (const std::vector<internal::Placed>& group : groups) {
+        submit(group, group.front().entry->skin ? lit->skinnedCel() : lit->cel(), 0.0F, lit, pass);
     }
 }
 

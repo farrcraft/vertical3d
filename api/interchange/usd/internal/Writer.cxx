@@ -14,6 +14,7 @@
 #include <api/interchange/Camera.h>
 #include <api/interchange/Channel.h>
 #include <api/interchange/Curves.h>
+#include <api/interchange/figure/Figure.h>
 #include <api/interchange/Light.h>
 #include <api/interchange/MaterialTools.h>
 #include <api/interchange/Mesh.h>
@@ -25,6 +26,9 @@
 #include <api/interchange/Scene.h>
 #include <api/interchange/usd/internal/Marks.h>
 #include <api/interchange/usd/internal/Rotation.h>
+#include <api/interchange/usd/internal/shape/Points.h>
+#include <api/interchange/usd/internal/shape/ShapeWriter.h>
+#include <api/interchange/WeightKeys.h>
 #include <api/type/Checked.h>
 #include <pxr/base/gf/range1f.h>
 #include <pxr/base/gf/vec2f.h>
@@ -62,6 +66,7 @@
 #include <pxr/usd/usdLux/lightAPI.h>
 #include <pxr/usd/usdLux/shapingAPI.h>
 #include <pxr/usd/usdLux/sphereLight.h>
+#include <pxr/usd/usdSkel/root.h>
 
 #include <algorithm>
 #include <array>
@@ -83,6 +88,7 @@
 #include "Names.h"
 #include "Primvars.h"
 #include "Textures.h"
+#include "skel/Rig.h"
 
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/quaternion.hpp>
@@ -93,6 +99,8 @@
 #include <glm/vec4.hpp>
 
 namespace v3d::interchange::usd::internal {
+
+using shape::toUsd;
 
 namespace {
 
@@ -134,6 +142,15 @@ pxr::TfToken interpolationOf(mesh::Domain domain) {
 }
 
 /**
+ * A scene with its lengths in a unit of some metres.
+ **/
+Scene scaled(const Scene& scene, double metresPerUnit) {
+    Scene made = scene;
+    rescale(&made, static_cast<float>(1.0 / metresPerUnit));
+    return made;
+}
+
+/**
  * The numbers of a value, so values can be told apart in a map.
  **/
 template <typename T>
@@ -151,27 +168,6 @@ std::array<float, 4> keyOf(const T& value) {
         }
     }
     return key;
-}
-
-/**
- * A corner attribute moved onto the points, when every corner at a point holds the same value.
- **/
-template <typename T>
-std::optional<std::vector<T>> onPoints(const Mesh& mesh, const std::vector<T>& corners) {
-    std::vector<std::optional<T>> points(mesh.points.size());
-    for (std::size_t corner = 0; corner < mesh.indices.size(); corner++) {
-        std::optional<T>& point = points[mesh.indices[corner]];
-        if (point && *point != corners[corner]) {
-            return std::nullopt;
-        }
-        point = corners[corner];
-    }
-    std::vector<T> values;
-    values.reserve(points.size());
-    for (const std::optional<T>& point : points) {
-        values.push_back(point.value_or(T{}));
-    }
-    return values;
 }
 
 /**
@@ -205,10 +201,6 @@ std::vector<double> clampedKnots(std::size_t points, unsigned int order) {
     return knots;
 }
 
-pxr::GfVec3f toUsd(const glm::vec3& value) {
-    return { value.x, value.y, value.z };
-}
-
 };  // namespace
 
 bool Writer::Form::operator<(const Form& other) const {
@@ -216,9 +208,9 @@ bool Writer::Form::operator<(const Form& other) const {
 }
 
 Writer::Writer(const Scene& scene, double metresPerUnit, const MaterialTools& tools, Textures* textures) :
-    scene_(scene), looks_(scene_, tools, textures), bindings_(scene_, looks_), metres_(metresPerUnit),
-    rate_(scene.timeline.rate > 0.0F ? scene.timeline.rate : DEFAULT_RATE), startCode_(0.0), endCode_(0.0) {
-    rescale(&scene_, static_cast<float>(1.0 / metres_));
+    scene_(scaled(scene, metresPerUnit)), looks_(scene_, tools, textures), bindings_(scene_, looks_), metres_(metresPerUnit),
+    rate_(scene.timeline.rate > 0.0F ? scene.timeline.rate : DEFAULT_RATE), startCode_(0.0), endCode_(0.0), shapes_(scene_, rate_, &notes_),
+    motion_(scene_), rigs_(scene_, &notes_), skeletons_(scene_, rigs_, motion_, shapes_, rate_) {
 }
 
 pxr::UsdStageRefPtr Writer::run() {
@@ -231,8 +223,9 @@ pxr::UsdStageRefPtr Writer::run() {
 
     users_.assign(scene_.meshes.size(), 0);
     parents_.assign(scene_.nodes.size(), false);
-    for (const Node& node : scene_.nodes) {
-        if (node.mesh && *node.mesh < users_.size()) {
+    for (std::size_t index = 0; index < scene_.nodes.size(); index++) {
+        const Node& node = scene_.nodes[index];
+        if (node.mesh && *node.mesh < users_.size() && rigs_.dressOf(index) == nullptr) {
             users_[*node.mesh]++;
         }
         if (node.parent && *node.parent < parents_.size()) {
@@ -243,12 +236,17 @@ pxr::UsdStageRefPtr Writer::run() {
     for (std::size_t index = 0; index < scene_.nodes.size(); index++) {
         addNode(index);
     }
+    skeletons_.finish(stage_);
     for (const Channel& channel : scene_.channels) {
         if (channel.node >= scene_.nodes.size()) {
             notes_.push_back("a channel keys a node the scene does not have, and is left out");
         }
     }
+    shapes_.noteUnheld();
     notes_.insert(notes_.end(), looks_.notes().begin(), looks_.notes().end());
+    for (const figure::Figure& figure : scene_.figures) {
+        notes_.push_back("the cut-out figure " + figure.rig.name + " is left out, and its joints are written as nodes");
+    }
     return stage_;
 }
 
@@ -269,20 +267,40 @@ std::vector<double> Writer::frames() const {
     return codes;
 }
 
+std::optional<std::pair<float, float>> Writer::keyedSpan() const {
+    std::optional<std::pair<float, float>> span;
+    const auto extend = [&span](float first, float last) {
+        span = span ? std::pair(std::min(span->first, first), std::max(span->second, last)) : std::pair(first, last);
+    };
+    for (const Channel& channel : scene_.channels) {
+        if (!channel.times.empty()) {
+            extend(channel.times.front(), channel.times.back());
+        }
+    }
+    for (const WeightKeys& keys : scene_.weightKeys) {
+        if (!keys.times.empty()) {
+            extend(keys.times.front(), keys.times.back());
+        }
+    }
+    for (const Mesh& mesh : scene_.meshes) {
+        if (!mesh.pointKeys.empty()) {
+            extend(mesh.pointKeys.front().time, mesh.pointKeys.back().time);
+        }
+    }
+    return span;
+}
+
 void Writer::addMetadata() {
     pxr::UsdGeomSetStageUpAxis(stage_, pxr::UsdGeomTokens->y);
     pxr::UsdGeomSetStageMetersPerUnit(stage_, metres_);
     float start = scene_.timeline.start;
     float end = scene_.timeline.end;
-    if (end <= start) {
-        for (const Channel& channel : scene_.channels) {
-            if (!channel.times.empty()) {
-                start = std::min(start, channel.times.front());
-                end = std::max(end, channel.times.back());
-            }
-        }
+    const std::optional<std::pair<float, float>> keyed = keyedSpan();
+    if (end <= start && keyed) {
+        start = std::min(start, keyed->first);
+        end = std::max(end, keyed->second);
     }
-    if (scene_.timeline.rate <= 0.0F && !scene_.channels.empty()) {
+    if (scene_.timeline.rate <= 0.0F && keyed) {
         notes_.push_back("the scene gives no frame rate, so its keys are sampled at 24 frames a second");
     }
     // a time is a frame's when it is within a thousandth of a frame of it, since a frame number
@@ -296,7 +314,7 @@ void Writer::addMetadata() {
         endCode_ = startCode_;
     }
     steps_ = steps.value_or(0);
-    if (scene_.timeline.rate > 0.0F || !scene_.channels.empty()) {
+    if (scene_.timeline.rate > 0.0F || keyed) {
         stage_->SetTimeCodesPerSecond(rate_);
         stage_->SetFramesPerSecond(rate_);
         stage_->SetStartTimeCode(startCode_);
@@ -318,11 +336,16 @@ void Writer::addPrototypes() {
         }
         const std::string name = childName(group, scene_.meshes[mesh].name, "mesh");
         const pxr::SdfPath prototype = group.AppendChild(pxr::TfToken(name));
+        prototypes_[mesh] = prototype;
+        if (shape::ShapeWriter::blends(scene_.meshes[mesh])) {
+            pxr::UsdSkelRoot::Define(stage_, prototype);
+            addBlended(prototype, scene_.meshes[mesh], prototype);
+            continue;
+        }
         pxr::UsdGeomXform::Define(stage_, prototype);
         const pxr::UsdGeomMesh prim = pxr::UsdGeomMesh::Define(stage_, prototype.AppendChild(pxr::TfToken(childName(prototype, name, "mesh"))));
         fillMesh(prim, scene_.meshes[mesh]);
         bindings_.bind(prim, scene_.meshes[mesh], prototype);
-        prototypes_[mesh] = prototype;
     }
 }
 
@@ -348,9 +371,29 @@ Writer::Contents Writer::contentsOf(std::size_t index) {
     return contents;
 }
 
+void Writer::addSkeletons(std::size_t rig) {
+    const skel::Rig& source = rigs_.all()[rig];
+    const pxr::SdfPath parent = source.parent ? paths_[*source.parent] : pxr::SdfPath("/root");
+    std::vector<pxr::SdfPath> paths;
+    paths.reserve(source.binds.size());
+    for (const skel::Rig::Bind& bind : source.binds) {
+        paths.push_back(parent.AppendChild(pxr::TfToken(childName(parent, bind.name, "Skeleton"))));
+    }
+    skeletons_.addSkeletons(stage_, rig, paths, frames());
+}
+
 void Writer::addNode(std::size_t index) {
     const Node& node = scene_.nodes[index];
-    const pxr::SdfPath parent = node.parent && *node.parent < index ? paths_[*node.parent] : pxr::SdfPath("/root");
+    const std::optional<std::size_t> rig = rigs_.rigOf(index);
+    if (rig && rigs_.all()[*rig].bones.front().node == index) {
+        addSkeletons(*rig);
+    }
+    if (rig && !rigs_.hangs(index)) {
+        paths_.emplace_back();
+        return;
+    }
+    const std::optional<std::size_t> above = rig ? rigs_.above(index) : node.parent;
+    const pxr::SdfPath parent = above && *above < index ? paths_[*above] : pxr::SdfPath("/root");
     const pxr::SdfPath path = parent.AppendChild(pxr::TfToken(childName(parent, node.name, "node")));
     paths_.push_back(path);
 
@@ -360,8 +403,15 @@ void Writer::addNode(std::size_t index) {
         pxr::UsdGeomXform::Define(stage_, path);
     }
     const pxr::UsdPrim prim = stage_->GetPrimAtPath(path);
-    place(pxr::UsdGeomXformable(prim), index);
+    if (rig) {
+        skeletons_.hang(pxr::UsdGeomXformable(prim), index, frames());
+    } else {
+        place(pxr::UsdGeomXformable(prim), index);
+    }
     show(prim, node);
+    if (node.part) {
+        Primvars::mark(prim, *node.part);
+    }
     addHeld(path, index, contents, holds);
     noteMissingKeys(index, contents);
 }
@@ -372,9 +422,13 @@ bool Writer::addOwn(const pxr::SdfPath& path, std::size_t index, const Contents&
     // since an instance holds no children of its own
     const Node& node = scene_.nodes[index];
     if (contents.mesh) {
-        const bool holds = users_[*node.mesh] < 2 && !parents_[index];
+        // a skeleton's root is read as its mesh alone, so it holds nothing else of the node's
+        const bool alone = !contents.camera && !contents.light && !contents.curves;
+        const bool own = rigs_.dressOf(index) != nullptr ||
+            (users_[*node.mesh] < 2 && (alone || !shape::ShapeWriter::blends(scene_.meshes[*node.mesh])));
+        const bool holds = own && !parents_[index];
         if (holds) {
-            addMeshPrim(path, *node.mesh, false);
+            addMeshPrim(path, index, false);
         }
         return holds;
     }
@@ -401,7 +455,7 @@ void Writer::addHeld(const pxr::SdfPath& path, std::size_t index, const Contents
     };
     std::vector<std::string> extra;
     if (contents.mesh && !holds) {
-        addMeshPrim(holder(scene_.meshes[*node.mesh].name, "mesh"), *node.mesh, true);
+        addMeshPrim(holder(scene_.meshes[*node.mesh].name, "mesh"), index, true);
     }
     if (contents.camera && contents.mesh) {
         const pxr::SdfPath at = holder(scene_.cameras[*node.camera].name, "camera");
@@ -446,13 +500,6 @@ void Writer::markHolder(const pxr::UsdPrim& prim) {
     prim.SetCustomDataByKey(pxr::TfToken(std::string(HOLDS_PARENT)), pxr::VtValue(true));
 }
 
-const Channel* Writer::channelOf(std::size_t node, Channel::Path path) const {
-    const auto found = std::ranges::find_if(scene_.channels, [node, path](const Channel& channel) {
-        return channel.node == node && channel.path == path && !channel.times.empty() && channel.values.size() >= channel.times.size();
-    });
-    return found == scene_.channels.end() ? nullptr : &*found;
-}
-
 void Writer::place(const pxr::UsdGeomXformable& xformable, std::size_t node) {
     const Node& source = scene_.nodes[node];
     const pxr::UsdGeomXformOp translate = xformable.AddTranslateOp(pxr::UsdGeomXformOp::PrecisionDouble);
@@ -461,7 +508,7 @@ void Writer::place(const pxr::UsdGeomXformable& xformable, std::size_t node) {
     const std::vector<double> codes = frames();
     const auto secondsOf = [this](double code) { return static_cast<float>(code / rate_); };
 
-    if (const Channel* moved = channelOf(node, Channel::Path::Translation)) {
+    if (const Channel* moved = motion_.channelOf(node, Channel::Path::Translation)) {
         for (const double code : codes) {
             const glm::vec4 value = sample(*moved, secondsOf(code));
             translate.Set(pxr::GfVec3d(value.x, value.y, value.z), pxr::UsdTimeCode(code));
@@ -470,7 +517,7 @@ void Writer::place(const pxr::UsdGeomXformable& xformable, std::size_t node) {
         const glm::vec3& position = source.placement.position;
         translate.Set(pxr::GfVec3d(position.x, position.y, position.z));
     }
-    if (const Channel* turned = channelOf(node, Channel::Path::Rotation)) {
+    if (const Channel* turned = motion_.channelOf(node, Channel::Path::Rotation)) {
         std::optional<glm::vec3> before;
         for (const double code : codes) {
             const glm::quat rotation = glm::normalize(quaternionOf(sample(*turned, secondsOf(code))));
@@ -481,7 +528,7 @@ void Writer::place(const pxr::UsdGeomXformable& xformable, std::size_t node) {
     } else {
         rotate.Set(degreesOf(Rotation::anglesOf(glm::normalize(source.placement.rotation), source.order)));
     }
-    if (const Channel* scaled = channelOf(node, Channel::Path::Scale)) {
+    if (const Channel* scaled = motion_.channelOf(node, Channel::Path::Scale)) {
         for (const double code : codes) {
             const glm::vec4 value = sample(*scaled, secondsOf(code));
             scale.Set(pxr::GfVec3f(value.x, value.y, value.z), pxr::UsdTimeCode(code));
@@ -500,31 +547,50 @@ void Writer::show(const pxr::UsdPrim& prim, const Node& node) {
     }
 }
 
-void Writer::addMeshPrim(const pxr::SdfPath& path, std::size_t mesh, bool holder) {
-    if (!prototypes_[mesh].IsEmpty()) {
-        const pxr::UsdPrim instance = pxr::UsdGeomXform::Define(stage_, path).GetPrim();
-        instance.GetReferences().AddInternalReference(prototypes_[mesh]);
-        instance.SetInstanceable(true);
-        bindings_.bindInstance(instance, scene_.meshes[mesh]);
-        if (holder) {
-            markHolder(instance);
+void Writer::addMeshPrim(const pxr::SdfPath& path, std::size_t node, bool holder) {
+    const std::size_t index = *scene_.nodes[node].mesh;
+    const Mesh& mesh = scene_.meshes[index];
+    const skel::Rig::Dress* const dress = rigs_.dressOf(node);
+    const bool shared = dress == nullptr && !prototypes_[index].IsEmpty();
+    const bool blends = dress == nullptr && shape::ShapeWriter::blends(mesh);
+    if (blends) {
+        const pxr::UsdPrim root = pxr::UsdSkelRoot::Define(stage_, path).GetPrim();
+        if (!shared) {
+            addBlended(path, mesh, pxr::SdfPath());
         }
-        return;
+        // an instance has no children of its own, so its animation is beside it
+        const pxr::SdfPath under = shared ? path.GetParentPath() : path;
+        shapes_.animate(root, under.AppendChild(pxr::TfToken(childName(under, "Animation", "Animation"))), node, frames());
+    } else if (shared) {
+        pxr::UsdGeomXform::Define(stage_, path);
+    } else {
+        const pxr::UsdGeomMesh prim = pxr::UsdGeomMesh::Define(stage_, path);
+        fillMesh(prim, mesh, dress != nullptr ? dress->targets : std::vector<std::string>());
+        bindings_.bind(prim, mesh, pxr::SdfPath());
+        if (dress != nullptr) {
+            skeletons_.dress(prim.GetPrim(), node);
+        }
     }
-    const pxr::UsdGeomMesh prim = pxr::UsdGeomMesh::Define(stage_, path);
-    fillMesh(prim, scene_.meshes[mesh]);
-    bindings_.bind(prim, scene_.meshes[mesh], pxr::SdfPath());
+    const pxr::UsdPrim made = stage_->GetPrimAtPath(path);
+    if (shared) {
+        made.GetReferences().AddInternalReference(prototypes_[index]);
+        made.SetInstanceable(true);
+        bindings_.bindInstance(made, mesh);
+    }
     if (holder) {
-        markHolder(prim.GetPrim());
+        markHolder(made);
     }
 }
 
-void Writer::fillMesh(const pxr::UsdGeomMesh& prim, const Mesh& mesh) {
-    pxr::VtVec3fArray points;
-    points.reserve(mesh.points.size());
-    for (const glm::vec3& point : mesh.points) {
-        points.push_back(toUsd(point));
-    }
+void Writer::addBlended(const pxr::SdfPath& root, const Mesh& mesh, const pxr::SdfPath& prototype) {
+    const pxr::UsdGeomMesh prim = pxr::UsdGeomMesh::Define(stage_, root.AppendChild(pxr::TfToken(childName(root, mesh.name, "mesh"))));
+    fillMesh(prim, mesh);
+    bindings_.bind(prim, mesh, prototype);
+    shape::ShapeWriter::addSkeleton(prim.GetPrim(), root.AppendChild(pxr::TfToken(childName(root, "Skeleton", "Skeleton"))));
+}
+
+void Writer::fillMesh(const pxr::UsdGeomMesh& prim, const Mesh& mesh, const std::vector<std::string>& targets) {
+    const pxr::VtVec3fArray points = toUsd(mesh.points);
     pxr::VtIntArray counts;
     for (const std::uint32_t count : mesh.counts) {
         counts.push_back(static_cast<int>(count));
@@ -546,6 +612,12 @@ void Writer::fillMesh(const pxr::UsdGeomMesh& prim, const Mesh& mesh) {
     }
     addPrimvars(prim, mesh);
     addCreases(prim, mesh);
+    // a mesh's faces that wear a material are a child of that name, so no blend shape can have it
+    std::set<std::string>& taken = taken_[prim.GetPath()];
+    for (std::size_t material = 0; material < scene_.materials.size(); material++) {
+        taken.insert(looks_.pathOf(material).GetName());
+    }
+    shapes_.write(prim, mesh, targets, mesh.normals && fits(mesh, *mesh.normals), &taken);
 }
 
 template <typename T>
@@ -560,9 +632,6 @@ bool Writer::fits(const Mesh& mesh, const mesh::Attribute<T>& attribute) {
 void Writer::addPrimvars(const pxr::UsdGeomMesh& prim, const Mesh& mesh) {
     const pxr::UsdGeomPrimvarsAPI primvars(prim.GetPrim());
     const Primvars names(mesh);
-    if (mesh.normals && fits(mesh, *mesh.normals)) {
-        addNormals(prim, mesh);
-    }
     for (std::size_t set = 0; set < mesh.uvs.size(); set++) {
         if (fits(mesh, mesh.uvs[set])) {
             addPrimvar<glm::vec2, pxr::GfVec2f>(primvars, names.uvs()[set], mesh.uvs[set], pxr::SdfValueTypeNames->TexCoord2fArray, vector2);
@@ -570,25 +639,6 @@ void Writer::addPrimvars(const pxr::UsdGeomMesh& prim, const Mesh& mesh) {
     }
     addColours(primvars, mesh, names);
     addOthers(primvars, mesh, names);
-}
-
-void Writer::addNormals(const pxr::UsdGeomMesh& prim, const Mesh& mesh) {
-    const mesh::Attribute<glm::vec3>& normals = *mesh.normals;
-    mesh::Domain domain = normals.domain;
-    std::vector<glm::vec3> values = normals.values;
-    if (domain == mesh::Domain::Corner) {
-        if (std::optional<std::vector<glm::vec3>> points = onPoints(mesh, values)) {
-            domain = mesh::Domain::Point;
-            values = std::move(*points);
-        }
-    }
-    pxr::VtVec3fArray written;
-    for (const glm::vec3& normal : values) {
-        written.push_back(toUsd(normal));
-    }
-    prim.CreateNormalsAttr().Set(written);
-    // the setter is not const, though it changes the stage and not the schema object
-    pxr::UsdGeomMesh(prim).SetNormalsInterpolation(interpolationOf(domain));
 }
 
 void Writer::addColours(const pxr::UsdGeomPrimvarsAPI& primvars, const Mesh& mesh, const Primvars& names) {
@@ -629,7 +679,7 @@ void Writer::addOthers(const pxr::UsdGeomPrimvarsAPI& primvars, const Mesh& mesh
                 } else if constexpr (std::is_same_v<T, glm::vec2>) {
                     addPrimvar<T, pxr::GfVec2f>(primvars, name, attribute, pxr::SdfValueTypeNames->Float2Array, vector2);
                 } else if constexpr (std::is_same_v<T, glm::vec3>) {
-                    addPrimvar<T, pxr::GfVec3f>(primvars, name, attribute, pxr::SdfValueTypeNames->Float3Array, toUsd);
+                    addPrimvar<T, pxr::GfVec3f>(primvars, name, attribute, pxr::SdfValueTypeNames->Float3Array, [](const glm::vec3& value) { return toUsd(value); });
                 } else {
                     addPrimvar<T, pxr::GfVec4f>(primvars, name, attribute, pxr::SdfValueTypeNames->Float4Array, vector4);
                 }

@@ -75,9 +75,10 @@ class HipLayouts final {
 
     /**
      * Marks each geometry that is cut out where a chain reaches it from a group with room for more
-     * instances, inside a chain that takes its materials from a list, as CutOuts numbers it.
+     * instances, inside a chain that takes its materials from a list, as CutOuts numbers it. A
+     * geometry is also marked where the chain names a figure. drawn is whether it does already.
      **/
-    void reach(std::uint32_t from, std::uint32_t room, std::uint32_t around);
+    void reach(std::uint32_t from, std::uint32_t room, std::uint32_t around, bool drawn);
 
     /** The input of a geometry, built at its first instance, or kNothing when it holds nothing. **/
     std::uint32_t geometryOf(std::uint32_t index);
@@ -115,7 +116,7 @@ class HipLayouts final {
     std::map<std::pair<std::uint32_t, std::uint32_t>, std::uint32_t> earlierScenes_;
 
     HipLayout out_;
-    std::set<std::tuple<std::uint32_t, std::uint32_t, std::uint32_t>> reached_;
+    std::set<std::tuple<std::uint32_t, std::uint32_t, std::uint32_t, bool>> reached_;
     std::set<std::uint32_t> filtered_;
     std::map<std::uint32_t, std::uint32_t> geometries_;
     std::map<std::pair<std::uint32_t, std::uint32_t>, std::uint32_t> scenes_;

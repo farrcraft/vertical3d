@@ -1,0 +1,43 @@
+##RenderMan RIB-Structure 1.1
+##Scene A paper figure of five parts in one plane, listed out of their order and two of them part clear, with a ball halfway through it, under a dome and a sun
+version 3.03
+Format 64 64 1
+PixelSamples 8 8
+Projection "perspective" "fov" [40]
+Clipping 0.01 100
+Translate 0 0 4
+Rotate -20 1 0 0
+WorldBegin
+Light "PxrDomeLight" "sky" "float intensity" [0.5]
+LightSource "distantlight" 1 "intensity" [1.5] "from" [0 0 0] "to" [1 -2 1]
+Attribute "identifier" "name" ["floor"]
+Bxdf "ND_open_pbr_surface_surfaceshader" "grey" "color base_color" [0.5 0.5 0.5] "float specular_weight" [0]
+Polygon "P" [-3 -1 -3  3 -1 -3  3 -1 3  -3 -1 3]
+# the parts, whose numbers say which is in front
+AttributeBegin
+Attribute "moya" "int figure" [1]
+Attribute "moya" "int order" [5]
+Attribute "identifier" "name" ["scarf"]
+Bxdf "ND_open_pbr_surface_surfaceshader" "scarf" "color base_color" [0.7 0.1 0.1] "float specular_weight" [0] "float geometry_opacity" [0.5]
+Polygon "P" [-0.5 0 0  0.5 0 0  0.5 0.25 0  -0.5 0.25 0]
+Attribute "moya" "int order" [3]
+Attribute "identifier" "name" ["head"]
+Bxdf "ND_open_pbr_surface_surfaceshader" "head" "color base_color" [0.8 0.6 0.4] "float specular_weight" [0]
+Polygon "P" [-0.3 0.2 0  0.3 0.2 0  0.4 0.5 0  0.3 0.8 0  -0.3 0.8 0  -0.4 0.5 0]
+Attribute "moya" "int order" [2]
+Attribute "identifier" "name" ["body"]
+Bxdf "ND_open_pbr_surface_surfaceshader" "body" "color base_color" [0.1 0.2 0.7] "float specular_weight" [0]
+Polygon "P" [-0.4 -0.9 0  0.4 -0.9 0  0.3 0.3 0  -0.3 0.3 0]
+Attribute "moya" "int order" [4]
+Attribute "identifier" "name" ["arm"]
+Bxdf "ND_open_pbr_surface_surfaceshader" "arm" "color base_color" [0.1 0.6 0.2] "float specular_weight" [0] "float geometry_opacity" [0.6]
+Polygon "P" [0.1 -0.1 0  0.9 -0.5 0  1 -0.3 0  0.2 0.15 0]
+Attribute "moya" "int order" [1]
+Attribute "identifier" "name" ["cape"]
+Bxdf "ND_open_pbr_surface_surfaceshader" "cape" "color base_color" [0.8 0.7 0.1] "float specular_weight" [0]
+Polygon "P" [-0.8 -0.95 0  0.8 -0.95 0  0.5 0.35 0  -0.5 0.35 0]
+AttributeEnd
+Attribute "identifier" "name" ["ball"]
+Translate -0.6 -0.65 0
+Sphere 0.35 -0.35 0.35 360
+WorldEnd

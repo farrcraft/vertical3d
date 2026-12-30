@@ -22,4 +22,7 @@ struct Run {
 /** Runs the moya executable with the arguments, and keeps what it printed to stdout and stderr. **/
 Run moya(const std::string & arguments);
 
+/** Runs moya as moya() does, by the path given, such as a link to it. **/
+Run moyaAt(const std::string & executable, const std::string & arguments);
+
 };  // namespace v3d::moya::tracing::runs

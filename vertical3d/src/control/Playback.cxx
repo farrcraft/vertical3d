@@ -35,9 +35,15 @@ bool Playback::playing() const noexcept {
 }
 
 void Playback::simulate(float step) {
-    if (!playing_) {
-        return;
+    if (playing_) {
+        advance(step);
+        document_->scene()->ahead();
     }
+}
+
+/**
+ **/
+void Playback::advance(float step) {
     const scene::Timeline& timeline = document_->scene()->timeline();
     played_ += step;
     const float length = 1.0F / timeline.rate;

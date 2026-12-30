@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { abiOf, installedAbis, isVersion, unused, type Version } from '../prunefeed.ts';
+import { abiOf, installedAbis, isKept, isVersion, tripletOf, unused, type Version } from '../prunefeed.ts';
 
 const ZLIB = 'a'.repeat(64);
 const ZLIB_OLD = 'b'.repeat(64);
@@ -108,6 +108,21 @@ test('prunefeed takes the age from the later of creation and update', () => {
 test('prunefeed never deletes a version vcpkg did not push', () => {
     const other: Version = { ...version(1, ZLIB_OLD, 30), name: '1.0.0' };
     assert.deepEqual(unused([other], new Set([ZLIB]), NOW, 14), []);
+});
+
+test('prunefeed reads the triplet from the name of a package', () => {
+    assert.equal(tripletOf('zlib_arm64-osx'), 'arm64-osx');
+    assert.equal(tripletOf('vcpkg-cmake-config_x64-windows-release'), 'x64-windows-release');
+    assert.equal(tripletOf('zlib'), undefined);
+});
+
+test('prunefeed keeps every package on a kept triplet, and on no other', () => {
+    const keep = new Set(['arm64-osx']);
+    assert.ok(isKept('zlib_arm64-osx', keep));
+    assert.ok(!isKept('zlib_arm64-osx-release', keep));
+    assert.ok(!isKept('zlib_arm64-linux', keep));
+    assert.ok(!isKept('zlib', keep));
+    assert.ok(!isKept('zlib_arm64-osx', new Set()));
 });
 
 test('prunefeed reads only a whole version from the listing', () => {

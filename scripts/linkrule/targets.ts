@@ -32,7 +32,7 @@ export interface Target {
 }
 
 /** Each command call as [name, arguments], with comments and quotes removed. */
-function cmakeCommands(text: string): Array<[string, string[]]> {
+export function cmakeCommands(text: string): Array<[string, string[]]> {
     const out: Array<[string, string[]]> = [];
     const call = /[A-Za-z_]\w*\s*\(/y;
     let i = 0;

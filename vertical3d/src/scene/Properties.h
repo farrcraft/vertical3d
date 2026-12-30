@@ -6,12 +6,17 @@
 #pragma once
 
 #include <api/type/Transform.h>
+#include <vertical3d/src/scene/deform/Stack.h>
 #include <vertical3d/src/scene/item/Camera.h>
+#include <vertical3d/src/scene/item/flat/Pose.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/lattice/Cage.h>
 #include <vertical3d/src/scene/item/Light.h>
+#include <vertical3d/src/scene/item/Mesh.h>
 
 #include <cstddef>
 #include <map>
+#include <optional>
 #include <set>
 #include <span>
 #include <string>
@@ -25,32 +30,50 @@ namespace v3d::editor::scene {
 /**
  * The numbers of an item that a curve can drive, each named by a path.
  *
- * Every kind has translation.x, .y and .z, rotation.x, .y and .z, and scale.x, .y and .z. A
+ * A 2D joint has translation.x and .y, rotation, scale.x and .y, and shear.x and .y. Its rotation
+ * and its shear are angles in degrees, and each is one number, so an angle past a turn stays so.
+ *
+ * Every other kind has translation.x, .y and .z, rotation.x, .y and .z, and scale.x, .y and .z. A
  * rotation is three Euler angles in degrees, each about its own axis, turned in the item's
  * order. A camera adds lens.fov, lens.extent, lens.near and lens.far. A light adds
  * emission.intensity, emission.red, emission.green, emission.blue, emission.cone and
  * emission.delta.
  *
- * @return the paths of one kind, in that order
+ * @return the paths of one kind, in that order. A mesh's deformers and a lattice's points add more,
+ *         which depend on the item
  **/
 const std::vector<std::string>& properties(item::Item::Kind kind);
 
 /**
- * @return whether the kind declares the path
+ * @return the paths of one item: those of its kind, then those of its deformers' numbers in the
+ *         order the deformers run, or those of its points' offsets in the order the points are
+ *         numbered
  **/
-bool declares(item::Item::Kind kind, const std::string& path);
+std::vector<std::string> properties(const item::Item& item);
 
 /**
- * The values of one item that a curve can drive: its placement, and a camera's lens or a
- * light's emission. A kind that has no lens or no emission leaves that one at its default.
+ * @return whether the item declares the path
+ **/
+bool declares(const item::Item& item, const std::string& path);
+
+/**
+ * The values of one item that a curve can drive: its placement, a camera's lens, a light's
+ * emission, the numbers of a mesh's deformers, and the points of a lattice. A kind that has no lens
+ * or no emission leaves that one at its default.
+ *
+ * A 2D joint has numbers of its own in place of a placement, and flat holds them. Its placement is
+ * that of a new item, and values() and posed() leave it out.
  *
  * order is the item's rotation order, which no curve drives. values() and posed() read and set
  * the rotation's angles in it.
+ *
+ * The placement is measured in the parent's space, or from the rest of an item that has one, which
+ * no curve drives either. stands() is in the parent's space for every item.
  **/
 struct Pose {
     /**
-     * One number a kind adds to its placement, which a curve can drive: one of a camera's lens
-     * or a light's emission.
+     * One number a kind has beside its placement, which a curve can drive: one of a camera's lens,
+     * of a light's emission, or of a 2D joint's own.
      *
      * path names it, as properties() lists it. A document stores it in its kind's field of that
      * name, at element, which is 0 for a field of one number. read takes it from a pose, and
@@ -64,15 +87,36 @@ struct Pose {
         void (*write)(Pose* pose, float value);
     };
 
+    /**
+     * One number of one deformer, by its path.
+     **/
+    struct Setting final {
+        std::string path;
+        float value = 0.0F;
+
+        bool operator==(const Setting& other) const = default;
+    };
+
     v3d::type::Transform placement;
     item::Item::Order order = item::Item::Order::XYZ;
     item::Camera::Lens lens;
     item::Light::Emission emission;
+    std::vector<Setting> deformers{};     /**< in the order the deformers run **/
+    std::optional<v3d::type::Transform> rest{};     /**< a joint's rest, and nothing for any other item **/
+    std::optional<item::flat::Pose> flat{};     /**< a 2D joint's numbers, rest and inheritance, and nothing for any other item **/
+    std::optional<item::lattice::Cage> cage{};      /**< a lattice's points, and nothing for any other item **/
+
+    /**
+     * @return where the item stands in its parent's space: a joint's placement taken from its rest,
+     *         and any other item's placement as it is. A 2D joint's lies in the plane at z = 0, and
+     *         leaves out its shear and what it inherits
+     **/
+    v3d::type::Transform stands() const;
 };
 
 /**
- * @return the numbers a kind adds to its placement, in the order properties() lists them. A
- *         mesh, a group and a curve add none
+ * @return the numbers a kind has beside its placement, in the order properties() lists them. A
+ *         mesh, a group, a curve, a joint, a figure and a lattice have none
  **/
 std::span<const Pose::Property> added(item::Item::Kind kind);
 
@@ -82,7 +126,19 @@ std::span<const Pose::Property> added(item::Item::Kind kind);
 Pose pose(const item::Item& item);
 
 /**
- * The value of every property a kind declares, in a pose.
+ * @return a mesh's deformers with the numbers a pose holds. A number the pose does not hold keeps
+ *         its value
+ **/
+deform::Stack deformers(const item::Mesh& mesh, const Pose& pose);
+
+/**
+ * @return whether an item can hold a pose: its lens and its emission are valid, each number of its
+ *         deformers is within its setting's range, and each of its points is finite
+ **/
+bool valid(const item::Item& item, const Pose& pose);
+
+/**
+ * The value of every property an item declares, from its kind and its pose.
  *
  * @param near the rotation the Euler angles are taken closest to, in degrees. A rotation is a
  *        quaternion, which many sets of angles give

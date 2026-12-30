@@ -5,8 +5,10 @@
 
 #pragma once
 
+#include <vertical3d/src/scene/item/flat/Placement.h>
 #include <vertical3d/src/scene/item/Item.h>
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -28,11 +30,18 @@ namespace v3d::editor::command {
  **/
 class Transform final : public Command {
  public:
+    /** A 2D joint's own numbers before the change and after it. **/
+    struct Flat {
+        scene::item::flat::Placement before;
+        scene::item::flat::Placement after;
+    };
+
     /** One item, where it was before the change, and where it is after it. **/
     struct Change {
         boost::shared_ptr<scene::item::Item> item;
         v3d::type::Transform before;
         v3d::type::Transform after;
+        std::optional<Flat> flat{};     /**< a 2D joint's, whose placement is left alone **/
     };
 
     /**
@@ -45,6 +54,11 @@ class Transform final : public Command {
     std::string name() const override;
 
  private:
+    /**
+     * Give each item one end of its change.
+     **/
+    void put(bool after) const;
+
     std::vector<Change> changes_;
     std::string mode_;
 };

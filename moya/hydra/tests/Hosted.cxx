@@ -27,16 +27,29 @@
 #include <chrono>
 #include <cstddef>
 #include <cstring>
+#include <fstream>
+#include <ios>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <thread>
 #include <vector>
 
+#include <boost/filesystem.hpp>
 #include <boost/test/unit_test.hpp>
 
 namespace v3d::moya::hydra::hosted {
 
+namespace {
+
+/** The log hdMoya writes, in the working directory. **/
+const char * const kLog = "v3d.log";
+
+};  // namespace
+
 Host::Host(const PXR_NS::UsdStageRefPtr & stage, int width, int height) {
+    boost::system::error_code ignored;
+    logFrom_ = boost::filesystem::exists(kLog, ignored) ? boost::filesystem::file_size(kLog, ignored) : 0;
     registerPlugin();
     delegate_ = PXR_NS::HdRendererPluginRegistry::GetInstance().CreateRenderDelegate(pluginId());
     BOOST_REQUIRE(delegate_);
@@ -150,6 +163,12 @@ std::string Host::describe() {
     BOOST_REQUIRE(delegate_->InvokeCommand(PXR_NS::TfToken("moya:describe")));
     pass_->Execute(state_, {});
     return PXR_NS::VtDictionaryGet<std::string>(delegate_->GetRenderStats(), "moya:scene", PXR_NS::VtDefault = std::string());
+}
+
+std::string Host::logged() const {
+    std::ifstream stream(kLog, std::ios::binary);
+    stream.seekg(static_cast<std::streamoff>(logFrom_));
+    return { std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>() };
 }
 
 void Host::execute() {

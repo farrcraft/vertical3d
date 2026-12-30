@@ -17,7 +17,13 @@
 #include <api/log/Logger.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Curve.h>
+#include <vertical3d/src/scene/item/flat/Figure.h>
+#include <vertical3d/src/scene/item/flat/Joint.h>
+#include <vertical3d/src/scene/item/flat/Mesh.h>
+#include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/Joint.h>
+#include <vertical3d/src/scene/item/lattice/Lattice.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -25,6 +31,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include <boost/filesystem.hpp>
@@ -38,6 +45,13 @@
  * kind of item, the comparison of two items, and changing or querying a saved document directly.
  **/
 namespace v3d::editor::store::scenes {
+
+/**
+ * Takes a document's tables for figures, images and the deformers' blobs out, as an earlier build's
+ * document has none.
+ **/
+inline constexpr const char* DROP_FIGURES =
+"DROP TABLE deformer_buffers; DROP TABLE attachments; DROP TABLE slots; DROP TABLE skins; DROP TABLE image_parts; DROP TABLE images; ";
 
 /**
  * A scene document in the temporary directory, removed before and after the test.
@@ -128,9 +142,9 @@ inline void sameGeometry(const v3d::brep::BRep& left, const v3d::brep::BRep& rig
 }
 
 /**
- * Whether two meshes with the same parts hold the same slots, and the same attributes in the same
- * order. An edge's number may differ between them, so a value on an edge is compared through the
- * half edges that name it.
+ * Whether two meshes with the same parts hold the same slots and weight groups, and the same
+ * attributes in the same order. An edge's number may differ between them, so a value on an edge is
+ * compared through the half edges that name it.
  **/
 inline void sameAttributes(const v3d::brep::BRep& left, const v3d::brep::BRep& right) {
     BOOST_REQUIRE_EQUAL(left.edgeCount(), right.edgeCount());
@@ -144,12 +158,34 @@ inline void sameAttributes(const v3d::brep::BRep& left, const v3d::brep::BRep& r
     const std::vector<v3d::brep::Layer>& actual = right.attributes().layers();
     BOOST_REQUIRE_EQUAL(expected.layers().size(), actual.size());
     BOOST_CHECK(left.slots() == right.slots());
+    BOOST_CHECK(left.groups() == right.groups());
     for (std::size_t place = 0; place < actual.size(); place++) {
         BOOST_TEST_CONTEXT("attribute " << expected.layers()[place].name) {
             BOOST_CHECK_EQUAL(expected.layers()[place].name, actual[place].name);
             BOOST_CHECK(expected.layers()[place] == actual[place]);
         }
     }
+}
+
+/**
+ * Whether a figure holds the slots, attachments and skins of a setup, with the same geometry in
+ * each attachment that has one.
+ **/
+inline void sameSetup(const v3d::editor::scene::item::flat::Figure& figure, const v3d::editor::scene::item::flat::Setup& right) {
+    namespace flat = v3d::editor::scene::item::flat;
+    const flat::Setup& left = figure.setup();
+    flat::Setup actual = right;
+    BOOST_REQUIRE_EQUAL(left.attachments.size(), actual.attachments.size());
+    for (std::size_t place = 0; place < left.attachments.size(); place++) {
+        const boost::shared_ptr<v3d::brep::BRep> expected = left.attachments[place].geometry();
+        const boost::shared_ptr<v3d::brep::BRep> geometry = actual.attachments[place].geometry();
+        if (geometry && expected) {
+            sameGeometry(*expected, *geometry);
+            sameAttributes(*expected, *geometry);
+            actual.attachments[place].geometry(expected);
+        }
+    }
+    BOOST_CHECK(left == actual);
 }
 
 /**
@@ -206,6 +242,32 @@ inline void same(const boost::shared_ptr<v3d::editor::scene::item::Item>& left, 
             }
             break;
         }
+        case v3d::editor::scene::item::Item::Kind::Joint: {
+            const v3d::editor::scene::item::Joint& expected = *v3d::editor::scene::item::as<v3d::editor::scene::item::Joint>(left);
+            const v3d::editor::scene::item::Joint& actual = *v3d::editor::scene::item::as<v3d::editor::scene::item::Joint>(right);
+            BOOST_CHECK(expected.rest().position == actual.rest().position);
+            BOOST_CHECK(expected.rest().rotation == actual.rest().rotation);
+            BOOST_CHECK(expected.rest().scale == actual.rest().scale);
+            BOOST_CHECK_EQUAL(expected.length(), actual.length());
+            BOOST_CHECK(expected.axis() == actual.axis());
+            break;
+        }
+        case v3d::editor::scene::item::Item::Kind::Joint2D: {
+            const v3d::editor::scene::item::flat::Joint& expected = *v3d::editor::scene::item::as<v3d::editor::scene::item::flat::Joint>(left);
+            const v3d::editor::scene::item::flat::Joint& actual = *v3d::editor::scene::item::as<v3d::editor::scene::item::flat::Joint>(right);
+            BOOST_CHECK(expected.pose() == actual.pose());
+            BOOST_CHECK_EQUAL(expected.length(), actual.length());
+            BOOST_CHECK_EQUAL(expected.givenName(), actual.givenName());
+            break;
+        }
+        case v3d::editor::scene::item::Item::Kind::Figure:
+            sameSetup(*v3d::editor::scene::item::as<v3d::editor::scene::item::flat::Figure>(left),
+                v3d::editor::scene::item::as<v3d::editor::scene::item::flat::Figure>(right)->setup());
+            break;
+        case v3d::editor::scene::item::Item::Kind::Lattice:
+            BOOST_CHECK(v3d::editor::scene::item::as<v3d::editor::scene::item::lattice::Lattice>(left)->cage() ==
+                v3d::editor::scene::item::as<v3d::editor::scene::item::lattice::Lattice>(right)->cage());
+            break;
     }
 }
 

@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<materialx version="1.39">
+  <oren_nayar_diffuse_bsdf name="veil_matte" type="BSDF">
+    <input name="color" type="color3" value="0.3, 0.05, 0.1" />
+  </oren_nayar_diffuse_bsdf>
+  <dielectric_bsdf name="veil_clear" type="BSDF">
+    <input name="tint" type="color3" value="0.4, 0.6, 0.5" />
+    <input name="ior" type="float" value="1" />
+    <input name="scatter_mode" type="string" value="T" />
+  </dielectric_bsdf>
+  <add name="veil_sum" type="BSDF">
+    <input name="in1" type="BSDF" nodename="veil_matte" />
+    <input name="in2" type="BSDF" nodename="veil_clear" />
+  </add>
+  <surface name="veil_surface" type="surfaceshader">
+    <input name="bsdf" type="BSDF" nodename="veil_sum" />
+    <input name="thin_walled" type="boolean" value="true" />
+  </surface>
+  <surfacematerial name="veil" type="material" moyablend="true">
+    <input name="surfaceshader" type="surfaceshader" nodename="veil_surface" />
+  </surfacematerial>
+</materialx>

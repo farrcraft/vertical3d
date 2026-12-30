@@ -20,10 +20,10 @@ production of more than one shot cannot be organised without this.
   rows with JSON payloads, each with a type version. [editor/Files.md](../../editor/Files.md)
   describes the layout.
 - **Import is a copy.** `editor::importScene()` in
-  [vertical3d/src/scene/Import.h](../../../vertical3d/src/scene/Import.h) turns a glTF or USD
-  file into items in the document, as one undoable change. No item refers to another file.
-  A material names its images by their whole paths, and an import writes the images a file holds
-  within itself to `assets/textures/`.
+  [vertical3d/src/scene/exchange/Import.h](../../../vertical3d/src/scene/exchange/Import.h) turns a
+  glTF or USD file into items in the document, as one undoable change. No item refers to another
+  file. A material names its images by their whole paths, and an import writes the images a file
+  holds within itself to `assets/textures/`.
 - **Geometry and materials are shared within one document.** Mesh items refer to a `geometry`
   record by id, and to a material by its UUID, which it keeps through a save.
 - **The only versions are format versions**: the manifest's, the schema's and each row's. There

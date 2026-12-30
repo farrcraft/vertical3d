@@ -48,10 +48,13 @@ void ToolCommands::registerCommands(CommandTable* table) const {
     for (const tool::Transform::NamedMode& named : tool::transformModes()) {
         const tool::Transform::Mode mode = named.mode;
         table->script(std::string("transform::") + named.name, [this, mode]() -> Ran {
-            transformMode(mode);
+            parts_.tools.transformMode(mode);
             return {};
         });
-        table->check(std::string("transform::") + named.name, [this, mode]() { return parts_.tools.transform->mode() == mode; });
+        table->check(std::string("transform::") + named.name, [this, mode]() {
+            // the brush and the tool that draws joints each take the place of every mode
+            return parts_.tools.selecting() && parts_.tools.transform->mode() == mode;
+        });
     }
 
     // these are held: the modifier going down chooses what a drag of the primary button
@@ -73,14 +76,6 @@ void ToolCommands::registerCommands(CommandTable* table) const {
     table->hold("select::add", [this](const v3d::event::Event& event) {
         parts_.tools.select->adding(event.state() != v3d::event::State::Released);
     });
-}
-
-/**
- **/
-void ToolCommands::transformMode(tool::Transform::Mode mode) const {
-    // choosing a manipulator asks for the handles, so a latched camera move lets them go
-    parts_.tools.camera->unlatch();
-    parts_.tools.transform->mode(mode);
 }
 
 /**

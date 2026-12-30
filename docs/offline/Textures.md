@@ -20,10 +20,14 @@ point's footprint. The code is `moya/libmoya/texture/` on the host, and
   `"periodic,clamp"`. Each is `black`, `clamp` or `periodic`. OpenImageIO reads the same
   attribute.
 - **A colour texture's chromaticities are ACEScg's.** A data texture has none.
-- **A texture is written beside its path first**, to the path with `.partial` after it, and moved
-  into place, so a reader never sees half of one. On Windows the move waits up to two seconds for a
-  program that holds an older texture at the path open. A texture that fails to be made leaves no
-  file of its own, and an older one at its path stays as it was.
+- **A texture is written beside its path first**, to the path with a random part and `.partial`
+  after it, and moved into place, so a reader never sees half of one. Each maker has its own
+  partial file, so two that make one texture at once never write into one file. On Windows the move
+  waits up to two seconds for a program that holds an older texture at the path open. A texture that
+  fails to be made leaves no file of its own, and an older one at its path stays as it was. A maker
+  that is killed leaves its partial file, which can be deleted.
+- **A file at the path that already holds the texture's bytes is kept**, and only its time is set.
+  Making a texture that a render holds open therefore succeeds when it would not change.
 
 ## Reading the image
 
@@ -112,6 +116,8 @@ file input names, and whether its output is a colour. Each constant name an OSL 
   its colour space and whether it is data. A texture made before from the same image is read
   again, and a changed image is made afresh. The name says nothing of the maker, so delete the
   directory after a change to how an image is read.
+- **Renders that first read one image at once share its texture**, in one process or in several.
+  Each makes it, the first to finish puts it in place, and the others read that one.
 - **An image not found, or one that cannot be made or opened, is logged** with the reason, and
   reads as nothing, so its node gives its default.
 - **Images of one file read in one way share a texture.**

@@ -189,6 +189,15 @@ struct Layering {
     }
 
     /**
+     * The share of each channel a blended OpenPBR surface passes, in ACEScg: its transmission
+     * colour times its transmission's weight, over what its metal leaves. A coat, a fuzz and the
+     * specular layer take nothing from it.
+     **/
+    MOYA_KERNEL static glm::vec3 clear(const surface::OpenPbr & surface) {
+        return surface.transmissionColour * (unit(surface.transmissionWeight) * (1.0F - unit(surface.baseMetalness)));
+    }
+
+    /**
      * The closure a path walking an OpenPBR surface's subsurface meets the surface by from inside.
      * It is a white Lambertian lobe that goes through the surface, so the walk ends there and its
      * light sample is a diffuse bounce's. Its weight is the square of the subsurface's index

@@ -149,7 +149,7 @@ function clauseJoins(masked: string): string[] {
 }
 
 /** Return [rule, detail] pairs for one sentence. Matches are reported from the original text. */
-function checkSentence(original: string, maskedSentence: string, path: string, phaseHeadings: boolean): Array<[string, string]> {
+export function checkSentence(original: string, maskedSentence: string, path: string, phaseHeadings: boolean): Array<[string, string]> {
     const findings: Array<[string, string]> = [];
     const words = wordCount(maskedSentence);
     if (words > MAX_WORDS) {

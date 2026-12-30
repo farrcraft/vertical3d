@@ -33,6 +33,13 @@ ctest --test-dir out/build/x64-Debug -N            # list the suites
 It runs as many suites at once as the machine has cores, unless `CTEST_PARALLEL_LEVEL` is set or
 a `-j` argument names another number.
 
+**Every suite has a time limit of 30 minutes.** ctest ends a suite that runs longer, with the
+programs it started, and reports it as failed. The slowest suite takes about 10 minutes in the
+slowest CI job, so one that reaches the limit has hung. `cmake/v3dHelpers.cmake` sets the limit on
+each test it adds, from the CMake variable `V3D_TEST_TIMEOUT`, in seconds. A build whose suites are
+slower is configured with a larger one. ctest's `--timeout` option does not change the limit,
+because it applies only to a test that has none.
+
 To run one test case, run the suite's executable directly with Boost.Test's `--run_test`:
 
 ```
@@ -49,8 +56,9 @@ build on Windows, with Clang and with GCC on Linux, and under the sanitizers.
 - **One suite per api library**, in `api/<lib>/tests/`, built as `v3dtest_<lib>`. A library nested
   inside another one's directory has its own suite: `asset_media` is in
   `api/asset/media/tests/`, `image_production` in `api/image/production/tests/`,
-  `interchange_gltf` in `api/interchange/gltf/tests/`, `interchange_usd` in
-  `api/interchange/usd/tests/`, and `material_materialx` and `material_textures` in
+  `interchange_gltf` in `api/interchange/gltf/tests/`, `interchange_rig` in
+  `api/interchange/rig/tests/`, `interchange_usd` in `api/interchange/usd/tests/`, and
+  `material_materialx` and `material_textures` in
   `api/material/materialx/tests/` and `api/material/textures/tests/`.
 - **One extra suite for the realtime renderer on a real device**, `render_device`, from
   `api/render/tests/device/`. See [The render device suite](#the-render-device-suite).
@@ -384,6 +392,25 @@ tree is instrumented, not the vcpkg packages, so a fault inside a package goes u
   end with a leak report. [scripts/portable/lsan.supp](../../scripts/portable/lsan.supp)
   suppresses each leak whose stack passes through one of OpenUSD's libraries, and build.sh sets
   `LSAN_OPTIONS` to read it. A sanitized build run outside build.sh sets it the same way.
+- **AddressSanitizer's container-overflow check is off in build.sh and mac.sh**, through
+  `detect_container_overflow=0` in `ASAN_OPTIONS`. libc++ marks a vector's unused capacity, and
+  the vcpkg packages are not instrumented, so a vector that one of them changes is reported
+  falsely. Boost.Filesystem's `recursive_directory_iterator` is one. The scripts also set
+  `abort_on_error=0`, so that a report ends the suite on macOS. A sanitized build run on a Mac
+  outside the scripts sets both the same way.
+- **The editor's evaluator runs under the thread sanitizer**, which reports two threads that use
+  one value with no order between them. It cannot be used with the other sanitizers, and the
+  editor does not build in the portable job. The project in
+  [scripts/portable/threads](../../scripts/portable/threads/CMakeLists.txt) therefore builds the
+  evaluator, the api libraries it uses and the cases that need no document. A new source the
+  evaluator needs is added to that project, or it does not link in CI. The gate `threads.ts`
+  reports a listed source that calls into one left out. It takes a source as needed when a listed
+  one includes its header and names something it defines. Where the project links without the
+  source, the gate's `EXCEPTIONS` lists the two with the reason. build.sh's `threads` stage runs
+  the cases ten times, or `THREADS_ROUNDS` times, and `scripts\portable.cmd threads` runs that
+  stage in the image. Its container is given `--security-opt seccomp=unconfined`, since the
+  sanitizer turns off the randomizing of addresses and Docker's default profile refuses that.
+
 - **CI** builds the Linux job's libraries with both sanitizers, and every suite there runs
   under them. See [Build.md](Build.md#building-off-msvc) for which libraries those are.
 - **On Windows**, the `asan` preset builds the whole tree with MSVC's AddressSanitizer. MSVC has
@@ -465,9 +492,15 @@ back with `vulkan::frame::Capture`. Every case asserts two things:
   counts from `vulkan::device::Instance::errors()` and `warnings()` rather than from the log, and
   reports `firstError()` and `firstWarning()` when a count is not zero. A warning is a call the
   layer accepts but expects to be a mistake, such as a vertex attribute no shader reads.
+  `silent()` is false when the layer is not on, whether it is not installed or its library cannot
+  be loaded, so the case fails.
 - The pixels or values are what was drawn. A few cases compare against a committed reference
   image (see [Reference images](#reference-images)). The rest check chosen pixels or values by
   hand.
+
+`InstanceTest.cpp` is the exception. It checks that the instance is made with validation off when
+the layer's library cannot be loaded, so it draws nothing. It gives the loader's answers itself, and
+also uses the real loader where the process is not elevated.
 
 A case builds a `v3d::test::Headless` from `device/support/Headless.h`: an instance, a device and a
 context of its own. For a frame whose every pass names its own target, `draw(frame, target,
@@ -700,7 +733,7 @@ chance, so a case over every pixel allows more than one over a region's mean.
   commit and a PNG to look at. A GPU's render is named with `-gpu` after the scene, and is never
   committed. Copy the EXR over the reference to change it on purpose. When
   the Linux `whole` job fails, it uploads every suite's `data_out/` as the artifact
-  `data-out-<compiler>`.
+  `data-out-<compiler>`. whole.yml's `macos` job uploads it as `data-out-macos`.
 - **The fixtures are mirrored beside the suite when it builds.** A changed `.rib` file is copied
   at the next build, and the suite tests that copy.
 
@@ -751,7 +784,7 @@ change locally by running an app and reading its log.
    validation layer is installed, the renderer turns it on and sends its messages to the log
    through `vulkan::device::Instance`. A clean run has no validation messages, so a silent log
    is the result you want. Without that routing, a loaded layer prints nothing, which looks the
-   same as a clean run.
+   same as a clean run. The log's "Created vulkan instance" line says whether validation is on.
 2. **Run with synchronization validation** after changing a barrier, an image layout or a
    semaphore wait stage. Set `VK_LAYER_VALIDATE_SYNC=1` in the environment. It reports hazards
    that ordinary validation does not, such as:

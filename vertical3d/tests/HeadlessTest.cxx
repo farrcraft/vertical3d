@@ -13,6 +13,8 @@
 #include <api/engine/Application.h>
 #include <api/engine/Launch.h>
 #include <api/event/Commands.h>
+#include <api/interchange/gltf/Gltf.h>
+#include <api/interchange/Imported.h>
 #include <api/log/Logger.h>
 #include <api/material/Id.h>
 #include <api/material/Input.h>
@@ -28,6 +30,8 @@
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/render/Batch.h>
 #include <vertical3d/src/render/Process.h>
+#include <vertical3d/src/scene/deform/Stack.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
@@ -66,6 +70,7 @@
 #include <boost/system/error_code.hpp>
 #include <boost/test/unit_test.hpp>
 #include <glm/common.hpp>
+#include <glm/geometric.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
@@ -286,6 +291,21 @@ BOOST_AUTO_TEST_CASE(a_headless_run_exports) {
     const Scratch empty("exports_no_camera");
     BOOST_CHECK_NE(headless(empty.script(BUILDS + std::string("project.export_scene({ file: 'out.rib' });\n")), empty.project()), 0);
     BOOST_CHECK(!boost::filesystem::exists(empty.project() / "out.rib"));
+}
+
+/**
+ * A headless run exports a cut-out figure, with its image, though its project was never saved.
+ **/
+BOOST_AUTO_TEST_CASE(a_headless_run_exports_a_figure) {
+    const Scratch scratch("exports_figure");
+    const std::string from = (boost::filesystem::path(V3D_RIG_DATA) / "figure.glb").generic_string();
+    BOOST_REQUIRE_EQUAL(headless(scratch.script("project.import_scene({ file: '" + from + "' });\nproject.export_scene({ file: 'out.glb' });\n"), scratch.project()), 0);
+    const v3d::interchange::Read read = v3d::interchange::gltf::read((scratch.project() / "out.glb").string(), {});
+    BOOST_REQUIRE(read.has_value());
+    BOOST_REQUIRE_EQUAL(read->scene.figures.size(), 1U);
+    BOOST_CHECK_EQUAL(read->scene.figures.front().rig.slots.size(), 6U);
+    BOOST_CHECK_EQUAL(read->scene.figures.front().clips.size(), 1U);
+    BOOST_CHECK_EQUAL(read->scene.images.size(), 1U);
 }
 
 /**
@@ -612,9 +632,10 @@ BOOST_AUTO_TEST_CASE(the_robot_example_is_laid_out_and_dressed) {
 
 /**
  * The robot example models its parts from primitives, and gives the body hard, creased edges and
- * the antenna's tip a colour. It keys the robot, its head and its camera over two seconds, and
- * saves and exports the scene. Its glTF export is the one the diorama demo places, and its USD
- * export the one the Blender fixtures are made from, each but for the rounding of its numbers.
+ * the antenna's tip a colour. It keys the robot, its head and its camera over two seconds, with a
+ * blend shape of the face and a lattice round the antenna, and saves and exports the scene. Its
+ * glTF export is the one the diorama demo places, and its USD export the one the Blender fixtures
+ * are made from, each but for the rounding of its numbers.
  **/
 BOOST_AUTO_TEST_CASE(the_robot_example_models_keys_and_exports_its_scene) {
     const Scratch scratch("robot");
@@ -624,7 +645,7 @@ BOOST_AUTO_TEST_CASE(the_robot_example_models_keys_and_exports_its_scene) {
 
     const boost::shared_ptr<v3d::editor::document::Document> document = saved(scratch.project());
     const boost::shared_ptr<v3d::editor::scene::Scene>& scene = document->scene();
-    for (const char* const name : { "Robot", "HeadTurn", "Body", "Head", "Antenna", "Tip", "ArmLeft", "ArmRight", "Shot", "Sun" }) {
+    for (const char* const name : { "Robot", "HeadTurn", "Body", "Head", "Antenna", "Tip", "Whip", "ArmLeft", "ArmRight", "Shot", "Sun" }) {
         BOOST_CHECK_MESSAGE(scene->named(name), name);
     }
     BOOST_CHECK_EQUAL(scene->timeline().end, 49);
@@ -645,10 +666,12 @@ BOOST_AUTO_TEST_CASE(the_robot_example_models_keys_and_exports_its_scene) {
     BOOST_CHECK_GE(std::ranges::count(*sharp, true), 12);
     // the head's front is split in two, and one half is set in
     BOOST_CHECK_EQUAL(mesh("Head")->faceCount(), 15U);
+    // the antenna's eight sides are each cut into four lengths
+    BOOST_CHECK_EQUAL(mesh("Antenna")->faceCount(), 32U);
     BOOST_CHECK((v3d::brep::colorOf(*mesh("Tip"), v3d::brep::Domain::Face, { 0 }) == glm::vec4(1.0F, 0.2F, 0.05F, 1.0F)));
 
     // each key, at its frame
-    const auto keys = [&scene](const char* name, const char* path) {
+    const auto keys = [&scene](const char* name, const std::string& path) {
         const boost::shared_ptr<v3d::editor::scene::item::Item> item = scene->named(name);
         BOOST_REQUIRE(item);
         std::vector<std::pair<float, float>> each;
@@ -667,6 +690,16 @@ BOOST_AUTO_TEST_CASE(the_robot_example_models_keys_and_exports_its_scene) {
     check(keys("Robot", "translation.y"), { { 1.0F, 1.0F }, { 25.0F, 1.2F }, { 49.0F, 1.0F } });
     check(keys("HeadTurn", "rotation.y"), { { 1.0F, 0.0F }, { 13.0F, 35.0F }, { 37.0F, -35.0F }, { 49.0F, 0.0F } });
     check(keys("Shot", "lens.fov"), { { 1.0F, 40.0F }, { 49.0F, 28.0F } });
+    // the face changes by its blend shape, and the antenna leans with the lattice's top layer
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> head = v3d::editor::scene::item::as<v3d::editor::scene::item::Mesh>(scene->named("Head"));
+    BOOST_REQUIRE_EQUAL(head->deformers().deformers().size(), 1U);
+    check(keys("Head", v3d::editor::scene::deform::Stack::path(head->deformers().deformers().front().id, "weight")),
+        { { 1.0F, 0.0F }, { 13.0F, 1.0F }, { 37.0F, 0.5F }, { 49.0F, 0.0F } });
+    BOOST_CHECK_EQUAL(scene->curves(head->id()).size(), 1U);
+    for (const char* const point : { "point.6.x", "point.7.x", "point.14.x", "point.15.x" }) {
+        check(keys("Whip", point), { { 1.0F, 0.0F }, { 13.0F, 2.0F }, { 37.0F, -2.0F }, { 49.0F, 0.0F } });
+    }
+    BOOST_CHECK_EQUAL(scene->curves(scene->named("Whip")->id()).size(), 4U);
 
     for (const char* const file : { "robot.glb", "robot.usda" }) {
         BOOST_CHECK_MESSAGE(boost::filesystem::exists(scratch.project() / file), file);
@@ -706,7 +739,9 @@ std::size_t unmatched(const std::vector<Corner>& from, const std::vector<Corner>
  * Blender imports the robot's glTF and USD exports and exports each again, and the editor reads
  * back what Blender wrote. Every part keeps its positions, normals and UVs through both. The
  * robot's rise and fall and its head's turn keep their values on every frame through both. The
- * camera's angle and the body's creases keep theirs through USD, as glTF holds no creases.
+ * camera's angle and the body's creases keep theirs through USD, as glTF holds no creases. The
+ * antenna's tip, well above the origin, stays where it was in the world, so the scene is the
+ * same way up and the same size.
  **/
 BOOST_AUTO_TEST_CASE(the_robot_keeps_its_attributes_and_keys_through_blender) {
     const Scratch scratch("robot_blender");
@@ -716,9 +751,7 @@ BOOST_AUTO_TEST_CASE(the_robot_keeps_its_attributes_and_keys_through_blender) {
     const boost::shared_ptr<v3d::editor::document::Document> robot = saved(scratch.project());
 
     const auto geometry = [](const v3d::editor::scene::Scene& scene, const char* name) {
-        const boost::shared_ptr<v3d::editor::scene::item::Mesh> found = boost::dynamic_pointer_cast<v3d::editor::scene::item::Mesh>(scene.named(name));
-        BOOST_REQUIRE_MESSAGE(found, name);
-        return found->geometry();
+        return v3d::editor::headless::onlyMesh(scene, name)->geometry();
     };
     const auto value = [](const v3d::editor::scene::Scene& scene, const char* name, const char* path, float frame) {
         const boost::shared_ptr<v3d::editor::scene::item::Item> item = scene.named(name);
@@ -727,6 +760,12 @@ BOOST_AUTO_TEST_CASE(the_robot_keeps_its_attributes_and_keys_through_blender) {
         const auto found = curves.find(path);
         BOOST_REQUIRE_MESSAGE(found != curves.end(), std::string(name) + " has no " + path);
         return found->second.sample(frame);
+    };
+
+    const auto place = [](const v3d::editor::scene::Scene& scene, const char* name) {
+        const boost::shared_ptr<v3d::editor::scene::item::Item> item = scene.named(name);
+        BOOST_REQUIRE_MESSAGE(item, name);
+        return glm::vec3(scene.evaluate(1.0F).placed(item->id()).world[3]);
     };
 
     for (const char* const file : { "blender_robot.glb", "blender_robot.usda" }) {
@@ -743,6 +782,10 @@ BOOST_AUTO_TEST_CASE(the_robot_keeps_its_attributes_and_keys_through_blender) {
                     BOOST_TEST(unmatched(back, made) == 0U);
                 }
             }
+            const glm::vec3 was = place(ours, "Tip");
+            const glm::vec3 is = place(theirs, "Tip");
+            BOOST_TEST(was.y > 1.0F);
+            BOOST_CHECK_MESSAGE(glm::distance(was, is) < 1.0e-3F, "the tip is at " << is.x << ", " << is.y << ", " << is.z << ", not " << was.x << ", " << was.y << ", " << was.z);
             for (const float frame : { 1.0F, 7.0F, 13.0F, 25.0F, 37.0F, 49.0F }) {
                 BOOST_TEST_CONTEXT("frame " << frame) {
                     BOOST_TEST(std::fabs(value(theirs, "Robot", "translation.y", frame) - value(ours, "Robot", "translation.y", frame)) < 1.0e-3F);

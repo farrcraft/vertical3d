@@ -62,7 +62,7 @@ target_compile_options(hdMoya_blender PRIVATE /EHsc /utf-8 "/FI${CMAKE_CURRENT_S
 target_compile_definitions(hdMoya_blender PRIVATE ${V3D_MOYA_HYDRA_DEFINITIONS})
 # Blender's OpenUSD in place of the tree's, which hdMoya links as hd, cameraUtil, hdsi, pxOsd and
 # sdf: usd_ms holds every one.
-target_link_libraries(hdMoya_blender PRIVATE v3dlib_moya v3dlib_log v3dlib_type v3d_blender_usd glm::glm Boost::filesystem)
+target_link_libraries(hdMoya_blender PRIVATE v3dlib_moya v3dlib_moya_kernel v3dlib_log v3dlib_type v3d_blender_usd glm::glm Boost::filesystem)
 # OIDN's libraries beside the module, from where the assembly takes them. OIDN's core loads its CPU
 # device from beside itself, which is then the assembly's.
 v3d_moya_denoiser_libraries(hdMoya_blender)

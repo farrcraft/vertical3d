@@ -14,9 +14,15 @@
 #include <api/interchange/Camera.h>
 #include <api/interchange/Channel.h>
 #include <api/interchange/Curves.h>
+#include <api/interchange/figure/Figure.h>
+#include <api/interchange/figure/Look.h>
+#include <api/interchange/figure/Rescale.h>
 #include <api/interchange/Mesh.h>
+#include <api/interchange/mesh/PointKey.h>
+#include <api/interchange/mesh/Target.h>
 #include <api/interchange/Node.h>
 #include <api/interchange/Scene.h>
+#include <api/interchange/skin/Skin.h>
 #include <api/material/Constant.h>
 #include <api/material/Material.h>
 #include <api/material/OpenPbr.h>
@@ -107,6 +113,17 @@ void rescale(Scene* scene, float factor) {
     }
     for (Mesh& mesh : scene->meshes) {
         scalePoints(&mesh.points, factor);
+        for (mesh::Target& target : mesh.targets) {
+            scalePoints(&target.points, factor);
+        }
+        for (mesh::PointKey& key : mesh.pointKeys) {
+            scalePoints(&key.points, factor);
+        }
+    }
+    for (skin::Skin& skin : scene->skins) {
+        for (skin::Skin::Joint& joint : skin.joints) {
+            joint.inverseBind[3] = glm::vec4(glm::vec3(joint.inverseBind[3]) * factor, joint.inverseBind[3].w);
+        }
     }
     for (Node& node : scene->nodes) {
         node.placement.position *= factor;
@@ -119,6 +136,9 @@ void rescale(Scene* scene, float factor) {
             scaleValues(&channel.outTangents, factor);
         }
     }
+    for (figure::Figure& figure : scene->figures) {
+        figure::rescale(&figure, factor);
+    }
     for (Curves& curves : scene->curves) {
         for (v3d::curve::Curve& curve : curves.curves) {
             scaleCurve(&curve, factor);
@@ -128,6 +148,9 @@ void rescale(Scene* scene, float factor) {
     if (factor != 1.0F) {
         for (v3d::material::Material& material : scene->materials) {
             scaleMaterial(&material, factor);
+        }
+        for (figure::Look& look : scene->looks) {
+            scaleMaterial(&look.preview, factor);
         }
     }
     for (Camera& camera : scene->cameras) {

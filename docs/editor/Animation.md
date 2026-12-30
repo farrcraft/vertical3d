@@ -15,14 +15,33 @@ A key drives one number. Every property a curve can drive has a path:
 | Camera, as well | `lens.fov`, `lens.extent`, `lens.near`, `lens.far` |
 | Light, as well | `emission.intensity`, `emission.red`, `emission.green`, `emission.blue`, `emission.cone`, `emission.delta` |
 
-`properties(kind)` in `src/scene/Properties.h` lists them, and `declares(kind, path)` checks one.
+A mesh has a path as well for each number of each of [its deformers](Scene.md#deformers). It is
+`deformer.`, the deformer's id, a dot and the setting's name, such as `deformer.12.amount`. The id
+never changes, so a curve stays on its number when the deformer is renamed or moved in its stack.
 
-**What a kind adds to its placement is one table.** `added(kind)` gives a camera's lens and a
-light's emission as `Pose::Property` entries. Each holds its path, the field and element a
-document stores the number at, and how to read it from a `Pose` and write it into one.
-`properties()`, `values()`, `posed()` and the camera's and the light's codecs all read the table,
-so a new number is one entry. A field of one number is stored as that number, and a field of
+A [lattice](Scene.md#lattices) has a path for each number of each of its points' offsets. It is
+`point.`, the point's number, a dot and the axis, such as `point.13.y`. Set Key on a lattice keys
+every one of them with its placement. A change of its counts would number the points again, so it is
+refused while one of these paths has a curve.
+
+`properties(item)` in `src/scene/Properties.h` lists an item's paths, and `declares(item, path)`
+checks one. `properties(kind)` lists those every item of a kind has, which are the ones in the
+table.
+
+**What a kind adds to its placement is one table.** `added(kind)` gives a camera's lens, a light's
+emission and [a 2D joint's numbers](Scene.md#2d-joints) as `Pose::Property` entries. Each holds its
+path, the field and element a document stores the number at, and how to read it from a `Pose` and
+write it into one. `properties()`, `values()`, `posed()` and the codecs of those kinds all read the
+table, so a new number is one entry. A field of one number is stored as that number, and a field of
 several, such as a lens's `clipping`, as an array.
+
+**A joint's keys are measured from its rest.** A joint with a translation and angles of 0 and a
+scale of 1 stands at [its rest](Scene.md#joints), so a change of the rest carries the animation with
+it. The rest, the length and the axis are not keyed.
+
+**A 2D joint has paths of its own.** They are `translation.x`, `translation.y`, `rotation`,
+`scale.x`, `scale.y`, `shear.x` and `shear.y`, all of them entries of the table above, and it has
+none of the nine others have. `rotation` is one angle, so a curve holds every turn it makes.
 
 **A rotation is keyed as three Euler angles, in degrees,** one about each axis, turned in the
 item's order. `rotation.x` is the angle about x in every order. In `XYZ` the item turns about x
@@ -63,7 +82,8 @@ it is given.
 A curve is a `v3d::animation::Curve`, which [Animation.md](../api/Animation.md#curve) describes.
 Its keys sit on frames, each with its own interpolation (step, linear or Bezier) and its own
 slopes. Before its first key a curve holds the first key's value, and after its last it holds
-the last's.
+the last's. An automatic key's slopes are worked out again when a document is opened, whatever its
+file holds.
 
 The scene holds the curves. Each one is named by its item's document id and the path it drives,
 as a parent is, so a key does not move its item's revision.
@@ -128,6 +148,11 @@ own values, and playback moves no revision.
   from one, so it never changes the frame the user is on.
 - A keyed property takes its curve's value at the frame. Every other property takes its item's
   value.
+- A new frame computes the keyed items, everything beneath them, and the meshes whose deformers read
+  any of these. Every other item keeps the result it had, as [Scene.md](Scene.md#hierarchy)
+  describes. A frame evaluated before computes nothing while its results are [kept](#kept-frames).
+- A frame is a finite number. `Scene::evaluate(frame)` throws `std::invalid_argument` for any
+  other.
 - A lens and an emission are then moved into their ranges, as `Lens::valid()` and
   `Emission::valid()` state them. Each key is valid, but curves keyed at different frames can
   cross between their keys, such as a far distance that passes inside the near one.
@@ -154,6 +179,31 @@ same item does not make its keyed ones pending.
   placement from the evaluation, and writes the whole placement into the object as it moves.
 
 Background: [ADR-0120](../adr/editor/0120-editor-a-frame-is-evaluated-not-posed-into-items.md)
+
+### Kept frames
+
+The results of each frame evaluated are kept, so playing a range again computes nothing.
+
+- **An edit drops what is made from it**, at every kept frame, and nothing else. A new key on a
+  group drops the placements of the group and of everything beneath it, and keeps their shapes. A
+  rename drops nothing.
+- **A pending edit drops nothing.** The current frame shows it from results of its own, which are
+  not part of the kept frames.
+- **An item no curve reaches has one result**, which every frame shows.
+- **What is kept has a bound** of a gigabyte. Past it, the frames shown longest ago go first. The
+  frame shown last stays, however much it takes.
+- **The frames after the current one are evaluated while the scene plays.** `Playback` calls
+  `Scene::ahead()` for each step. The scene then evaluates the next frames on threads of its own,
+  and goes round from the last frame of the range to the first. It goes as far ahead as a quarter of
+  the bound has room for. A pending edit is left out of them.
+- **An edit does not wait for a frame ahead.** A frame is evaluated from a copy of what it needs, so
+  an edit neither stops for it nor changes it halfway. The results the edit reaches are dropped
+  when the frame ends.
+- **`Scene::keptFrames()` gives the frames that would compute nothing.** It takes in every edit made
+  so far, evaluated or not. A frame that has lost any of its results is not one. There is none when
+  no curve drives anything.
+
+Background: [ADR-0331](../adr/editor/0331-editor-a-graph-between-items-a-deformer-stack-on-each.md)
 
 ## The timeline
 
@@ -203,6 +253,8 @@ immediate layer.
 - **The ruler** counts frames in steps of 1, 2 or 5 times a power of ten, the smallest that
   leaves room for each number. The range's first frame sits half a frame in from the left of the
   tracks, and its last half a frame in from the right.
+- **A strip along the foot of the ruler** covers the [kept frames](#kept-frames), in the colour the
+  theme fills a bar with.
 - **A row** for each selected item shows its keys as diamonds. A key here is every key the item
   has on one frame, across its curves, a `scene::FrameKey`. The chosen keys are drawn in the
   selection's amber, and the playhead runs down the ruler and every row in the theme's
@@ -265,10 +317,12 @@ undo takes back.
   whole, as it is pending whole. An edit that changes nothing a curve drives, such as a rename,
   sets no key.
 - A manipulator's gesture, an edit in the properties editor, a placement set by
-  `transform::place` and a number set by `edit::set` are keyed. A gesture on components, and
-  `transform::poly::move`, move geometry, which no curve drives, so they set no key.
+  `transform::place` and a number set by `edit::set` are keyed. A gesture on a mesh's or a curve's
+  components, and `transform::poly::move` on them, move geometry, which no curve drives, so they set
+  no key. On a lattice's points either keys the numbers it changed.
 - `command::Keyed::record()` makes the key when an edit is recorded, and returns the edit alone
-  when auto key is off. A new key takes the interpolation of new keys, as Set Key's does.
+  when auto key is off. The key takes the value the edit left. A new key takes the interpolation
+  of new keys, as Set Key's does.
 - Turning auto key on or off is a change to the document, which undo takes back. The project
   saves it.
 

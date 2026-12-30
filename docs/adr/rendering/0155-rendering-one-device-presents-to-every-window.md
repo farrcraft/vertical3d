@@ -3,7 +3,7 @@
 **Status**: accepted
 **Date**: 2026-11-02
 **Tags**: rendering
-**Documented in**: [docs/internals/realtime/Frames.md](../../internals/realtime/Frames.md#other-windows), [docs/api/rendering/FramesAndTargets.md](../../api/rendering/FramesAndTargets.md#other-windows)
+**Documented in**: [docs/internals/realtime/Frames.md](../../internals/realtime/Frames.md#every-window), [docs/api/rendering/FramesAndTargets.md](../../api/rendering/FramesAndTargets.md#other-windows)
 
 ## Context
 

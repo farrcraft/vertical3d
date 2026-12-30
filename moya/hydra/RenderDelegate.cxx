@@ -32,6 +32,7 @@
 #include <pxr/imaging/hd/sceneIndex.h>
 #include <pxr/imaging/hd/sceneIndexObserver.h>
 #include <pxr/imaging/hd/tokens.h>
+#include <pxr/imaging/hdsi/extComputationPrimvarPruningSceneIndex.h>
 #include <pxr/imaging/hdsi/implicitSurfaceSceneIndex.h>
 #include <pxr/imaging/hdsi/lightLinkingSceneIndex.h>
 #include <pxr/imaging/hdsi/renderSettingsFilteringSceneIndex.h>
@@ -425,8 +426,10 @@ void RenderDelegate::SetTerminalSceneIndex(const PXR_NS::HdSceneIndexBaseRefPtr 
     const PXR_NS::HdContainerDataSourceHandle modes = PXR_NS::HdRetainedContainerDataSource::New(PXR_NS::HdPrimTypeTokens->cube, toMesh,
         PXR_NS::HdPrimTypeTokens->capsule, toMesh, PXR_NS::HdPrimTypeTokens->plane, toMesh, PXR_NS::HdPrimTypeTokens->cone, alongZ,
         PXR_NS::HdPrimTypeTokens->cylinder, alongZ);
+    // a primvar a computation gives, such as a skinned prim's points, holds the value it computes
+    const PXR_NS::HdSceneIndexBaseRefPtr computed = PXR_NS::HdSiExtComputationPrimvarPruningSceneIndex::New(terminalSceneIndex);
     // the settings filter gives each settings prim its unioned sampling interval
-    const PXR_NS::HdSceneIndexBaseRefPtr settings = PXR_NS::HdsiRenderSettingsFilteringSceneIndex::New(terminalSceneIndex, nullptr);
+    const PXR_NS::HdSceneIndexBaseRefPtr settings = PXR_NS::HdsiRenderSettingsFilteringSceneIndex::New(computed, nullptr);
     const PXR_NS::HdSceneIndexBaseRefPtr linked = PXR_NS::HdsiLightLinkingSceneIndex::New(settings, linkedTypes());
     const PXR_NS::HdSceneIndexBaseRefPtr implicit = PXR_NS::HdsiImplicitSurfaceSceneIndex::New(linked, modes);
     // velocities move points and instances, in the scene globals' time codes per second
@@ -460,7 +463,7 @@ bool RenderDelegate::settled() {
         making.gpu.clear();
     }
     if (!unnamed.empty() && unnamed != unnamed_) {
-        logger_->get()->warn("a setting is left out - {}", unnamed);
+        logger_->get()->warn("ignoring a setting - {}", unnamed);
     }
     unnamed_ = unnamed;
     making.interval = std::max(making.interval, 0.0);

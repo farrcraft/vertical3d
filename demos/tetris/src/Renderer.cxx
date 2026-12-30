@@ -80,7 +80,7 @@ std::expected<void, v3d::type::Failure> TetrisRenderer::loadPieces(const boost::
             continue;
         }
         if (image->format() != v3d::image::Image::Format::RGB) {
-            logger_->get()->error("the piece texture {} is not 24 bit, which is what the atlas packs", name);
+            logger_->get()->error("the piece texture {} must be 24-bit RGB", name);
             continue;
         }
 

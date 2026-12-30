@@ -18,6 +18,7 @@
 #include <moya/libmoya/kernel/integrate/Covered.h>
 #include <moya/libmoya/kernel/integrate/Event.h>
 #include <moya/libmoya/kernel/integrate/Expressions.h>
+#include <moya/libmoya/kernel/integrate/figure/Onward.h>
 #include <moya/libmoya/kernel/integrate/FirstHit.h>
 #include <moya/libmoya/kernel/integrate/media/Enclosure.h>
 #include <moya/libmoya/kernel/integrate/media/Media.h>
@@ -61,7 +62,8 @@ inline constexpr float kFeaturedShare = 0.5F;
 
 /**
  * The most surfaces a ray passes. A shadow ray from a light with a shadow link is blocked past
- * them. A path ends past them, and a camera ray stops looking for the media it starts in.
+ * them. A path ends past them, and a camera ray stops looking for the media it starts in. The parts
+ * of one figure count as one.
  **/
 inline constexpr std::uint32_t kMostPassed = 256;
 
@@ -126,19 +128,35 @@ MOYA_KERNEL void eachKept(const Paths<T, X> & paths, const V & visit) {
 }
 
 /**
+ * Whether what a path meets is its sample's first hit: it is the camera's ray that meets it, and no
+ * blended surface the ray went on past is the first hit already.
+ **/
+template <typename S>
+MOYA_KERNEL bool firstMet(const S & state) {
+    return MOYA_PATH(state, bounces) == 0U && MOYA_PATH(state, seen) != Seen::Recorded;
+}
+
+/** The place of a path's record of what its sample covers, in a pass that keeps them. **/
+template <geometry::Traversal T, texture::Texels X, typename S>
+MOYA_KERNEL std::uint32_t coveredAt(const Paths<T, X> & paths, const S & state) {
+    const glm::uvec2 & pixel = MOYA_PATH(state, pixel);
+    return coveredFrom(paths, pixel.x, pixel.y) + (MOYA_PATH(state, sample) - paths.first);
+}
+
+/**
  * Records what a camera ray covers where it first meets the scene: how far along it met anything,
  * and the instances of a surface it met and the surface's material. A ray that met no surface, or
  * met a light's shape, covers nothing. A collision in a medium is recorded as collided, its hit
- * naming the medium's instances. A later ray records nothing.
+ * naming the medium's instances. A later ray records nothing, and so does one whose sample a
+ * blended surface has recorded.
  **/
 template <geometry::Traversal T, texture::Texels X, typename S>
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the material, then the distance
 MOYA_KERNEL void cover(const Paths<T, X> & paths, const S & state, const geometry::Hit & hit, std::uint32_t material, float distance,
     bool collided = false) {
-    if (paths.covered.size == 0U || MOYA_PATH(state, bounces) != 0U) {
+    if (paths.covered.size == 0U || !firstMet(state)) {
         return;
     }
-    const glm::uvec2 & pixel = MOYA_PATH(state, pixel);
     Covered out;
     out.weight = MOYA_PATH(state, weight);
     out.depth = distance;
@@ -148,7 +166,7 @@ MOYA_KERNEL void cover(const Paths<T, X> & paths, const S & state, const geometr
         out.asset = hit.instances[0];
         out.material = material == surface::kNoMaterial ? kUncovered : material;
     }
-    paths.covered[coveredFrom(paths, pixel.x, pixel.y) + (MOYA_PATH(state, sample) - paths.first)] = out;
+    paths.covered[coveredAt(paths, state)] = out;
 }
 
 /**
@@ -269,11 +287,14 @@ MOYA_KERNEL void features(const Paths<T, X> & paths, S & state, const bsdf::Bsdf
     readFeatures(keptIn(paths), keptAt(paths, state), MOYA_PATH(state, weight), paths.features, depth, rgb, point.shading);
 }
 
-/** Adds a camera ray's first hit to the channels that read it, and nothing for a later ray. **/
+/**
+ * Adds a camera ray's first hit to the channels that read it. It adds nothing for a later ray, or
+ * once a blended surface has added its own.
+ **/
 template <geometry::Traversal T, texture::Texels X, typename S>
 MOYA_KERNEL void firstHit(const Paths<T, X> & paths, const S & state, const geometry::Hit & hit, const geometry::Ray & ray,
     const surface::ShadingPoint & point) {
-    if (MOYA_PATH(state, bounces) != 0U || paths.firstHits.size == 0U) {
+    if (paths.firstHits.size == 0U || !firstMet(state)) {
         return;
     }
     readFirstHit(keptIn(paths), keptAt(paths, state), MOYA_PATH(state, weight), paths.firstHits, paths.camera, paths.surfaces, hit, ray, point);
@@ -286,14 +307,14 @@ MOYA_KERNEL void firstHit(const Paths<T, X> & paths, const S & state, const geom
  * as bsdf::enclosedAt() gives it. It looks at most kMostPassed hits, and tells apart at most kMostSeen surfaces.
  **/
 template <geometry::Traversal T, texture::Texels X>
-MOYA_KERNEL media::Media around(const Paths<T, X> & paths, geometry::Ray probe) {
+MOYA_KERNEL media::Media around(const Paths<T, X> & paths, const geometry::Ray & probe) {
     media::Enclosure inside[media::kMediaDepth];
     std::uint32_t found = 0;
     std::uint32_t seen[kMostSeen] {};
     std::uint32_t known = 0;
-    const geometry::EveryHit every;
-    for (std::uint32_t passed = 0; passed < kMostPassed; ++passed) {
-        const geometry::Hit hit = paths.traversal.nearest(probe, every);
+    figure::Onward onward { .ray = probe };
+    while (onward.met < kMostPassed) {
+        const geometry::Hit hit = onward.next(paths.traversal, paths.surfaces);
         if (!hit.found()) {
             break;
         }
@@ -315,7 +336,7 @@ MOYA_KERNEL media::Media around(const Paths<T, X> & paths, geometry::Ray probe) 
                 }
             }
         }
-        probe.start = std::fmax(hit.distance * (1.0F + kShadowShort), hit.distance + std::numeric_limits<float>::min());
+        onward.pass(paths.surfaces);
     }
     media::Media out;
     for (std::uint32_t i = found; i > 0U; --i) {

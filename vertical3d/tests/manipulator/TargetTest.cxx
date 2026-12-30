@@ -15,18 +15,21 @@
 #include <api/curve/BezierPoint.h>
 #include <api/curve/Curve.h>
 #include <api/curve/Curves.h>
+#include <api/type/Transform.h>
 #include <vertical3d/src/command/Vertex.h>
 #include <vertical3d/src/manipulator/Motion.h>
 #include <vertical3d/src/manipulator/Target.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Curve.h>
-#include <vertical3d/src/scene/Evaluation.h>
 #include <vertical3d/src/scene/item/Group.h>
+#include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/selection/SelectMask.h>
+#include <vertical3d/tests/support/Deformers.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -53,8 +56,8 @@ using v3d::editor::selection::SelectMask;
  * Where items with no parent are, as the scene's evaluation would place them.
  **/
 template <typename T>
-v3d::editor::scene::Evaluation unparented(const std::vector<boost::shared_ptr<T>>& items) {
-    v3d::editor::scene::Evaluation evaluation;
+v3d::editor::scene::evaluation::Evaluation unparented(const std::vector<boost::shared_ptr<T>>& items) {
+    v3d::editor::scene::evaluation::Evaluation evaluation;
     for (const boost::shared_ptr<T>& item : items) {
         evaluation.place(item->id(), { .local = item->matrix(), .world = item->matrix() });
     }
@@ -333,6 +336,76 @@ BOOST_AUTO_TEST_CASE(target_beneath_a_parent_test) {
     BOOST_CHECK_SMALL(glm::distance(glm::normalize(glm::vec3(world[0])), glm::vec3(-1.0F, 0.0F, 0.0F)), 0.0001F);
 }
 
+/**
+ * A joint is moved, turned and scaled from where its rest and its pose put it. The motion changes
+ * the joint's own numbers, which are measured from the rest, and leaves the rest alone. What is
+ * beneath the joint goes with it.
+ **/
+BOOST_AUTO_TEST_CASE(target_poses_a_joint_test) {
+    const glm::vec3 ALONG_X(1.0F, 0.0F, 0.0F);
+    const glm::vec3 ALONG_Y(0.0F, 1.0F, 0.0F);
+    const glm::vec3 ALONG_Z(0.0F, 0.0F, 1.0F);
+    v3d::editor::scene::Scene scene;
+    const boost::shared_ptr<v3d::editor::scene::item::Group> group = boost::make_shared<v3d::editor::scene::item::Group>();
+    const boost::shared_ptr<v3d::editor::scene::item::Joint> joint = boost::make_shared<v3d::editor::scene::item::Joint>();
+    const boost::shared_ptr<v3d::editor::scene::item::Joint> beneath = boost::make_shared<v3d::editor::scene::item::Joint>();
+    group->translation(glm::vec3(0.0F, 2.0F, 0.0F));
+    group->rotation(glm::angleAxis(glm::half_pi<float>(), ALONG_Z));
+    group->scale(glm::vec3(2.0F));
+    // mirrored on an axis, as a rest may be
+    const v3d::type::Transform rest{ .position = glm::vec3(1.0F, 0.5F, 0.0F), .rotation = glm::angleAxis(glm::half_pi<float>(), ALONG_Y),
+        .scale = glm::vec3(2.0F, 1.0F, -1.0F) };
+    joint->rest(rest);
+    joint->translation(glm::vec3(0.0F, 0.0F, 1.0F));
+    joint->rotation(glm::angleAxis(0.5F, ALONG_Z));
+    beneath->rest({ .position = ALONG_X });
+    scene.add(group);
+    scene.add(joint);
+    scene.add(beneath);
+    BOOST_REQUIRE(scene.parent(joint->id(), group->id()));
+    BOOST_REQUIRE(scene.parent(beneath->id(), joint->id()));
+    joint->selected(true);
+    const auto world = [&scene](const boost::shared_ptr<v3d::editor::scene::item::Joint>& of) { return scene.evaluate().placed(of->id()).world; };
+    const auto place = [&world](const boost::shared_ptr<v3d::editor::scene::item::Joint>& of) { return glm::vec3(world(of)[3]); };
+
+    // the pivot is at the joint in the world, and the handles' x axis runs along the joint's own
+    Target target = Target::selected(scene, SelectMask::Object);
+    BOOST_CHECK_SMALL(glm::distance(target.pivot(), place(joint)), 0.0001F);
+    BOOST_CHECK_SMALL(glm::distance(target.axes() * ALONG_X, glm::normalize(glm::vec3(world(joint)[0]))), 0.0001F);
+
+    // a move in the world goes into the joint's own numbers, along the group's turned and scaled
+    // axes
+    const glm::vec3 from = place(joint);
+    const glm::vec3 under = place(beneath);
+    v3d::editor::manipulator::Motion motion;
+    motion.offset = ALONG_X;
+    target.move(motion, target.pivot(), glm::quat(1.0F, 0.0F, 0.0F, 0.0F));
+    BOOST_CHECK_SMALL(glm::distance(place(joint), from + ALONG_X), 0.0001F);
+    BOOST_CHECK_SMALL(glm::distance(place(beneath), under + ALONG_X), 0.0001F);
+    BOOST_CHECK_SMALL(glm::distance(target.pivot(), from + ALONG_X), 0.0001F);
+    BOOST_CHECK_SMALL(glm::distance(joint->translation(), glm::vec3(0.0F, -0.5F, 1.0F)), 0.0001F);
+    BOOST_CHECK_SMALL(glm::distance(joint->scale(), glm::vec3(1.0F)), 0.0001F);
+
+    // a turn about the pivot turns the joint in the world, and swings the one beneath it round
+    const glm::vec3 pivot = target.pivot();
+    const glm::vec3 arm = place(beneath) - pivot;
+    const glm::vec3 along(world(joint)[0]);
+    motion = v3d::editor::manipulator::Motion();
+    motion.turn = glm::angleAxis(0.75F, glm::normalize(glm::vec3(1.0F, 2.0F, 3.0F)));
+    target.move(motion, pivot, glm::quat(1.0F, 0.0F, 0.0F, 0.0F));
+    BOOST_CHECK_SMALL(glm::distance(place(joint), pivot), 0.0001F);
+    BOOST_CHECK_SMALL(glm::distance(glm::vec3(world(joint)[0]), motion.turn * along), 0.0001F);
+    BOOST_CHECK_SMALL(glm::distance(place(beneath), pivot + (motion.turn * arm)), 0.0001F);
+
+    // a stretch multiplies the joint's own scale, and the rest is as it was throughout
+    motion = v3d::editor::manipulator::Motion();
+    motion.stretch = glm::vec3(1.0F, 3.0F, 1.5F);
+    target.move(motion, pivot, target.axes());
+    BOOST_CHECK_SMALL(glm::distance(joint->scale(), motion.stretch), 0.0001F);
+    BOOST_CHECK_SMALL(glm::distance(place(joint), pivot), 0.0001F);
+    BOOST_CHECK(joint->rest().matrix() == rest.matrix());
+}
+
 BOOST_AUTO_TEST_CASE(target_starts_where_shown_test) {
     v3d::editor::scene::Scene scene;
     const boost::shared_ptr<v3d::editor::scene::item::Light> light = boost::make_shared<v3d::editor::scene::item::Light>();
@@ -454,7 +527,7 @@ BOOST_AUTO_TEST_CASE(target_meshes_and_curves_test) {
     v3d::editor::scene::item::Components picked;
     picked.select(cube->id(), v3d::editor::scene::item::Component::Vertex, 0, true);
     picked.select(item->id(), v3d::editor::scene::item::Component::Vertex, 0, true);
-    v3d::editor::scene::Evaluation evaluation;
+    v3d::editor::scene::evaluation::Evaluation evaluation;
     evaluation.place(cube->id(), { .local = cube->matrix(), .world = cube->matrix() });
     evaluation.place(item->id(), { .local = item->matrix(), .world = item->matrix() });
 
@@ -488,6 +561,30 @@ BOOST_AUTO_TEST_CASE(target_shared_geometry_test) {
     motion.offset = glm::vec3(1.0F, 0.0F, 0.0F);
     target.move(motion, target.pivot(), glm::quat(1.0F, 0.0F, 0.0F, 0.0F));
     BOOST_CHECK_SMALL(glm::distance(geometry->vertex(vertex)->point(), glm::vec3(1.5F, 0.5F, 0.5F)), 0.0001F);
+}
+
+/**
+ * The parts of a deformed mesh are moved where the geometry it holds has them, and what the item
+ * shows follows. A whole item keeps its pivot whatever its deformers do.
+ **/
+BOOST_AUTO_TEST_CASE(target_deformed_mesh_test) {
+    const boost::shared_ptr<Mesh> cube = boost::make_shared<Mesh>(v3d::brep::cube());
+    v3d::editor::scene::Scene scene;
+    scene.add(cube);
+    cube->selected(true);
+    BOOST_REQUIRE(scene.deformers(cube->id(), v3d::editor::test::offset(1, 2.0F)));
+    BOOST_CHECK_SMALL(glm::length(Target::selected(scene, SelectMask::Object).pivot()), 0.0001F);
+
+    const v3d::brep::Index vertex = corner(*cube->geometry(), glm::vec3(0.5F, 0.5F, 0.5F));
+    scene.components().select(cube->id(), v3d::editor::scene::item::Component::Vertex, vertex, true);
+    Target target = Target::selected(scene, SelectMask::Vertex);
+    BOOST_CHECK_SMALL(glm::distance(target.pivot(), glm::vec3(0.5F, 0.5F, 0.5F)), 0.0001F);
+
+    v3d::editor::manipulator::Motion motion;
+    motion.offset = glm::vec3(0.0F, 1.0F, 0.0F);
+    target.move(motion, target.pivot(), glm::quat(1.0F, 0.0F, 0.0F, 0.0F));
+    BOOST_CHECK_SMALL(glm::distance(cube->geometry()->vertex(vertex)->point(), glm::vec3(0.5F, 1.5F, 0.5F)), 0.0001F);
+    BOOST_CHECK_SMALL(glm::distance(scene.evaluate().shape(*cube).geometry->vertex(vertex)->point(), glm::vec3(2.5F, 1.5F, 0.5F)), 0.0001F);
 }
 
 };  // namespace

@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <moya/libmoya/kernel/geometry/figure/Part.h>
 #include <moya/libmoya/kernel/geometry/Hit.h>
 #include <moya/libmoya/kernel/geometry/Ray.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
@@ -20,6 +21,9 @@ namespace v3d::moya::kernel::geometry {
 struct Placement {
     std::uint32_t instances[kInstanceDepth] {};
     std::uint32_t depth { 0 };
+
+    /** The part of a figure the chain places. **/
+    figure::Part part;
 
     /** The first of its primitives, and how many there are. **/
     std::uint32_t first { 0 };

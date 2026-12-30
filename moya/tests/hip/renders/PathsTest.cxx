@@ -5,6 +5,7 @@
 
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/tests/hip/support/Hip.h>
+#include <moya/tests/support/cases/ConstantColours.h>
 #include <moya/tests/support/cases/FaceMaterials.h>
 #include <moya/tests/support/References.h>
 #include <moya/tests/support/gpu/GpuPaths.h>
@@ -39,6 +40,13 @@ BOOST_AUTO_TEST_CASE(moya_hip_paths_a_mesh_of_many_materials_renders_as_a_mesh_f
     const auto gpu = opened(host);
     cases::faces::renderAsMeshesOfTheirOwn(*gpu);
     cases::faces::renderAlike(*gpu, host);
+}
+
+BOOST_AUTO_TEST_CASE(moya_hip_paths_a_constant_surface_emits_its_geometrys_colour_test) {
+    device::CpuDevice host;
+    const auto gpu = opened(host);
+    cases::constant::renderAsMaterialsOfTheirOwn(*gpu);
+    cases::constant::renderAlike(*gpu, host);
 }
 
 BOOST_AUTO_TEST_CASE(moya_hip_paths_a_picture_is_the_same_on_every_run_test) {

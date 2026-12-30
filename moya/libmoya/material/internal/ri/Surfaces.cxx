@@ -120,11 +120,11 @@ Feed meanOpacity() {
 }
 
 std::string constant() {
-    const std::string nodes = fixed("none", "float", "0") + fixed("one", "float", "1") + passed("emitted", "color3", "Cs") + opacity();
+    const std::string nodes = fixed("none", "float", "0") + fixed("one", "float", "1") + colour() + opacity();
     return builtIn("constant", {}, nodes,
         { Feed { .target = "base_weight", .type = "float", .node = "none" }, Feed { .target = "specular_weight", .type = "float", .node = "none" },
             Feed { .target = "emission_luminance", .type = "float", .node = "one" },
-            Feed { .target = "emission_color", .type = "color3", .node = "emitted" }, meanOpacity() });
+            Feed { .target = "emission_color", .type = "color3", .node = "colour" }, meanOpacity() });
 }
 
 std::string matte() {

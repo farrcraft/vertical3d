@@ -53,7 +53,8 @@ class Manipulator {
     };
 
     /**
-     * Whether the handles line up with the world axes or with the object's own.
+     * Whether the handles line up with the world axes or with the object's own. The global axes
+     * of a target of 2D joints are those of its figure's plane.
      **/
     enum class Space : std::uint8_t {
         Global,
@@ -109,13 +110,17 @@ class Manipulator {
         glm::vec3 origin;
         /**
          * What the handles are aligned to, and what a stretch is measured along. In local
-         * space, the first object's axes.
+         * space, the first object's axes. x and y lie in the plane of a flat target.
          **/
         glm::quat orientation;
         /**
          * How long a handle is, in world units.
          **/
         float size;
+        /**
+         * Whether the target moves only in the plane of the handles' x and y.
+         **/
+        bool flat;
 
         Placement();
     };
@@ -144,7 +149,8 @@ class Manipulator {
         v3d::render::realtime::canvas::Line* canvas) const = 0;
 
     /**
-     * Apply one motion event's worth of drag along the constrained axis to the target.
+     * Apply one motion event's worth of drag along the constrained axis to the target. A handle
+     * the target does not have does nothing.
      *
      * @param from where the cursor was
      * @param to where it is
@@ -177,6 +183,19 @@ class Manipulator {
      * where the axes crowd it.
      **/
     static constexpr float centreReach = 1.5F;
+
+    /**
+     * How face on a plane has to be for a drag to be measured in it, as the cosine of the angle
+     * between its normal and the direction of view. A plane nearer to edge on than this is drawn
+     * as little more than a line.
+     **/
+    static constexpr float faceOn = 0.15F;
+
+    /**
+     * Whether a handle is there to draw and grab. A target that moves only in a plane has no handle
+     * that would take it out.
+     **/
+    virtual bool offers(const Placement& seat, Axis axis) const noexcept;
 
     /**
      * What the coordinate space means to this manipulator. Scale overrides it: a non

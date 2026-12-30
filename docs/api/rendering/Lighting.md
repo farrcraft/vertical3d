@@ -332,6 +332,9 @@ The outline is a second copy of the model, pushed out along each vertex normal a
 its front faces culled, so only a rim shows around the silhouette.
 
 - Its thickness is in model units, so it gets thinner on screen as the camera moves away.
+- An entity's `component::Mesh::outline` multiplies the scene's, and is 1 by default. An entity
+  drawn at a scale has an outline of that many times the width. Give it one over the scale, and
+  its outline is as wide as the others'. Zero or less draws none for that entity.
 - On a mesh with one normal per face, the rim breaks where two faces meet at the silhouette.
 - On an open, single-sided mesh, the back of the hull shows as a black face. Use the outline
   on closed meshes.

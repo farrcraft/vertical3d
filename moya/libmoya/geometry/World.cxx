@@ -107,6 +107,7 @@ void placeGroup(const Prototypes & prototypes, float time, const Group & group, 
     for (const std::uint32_t index : group.instances) {
         const Instance & instance = prototypes.instances[index];
         kernel::geometry::Placement placement = chain;
+        placement.part.enter(instance.figure, instance.order, placement.depth);
         placement.instances[placement.depth++] = instance.id;
         placement.visibility &= instance.visibility;
         const glm::mat4 inner = toWorld * transformAt(instance, time);

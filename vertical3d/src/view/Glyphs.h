@@ -8,6 +8,7 @@
 #include <api/curve/Curves.h>
 #include <api/render/realtime/canvas/Line.h>
 #include <vertical3d/src/scene/item/Camera.h>
+#include <vertical3d/src/scene/item/lattice/Cage.h>
 #include <vertical3d/src/scene/item/Light.h>
 
 #include <glm/mat4x4.hpp>
@@ -67,5 +68,11 @@ void drawGroup(const glm::vec4& colour, v3d::render::realtime::canvas::Line* can
  * Curves, in their own space: a line between each pair of evaluated points of each curve.
  **/
 void drawCurves(const v3d::curve::Curves& curves, const glm::vec4& colour, v3d::render::realtime::canvas::Line* canvas);
+
+/**
+ * A lattice, in its own space: a line between each two control points next to each other along an
+ * axis of its grid.
+ **/
+void drawLattice(const scene::item::lattice::Cage& cage, const glm::vec4& colour, v3d::render::realtime::canvas::Line* canvas);
 
 };  // namespace v3d::editor::view

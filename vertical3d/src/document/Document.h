@@ -13,24 +13,40 @@
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/command/Attribute.h>
 #include <vertical3d/src/command/Command.h>
+#include <vertical3d/src/command/blend/Change.h>
+#include <vertical3d/src/command/Deform.h>
+#include <vertical3d/src/command/figure/Change.h>
+#include <vertical3d/src/command/figure/Meshes.h>
+#include <vertical3d/src/command/figure/order/Order.h>
+#include <vertical3d/src/command/figure/Picture.h>
+#include <vertical3d/src/command/lattice/Change.h>
 #include <vertical3d/src/command/Look.h>
 #include <vertical3d/src/command/Material.h>
 #include <vertical3d/src/command/Pattern.h>
 #include <vertical3d/src/command/Modelling.h>
 #include <vertical3d/src/command/Place.h>
 #include <vertical3d/src/command/Reorder.h>
+#include <vertical3d/src/command/Rest.h>
+#include <vertical3d/src/command/chain/Made.h>
+#include <vertical3d/src/command/skin/Change.h>
 #include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/command/TextureSet.h>
 #include <vertical3d/src/command/Topology.h>
 #include <vertical3d/src/command/Uvs.h>
+#include <vertical3d/src/command/weight/Change.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
+#include <vertical3d/src/scene/item/flat/Inherit.h>
+#include <vertical3d/src/scene/item/flat/Joint.h>
+#include <vertical3d/src/scene/item/flat/SlotSet.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/lattice/Cage.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/RenderSettings.h>
 #include <vertical3d/src/scene/CurveKey.h>
+#include <vertical3d/src/scene/Figures.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/FrameKey.h>
 #include <vertical3d/src/scene/Timeline.h>
@@ -42,6 +58,7 @@
 #include <expected>
 #include <functional>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -106,7 +123,116 @@ class Document final {
     Outcome createCurve(scene::item::CurveType type);
 
     /**
-     * Gather items beneath a new group.
+     * Make a lattice of size 1 at the origin.
+     * @param cage its points
+     **/
+    Outcome createLattice(const scene::item::lattice::Cage& cage);
+
+    /**
+     * Make a joint, at a rest measured in its parent's space.
+     * @param parent the item it goes beneath, or none
+     **/
+    Outcome createJoint(const boost::shared_ptr<scene::item::Item>& parent, const glm::vec3& translation);
+
+    /**
+     * Make a 2D joint, at a rest measured in its parent's plane.
+     * @param parent the item it goes beneath, or none
+     **/
+    Outcome createJoint(const boost::shared_ptr<scene::item::Item>& parent, const glm::vec2& translation);
+
+    /**
+     * Set what 2D joints take from the 2D joint above each, as one change.
+     * @param keepPlace whether each joint's rest is changed so that it stands where it did at the
+     *        current frame. Otherwise its rest is kept and it can move
+     **/
+    Outcome inherit(const scene::Items& items, scene::item::flat::Inherit inherit, bool keepPlace);
+
+    /**
+     * Set the name a 2D joint has in its rig. One that another joint of its figure has is given a
+     * number, as Scene::unused() gives it. An empty name leaves the rig to name it as the item is.
+     **/
+    Outcome rigName(const boost::shared_ptr<scene::item::Item>& item, const std::string& name);
+
+    /**
+     * Set how far the bones of joints run, as one change. Nothing moves.
+     * @param length a length from 0
+     **/
+    Outcome boneLength(const scene::Items& items, float length);
+
+    /**
+     * Make the pose joints have at the current frame their rest, as one change. A joint with keys
+     * keeps either its keys, which are then measured from the new rest, or its motion. Joints that
+     * stand at their rest already change nothing, and that is not a refusal.
+     **/
+    Outcome rest(const scene::Items& items, command::Rest::Keep keep);
+
+    /**
+     * Make a cut-out figure with one joint, which becomes the selection. The rig names the joint
+     * "root".
+     * @param name what the figure is called, or empty for "Figure"
+     **/
+    Outcome createFigure(const std::string& name);
+
+    /**
+     * Do a change to a figure's slots or regions, which one of the functions of command::figure
+     * made, as one change.
+     **/
+    Outcome figure(const command::figure::Change::Made& made);
+
+    /**
+     * Set whether the scene's lights light a figure in a render, as one change.
+     **/
+    Outcome light(const boost::shared_ptr<scene::item::flat::Figure>& figure, bool lit);
+
+    /**
+     * Read image files, and give each a slot and a region of its own on a joint of a figure, in the
+     * order given, as one change. A relative file is read from the project's directory. When one
+     * cannot be read, none is added.
+     **/
+    Outcome addImages(const boost::shared_ptr<scene::item::flat::Joint>& joint, const std::vector<std::string>& files);
+
+    /**
+     * Read image files, and add a region that shows them in turn to a slot.
+     * @param name what the region is called, or empty for the first file's name
+     **/
+    Outcome addRegion(const command::figure::Change::Subject& subject, const std::vector<std::string>& files, const std::string& name);
+
+    /** What showImages() changes of a region. **/
+    struct Shown final {
+        std::vector<std::string> files{};       /**< the images of its sequence, or none to keep those it has **/
+        std::optional<std::size_t> shown{};     /**< the place of the one shown at rest **/
+        bool resize = false;                    /**< whether it takes the size its image has now **/
+    };
+
+    /**
+     * Set the images a region shows, which of them is shown at rest, or its size from it.
+     **/
+    Outcome showImages(const command::figure::Change::Subject& subject, const Shown& shown);
+
+    /**
+     * Add a mesh linked to one of a figure.
+     * @param linking where it goes, whose pictures are not read
+     * @param files the image files it shows, or none for those of its source
+     **/
+    Outcome linkMesh(const command::figure::Change::Subject& subject, const command::figure::Linking& linking, const std::vector<std::string>& files);
+
+    /**
+     * Copy items with everything beneath them, or delete them, as one change. The slots on a joint
+     * go with it.
+     *
+     * @param slots slots of figures to copy or delete in the same change, whose joints stay. One on
+     *        a joint that goes with the items goes with its joint
+     **/
+    Outcome duplicate(const scene::Items& items, const std::vector<scene::item::flat::SlotSet>& slots = {});
+    Outcome remove(const scene::Items& items, const std::vector<scene::item::flat::SlotSet>& slots = {});
+
+    /**
+     * Move slots in the setup draw order of their figures, as one change.
+     **/
+    Outcome drawOrder(const std::vector<scene::item::flat::SlotSet>& slots, command::figure::order::Toward toward);
+
+    /**
+     * Gather items beneath a new group. A joint that slots stand on cannot be one of them.
      **/
     Outcome group(const scene::Items& items);
 
@@ -137,10 +263,13 @@ class Document final {
      * scene into the document as one change. Its nodes become items, with their hierarchy and
      * their keys, and the items at the top become the selection. Its materials become the
      * scene's, and the meshes wear them. An image within the file is written into the project's
-     * folder TEXTURES, where it stays when the import is undone. What the file holds that the
-     * scene cannot is logged as a warning.
+     * folder TEXTURES, where it stays when the import is undone. A cut-out rig becomes a figure,
+     * keyed by one of its clips. What the file holds that the scene cannot is logged as a warning.
+     *
+     * @param clip the clip that keys the figures, or empty for the first of each. A file with no
+     *        figure that has it is refused
      **/
-    Outcome importScene(const boost::filesystem::path& file);
+    Outcome importScene(const boost::filesystem::path& file, const std::string& clip = "");
 
     /**
      * Where a project keeps the images an import finds within a file, from its directory. An
@@ -214,7 +343,10 @@ class Document final {
 
     /**
      * Put an item beneath another, or beneath none. It keeps its place in the world. An item
-     * cannot go beneath itself or what is beneath it, and one already there changes nothing.
+     * cannot go beneath itself or what is beneath it, and one already there changes nothing. A
+     * joint that goes to another figure takes the slots on it along. One that slots stand on cannot
+     * leave for anywhere else, and neither can one whose slots show what a skin but the default one
+     * holds.
      * @param parent what it goes beneath, or empty for none
      **/
     Outcome reparent(const boost::shared_ptr<scene::item::Item>& item, const boost::shared_ptr<scene::item::Item>& parent);
@@ -261,15 +393,61 @@ class Document final {
     /**
      * Set one number a curve can drive on items, by its path, as one change, keyed when auto key
      * is on. Each item starts from what the current frame shows. Every item must declare the
-     * path, and every lens or emission must be valid with the value, or nothing is set. Items
+     * path, and must be able to hold the value, or nothing is set. Items
      * that hold the value already change nothing, and that is not a refusal.
      **/
     Outcome set(const scene::Items& items, const std::string& path, float value);
 
     /**
+     * Do a change to a mesh item's deformers, which one of command::Deform's functions made, as one
+     * change. set() sets a deformer's number, by its path.
+     **/
+    Outcome deform(const command::Deform::Made& made);
+
+    /**
+     * Add a deformer of a kind to each of some mesh items, as one change. Each is where
+     * command::Deform::add() puts it.
+     *
+     * @param name what each is called, made unique in its stack
+     **/
+    Outcome addDeformer(const scene::Meshes& meshes, const std::string& kind, const std::string& name);
+
+    /**
+     * Do a change to what a skin follows, which one of command::skin::Change's functions made, as
+     * one change.
+     **/
+    Outcome deform(const command::skin::Change::Made& made);
+
+    /**
+     * Do a change to a mesh item's blend shapes or to the targets of its geometry, which one of
+     * command::blend::Change's functions made, as one change.
+     **/
+    Outcome deform(const command::blend::Change::Made& made);
+
+    /**
+     * Do a change to a lattice or to what bends by one, which one of the functions of
+     * command::lattice made, as one change.
+     **/
+    Outcome deform(const command::lattice::Made& made);
+
+    /**
+     * Do a change to a geometry's weight groups or to its points' weights, which one of the
+     * functions of command::weight made, as one change, for every item that shares the geometry.
+     **/
+    Outcome weigh(const command::weight::Change::Made& made);
+
+    /**
+     * Put a change to the chains joints make, which one of the functions of command::chain made and
+     * did, in the history.
+     **/
+    Outcome link(const command::chain::Made& made);
+
+    /**
      * The modelling operations, on the scene's selected parts: split the selected edges at their
      * middles, split a face between its two selected vertices, merge the selected vertices,
-     * and extrude or inset the selected faces.
+     * and extrude or inset the selected faces. Each carries the blend shapes' targets of the
+     * geometry it changes, and says how many it carried. It names the wraps that do not fit the
+     * geometry after it.
      **/
     Outcome splitEdges();
     Outcome splitFace();
@@ -377,7 +555,8 @@ class Document final {
     [[nodiscard]] std::expected<void, v3d::type::Failure> open(const boost::filesystem::path& manifest);
 
     /**
-     * Write the document to its project, or to a new one it is then kept in.
+     * Write the document to its project, or to a new one it is then kept in. The images its figures
+     * show stay where they are, so in a new project their paths are changed to go on naming them.
      **/
     [[nodiscard]] std::expected<void, v3d::type::Failure> save();
     [[nodiscard]] std::expected<void, v3d::type::Failure> saveAs(const boost::filesystem::path& directory);
@@ -442,6 +621,33 @@ class Document final {
     };
 
     /**
+     * Makes a change to some slots of a figure.
+     **/
+    using OnSlots = std::function<command::figure::Change::Made(const command::figure::Change::Subject& subject, const std::set<std::int64_t>& slots)>;
+
+    /**
+     * Makes the change of the items that goes with it, on the scene as the slots' changes leave it,
+     * or null for none.
+     **/
+    using OnItems = std::function<boost::shared_ptr<command::Command>()>;
+
+    /**
+     * Do a change to slots and one to items as one, called name. A slot whose joint is one of the
+     * items, or is beneath one, is left to the change of the items.
+     * @param said what the change of the items did, in words, which is read once it is done
+     **/
+    Outcome together(const std::string& name, const scene::Items& items, const std::vector<scene::item::flat::SlotSet>& slots, const OnSlots& onSlots,
+        const OnItems& onItems, const std::function<std::string()>& said);
+
+    using Pictures = std::expected<std::vector<command::figure::Picture>, v3d::type::Failure>;
+
+    /**
+     * Read image files for a figure to show.
+     * @param files each from the project's directory, or whole
+     **/
+    Pictures pictures(const std::vector<std::string>& files) const;
+
+    /**
      * @return a count of items, singular for one: "1 item", "3 items"
      **/
     static std::string items(std::size_t count);
@@ -450,6 +656,12 @@ class Document final {
      * @return names in one line, parted by commas
      **/
     static std::string joined(const std::vector<std::string>& names);
+
+    /**
+     * @return why a joint cannot leave its figure, naming the slots and the skins that would lose a
+     *         joint
+     **/
+    static std::string bearing(const scene::item::Item& joint, const scene::CutOff& cut);
 
     /**
      * @return a count of keys, singular for one: "1 key", "3 keys"
@@ -498,7 +710,7 @@ class Document final {
      * Record a modelling operation's change, or say why there was none. A modelling operation has
      * changed the mesh by the time it hands its record back.
      **/
-    static Outcome record(command::Stack* history, const command::Modelled& modelled, const Said& said);
+    Outcome record(const command::Modelled& modelled, const Said& said);
 
     /**
      * Record an attribute operation's change, or say why there was none. The values are set by

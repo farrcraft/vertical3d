@@ -31,8 +31,8 @@ Pose::Joint difference(const Pose::Joint& joint, const Pose::Joint& reference);
 Pose::Joint added(const Pose::Joint& base, const Pose::Joint& change, float weight);
 
 /**
- * Two slots' colours and deform weights mixed. The weights are mixed when both are for the same
- * mesh. The rest is from's.
+ * Two slots' colours and deform weights mixed. A mesh that only one slot bends mixes from or to
+ * weights of 0. The rest is from's.
  **/
 Pose::Slot mixed(const Pose::Slot& from, const Pose::Slot& to, float weight);
 

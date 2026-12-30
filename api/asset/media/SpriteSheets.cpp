@@ -100,7 +100,7 @@ bool SpriteSheets::load(const boost::json::object& doc) {
             continue;
         }
         if (entry.contains("premultiplied") && !entry.at("premultiplied").is_bool()) {
-            logger_->get()->error("Sprite sheet {} says whether it is premultiplied with something other than true or false", sheet.name_);
+            logger_->get()->error("Sprite sheet {} has an invalid premultiplied value: expected true or false", sheet.name_);
             understood = false;
             continue;
         }
@@ -109,7 +109,7 @@ bool SpriteSheets::load(const boost::json::object& doc) {
         understood = readSprites(entry, &sheet, logger_) && understood;
 
         if (!seen.insert(sheet.name_).second) {
-            logger_->get()->warn("The sprite config names sheet {} more than once, and the last is kept", sheet.name_);
+            logger_->get()->warn("Duplicate sprite sheet {}. Using the last one.", sheet.name_);
         }
         if (sheets_.insert_or_assign(sheet.name_, sheet).second) {
             names_.push_back(sheet.name_);

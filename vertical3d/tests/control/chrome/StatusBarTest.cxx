@@ -6,21 +6,27 @@
 #include <api/brep/BRep.h>
 #include <api/brep/Index.h>
 #include <api/brep/Primitives.h>
+#include <api/brep/weight/brush/Brush.h>
 #include <api/log/Logger.h>
 #include <api/ui/paint/Type.h>
 #include <api/ui/tests/support/Typeset.h>
+#include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/control/chrome/Status.h>
 #include <vertical3d/src/control/chrome/StatusBar.h>
 #include <vertical3d/src/document/Counted.h>
 #include <vertical3d/src/scene/item/Components.h>
+#include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Timeline.h>
 #include <vertical3d/src/selection/SelectMask.h>
 #include <vertical3d/src/tool/CameraControl.h>
+#include <vertical3d/src/tool/JointDraw.h>
 #include <vertical3d/src/tool/Select.h>
 #include <vertical3d/src/tool/Transform.h>
+#include <vertical3d/src/tool/WeightBrush.h>
+#include <vertical3d/src/view/weight/Shown.h>
 
 #include <string>
 #include <string_view>
@@ -131,6 +137,51 @@ BOOST_FIXTURE_TEST_CASE(the_keys_held_with_the_left_button_follow_it, Tools) {
     select.adding(false);
     camera.latch(v3d::editor::tool::CameraControl::CAMERA_MODE_DOLLY);
     BOOST_CHECK_EQUAL(StatusBar::buttons(camera, handles, select, false).size(), 1U);
+}
+
+/**
+ * While the brush is on, the left button paints, with the brush's radius and strength after it.
+ * With no mesh to paint it selects one. A camera move takes the button from it.
+ **/
+BOOST_FIXTURE_TEST_CASE(the_left_button_paints_with_a_brush_on, Tools) {
+    using v3d::brep::weight::brush::Brush;
+    using v3d::editor::tool::WeightBrush;
+    WeightBrush brush({ .scene = scene, .commands = boost::make_shared<v3d::editor::command::Stack>(),
+        .shown = boost::make_shared<v3d::editor::view::weight::Shown>(), .refuse = {} });
+    brush.painting({ .brush = { .kind = Brush::Kind::Smooth, .radius = 0.25F, .strength = 0.4F } });
+    const auto shown = [&]() { return StatusBar::buttons(camera, handles, select, false, &brush); };
+    BOOST_CHECK_EQUAL(shown().front().action, "Select");
+    brush.on(true);
+    BOOST_CHECK_EQUAL(shown().front().action, "Select a mesh to paint");
+    cube->selected(true);
+    BOOST_REQUIRE_EQUAL(shown().size(), 3U);
+    BOOST_CHECK_EQUAL(shown()[0].action.find("Smooth weight"), 0U);
+    BOOST_CHECK_NE(shown()[0].action.find("Radius 0.25"), std::string::npos);
+    BOOST_CHECK_NE(shown()[0].action.find("Strength 0.4"), std::string::npos);
+    BOOST_CHECK_EQUAL(shown()[1].modifier, "Alt");
+    BOOST_CHECK_EQUAL(shown()[2].modifier, "Ctrl");
+    camera.latch(v3d::editor::tool::CameraControl::CAMERA_MODE_DOLLY);
+    BOOST_CHECK_EQUAL(shown().front().action, "Dolly");
+}
+
+/**
+ * While joints are drawn, the left button says what the next one goes beneath.
+ **/
+BOOST_FIXTURE_TEST_CASE(the_left_button_draws_joints_with_their_tool_on, Tools) {
+    v3d::editor::tool::JointDraw joints({ .scene = scene, .commands = boost::make_shared<v3d::editor::command::Stack>(), .refuse = {} });
+    const auto shown = [&]() { return StatusBar::buttons(camera, handles, select, false, nullptr, &joints); };
+    BOOST_CHECK_EQUAL(shown().front().action, "Select");
+    joints.on(true);
+    BOOST_REQUIRE_EQUAL(shown().size(), 3U);
+    BOOST_CHECK_EQUAL(shown().front().action, "Draw the first joint of a chain");
+    const boost::shared_ptr<v3d::editor::scene::item::Joint> hip = boost::make_shared<v3d::editor::scene::item::Joint>();
+    hip->name("hip");
+    scene->add(hip);
+    scene->deselect();
+    hip->selected(true);
+    BOOST_CHECK_EQUAL(shown().front().action, "Draw a joint beneath hip");
+    camera.latch(v3d::editor::tool::CameraControl::CAMERA_MODE_DOLLY);
+    BOOST_CHECK_EQUAL(shown().front().action, "Dolly");
 }
 
 /**

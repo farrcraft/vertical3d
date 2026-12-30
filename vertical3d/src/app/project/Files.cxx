@@ -59,7 +59,8 @@ void Files::registerCommands(CommandTable* table) const {
     table->press("project::import::usd", [this]() { importScene({ .name = "USD stages", .extensions = { ".usd", ".usda", ".usdc", ".usdz" } }); });
     table->press("project::import::textures", [this]() { importTextures(); });
     // there is no file to fill when no script names one
-    table->script("project::import_scene", { { "file", script::Type::Text } }, [this](script::Arguments* arguments) { return importNamed(arguments); });
+    table->script("project::import_scene", { { "file", script::Type::Text }, { "clip", script::Type::Text } },
+        [this](script::Arguments* arguments) { return importNamed(arguments); });
     table->script("project::export_scene", { { "file", script::Type::Text } }, [this](script::Arguments* arguments) { return exportNamed(arguments); });
     // the prompt's buttons, in the order its answers are given
     table->press("project::prompt::answer0", [parts]() { parts.prompt->answer(0); });
@@ -101,7 +102,7 @@ bool Files::offerRecovery(const std::function<void()>& answered) const {
     const std::function<void()> after = answered ? answered : []() {};
     parts.prompt->open("Recover the unsaved changes to " + parts.document->project()->directory().filename().string() + "?", {
         { "Recover", [parts, after]() {
-            parts.transform->cancel();
+            parts.tools.cancel();
             if (const std::expected<void, v3d::type::Failure> recovered = parts.document->recover(); !recovered) {
                 std::ignore = parts.reporter.refuse("The unsaved changes could not be recovered: " + recovered.error().describe());
             }
@@ -149,7 +150,7 @@ void Files::open() const {
 void Files::read(const boost::filesystem::path& manifest) const {
     // a gesture under way is holding the mesh it started on, which the read is about to take out
     // of the scene
-    parts_.transform->cancel();
+    parts_.tools.cancel();
     workspaces_->record();
     if (const std::expected<void, v3d::type::Failure> opened = parts_.document->open(manifest); !opened) {
         std::ignore = parts_.reporter.refuse("The project could not be opened: " + opened.error().describe());
@@ -211,7 +212,9 @@ Ran Files::importNamed(script::Arguments* arguments) const {
     // a relative file is read from the project's directory, wherever the editor was started
     const boost::filesystem::path named(arguments->text("file", []() { return std::string(); }));
     const boost::filesystem::path file = named.is_absolute() ? named : parts_.document->project()->directory() / named;
-    return parts_.reporter.report(parts_.document->importScene(file));
+    // a clip left out is not filled, so the line that runs the import again leaves it out too
+    const std::string clip = arguments->has("clip") ? arguments->text("clip", []() { return std::string(); }) : std::string();
+    return parts_.reporter.report(parts_.document->importScene(file, clip));
 }
 
 /**

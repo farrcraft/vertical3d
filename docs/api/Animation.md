@@ -653,8 +653,8 @@ figure.constraints.push_back(boost::make_shared<rig::constraint::Slider>(rig::co
   The reference is the clip's start by default. A clip whose rest is in its middle gives that time.
 - **What cannot be mixed** on a rig is the frame's at any weight above 0, with `ADD` or without: an
   attachment, a sequence's image, the draw order, a constraint's switch and what a joint inherits.
-- **Deform weights** mix from 0 on a mesh that the pose does not bend. A slot holds the weights of
-  one mesh, so a frame that bends another takes the slot from the mesh the pose bent.
+- **Deform weights** mix from 0 on a mesh that the pose does not bend. A mesh that the frame does
+  not bend keeps the pose's weights.
 - **A mask** weighs a slider that poses no joint as it weighs joint 0.
 - **What does not solve.** A time that is not finite changes nothing.
 
@@ -732,9 +732,11 @@ an in and an out slope, in value per frame.
 - Before the first key the curve holds the first key's value, and after the last it holds the
   last's. A curve with no keys is 0, and a frame that is not finite reads as the first key.
 - An automatic key has its slopes worked out whenever the keys change. Its slope is that of the
-  line through the keys either side, and it is flat at a peak, a trough, the first key and the
-  last, so the curve never overshoots those. A key that is not automatic keeps the slopes it was
-  given.
+  line through the keys either side, held to at most three times the slope of the flatter of the two
+  lines from the key to them. It is flat at a peak, a trough, the first key and the last. A cubic
+  between two automatic keys therefore never passes the value of either, and a key that all but
+  holds its neighbour's value is all but flat.
+- A key that is not automatic keeps the slopes it was given, and the curve can pass its value.
 - `set(frame, value)` replaces the value of the key on that frame, keeping its interpolation and
   slopes, or adds an automatic Bezier key. Two frames within `SAME_FRAME` are one frame.
 - `remove(frame)` takes away the key on that frame.
@@ -766,7 +768,8 @@ an in and an out slope, in value per frame.
 A cut-out figure is painted parts on 2D joints, in `v3d::animation::rig`
 ([api/animation/rig/](../../api/animation/rig/)). A `Rig` holds the setup and nothing of a figure
 being played, so many figures share one. A `Pose` is one figure's state. The library reads no file
-and draws nothing. `asset::media` reads a rig from glTF ([Models.md](Models.md#reading-a-rig)), and
+and draws nothing. `asset::media` reads a rig from glTF ([Models.md](Models.md#reading-a-rig)),
+[`interchange`](Interchange.md#the-scene) reads one into a scene, and
 `render::realtime::canvas::Figure` draws its parts in the world
 ([LinesAndWorldQuads.md](rendering/LinesAndWorldQuads.md#drawing-a-cut-out-figure)).
 
@@ -776,18 +779,21 @@ and draws nothing. `asset::media` reads a rig from glTF ([Models.md](Models.md#r
 | `Slot` | A place in the draw order on one joint. It names the attachments it can show and shows one or none. It has a colour, an optional dark colour for a two-colour tint, and a blend mode of normal, additive, multiply or screen. |
 | `Skin` | Maps each slot's names to attachments, and owns joints and constraints that exist only while it is shown. Skin 0 is the default. |
 | `attachment::Region` | A rectangle of an image placed on the slot's joint by an offset, a turn, a scale and a size. |
-| `attachment::Mesh` | Triangles with uvs, weighted to joints, with targets that deform keys weight. |
+| `attachment::Mesh` | Triangles with uvs, weighted to joints, with targets that deform keys weight. `targetNames` names the targets, or is empty. |
 | `attachment::LinkedMesh` | Another mesh's shape with its own images and colour. It bends by its source's deform keys, or by its own. |
 | `attachment::Clipping`, `BoundingBox`, `Point`, `Path` | A clipping polygon, a polygon for hit tests, a place and direction, and a path for constraints. None is drawn. |
-| `Image` | A texture by name and the rectangle of uvs an attachment's 0 to 1 uvs map onto. |
+| `Image` | A texture by name and the rectangle of uvs an attachment's 0 to 1 uvs map onto. A mesh's uvs need not reach the edges of the rectangle. |
+| `Rig::lit` | Whether a scene's lights light the figure. It is false when nothing says. The library does not use it, and whoever draws the figure may. |
 | `Clip` | Joint channels, tracks of inheritance, colour, attachment, deform, sequence and draw order, [event keys](#events) and [keys of constraints](#keying-a-constraint). |
 | `rest(rig)` | The setup pose. Sample a clip over it. |
 | `sample(rig, clip, time, &pose)` | Writes what the clip keys into the pose. |
 | `blend(from, to, weight)` | Mixes two poses. |
 | `sample(rig, mixer, clips, &pose)` | Writes the pose a [mixer's](#a-rig-through-a-mixer) layers make over a pose. |
 | `world(rig, pose, &out)` | Each joint's 2D affine matrix in the rig's space, before any constraint. |
+| `compose(local, parent)`, `localise(world, parent, &local)` | One joint's matrix from its parent's and its own place, by the rule `world()` follows, and the place that gives a matrix. |
 | `solve(rig, pose, skin, &solved)` | Poses the figure by the rig's [constraints](#constraints). |
 | `parts(rig, pose, skin, &out)` | What the figure draws, in draw order. A form takes the solved pose instead of the pose. |
+| `PolygonClip` | Cuts triangles to a polygon, for whoever draws the parts of a clip. |
 | `outline(rig, pose, skin, slot)` | Where a slot's bounding box, point or path stands. A form takes the solved pose instead of the pose. |
 
 **Joints.** A joint inherits all of its parent's transform, or only the translation, or all but
@@ -795,9 +801,22 @@ the turn and any mirroring, or all but the scale, or all but the scale and any m
 turns the joint's x and y axes on their own, after its angle.
 
 **Vertices.** A mesh's, clipping polygon's, bounding box's and path's points are in the rig's space
-with every joint in its setup pose, as a glTF skinned mesh's are. A point with no influences moves
-with its slot's joint. A weighted point moves by each joint's change from its setup pose, times
-its weight. A region and a point stand in their joint's space.
+with every joint in its setup pose. A point with no influences, or whose weights are all 0, moves
+with its slot's joint, in a mesh whose other points are weighted too. A weighted point moves by each
+joint's change from its setup pose, times its weight. A region and a point stand in their joint's
+space.
+
+**Deforms.** A pose's slot holds the weights of each mesh that its clips bend, in
+`Pose::Slot::deforms`, by the mesh's index in the rig's attachments. A clip can so bend every mesh a
+slot shows, one for each skin say, and whichever the slot shows is drawn bent. A mesh that is not in
+the list is not bent.
+
+**Binds.** Weighted points can be bound to their joints in another pose than the setup, with
+`Vertices::binds`. Each `Bind` holds a joint and a matrix from the space the points are in to that
+joint's own at the bind, as a glTF inverse bind matrix is. A point is then moved by each joint's
+matrix in the rig's space times its bind, by weight. A joint with no bind moves the points as one
+bound at its setup pose. A deform's offsets are in the points' own space, and are added before the
+joints move them. A mesh so bound has its modelled shape at the bind, and not at the setup pose.
 
 **Sampling.** Joint, colour and deform channels are step, linear or cubic spline, as glTF's are.
 Angles are lerped as they are, so a key a full turn from the last turns a full turn. Inheritance,
@@ -812,7 +831,8 @@ Loop wraps. Pingpong runs forward then back. The three reverse modes run the oth
 keyed for one attachment leaves any other attachment the slot shows on its setup image.
 
 **Blending.** `blend()` lerps translations, scales, colours and constraints' numbers, and turns
-angles and shears the short way round. It lerps the deform weights of one mesh. The attachments,
+angles and shears the short way round. It lerps deform weights, from or to 0 for a mesh that one of
+the poses does not bend. The attachments,
 sequence images, draw order, inheritance and constraints' switches come from `from` at a weight up
 to one half and from `to` above it.
 
@@ -846,9 +866,8 @@ animation::rig::sample(rig, mixer, clips, &pose);   // when drawing
   entry that has gone furthest, and the oldest entry that still holds is the one that shows. Both
   thresholds are 0 unless the entry sets them, so the clip fading in changes them at once. What a
   joint inherits and a constraint's switches have no threshold, and always change at once.
-- **Deform weights** mix from 0 for an entry that bends a mesh nothing else does. A slot holds the
-  weights of one mesh. Where a layer's entries bend different ones, it is the mesh of the entry
-  whose attachments show.
+- **Deform weights** mix from 0 for an entry that bends a mesh nothing else does. Where a layer's
+  entries bend different meshes of a slot, each mesh fades by the entries that bend it.
 - **A mask** weighs a slot as it weighs the joint the slot stands on, and a constraint as the first
   joint it writes. An attachment, a sequence, a switch and what a joint inherits change where that
   weight is above 0. The draw order belongs to the whole figure, so a mask does not hold it back.
@@ -869,6 +888,15 @@ mode. A clipping attachment gives a `ClipStart` holding its polygon and whether 
 outside it. A `ClipEnd` follows its end slot, or the end of the order when it has none or names
 its own slot. One clip is open at a time, and another met while it is open is ignored. `out` is
 reused, so a caller can keep one list across frames.
+
+**Cutting to a clip.** `PolygonClip`
+([api/animation/rig/PolygonClip.h](../../api/animation/rig/PolygonClip.h)) cuts a part to a clip's
+polygon. `set(polygon, keep)` takes the polygon and which side of it is kept, `Inside` or
+`Outside`. The polygon may be concave and may run either way round. One with fewer than three
+corners, no area or edges that cross is refused: `set()` returns false and no polygon is held, and
+the parts are drawn uncut. `cut(triangle, &kept)` gives what is left of a triangle as convex
+polygons, whose corners are weights over the triangle's three. The caller blends the position, uv
+and colour of the corners by them. The engine's world canvas and the editor's renders both cut so.
 
 Background: [ADR-0313](../adr/scene/0313-animation-cut-out-rigs-are-gltf-with-an-engine-extension.md)
 

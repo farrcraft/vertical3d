@@ -1,0 +1,34 @@
+{
+  "asset": { "version": "2.0", "generator": "written by hand" },
+  "scene": 0,
+  "scenes": [ { "nodes": [ 0, 1, 2, 3, 4 ] } ],
+  "nodes": [
+    { "name": "Plain", "mesh": 0, "skin": 0 },
+    { "name": "Short", "mesh": 0, "skin": 1 },
+    { "name": "Outside", "mesh": 0, "skin": 2 },
+    { "name": "Keeper", "extras": { "vertical3d:holds": 0 } },
+    { "name": "Above", "extras": { "vertical3d:generated": true }, "children": [ 5, 6 ] },
+    { "name": "First", "translation": [ 0.0, 0.0, 2.0 ] },
+    { "name": "Second" },
+    { "name": "Stray" }
+  ],
+  "skins": [
+    { "name": "Whole", "joints": [ 5 ] },
+    { "name": "TooFew", "joints": [ 5, 6 ], "inverseBindMatrices": 3 },
+    { "name": "Elsewhere", "joints": [ 7 ] }
+  ],
+  "meshes": [ { "name": "Triangle", "primitives": [ { "attributes": { "POSITION": 0, "JOINTS_0": 1, "WEIGHTS_0": 2 } } ] } ],
+  "accessors": [
+    { "bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3", "min": [ 0.0, 0.0, 0.0 ], "max": [ 1.0, 1.0, 0.0 ] },
+    { "bufferView": 1, "componentType": 5121, "count": 3, "type": "VEC4" },
+    { "bufferView": 2, "componentType": 5121, "normalized": true, "count": 3, "type": "VEC4" },
+    { "bufferView": 3, "componentType": 5126, "count": 1, "type": "MAT4" }
+  ],
+  "bufferViews": [
+    { "buffer": 0, "byteOffset": 0, "byteLength": 36 },
+    { "buffer": 0, "byteOffset": 36, "byteLength": 12 },
+    { "buffer": 0, "byteOffset": 48, "byteLength": 12 },
+    { "buffer": 0, "byteOffset": 60, "byteLength": 64 }
+  ],
+  "buffers": [ { "byteLength": 124, "uri": "data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAAAAAAAAAAAAAAAAAA/wAAAGaZAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAAAAAAIA/AAAAAAAAAAAAAAAAAAAAAAAAgD8AAAAAAAAAAAAAAAAAAAAAAACAPw==" } ]
+}

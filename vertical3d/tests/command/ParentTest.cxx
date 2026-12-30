@@ -7,10 +7,19 @@
 #include <api/type/Transform.h>
 #include <vertical3d/src/command/Parent.h>
 #include <vertical3d/src/command/Placement.h>
-#include <vertical3d/src/scene/Evaluation.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
+#include <vertical3d/src/scene/item/flat/Figure.h>
+#include <vertical3d/src/scene/item/flat/Setup.h>
+#include <vertical3d/src/scene/item/flat/Skin.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
+#include <vertical3d/tests/support/Figures.h>
+#include <vertical3d/tests/support/Look.h>
+
+#include <cstdint>
+#include <string>
+#include <vector>
 
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
@@ -64,7 +73,7 @@ bool samePlace(const glm::mat4& first, const glm::mat4& second) {
 
 BOOST_AUTO_TEST_CASE(parent_keeps_the_world_place_test) {
     const Placed placed;
-    const v3d::editor::scene::Evaluation before = placed.scene->evaluate();
+    const v3d::editor::scene::evaluation::Evaluation before = placed.scene->evaluate();
     const v3d::type::Transform own = placed.mesh->placement();
 
     // the mesh goes beneath the group and stays where it was in the world
@@ -90,7 +99,7 @@ BOOST_AUTO_TEST_CASE(parent_keeps_the_world_place_test) {
 BOOST_AUTO_TEST_CASE(parent_to_none_test) {
     const Placed placed;
     placed.scene->parent(placed.mesh->id(), placed.holder->id());
-    const v3d::editor::scene::Evaluation before = placed.scene->evaluate();
+    const v3d::editor::scene::evaluation::Evaluation before = placed.scene->evaluate();
 
     // an item taken out from under its parent stays where it was in the world
     v3d::editor::command::Parent command(placed.scene, { .item = placed.mesh, .parent = nullptr });
@@ -120,6 +129,75 @@ BOOST_AUTO_TEST_CASE(parent_nothing_to_do_test) {
     v3d::editor::command::Parent loop(placed.scene, { .item = placed.holder, .parent = placed.mesh });
     loop.redo();
     BOOST_CHECK(!placed.scene->parent(placed.holder->id()));
+}
+
+/**
+ * A joint that goes to another figure takes its slots to the front of that figure's, and an undo
+ * brings them back to their place in the draw order.
+ **/
+BOOST_AUTO_TEST_CASE(a_joint_takes_its_slots_to_another_figure) {
+    const v3d::editor::test::Puppet first;
+    const v3d::editor::test::Puppet second(first.scene);
+    const std::string before = v3d::editor::test::look(*first.scene);
+    v3d::editor::command::Parent command(first.scene, { .item = first.arm, .parent = second.body });
+    BOOST_REQUIRE(!command.empty());
+    command.redo();
+    BOOST_REQUIRE_EQUAL(first.figure->setup().slots.size(), 1U);
+    BOOST_CHECK_EQUAL(first.figure->setup().slots.front().name, "body");
+    const v3d::editor::scene::item::flat::Setup& taken = second.figure->setup();
+    BOOST_REQUIRE_EQUAL(taken.slots.size(), 3U);
+    BOOST_CHECK_EQUAL(taken.slots.back().name, "arm.001");
+    BOOST_CHECK_EQUAL(taken.slots.back().joint, first.arm->documentId());
+    BOOST_CHECK_EQUAL(taken.skins.front().attachments.size(), 5U);
+    const std::string after = v3d::editor::test::look(*first.scene);
+
+    command.undo();
+    BOOST_CHECK_EQUAL(v3d::editor::test::look(*first.scene), before);
+    command.redo();
+    BOOST_CHECK_EQUAL(v3d::editor::test::look(*first.scene), after);
+}
+
+/**
+ * Slots whose attachments a skin of the figure holds do not go to a figure without the skin.
+ **/
+BOOST_AUTO_TEST_CASE(a_joint_with_a_skin_of_its_figure_stays) {
+    const v3d::editor::test::Puppet first;
+    const v3d::editor::test::Puppet second(first.scene);
+    v3d::editor::scene::item::flat::Setup setup = first.figure->setup();
+    setup.skins.push_back({ .id = first.scene->nextDocumentId(), .name = "armour", .attachments = { setup.attachments[2].id } });
+    first.scene->nextDocumentId(setup.skins.back().id + 1);
+    BOOST_REQUIRE(first.scene->setup(first.figure->id(), setup).has_value());
+    const v3d::editor::command::Parent refused(first.scene, { .item = first.arm, .parent = second.body });
+    BOOST_CHECK(refused.empty());
+    BOOST_CHECK_EQUAL(refused.refused(), "the skin 'armour' holds what its slots show");
+    BOOST_CHECK(v3d::editor::command::Parent(first.scene, { .item = first.body, .parent = first.arm }).refused().empty());
+}
+
+/**
+ * A joint the default skin owns is the other figure's default skin's once it goes there, though no
+ * slot is on it. One that another skin owns stays.
+ **/
+BOOST_AUTO_TEST_CASE(a_joint_takes_who_owns_it_to_another_figure) {
+    const v3d::editor::test::Puppet first;
+    const v3d::editor::test::Puppet second(first.scene);
+    const auto tail = first.joint("tail", first.arm);
+    v3d::editor::scene::item::flat::Setup setup = first.figure->setup();
+    setup.skins.front().joints = { tail->documentId() };
+    BOOST_REQUIRE(first.scene->setup(first.figure->id(), setup).has_value());
+    const std::string before = v3d::editor::test::look(*first.scene);
+    v3d::editor::command::Parent command(first.scene, { .item = tail, .parent = second.body });
+    BOOST_REQUIRE(!command.empty());
+    command.redo();
+    BOOST_CHECK(first.figure->setup().skins.front().joints.empty());
+    BOOST_CHECK(second.figure->setup().skins.front().joints == std::vector<std::int64_t>{ tail->documentId() });
+    command.undo();
+    BOOST_CHECK_EQUAL(v3d::editor::test::look(*first.scene), before);
+
+    setup.skins.front().joints.clear();
+    setup.skins.push_back({ .id = first.scene->nextDocumentId(), .name = "armour", .joints = { tail->documentId() } });
+    first.scene->nextDocumentId(setup.skins.back().id + 1);
+    BOOST_REQUIRE(first.scene->setup(first.figure->id(), setup).has_value());
+    BOOST_CHECK_EQUAL(v3d::editor::command::Parent(first.scene, { .item = tail, .parent = second.body }).refused(), "the skin 'armour' owns one of its joints");
 }
 
 };  // namespace

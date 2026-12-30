@@ -1,7 +1,7 @@
 # Draw curves
 
-`Curves` draws thin ribbons along lines or smooth curves. Use it for hair, grass, wires and
-lines.
+`Curves` draws thin ribbons or round tubes along lines or smooth curves. Use it for hair, grass,
+wires and lines.
 
 ## Draw a curve
 
@@ -36,6 +36,7 @@ The arguments of `Curves`:
 3. `"nonperiodic"` for an open curve, or `"periodic"` for a closed one.
 4. `"P"`, three numbers for each point, in the order of the curves.
 5. The width: see [Width](#width).
+6. The profile, for a round curve: see [Round or flat](#round-or-flat).
 
 Any other type or wrap is an error, and moya stops reading the file.
 
@@ -73,13 +74,38 @@ first and last points are repeated so that the catmull-rom curve reaches the end
   `"P"` is also read.
 - With neither, the width is 1.
 
-The width is the ribbon's full width, in object space, as the points are. A width given at each
-end of a segment changes evenly along it.
+The width is the ribbon's full width, or the tube's diameter, in object space, as the points are.
+A width given at each end of a segment changes evenly along it.
+
+## Round or flat
+
+`"profile"` gives every curve in the request its shape:
+
+```
+Curves "linear" [2] "nonperiodic" "P" [-1.5 0 5  1.5 0 5] "constantwidth" [0.5]
+    "constant string profile" ["round"]
+```
+
+- **`"flat"` is a ribbon that faces each ray.** It is the default. Use it for lines, and for
+  curves too thin to show their shape.
+- **`"round"` is a tube**, with a rounded end where the curve starts and ends. Light falls off
+  around it as it does around a wire. Use it for wires and cables seen close.
+
+**MaterialX's hair node expects a round curve.** `ND_chiang_hair_bsdf` describes light that
+reflects off a round fibre and passes through it. moya renders hair darker than that node
+describes, and round hair more so than flat, so a thick lock can look dark and grainy. Try both
+shapes. [scenes/gallery-hair.rib](scenes/gallery-hair.rib) is flat for that reason.
+
+Write the declaration `constant string` as shown, because `profile` is moya's own parameter. Any
+other profile is logged, and the curves are flat. Both shapes cover the same part of the picture,
+so changing the profile changes only the shading.
+
+In a USD file it is the other way round: curves are tubes unless they have normals, and
+`string primvars:moya:profile = "flat"` makes them ribbons.
 
 ## What curves do not do
 
-- **A curve is a flat ribbon that faces each ray.** It is never round, and `"N"` does not turn
-  it.
+- **A flat curve always faces the ray.** `"N"` does not turn it.
 - **A curve does not glow** under `AreaLightSource` or `PxrMeshLight`.
 - **A curve is not displaced.**
 - **A `Curves` request whose counts do not fit is not drawn**, and the log says so. That is a

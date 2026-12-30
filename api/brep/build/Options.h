@@ -27,6 +27,10 @@ enum class Winding : std::uint8_t { Clockwise, CounterClockwise };
  * joined where their corners at either end of the edge hold different values, or normals that
  * are not the same within SAME_NORMAL, since the quad keeps one corner at each point. Where a
  * triangle could join either of two neighbours, the flatter pair is joined first.
+ *
+ * weld makes one vertex of the points at one position. Without it each point is a vertex of its
+ * own under the same number, and that includes a point no face uses. It is for a mesh whose points
+ * can lie on each other and move apart later, such as the lips of a closed mouth.
  **/
 struct Options {
     /**
@@ -37,6 +41,7 @@ struct Options {
     Winding winding = Winding::Clockwise;
     bool joinTriangles = false;
     float joinAngle = DEFAULT_JOIN_ANGLE;
+    bool weld = true;
 };
 
 };  // namespace v3d::brep::build

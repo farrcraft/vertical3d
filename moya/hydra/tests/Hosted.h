@@ -22,6 +22,7 @@
 #include <pxr/usdImaging/usdImaging/sceneIndex.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <cstring>
 #include <memory>
 #include <optional>
@@ -99,6 +100,9 @@ class Host {
      **/
     std::string describe();
 
+    /** What was added to the log, v3d.log in the working directory, since the host was made. **/
+    std::string logged() const;
+
     /** Applies the stage's edits, syncs and executes the pass once, as a host's frame does. **/
     void execute();
 
@@ -116,6 +120,8 @@ class Host {
     PXR_NS::HdRenderPass & pass();
 
  private:
+    // the bytes the log held before the delegate was made
+    std::uintmax_t logFrom_ { 0 };
     PXR_NS::HdPluginRenderDelegateUniqueHandle delegate_;
     std::unique_ptr<PXR_NS::HdRenderIndex> index_;
     PXR_NS::UsdImagingSceneIndexRefPtr scene_;

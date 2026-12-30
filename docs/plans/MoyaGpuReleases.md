@@ -92,15 +92,15 @@ The tree was read at `b41fe2a1`, and the sizes were measured on 2026-12-21.
 
 | | What | Where | ADR | State |
 |---|---|---|---|---|
-| [1](#step-1--the-denoisers-weights-once) | The denoiser's weights once | `ports/oidn`, `cmake`, `flatpak` | 0176 | done, but the Flatpak is unbuilt |
+| [1](#step-1--the-denoisers-weights-once) | The denoiser's weights once | `ports/oidn`, `cmake`, `flatpak` | 0176 | done |
 | [2](#step-2--the-record-the-hip-runtime) | The record: the HIP runtime | `docs/adr`, `moya/libmoya/device/hip` | **0329** | done |
 | [3](#step-3--loading-the-runtime) | Loading the runtime | `moya/libmoya/device/hip`, `ports/hiprt` | 0329 | done |
 | [4](#step-4--the-install-rules) | The install rules | `moya`, `cmake/v3dInstall.cmake` | 0329 | done |
 | [5](#step-5--notices-and-signing) | Notices and signing | `scripts/notices.ts`, `Releasing.md` | 0180 | done |
-| [6](#step-6--the-windows-release-build) | The Windows release build | `.github/workflows/ctest.yml` | 0259 | done, but no CI run has built it |
-| [7](#step-7--checking-the-install-in-ci) | Checking the install in CI | `.github/workflows/ctest.yml`, `scripts/install.ts` | — | done, but no CI run has run it |
+| [6](#step-6--the-windows-release-build) | The Windows release build | `.github/workflows/ctest.yml` | 0259 | done, but no cold run has built it |
+| [7](#step-7--checking-the-install-in-ci) | Checking the install in CI | `.github/workflows/ctest.yml`, `scripts/install.ts` | — | done, but run in CI only with HIP off |
 | [8](#step-8--a-release-candidate-on-the-rx-6600) | A release candidate on the RX 6600 | `Releasing.md` | — | open |
-| [9](#step-9--the-flatpak) | The Flatpak | `flatpak`, `flatpak.yml`, `scripts/flatpak.ts` | 0329 | done, but the Flatpak is not yet built whole |
+| [9](#step-9--the-flatpak) | The Flatpak | `flatpak`, `flatpak.yml`, `scripts/flatpak.ts` | 0329 | done |
 | [10](#step-10--the-documents) | The documents | `docs` | — | open |
 
 ## What blocks what
@@ -149,7 +149,7 @@ a whole.
 **Tests:** the denoiser's cases on the CPU and the RX 6600. moya, the editor and hdMoya denoise from
 an install.
 
-**State:** the work is done and tested on Windows. The Flatpak is not built.
+**State:** done.
 
 * **The cause is confirmed.** A link map of a static `moya.exe` puts 46.5 MB of its 60 MB in the
   weights. The spectrum table is 9.4 MB, and stays in each binary.
@@ -166,8 +166,11 @@ an install.
   file, and a USD file through hdMoya. The editor's denoising cases pass from the same install.
 * **Blender's add-on denoises with its own OIDN.** Blender 5.3 loads another of the same name. The
   add-on's three libraries load from `hdMoya.shared` beside it, and the suite's Blender case passes.
-* **Unchecked:** the Flatpak's shared OIDN, which its next CI run builds. A static OIDN on Linux,
-  and `oidn[cuda]` with the changed port, were not built either.
+* **CI built the rest**, in the runs of pull request 40 on 2026-12-23. The Flatpak builds with the
+  shared OIDN, and moya's render with `--denoise` there logs no error of the denoiser's. Its bundle
+  is 239 MB, where 0.2.1's was 297 MB, although it now holds the HIP back end and AMD's runtime.
+  On Linux moya's suite passes with the static OIDN. moya builds with `oidn[cuda]` on both
+  systems, and no CUDA GPU has run it.
 
 ### Step 2 — The record: the HIP runtime
 
@@ -360,7 +363,7 @@ not run.
 
 **Tests:** the scheduled run builds the installer with both on, within its limits.
 
-**State:** the work is done, and what could be run here was. No run of CI has built it.
+**State:** the work is done. CI has run the ROCm action, and no cold run has built the release.
 
 * **What changed:** ctest.yml's cold run installs ROCm in `release-packages` and in the Release
   build, asks for the `hip` feature beside `osl`, and configures with `V3D_MOYA_HIP` and
@@ -387,8 +390,11 @@ not run.
   the GPU hidden, as on a runner, moya's suites pass in `out/build/hip` and the HIP suite skips.
 * **Only a scheduled run can show** each job's true time and the disk it leaves, which both jobs now
   print. It also shows whether the configure finds every archive, and whether the whole tree
-  builds, installs and packs with HIP and OSL both on. The action has not run on a runner. hip.yml,
-  on a pull request with the label `long-checks`, runs it sooner.
+  builds, installs and packs with HIP and OSL both on. The first is Monday's, on 2026-12-28, unless
+  a release's tag comes sooner.
+* **hip.yml's Windows job passed on pull request 40**, in 36 of its 120 minutes. `install-rocm` took
+  one minute there. The job compiled and linked the kernels for `gfx1030`, `gfx1100` and `gfx1201`.
+  `release-packages` was skipped, as on every pull request.
 
 ### Step 7 — Checking the install in CI
 
@@ -404,7 +410,7 @@ A hosted runner has no GPU, so the check stops where a GPU is needed.
 **Tests:** the check fails when a code object is left out of the install, and when an AMD runtime is
 in it.
 
-**State:** the work is done, and what could be run here was. No run of CI has run it.
+**State:** the work is done. CI has run the check with HIP off, and not yet with HIP on.
 
 * **What changed:** `scripts/install.ts` checks an install tree, and ctest.yml's Release build runs
   it on the install and on what the installer installed. A cold run passes `--hip`, which asks for
@@ -419,9 +425,12 @@ in it.
   is left, and that now covers the back end's files.
 * **Not run:** the installer and its uninstaller, since this machine has a Vertical3D installed that
   they would remove. An install with HIP and OSL both on was not checked either.
-* **Only a run can show** the check on a machine with no HIP runtime at all, since this one has the
-  driver's HIP 6, and the check after the installer. A pull request's Release build shows both with
-  HIP off. Only a scheduled run or a release shows them with HIP on.
+* **With HIP off, the check passes in CI**, in pull request 40's Release build. It passed on the
+  install and on what the installer installed, and the uninstaller left no file.
+* **Only a scheduled run or a release shows it with HIP on**, on a machine with no HIP runtime at
+  all. This machine has the driver's HIP 6. A runner has neither of the driver's libraries:
+  hip.yml's log says that `amdhip64_7.dll` and `amdhip64_6.dll` do not load from the system's
+  directory. The check accepts that reason.
 
 ### Step 8 — A release candidate on the RX 6600
 
@@ -454,8 +463,8 @@ owner's choice.
   on the CPU because no GPU was found.
 * **The changelog and moya's manual say** that GPU rendering on Linux is untested.
 
-**State:** the work is written, and nothing here can build a Flatpak. CI has built it as far as the
-`oidn` module, which failed. The cause is fixed, and no CI run has built the fix.
+**State:** done. CI built the Flatpak whole on 2026-12-23, in the `long` run of pull request 40, and
+`scripts/flatpak.ts` passed on it. No GPU has rendered from it, which is the owner's choice.
 
 * **What changed:** the manifest has four new parts: the modules `hiprt`, `rocm` and
   `hip-runtime`, and OIDN's HIP device. `vertical3d` is built with `V3D_MOYA_HIP`. flatpak.yml
@@ -480,25 +489,34 @@ owner's choice.
   script followed each link and each library of what the `rocm` and `hip-runtime` modules unpack,
   against the wheels' own lists, and none was missing. ROCm's clang refuses the SDK's
   `-fcf-protection` for a GPU, so the `oidn` module sets its own flags.
-* **The `oidn` module failed because clang found the wrong ROCm.** The devel wheel's tree is links
-  into the core wheel, and AMD's own install turns each into a hard link. The manifest left them as
-  links, so clang took the core wheel's directory for its ROCm, which has no `amdgcn` at its root.
-  The next error would have been HIP's math functions, since `share/hip/version` was not unpacked.
-  The `rocm` module now lays both wheels out as one tree, `/app/tools/rocm`, and compiles and links
-  a kernel there. This changed the manifest, its cases in `scripts/tests/flatpak.test.ts` and
-  Releasing.md.
+* **The `oidn` module first failed in CI because clang found the wrong ROCm.** The devel wheel's
+  tree is links into the core wheel, and AMD's own install turns each into a hard link. The
+  manifest left them as links, so clang took the core wheel's directory for its ROCm, which has no
+  `amdgcn` at its root. The next error would have been HIP's math functions, since
+  `share/hip/version` was not unpacked. The `rocm` module now lays both wheels out as one tree,
+  `/app/tools/rocm`, and compiles and links a kernel there. This changed the manifest, its cases in
+  `scripts/tests/flatpak.test.ts` and Releasing.md.
 * **The later commands were checked on Windows**, with ROCm 10.2's clang for Windows building for
   Linux against the module's own files and Debian's headers of GCC 16 and glibc 2.43. OIDN's
   HIP device, HIP RT's builders and moya's code objects all compile and link. They showed one more
   fault: HIP's headers break GCC 16's `<format>`, so `moya_hip` now reads `<format>` first. That is
   in `moya/libmoya/device/hip/CMakeLists.txt`.
-* **Only a run of flatpak.yml can show** that the `oidn` and `vertical3d` modules build, ROCm's
-  clang with the SDK's own C++ library and `moya_hip` with its GCC. It also shows that the runtime
-  starts in the sandbox and finds no GPU, whether the runner's disk is enough, the size of the
-  bundle, and the job's time.
-  A pull request with the label `long-checks` runs it.
-* **The old cache entry stays a week.** The key is now `flatpak-modules-`, and the entry under
-  `flatpak-builder-`, 4.3 GB, is evicted when nothing has read it for seven days.
+* **What the run showed:**
+  * Every module builds. The `rocm` module's probe compiles and links, OIDN's HIP device builds with
+    ROCm's clang, and `moya_hip` with the SDK's GCC. The kernels are linked for `gfx10-3-generic`,
+    `gfx11-generic`, `gfx1200` and `gfx1201`.
+  * The runtime loads in the sandbox and finds no GPU. moya's log names
+    `/app/lib/vertical3d/libamdhip64.so.7` and gives "no ROCm-capable device is detected". It then
+    rendered on the CPU, and the denoiser logged no error.
+  * The bundle is 239 MB, and the app is 769 MB installed.
+  * The disk is enough. 100 GB is free once the job has made room.
+  * The job took 2 hours 31 minutes of its 240, with no module cached. OpenUSD took 64 minutes of
+    it, the `vertical3d` module 32, OIDN 7, and HIP RT, ROCm and the runtime about one together.
+* **The bundle was not installed.** The checks run moya in the build's directory, through
+  `flatpak build`.
+* **The old cache entry is still there.** The key is now `flatpak-modules-`, and a new entry is
+  4.7 GB. The one under `flatpak-builder-`, also 4.7 GB, was last read on 2026-12-21. It is evicted
+  after seven days, or sooner if the cache passes its 10 GB.
 
 ### Step 10 — The documents
 

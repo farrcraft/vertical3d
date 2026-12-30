@@ -28,7 +28,7 @@ look at the image it writes. The manual does not describe the source code.
 
 ## Getting moya
 
-moya comes with every release of Vertical3D, and [Install.md](../Install.md) says how to install
+moya comes with every release of Vertical|3D, and [Install.md](../Install.md) says how to install
 one. On Windows the installer puts `moya.exe` in `C:\Program Files\Vertical3D`. In the Flatpak,
 moya runs with `flatpak run --command=moya com.farrcraft.Vertical3D`. moya runs from a command
 prompt or a terminal, and has no Start menu entry or desktop entry.

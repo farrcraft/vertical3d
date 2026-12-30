@@ -137,7 +137,9 @@ threads do not meet.
     the CPU's hierarchy, and hold every ray to one answer. Their scenes hold triangles in nested
     and mirrored groups, moving quadrics and points, curves, and meshes and instances that move.
     A chain too deep, an instance hidden from a kind of ray, and an empty scene are checked
-    alone. The hit view on the GPU holds the CPU's in every pixel.
+    alone. The hit view on the GPU holds the CPU's in every pixel. Figures whose parts lie in one
+    plane are met by their parts' numbers, and one of them has 200 parts. A mesh edited into a part
+    and out of it is met as on the CPU.
   - **The texture cases** run texture lookups of the suite's own through the HIP device's pool of
     pages, and hold every texel to the one the CPU's access reads. Their bodies are in
     `moya/tests/support/gpu/GpuLookups.h`, which every GPU suite runs. The first run misses every
@@ -160,8 +162,10 @@ threads do not meet.
     gives the same bytes twice, and a pool of texture pages too small for the scene gives the bytes
     a pool that holds every page gives. A scene of many materials gives the same bytes sorted by
     material and unsorted. A sample that reads more pages than the pool holds is refused with that
-    reason. The bodies of all but the first are in `moya/tests/support/gpu/GpuPaths.h`, which every
-    GPU suite runs.
+    reason. The bodies of all these but the first are in `moya/tests/support/gpu/GpuPaths.h`, which
+    every GPU suite runs. RI's `constant` surface emits the colour its geometry gives, and renders
+    as on the CPU. The bodies of that case are in `moya/tests/support/cases/ConstantColours.h`,
+    and moya's own suite runs the first of them.
   - **The record cases** render the compositing scenes on the GPU, and hold each to its committed
     EXR as the moya suite does: every channel, each Cryptomatte ID and manifest, and each pixel's
     deep samples. A GPU render gives the same bytes twice, each pixel's trail holds the CPU's
@@ -222,6 +226,19 @@ threads do not meet.
     `--gpu cuda`.
   - **The bench cases** are the HIP suite's, from `moya/tests/support/gpu/GpuBench.h`, reading the
     rows of the CUDA device in `moya_bench`'s short pass.
+- **The debug heap's report at exit is off, because it lists blocks that libraries keep.** ctest
+  runs the suite with `--detect_memory_leaks=0`. Without it, the report lists more than 8000
+  blocks for any case, even one that only draws the chart. OpenImageIO and the other libraries
+  allocate those as they load, before the suite's own code runs. A case then adds the blocks each
+  library allocates once, on its first use:
+  - MaterialX keeps its empty iterators from the first material compiled.
+  - Blosc keeps its state from the first OpenVDB grid read.
+  - OpenImageIO keeps its strings and its thread pool from the first texture made.
+  - OpenImageIO and OIDN keep 8 blocks of 16 bytes for each pool thread still running at exit, so
+    the count can differ between two runs.
+
+  A block is moya's leak only when the stack that allocated it shows moya made the allocation and
+  owns it. Its size does not tell the two apart.
 - **To look at a reference at a useful size**, copy its `.rib` to a scratch directory, raise its
   `Format`, and give it an absolute shader search path. Render it with the driver from the
   driver's directory.

@@ -29,7 +29,8 @@ add_library(hdMoya MODULE
 	"prim/Settings.h" "prim/Settings.cxx"
 	"prim/Shape.h" "prim/Shape.cxx"
 	"prim/Volume.h" "prim/Volume.cxx"
-	"prim/Value.h")
+	"prim/Value.h"
+	"prim/figure/Pose.h" "prim/figure/Pose.cxx")
 
 # Plug finds a module by its name alone, so the module has no prefix on any platform.
 set_target_properties(hdMoya PROPERTIES PREFIX "")
@@ -66,12 +67,15 @@ target_compile_options(hdMoya PRIVATE ${V3D_MOYA_HYDRA_OPTIONS})
 # implicit surface and velocity motion scene indices. The renderer plugin reads its plugInfo.json
 # through plug and js.
 target_link_libraries(hdMoya PUBLIC v3dlib_moya v3dlib_colour v3dlib_log v3dlib_type hd glm::glm)
-target_link_libraries(hdMoya PRIVATE cameraUtil hdsi js plug pxOsd sdf Boost::filesystem)
+target_link_libraries(hdMoya PRIVATE v3dlib_moya_kernel cameraUtil hdsi js plug pxOsd sdf Boost::filesystem)
 # The module links libmoya and the tree's other static libraries in, which Linux needs compiled
 # position independent.
 if(NOT WIN32)
 	v3d_position_independent(hdMoya)
 endif()
+
+# A host such as moya holds libmoya and its libraries too, so the module keeps its own to itself.
+v3d_private_symbols(hdMoya)
 
 # The module denoises through OIDN, whose libraries are copied beside it with the others it loads,
 # and from there beside each host.

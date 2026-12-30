@@ -5,6 +5,7 @@
 
 #include "Instance.h"
 
+#include "Loader.h"
 #include "Result.h"
 
 #include <api/version/Version.h>
@@ -57,7 +58,8 @@ VKAPI_ATTR VkBool32 VKAPI_CALL Instance::report(VkDebugUtilsMessageSeverityFlagB
 
 /**
  **/
-Instance::Instance(const boost::shared_ptr<v3d::log::Logger>& logger, const std::vector<const char*>& extensions) :
+Instance::Instance(const boost::shared_ptr<v3d::log::Logger>& logger, const std::vector<const char*>& extensions,
+    const Loader& loader) :
     instance_(VK_NULL_HANDLE),
     messenger_(VK_NULL_HANDLE),
     logger_(logger),
@@ -82,29 +84,24 @@ Instance::Instance(const boost::shared_ptr<v3d::log::Logger>& logger, const std:
     // the layer and the extension that carries its messages are both optional. A machine
     // without the SDK installed has neither, and still runs
     const std::vector<std::string> available = offered();
-    validating_ = hasValidationLayer() &&
+    validating_ = hasValidationLayer(loader) &&
         std::find(available.begin(), available.end(), VK_EXT_DEBUG_UTILS_EXTENSION_NAME) != available.end();
 
-    const Enabling enabling = enable(extensions, available, validating_);
-    const std::vector<const char*>& enabled = enabling.extensions;
+    Enabling enabling = enable(extensions, available, validating_);
+    VkResult result = create(loader, appInfo, enabling);
+    if (validating_ && result == VK_ERROR_LAYER_NOT_PRESENT) {
+        // the loader lists a layer from its manifest alone, and opens the library only here
+        logger_->get()->warn("Could not load {}: the Vulkan loader lists it but cannot open its library. Validation is off.",
+            validationLayer);
+        validating_ = false;
+        enabling = enable(extensions, available, validating_);
+        result = create(loader, appInfo, enabling);
+    }
+    check(result, "Unable to create vulkan instance");
     portability_ = enabling.portability;
 
-    VkInstanceCreateInfo createInfo{};
-    createInfo.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
-    createInfo.flags = enabling.flags;
-    createInfo.pApplicationInfo = &appInfo;
-    createInfo.enabledExtensionCount = static_cast<uint32_t>(enabled.size());
-    createInfo.ppEnabledExtensionNames = enabled.empty() ? nullptr : enabled.data();
-    if (validating_) {
-        createInfo.enabledLayerCount = 1;
-        createInfo.ppEnabledLayerNames = &validationLayer;
-    }
-
-    const VkResult result = vkCreateInstance(&createInfo, nullptr, &instance_);
-    check(result, "Unable to create vulkan instance");
-
     logger_->get()->info("Created vulkan instance with {} extension(s), validation {}, portability enumeration {}",
-        enabled.size(), validating_ ? "on" : "off", portability_ ? "on" : "off");
+        enabling.extensions.size(), validating_ ? "on" : "off", portability_ ? "on" : "off");
 
     createMessenger();
 }
@@ -164,6 +161,22 @@ const std::string& Instance::firstWarning() const noexcept {
 
 /**
  **/
+VkResult Instance::create(const Loader& loader, const VkApplicationInfo& app, const Enabling& enabling) {
+    VkInstanceCreateInfo info{};
+    info.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
+    info.flags = enabling.flags;
+    info.pApplicationInfo = &app;
+    info.enabledExtensionCount = static_cast<uint32_t>(enabling.extensions.size());
+    info.ppEnabledExtensionNames = enabling.extensions.empty() ? nullptr : enabling.extensions.data();
+    if (validating_) {
+        info.enabledLayerCount = 1;
+        info.ppEnabledLayerNames = &validationLayer;
+    }
+    return loader.create(&info, nullptr, &instance_);
+}
+
+/**
+ **/
 void Instance::createMessenger() {
     if (!validating_) {
         return;
@@ -196,14 +209,14 @@ void Instance::createMessenger() {
 
 /**
  **/
-bool Instance::hasValidationLayer() {
+bool Instance::hasValidationLayer(const Loader& loader) {
     uint32_t count = 0;
-    if (vkEnumerateInstanceLayerProperties(&count, nullptr) != VK_SUCCESS || count == 0) {
+    if (loader.layers(&count, nullptr) != VK_SUCCESS || count == 0) {
         return false;
     }
 
     std::vector<VkLayerProperties> available(count);
-    if (vkEnumerateInstanceLayerProperties(&count, available.data()) != VK_SUCCESS) {
+    if (loader.layers(&count, available.data()) != VK_SUCCESS) {
         return false;
     }
 

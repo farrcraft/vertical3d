@@ -65,6 +65,8 @@ class Camera final : public Item {
          *         the near one is moved just beyond it
          **/
         Lens clamped() const;
+
+        bool operator==(const Lens& other) const = default;
     };
 
     Camera();

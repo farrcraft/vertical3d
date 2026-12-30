@@ -3,7 +3,7 @@
 **Status**: amended
 **Date**: 2026-12-20
 **Tags**: animation, assets, skinning, interchange
-**Amended by**: [ADR-0317](0317-animation-clips-key-named-events-with-default-values.md), [ADR-0318](0318-animation-constraints-solve-in-listed-order-into-a-solved-pose.md)
+**Amended by**: [ADR-0317](0317-animation-clips-key-named-events-with-default-values.md), [ADR-0318](0318-animation-constraints-solve-in-listed-order-into-a-solved-pose.md), [ADR-0341](0341-interchange-an-imported-scene-holds-the-engines-rigs.md)
 **Documented in**: [api/Animation.md](../../api/Animation.md), [api/Models.md](../../api/Models.md)
 
 ## Context

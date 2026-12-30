@@ -1,5 +1,6 @@
 v3d_add_api_library(engine
 	"Application.h" "Application.cpp"
+	"Bundle.h" "Bundle.cpp"
 	"Feature.h"
 	"Accumulator.h" "Accumulator.cpp"
 	"Statistics.h" "Statistics.cpp"

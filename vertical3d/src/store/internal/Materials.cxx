@@ -14,7 +14,7 @@
 #include <api/type/Failure.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/store/internal/Loaded.h>
-#include <vertical3d/src/store/MaterialCodec.h>
+#include <vertical3d/src/store/codec/MaterialCodec.h>
 #include <vertical3d/src/store/Scene.h>
 
 #include <cstdint>
@@ -45,15 +45,15 @@ std::expected<v3d::material::Material, v3d::type::Failure> decode(std::int64_t v
     if (error || !parsed.is_object()) {
         return v3d::type::fail("its payload is not an object");
     }
-    return MaterialCodec::decode(version, parsed.as_object());
+    return codec::MaterialCodec::decode(version, parsed.as_object());
 }
 
 /**
  * A material's payload as text, which reads back as the material.
  **/
 std::expected<std::string, v3d::type::Failure> encode(const v3d::material::Material& material) {
-    std::string text = boost::json::serialize(MaterialCodec::encode(material));
-    std::expected<v3d::material::Material, v3d::type::Failure> read = decode(MaterialCodec::VERSION, text);
+    std::string text = boost::json::serialize(codec::MaterialCodec::encode(material));
+    std::expected<v3d::material::Material, v3d::type::Failure> read = decode(codec::MaterialCodec::VERSION, text);
     if (!read) {
         return std::unexpected(std::move(read.error()));
     }
@@ -124,7 +124,7 @@ std::expected<void, v3d::type::Failure> storeMaterials(v3d::database::Database* 
         if (!payload) {
             return v3d::type::fail("material " + material->name + ": " + payload.error().reason);
         }
-        if (!v3d::database::Binder(&upsert).text(material->id.text()).text(material->name).integer(MaterialCodec::VERSION).text(*payload).run()) {
+        if (!v3d::database::Binder(&upsert).text(material->id.text()).text(material->name).integer(codec::MaterialCodec::VERSION).text(*payload).run()) {
             return v3d::type::fail(upsert.error());
         }
         written->materials++;

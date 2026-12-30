@@ -5,8 +5,14 @@
 
 #include "Primvars.h"
 
+#include <api/interchange/figure/Part.h>
 #include <api/interchange/Mesh.h>
 #include <api/interchange/mesh/Attribute.h>
+#include <pxr/base/tf/token.h>
+#include <pxr/usd/sdf/types.h>
+#include <pxr/usd/usd/prim.h>
+#include <pxr/usd/usdGeom/primvarsAPI.h>
+#include <pxr/usd/usdGeom/tokens.h>
 
 #include <cstddef>
 #include <optional>
@@ -71,6 +77,18 @@ std::optional<std::string> Primvars::of(const std::string& attribute) const {
         }
     }
     return std::nullopt;
+}
+
+void Primvars::mark(const pxr::UsdPrim& prim, const figure::Part& part) {
+    const pxr::UsdGeomPrimvarsAPI primvars(prim);
+    const auto give = [&primvars](const char* name, int value) {
+        primvars.CreatePrimvar(pxr::TfToken(name), pxr::SdfValueTypeNames->Int, pxr::UsdGeomTokens->constant).Set(value);
+    };
+    give("moya:figure", part.figure);
+    give("moya:order", part.order);
+    if (part.lightless) {
+        give("moya:lightless", 1);
+    }
 }
 
 };  // namespace v3d::interchange::usd::internal

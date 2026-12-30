@@ -300,9 +300,9 @@ void World::logFailure(const boost::shared_ptr<v3d::log::Logger>& logger, const 
     try {
         std::rethrow_exception(thrown);
     } catch (const std::exception& exception) {
-        logger->get()->error("loading the region {} threw: {}", file, exception.what());
+        logger->get()->error("could not load the region {}: {}", file, exception.what());
     } catch (...) {
-        logger->get()->error("loading the region {} threw something that is not an exception", file);
+        logger->get()->error("loading the region {} failed with an unknown exception", file);
     }
 }
 
@@ -323,7 +323,7 @@ void World::request(std::size_t index) {
             if (!result) {
                 logFailure(logger, file, result.error());
             } else if (!*result) {
-                logger->get()->warn("{}, so the region stays unloaded", result->error().describe());
+                logger->get()->warn("could not load a region: {}", result->error().describe());
             }
             const boost::shared_ptr<std::vector<Region>> held = regions.lock();
             if (!held || index >= held->size() || (*held)[index].generation != generation) {

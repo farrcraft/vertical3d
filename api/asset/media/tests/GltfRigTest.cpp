@@ -436,9 +436,10 @@ BOOST_AUTO_TEST_CASE(gltf_rig_effects_plays_test) {
     BOOST_TEST(early.slots[spark].image == 2U);
 
     const rig::Pose end = at(effects, pulse, 1.0F);
-    BOOST_TEST(end.slots[flag].deformed == static_cast<std::int32_t>(attachmentOf(effects, "flag", 0, "flag")));
-    BOOST_REQUIRE_EQUAL(end.slots[flag].deform.size(), 1U);
-    BOOST_CHECK_CLOSE(end.slots[flag].deform[0], 1.0F, 1e-3F);
+    BOOST_REQUIRE_EQUAL(end.slots[flag].deforms.size(), 1U);
+    const std::vector<float>& bent = end.slots[flag].deforms.at(attachmentOf(effects, "flag", 0, "flag"));
+    BOOST_REQUIRE_EQUAL(bent.size(), 1U);
+    BOOST_CHECK_CLOSE(bent[0], 1.0F, 1e-3F);
     BOOST_CHECK_CLOSE(end.slots[glow].colour.a, 0.5F, 1e-3F);
     BOOST_CHECK_CLOSE(end.slots[glow].dark.g, 0.3F, 1e-3F);
     BOOST_CHECK_CLOSE(end.joints[sheared].shear.y, 0.4F, 1e-3F);

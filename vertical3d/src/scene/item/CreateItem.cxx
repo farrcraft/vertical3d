@@ -12,7 +12,7 @@
 #include <api/curve/Nurbs.h>
 #include <api/curve/Poly.h>
 #include <api/type/camera/Profile.h>
-#include <vertical3d/src/scene/Evaluation.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
 
 #include <tuple>
 #include <vector>
@@ -77,7 +77,7 @@ v3d::type::camera::Profile profile_of(const Camera::Lens& lens, const glm::mat4&
     v3d::type::camera::Profile profile(picture);
     profile.name("scene camera");
     profile.eye(glm::vec3(world[3]));
-    profile.rotation(orientation(world));
+    profile.rotation(evaluation::orientation(world));
     profile = rightHanded(profile);
 
     profile.orthographic(lens.projection == Camera::Projection::Orthographic);

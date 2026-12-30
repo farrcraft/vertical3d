@@ -8,6 +8,7 @@
 #include <api/asset/Json.h>
 #include <api/asset/media/Loaders.h>
 #include <api/engine/Application.h>
+#include <api/engine/Bundle.h>
 #include <api/engine/CameraProfiles.h>
 #include <api/engine/Engine.h>
 #include <api/engine/Feature.h>
@@ -65,13 +66,11 @@
 #include <vertical3d/src/store/Project.h>
 #include <vertical3d/src/tool/CameraControl.h>
 #include <vertical3d/src/tool/CameraLock.h>
-#include <vertical3d/src/tool/Router.h>
-#include <vertical3d/src/tool/Select.h>
-#include <vertical3d/src/tool/Transform.h>
 #include <vertical3d/src/view/AreaLayout.h>
 #include <vertical3d/src/view/AreaViews.h>
 #include <vertical3d/src/view/AxisEnd.h>
 #include <vertical3d/src/view/Through.h>
+#include <vertical3d/src/view/figure/Figures.h>
 #include <vertical3d/src/view/RenderedViews.h>
 #include <vertical3d/src/view/ViewOverlay.h>
 #include <vertical3d/src/view/ViewPort.h>
@@ -238,7 +237,7 @@ std::expected<void, v3d::type::Failure> Controller::start() {
         // the answer comes once the editor is open, so there is no caller to return the
         // script's failure to
         if (const std::expected<void, v3d::type::Failure> ran = scripting_.startup(launch(), *logger()); !ran) {
-            logger()->get()->error("The editor quits: {}", ran.error().describe());
+            logger()->get()->error("Startup script failed, quitting: {}", ran.error().describe());
             quit();
         }
     });
@@ -258,8 +257,8 @@ std::expected<void, v3d::type::Failure> Controller::buildDocument() {
     document_ = boost::make_shared<document::Document>(logger(),
         named ? boost::filesystem::path(*named) : boost::filesystem::path(documents.empty() ? path_ : documents) / "project");
     playback_ = boost::make_shared<control::Playback>(document_);
-    // moya.exe is built beside the editor
-    batch_ = boost::make_shared<render::Batch>(logger(), boost::filesystem::path(path_) / MOYA);
+    // moya is beside the editor's executable
+    batch_ = boost::make_shared<render::Batch>(logger(), boost::filesystem::path(v3d::engine::programsPath(path_)) / MOYA);
     profiles_ = boost::make_shared<v3d::engine::CameraProfiles>(logger());
     const boost::json::object* cameras = document(v3d::engine::CameraProfiles::DOCUMENT);
     if (cameras == nullptr) {
@@ -297,17 +296,9 @@ view::AreaViews::Made Controller::makeView(const view::AreaLayout::Editor& edito
 /**
  **/
 void Controller::buildTools() {
-    const boost::shared_ptr<scene::Scene>& scene = document_->scene();
-    toolset_.camera = boost::make_shared<tool::CameraControl>();
+    tools_ = toolset_.make(document_, logger(), [this](const std::string& message) { std::ignore = reporter_.refuse(message); });
     cameraLock_ = boost::make_shared<tool::CameraLock>(document_->history());
     toolset_.camera->watch([this](view::ViewPort& view, tool::CameraControl::Navigated what) { navigated(view, what); });
-    toolset_.select = boost::make_shared<tool::Select>(scene, logger());
-    toolset_.transform = boost::make_shared<tool::Transform>(scene, logger());
-    toolset_.transform->commands(document_->history());
-    tools_ = boost::make_shared<tool::Router>();
-    tools_->add(toolset_.camera);
-    tools_->add(toolset_.transform);
-    tools_->add(toolset_.select);
 }
 
 /**
@@ -320,13 +311,16 @@ std::expected<void, v3d::type::Failure> Controller::buildRenderer() {
     control::IconSheet icons;
     const boost::json::object* sheet = document(control::IconSheet::DOCUMENT);
     if (sheet == nullptr || !icons.load(*sheet)) {
-        logger()->get()->error("The editor has no icon sheet it can read, so its toolbar shows labels");
+        logger()->get()->error("Could not load the icon sheet. The toolbar will show labels instead.");
     }
     renderer_->icons(icons);
     renderer_->views(places_.views);
     renderer_->scene(document_->scene());
     renderer_->transformTool(toolset_.transform);
     renderer_->selectTool(toolset_.select);
+    renderer_->previews(toolset_.brush, toolset_.joints);
+    renderer_->figures(toolset_.figures);
+    renderer_->weights(toolset_.weights);
     reporter_.notices = boost::make_shared<control::chrome::Notices>();
     renderer_->notices(reporter_.notices);
     return {};
@@ -359,9 +353,11 @@ std::expected<void, v3d::type::Failure> Controller::buildUi() {
     search_ = boost::make_shared<control::CommandSearch>(vgui);
     topBar_ = boost::make_shared<control::chrome::TopBar>(vgui, firstDialog, renderer_->type(),
         [this](const boost::shared_ptr<v3d::ui::Component>& component) { renderer_->resolve(component); });
-    renderView_ = boost::make_shared<control::RenderView>(boost::make_shared<render::MoyaDelegate>(logger()),
+    // the renders find the figures' images where the views do
+    const auto images = [figures = toolset_.figures](const std::string& path) { return figures->images().picture(path); };
+    renderView_ = boost::make_shared<control::RenderView>(boost::make_shared<render::MoyaDelegate>(logger(), images),
         [this](const std::string& slot, const boost::shared_ptr<v3d::image::Image>& image) { return renderer_->picture(slot, image); });
-    rendered_ = boost::make_shared<view::RenderedViews>([this] { return boost::make_shared<render::MoyaDelegate>(logger()); },
+    rendered_ = boost::make_shared<view::RenderedViews>([this, images] { return boost::make_shared<render::MoyaDelegate>(logger(), images); },
         [this](const std::string& view, const boost::shared_ptr<v3d::image::Image>& image) { renderer_->picture(view, image); });
     buildPanels();
     return findBars(vgui);
@@ -370,7 +366,9 @@ std::expected<void, v3d::type::Failure> Controller::buildUi() {
 /**
  **/
 void Controller::buildPanels() {
-    panels_.build({ .document = document_, .playback = playback_, .keys = keys_, .curveKey = curveKey_, .renderView = renderView_,
+    panels_.build({ .document = document_, .playback = playback_, .keys = keys_, .curveKey = curveKey_, .slots = toolset_.slots,
+        .figures = toolset_.figures, .weights = toolset_.weights, .brush = toolset_.brush,
+        .run = [this](const std::string& command) { commands().invoke(v3d::event::Event(command)); }, .renderView = renderView_,
         .journal = table_.journal(),
         .report = [this](const document::Outcome& outcome) { std::ignore = reporter_.report(outcome); },
         .icons = [this](const std::string& source) { return renderer_->image(source); },
@@ -699,7 +697,8 @@ control::chrome::Status Controller::status() const {
     control::chrome::Status made;
     const boost::shared_ptr<view::ViewPort> view = places_.activeView();
     const bool perspective = view && view->camera() && !view->camera()->orthographic();
-    made.buttons = control::chrome::StatusBar::buttons(*toolset_.camera, *toolset_.transform, *toolset_.select, perspective);
+    made.buttons = control::chrome::StatusBar::buttons(*toolset_.camera, *toolset_.transform, *toolset_.select, perspective,
+        toolset_.brush.get(), toolset_.joints.get());
     made.selection = control::chrome::StatusBar::selection(*document_->scene(), toolset_.select->mask());
     made.frame = control::chrome::StatusBar::frame(document_->scene()->timeline());
     made.rate = control::chrome::StatusBar::rate(statistics().mean());
@@ -713,6 +712,10 @@ bool Controller::quitRequested() {
     // Escape while a divider is held puts the divider back rather than quitting
     if (places_.pointer && places_.pointer->cancel()) {
         syncPointerShape();
+        return false;
+    }
+    // and while a stroke or a joint is drawn drops it, or ends the chain of joints
+    if (toolset_.escape()) {
         return false;
     }
     if (!document_ || !document_->dirty()) {
@@ -766,10 +769,9 @@ bool Controller::onEvent(const SDL_Event& event) {
         default:
             return uiKeys_ && uiKeys_->event(event);
     }
-    if (v3d::ui::shell::Keyboard* keys = windows_.typed(typed)) {
-        return keys->event(event);
-    }
-    return uiKeys_ && uiKeys_->event(event);
+    v3d::ui::shell::Keyboard* const other = windows_.typed(typed);
+    const bool taken = other != nullptr ? other->event(event) : uiKeys_ && uiKeys_->event(event);
+    return taken || (event.type == SDL_EVENT_KEY_DOWN && panels_.slotKey(event.key, places_));
 }
 
 /**
@@ -819,6 +821,7 @@ std::expected<void, v3d::type::Failure> Controller::render() {
     }
     windows_.sync(shell_.screen()->shortcut(v3d::event::Event("area::maximise")), toolset_.select->mask());
     renderer_->status(status());
+    toolset_.update();
     return renderer_->draw();
 }
 

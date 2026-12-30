@@ -9,6 +9,7 @@
 #include <api/brep/Index.h>
 #include <api/brep/Slots.h>
 #include <api/material/Id.h>
+#include <vertical3d/src/scene/deform/Stack.h>
 
 #include <cstdint>
 #include <map>
@@ -74,6 +75,19 @@ v3d::material::Id Mesh::material(const std::string& slot) const {
 v3d::material::Id Mesh::worn(v3d::brep::Index face) const {
     const std::optional<v3d::brep::Index> slot = v3d::brep::slotOf(*geometry_, face);
     return slot ? material(geometry_->slots()[*slot]) : v3d::material::Id();
+}
+
+/**
+ **/
+const deform::Stack& Mesh::deformers() const noexcept {
+    return deformers_;
+}
+
+/**
+ **/
+void Mesh::deformers(const deform::Stack& deformers) {
+    deformers_ = deformers;
+    changed();
 }
 
 /**

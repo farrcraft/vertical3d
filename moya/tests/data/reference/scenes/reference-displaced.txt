@@ -73,14 +73,18 @@ instance "SubdivisionMesh 1"
     camera integer = 1
     caster integer = 0
     doubleSided integer = 1
+    figure integer = 0
     group handle = none
     indirect integer = 1
+    lightless integer = 0
     material handle[1] = material "material"
+    order integer = 0
     priority integer = 0
     prototype handle = subdivision "SubdivisionMesh 1"
     shadow integer = 1
     transform matrix = [1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1]
 material "material"
+    blend integer = 0
     displacement handle = shader "lifted"
     displacementOutput string = "out"
     surface handle = shader "plain"

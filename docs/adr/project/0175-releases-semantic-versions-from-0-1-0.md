@@ -1,8 +1,9 @@
 # ADR-0175: Releases: semantic versions from 0.1.0
 
-**Status**: accepted
+**Status**: amended
 **Date**: 2026-11-05
 **Tags**: releases
+**Amended by**: ADR-0353
 **Documented in**: [api/engine/README.md](../../api/engine/README.md#the-version)
 
 ## Context

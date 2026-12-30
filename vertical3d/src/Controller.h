@@ -161,7 +161,9 @@ class Controller final : public v3d::engine::Engine {
 
     /**
      * A quit with unsaved changes asks first, and quits once the user has saved or discarded
-     * them. A request that arrives while the editor is already asking is held, and changes
+     * them. While a divider is held or a stroke of the brush is drawn, it drops that instead.
+     * While joints are drawn it goes one step back in that. A
+     * request that arrives while the editor is already asking is held, and changes
      * nothing.
      * @return whether to quit now
      **/
@@ -212,10 +214,8 @@ class Controller final : public v3d::engine::Engine {
     std::expected<void, v3d::type::Failure> buildViews();
 
     /**
-     * Make the camera, select and transform tools, and the router one button drives them
-     * through. With a camera move held or latched, the drag drives a camera. Otherwise a
-     * handle of the selection under the cursor takes the press, and a press no handle took
-     * picks.
+     * Make the tools and the router one button drives them through, and keep a scene camera with
+     * the view that is locked to it.
      **/
     void buildTools();
 

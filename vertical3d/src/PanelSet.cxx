@@ -8,7 +8,11 @@
 #include <api/event/Event.h>
 #include <api/log/Logger.h>
 #include <vertical3d/src/app/Places.h>
+#include <vertical3d/src/app/rig/FigureParts.h>
 #include <vertical3d/src/control/ConsoleEditor.h>
+#include <vertical3d/src/control/figure/Edits.h>
+#include <vertical3d/src/control/figure/order/OrderPanel.h>
+#include <vertical3d/src/control/figure/order/SetupOrder.h>
 #include <vertical3d/src/control/GraphEditor.h>
 #include <vertical3d/src/control/Outliner.h>
 #include <vertical3d/src/control/Panels.h>
@@ -40,11 +44,14 @@ namespace v3d::editor {
 /**
  **/
 void PanelSet::build(const Parts& parts, const v3d::log::Logger& logger) {
+    parts_ = parts;
     const boost::shared_ptr<control::Outliner> outliner = boost::make_shared<control::Outliner>();
     outliner->icons(parts.icons);
     outliner->eye([document = parts.document, report = parts.report](const boost::shared_ptr<scene::item::Item>& item) {
         report(item->shown().views ? document->hide({ item }) : document->show({ item }));
     });
+    const boost::shared_ptr<control::figure::Edits> edits = outliner->edits(parts.document, parts.report);
+    outliner->slots(parts.slots);
     outliner->source(parts.document->scene(), parts.adding);
     const boost::shared_ptr<control::TimelineEditor> timeline =
         boost::make_shared<control::TimelineEditor>(parts.document, parts.playback, parts.keys, parts.report);
@@ -55,7 +62,15 @@ void PanelSet::build(const Parts& parts, const v3d::log::Logger& logger) {
     console_ = boost::make_shared<control::ConsoleEditor>(parts.journal, parts.line);
     const boost::shared_ptr<selection::ChosenMaterial> material = boost::make_shared<selection::ChosenMaterial>();
     panels_.add(control::Outliner::KIND, outliner);
-    panels_.add(control::PropertiesEditor::KIND, boost::make_shared<control::PropertiesEditor>(parts.document, parts.report));
+    const boost::shared_ptr<control::PropertiesEditor> properties = boost::make_shared<control::PropertiesEditor>(parts.document, parts.report);
+    properties->slots(parts.slots);
+    properties->commands(parts.run);
+    properties->icons(parts.icons);
+    properties->weights(parts.weights, parts.brush);
+    panels_.add(control::PropertiesEditor::KIND, properties);
+    panels_.add(control::figure::order::OrderPanel::KIND, boost::make_shared<control::figure::order::OrderPanel>(control::figure::order::OrderPanel::Parts{
+        .document = parts.document, .order = boost::make_shared<control::figure::order::SetupOrder>(parts.document), .slots = parts.slots,
+        .edits = edits, .figures = parts.figures, .icons = parts.icons, .adding = parts.adding, .report = parts.report }));
     panels_.add(control::TimelineEditor::KIND, timeline);
     panels_.add(control::GraphEditor::KIND, graph);
     panels_.add(control::ConsoleEditor::KIND, console_);
@@ -69,7 +84,7 @@ void PanelSet::build(const Parts& parts, const v3d::log::Logger& logger) {
     patterns_ = boost::make_shared<control::shading::PatternEditor>(inputs, material, parts.adding);
     panels_.add(control::shading::PatternEditor::KIND, patterns_);
     for (const std::string& kind : panels_.missing()) {
-        logger.get()->error("No panel draws an editor of the kind {}, so an area showing one is empty", kind);
+        logger.get()->error("No panel is registered for editor type {}", kind);
     }
 }
 
@@ -98,6 +113,28 @@ bool PanelSet::key(const SDL_KeyboardEvent& pressed, const app::Places& places) 
     }
     const std::size_t editor = placed->layout->areas()[placed->area].editor().id;
     return pressed.key == SDLK_DELETE ? patterns_->remove(editor) : patterns_->cancel(editor);
+}
+
+/**
+ **/
+bool PanelSet::slotKey(const SDL_KeyboardEvent& pressed, const app::Places& places) const {
+    constexpr SDL_Keymod modifiers = SDL_KMOD_CTRL | SDL_KMOD_SHIFT | SDL_KMOD_ALT | SDL_KMOD_GUI;
+    if (pressed.key != SDLK_DELETE || (pressed.mod & modifiers) != 0 || !parts_.slots) {
+        return false;
+    }
+    if (app::rig::chosenSlots(*parts_.document->scene(), *parts_.slots).empty()) {
+        return false;
+    }
+    const std::optional<app::Places::Placed> placed = places.placeOf(v3d::event::Event("panel"));
+    const bool timeline = placed && placed->area < placed->layout->areas().size() &&
+        placed->layout->areas()[placed->area].editor().kind == control::TimelineEditor::KIND;
+    if (timeline && !parts_.keys->all().empty()) {
+        return false;
+    }
+    if (!pressed.repeat) {
+        parts_.run("edit::remove");
+    }
+    return true;
 }
 
 };  // namespace v3d::editor

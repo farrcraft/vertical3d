@@ -37,16 +37,24 @@ roadmap has none of these. It is not a schedule and it has no dates.
 
 ## Open roadmaps
 
+[ReleaseTargets.md](ReleaseTargets.md) says which plans and milestones each release aims for, across
+all of these, and what 1.0.0 needs.
+
 | Roadmap | What it covers |
 |---|---|
-| [CutOutAuthoring.md](CutOutAuthoring.md) | Cut-out rigs made in the editor with no other tool: rigs in the scene, layered images in, meshes traced from images, weights, the keys a rig needs with a dopesheet and onion skin, constraints solved live, a preview that plays as a game does, and rigs exported with a packed atlas |
+| [CutOutAuthoring.md](CutOutAuthoring.md) | Cut-out rigs made in the editor with no other tool: rigs in the scene, layered images in, meshes traced from images, weights, the keys a rig needs with a dopesheet and onion skin, constraints solved live, a preview that plays as a game does, and rigs exported with a packed atlas. Eight milestones in order, each a document in `cutout/` |
+| [GamePlay.md](GamePlay.md) | What a third-person game needs beyond drawing: collision shapes and the questions asked of them, a character that moves through a solid world, and gamepads. Three milestones, all in one document |
 | [MoyaRebuild.md](MoyaRebuild.md) | moya rebuilt as a spectral path tracer: a kernel source for every device, a retained scene interface, its own BVH, a BSDF library fed by MaterialX, physically based lights, compositing output, volumes, HIP and OptiX back ends, Hydra and OSL |
-| [ProductionSuite.md](ProductionSuite.md) | Vertical3D from storyboard to master: the editor's gaps, the tools of the suite, the libraries they share, the decisions it needs, and twenty milestones in order, each a document in `production/`. [ProductionSuiteSurvey.md](ProductionSuiteSurvey.md) holds the survey of established tools it is drawn from |
+| [ProductionSuite.md](ProductionSuite.md) | Vertical\|3D from storyboard to master: the editor's gaps, the tools of the suite, the libraries they share, the decisions it needs, and twenty-one milestones in order, each a document in `production/`. [ProductionSuiteSurvey.md](ProductionSuiteSurvey.md) holds the survey of established tools it is drawn from |
+| [RealtimeRendering.md](RealtimeRendering.md) | A physically based scene in realtime, for the reference game: light above white with a tone map, mipmaps, physically based materials with M3, many local lights, environment light, glow, anti-aliasing, reflections, fog and culling. Ten milestones in order, each a document in `realtime/` |
 
 ## Completed roadmaps
 
 | Roadmap | What it covered | Done by |
 |---|---|---|
+| [co01-RigsInTheScene.md](completed/co01-RigsInTheScene.md) | Milestone 1 of [CutOutAuthoring.md](CutOutAuthoring.md): cut-out figures in the editor's scene, built from images, posed and keyed, drawn as the engine draws them, rendered by moya, and read from and written to glTF | [CutOutRigs](../plans/completed/CutOutRigs.md), 2026-12-29 |
+| [m07-JointsAndSkins.md](completed/m07-JointsAndSkins.md) | Milestone 7 of [ProductionSuite.md](ProductionSuite.md): joints, skins and weight painting in the editor, glTF skins and UsdSkel both ways, and UsdSkel in moya | [JointsAndSkins](../plans/completed/JointsAndSkins.md), 2026-12-29 |
+| [m06-EvaluationAndDeformers.md](completed/m06-EvaluationAndDeformers.md) | Milestone 6 of [ProductionSuite.md](ProductionSuite.md): an evaluator that computes one item from others, a stack of deformers on each mesh, blend shapes, a lattice and a wrap, and deformed meshes in every view, render and export | [EvaluationAndDeformers](../plans/completed/EvaluationAndDeformers.md), 2026-12-29 |
 | [m02-Materials.md](completed/m02-Materials.md) | Milestone 2 of [ProductionSuite.md](ProductionSuite.md): OpenPBR materials on items and faces, edited in the Shading workspace, read from texture sets, rendered by moya, and carried through glTF and USD | [Materials](../plans/completed/Materials.md), 2026-12-23 |
 | [m01-MeshAttributesAndExport.md](completed/m01-MeshAttributesAndExport.md) | Milestone 1 of [ProductionSuite.md](ProductionSuite.md): UVs, normals, colours and creases on a mesh, kept by every operation, saved, imported and rendered, and the editor's scene exported as glTF and USD | [MeshAttributesAndExport](../plans/completed/MeshAttributesAndExport.md), 2026-12-20 |
 | [EditorScripting.md](completed/EditorScripting.md) | Scenes a script can finish: a rotation order for each item, shared meshes in a scene document, commands to place an item and set a key's interpolation, a headless mode, and batches in parallel | [EditorScripting](../plans/completed/EditorScripting.md), 2026-12-09 |

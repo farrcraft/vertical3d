@@ -145,6 +145,58 @@ def Scope "Vars" {
     BOOST_TEST(objectIn(described, "channel \"CryptoObject\"").empty());
 }
 
+// a product's file is read at each frame the scene globals move to, when nothing else of the stage
+// moves with it. A product of one file keeps it
+BOOST_AUTO_TEST_CASE(hydra_a_products_file_is_read_at_each_frame_test) {
+    Host host(stageOf(R"(def RenderSettings "settings" {
+    rel products = [</shot>, </still>]
+}
+def RenderProduct "shot" {
+    token productName.timeSamples = { 1: "shot.1.exr", 2: "shot.2.exr" }
+}
+def RenderProduct "still" {
+    token productName = "still.exr"
+}
+)"),
+        4, 4);
+    host.choose("/settings", "");
+    const auto writes = [&host](double frame, const std::string & file) {
+        host.at(frame);
+        const std::string described = host.describe();
+        holds(described, "output \"/shot\"", "file string = \"" + file + "\"");
+        holds(described, "output \"/still\"", "file string = \"still.exr\"");
+    };
+    writes(1.0, "shot.1.exr");
+    writes(2.0, "shot.2.exr");
+    writes(1.0, "shot.1.exr");
+}
+
+// the moya: settings of the settings prim, of a product and of a var are read at each frame, each
+// when it alone moves
+BOOST_AUTO_TEST_CASE(hydra_a_moya_setting_is_read_at_each_frame_test) {
+    const auto stageWith = [](const std::string & samples, const std::string & precision, const std::string & filter) {
+        return stageOf("def RenderSettings \"settings\" {\n    rel products = </shot>\n    int moya:samples" + samples +
+            "\n}\ndef RenderProduct \"shot\" {\n    rel orderedVars = </z>\n    token moya:precision" + precision +
+            "\n}\ndef RenderVar \"z\" {\n    string sourceName = \"depth\"\n    token moya:filter" + filter + "\n}\n");
+    };
+    const auto moves = [](const PXR_NS::UsdStageRefPtr & stage, const std::string & object, const std::string & first, const std::string & second) {
+        Host host(stage, 4, 4);
+        host.choose("/settings", "");
+        host.at(1.0);
+        holds(host.describe(), object, first);
+        host.at(2.0);
+        holds(host.describe(), object, second);
+    };
+    const std::string samples = " = 4";
+    const std::string precision = " = \"half\"";
+    const std::string filter = " = \"min\"";
+    moves(stageWith(".timeSamples = { 1: 4, 2: 8 }", precision, filter), "options \"options\"", "samples integer = 4", "samples integer = 8");
+    moves(stageWith(samples, ".timeSamples = { 1: \"half\", 2: \"float\" }", filter), "output \"/shot\"", "precision string = \"half\"",
+        "precision string = \"float\"");
+    moves(stageWith(samples, precision, ".timeSamples = { 1: \"min\", 2: \"max\" }"), "channel \"z\"", "filter string = \"min\"",
+        "filter string = \"max\"");
+}
+
 // the setting moya:denoise writes the beauty denoised, whatever the settings prim says
 BOOST_AUTO_TEST_CASE(hydra_the_denoise_setting_denoises_the_beauty_test) {
     Host host(stageOf(R"(def RenderSettings "settings" {

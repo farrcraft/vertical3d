@@ -19,7 +19,7 @@ namespace v3d::editor::control {
  *
  * Playing advances the current frame at the document's frame rate and starts again from the
  * first frame of the range after the last. A key is stepped to as the nearest whole frame
- * within the range.
+ * within the range. While it plays, the frames that come next are evaluated ahead of it.
  **/
 class Playback final {
  public:
@@ -55,6 +55,12 @@ class Playback final {
     void lastKey(const scene::Items& items);
 
  private:
+    /**
+     * Move the current frame on by the frames a step of simulated time plays, and keep what is left
+     * of the step for the next one.
+     **/
+    void advance(float step);
+
     /**
      * A keyed frame as a whole frame within the timeline's range, rounded up or down.
      **/

@@ -5,6 +5,10 @@
 
 #include "Transform.h"
 
+#include <vertical3d/src/scene/item/flat/Joint.h>
+#include <vertical3d/src/scene/item/flat/Pose.h>
+#include <vertical3d/src/scene/item/Item.h>
+
 #include <string>
 #include <vector>
 
@@ -21,22 +25,30 @@ Transform::Transform(const std::vector<Change>& changes, const std::string& mode
 
 /**
  **/
-void Transform::undo() {
+void Transform::put(bool after) const {
     for (const Change& change : changes_) {
-        if (change.item) {
-            change.item->placement(change.before);
+        if (const boost::shared_ptr<scene::item::flat::Joint> joint = scene::item::as<scene::item::flat::Joint>(change.item)) {
+            if (change.flat) {
+                scene::item::flat::Pose pose = joint->pose();
+                pose.own = after ? change.flat->after : change.flat->before;
+                joint->pose(pose);
+            }
+        } else if (change.item) {
+            change.item->placement(after ? change.after : change.before);
         }
     }
 }
 
 /**
  **/
+void Transform::undo() {
+    put(false);
+}
+
+/**
+ **/
 void Transform::redo() {
-    for (const Change& change : changes_) {
-        if (change.item) {
-            change.item->placement(change.after);
-        }
-    }
+    put(true);
 }
 
 /**

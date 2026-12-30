@@ -25,6 +25,13 @@ struct Writes {
                 "INSERT INTO items (id, position, kind, type_version, tx, ty, tz, rx, ry, rz, rw, sx, sy, sz, payload, parent, name, views, renders) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"),
             .buffer = database->prepare("INSERT INTO buffers (item, role, count, data) VALUES (?, ?, ?, ?)"),
+            .deformer = database->prepare(
+                "INSERT INTO deformers (id, item, position, name, kind, enabled, type_version, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"),
+            .deformerBuffer = database->prepare("INSERT INTO deformer_buffers (deformer, role, count, data) VALUES (?, ?, ?, ?)"),
+            .slot = database->prepare("INSERT INTO slots (figure, id, position, name, joint, type_version, payload) VALUES (?, ?, ?, ?, ?, ?, ?)"),
+            .attachment = database->prepare(
+                "INSERT INTO attachments (figure, id, position, name, slot, kind, type_version, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"),
+            .skin = database->prepare("INSERT INTO skins (figure, id, position, name, type_version, payload) VALUES (?, ?, ?, ?, ?, ?)"),
             .geometry = database->prepare("INSERT INTO geometry (id, type_version) VALUES (?, ?)"),
             .geometryBuffer = database->prepare("INSERT INTO geometry_buffers (geometry, role, count, data) VALUES (?, ?, ?, ?)") },
         removeGeometry(database->prepare("DELETE FROM geometry WHERE id = ?")),
@@ -34,16 +41,17 @@ struct Writes {
     }
 
     bool valid() const {
-        return inserts.item.valid() && inserts.buffer.valid() && inserts.geometry.valid() && inserts.geometryBuffer.valid() &&
-            removeGeometry.valid() && remove.valid() && move.valid() && next.valid();
+        return inserts.item.valid() && inserts.buffer.valid() && inserts.deformer.valid() && inserts.deformerBuffer.valid() &&
+            inserts.slot.valid() && inserts.attachment.valid() && inserts.skin.valid() && inserts.geometry.valid() &&
+            inserts.geometryBuffer.valid() && removeGeometry.valid() && remove.valid() && move.valid() && next.valid();
     }
 
     /**
      * The reason a statement failed, from whichever did.
      **/
     std::string error() const {
-        for (const v3d::database::Statement* statement : { &inserts.item, &inserts.buffer, &inserts.geometry, &inserts.geometryBuffer,
-            &removeGeometry, &remove, &move, &next }) {
+        for (const v3d::database::Statement* statement : { &inserts.item, &inserts.buffer, &inserts.deformer, &inserts.deformerBuffer,
+            &inserts.slot, &inserts.attachment, &inserts.skin, &inserts.geometry, &inserts.geometryBuffer, &removeGeometry, &remove, &move, &next }) {
             if (!statement->error().empty()) {
                 return statement->error();
             }

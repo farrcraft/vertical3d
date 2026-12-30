@@ -80,11 +80,10 @@ struct Compiled {
  * parameters. Each input that is not connected gives the value its node holds, or its
  * definition's default, as a constant. Each input that is connected is compiled from the node
  * that feeds it, and from every node that one reads, each once. A node the program does not
- * compile gives the default of its output, and is reported. An emission input that is connected
- * gives its value only while the program gives it the same at every shading point, because a
- * material's light is made before rendering. Emission that varies is reported, and each node
- * feeding it gives its default. A program that
- * needs more registers than a shading point holds is reported, and each connected input then
+ * compile gives the default of its output, and is reported. An emission that the program gives the
+ * same at every shading point is the constant the material's light is made of. One that varies
+ * sets emissive, and is shaded where a path meets it and where a light sample draws it. A program
+ * that needs more registers than a shading point holds is reported, and each connected input then
  * gives its default. The surface holds the parameters as material::fold() folds the program. The
  * material's program gives its opacity when the opacity varies over the surface. The material
  * transmits when its transmission's weight varies or is more than zero, and subsurfaces when its
@@ -115,6 +114,11 @@ struct Compiled {
  * colour of the diffuse closure a device that runs no OSL renders it with. A group that may give a
  * medium closure shades its medium, so the material encloses the medium its closures give where a
  * path crosses into it.
+ *
+ * A material whose `blend` is not 0 is blended, when its surface is a thin-walled layered or
+ * flattened one that may transmit. One whose surface is thin-walled and transmits nothing has
+ * nothing to pass, and is as it is without. One of any other surface is reported, and renders as it
+ * does without.
  *
  * A material with a volume terminal and no surface terminal is a boundary, which has no BSDF.
  *

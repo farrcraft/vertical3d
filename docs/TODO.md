@@ -21,21 +21,17 @@ this file, and the section the entry left names the plan or roadmap that now hol
 
 ## Build
 
+[] **`moya_osl` may run partly in moya's copies of its libraries on macOS.** `hdMoya` did,
+because it exported the symbols of the static libraries it links. `v3d_private_symbols()` stops
+that, but `moya_osl` has to export its entry point, so it needs a list that keeps it. No build
+with OSL has run on a Mac.
+
 [] **`ports/hiprt` leaves an empty directory on a release-only triplet.** vcpkg warns of
 `debug/lib` and installs the port. Remove the directory in `portfile.cmake`.
 
 ## Tests
 
 [Testing.md](contributing/Testing.md) describes what the suites cover.
-
-[] **moya.exe's process teardown on Windows ends without finishing.** In about one run in ten
-that reads a USD file, `main` returns but the stdout buffer never reaches its redirected file,
-though the exit status is the one `main` returned. A run that returns before it opens a stage
-never loses its output. The likely cause is a DLL that faults while it unloads, OpenUSD or oneTBB,
-which Windows ends silently. `main` flushes stdout before it returns, so no output is lost, but
-the fault is still there and could hide a failure after a successful render. Run moya on a stage
-64 times at once to reproduce it, and catch the fault under a debugger with first-chance
-exceptions on.
 
 [] **Two things need a window or a sound card to test:** `Feature::Window`, and whether
 `audio::Player` is audible. SDL's dummy audio driver tests what the mixer is told, not what is
@@ -58,6 +54,11 @@ longer than about 0.2 s prints `0.00`, and the case fails. It failed for "large 
 Debug run of every suite at once, and passed when `moya_tools` ran alone. The case reads the
 rounded cell, so it cannot tell a slow trace from one that traced nothing.
 
+[] **The `render` suite crashed once on macOS.** In `whole.yml`'s macOS job on `3dd69a773` it ended
+with SIGTRAP after 0.7 seconds and printed nothing, so the case is not known. It had passed on the
+commit before in CI, and nothing under `api/render` had changed. Run it many times on a Mac to find
+the case, and have the job keep a crash report.
+
 ## Known review findings
 
 Defects a review found that the change under review did not introduce.
@@ -70,41 +71,63 @@ heap reporting one 72 byte block. The other FMOD cases, each run alone, report n
 is allocated on the CRT heap, not FMOD's, so it is something `FmodEvents` or the case allocates
 around `start()` and `stop()`.
 
-[] **Leak: moya's edited scenes leave blocks behind.** In the Debug build, `v3dtest_moya`
-run on `moya_scene*` or `moya_sceneclient*` ends with the debug heap reporting 11 blocks, and on
-`moya_session` or `moya_kept*` 4 blocks, of 16 and 48 bytes. Each run gives the same count. A
-render of a RIB file, `moya_foundation_a_colour_chart_renders_its_reference_test`, reports none,
-so it is something an edited `scene::Scene` allocates and never frees.
-
-[] **Semantics: a uniform parameter on a mesh is read as one value.** `rib::Declaration::elements`
-gives one element to a uniform parameter whatever the primitive. RenderMan gives a uniform
-parameter one value per face of a polygon mesh or subdivision mesh, so a uniform array passed to
-`RiPointsPolygons` with several faces is read as its first value.
-
 [] **Drift: a class's definitions spread over files named for something else.** Conventions.md
 "Size" asks for a class to be split rather than spread. `Eraser` is defined in
 `api/script/internal/EraserExpressions.cxx` and `EraserTypes.cxx`, `ui::Immediate` in the
 `api/ui/Immediate*.cpp` files, and the editor's area layout in `vertical3d/src/view/AreaLayout.cxx`.
 Some may be nested classes, which the rule allows.
 
-## Animation
+[] **Prose: the reasons in failures do not follow the rules for messages.** A log line, a refused
+command or a moya report often ends in one, such as "carries named, a string, which a connection
+cannot carry, so it is left out". Rewrite the reasons passed to `v3d::type::fail()`, and the notes
+and reports that moya, the importers and the exporters collect, by
+[the rules](contributing/Conventions.md#messages). Suites of moya and the editor match the text of
+many, so change each with its test. `scripts/prose.ts` reads only the messages passed to a logging
+call. Have it read these too once they are rewritten.
 
-[] **A model loaded by path loses its events.** `MeshRegistry` keeps a model's skeleton and clips
-but not `Model::events()`, so a game cannot look up the event a `Fired` notice names without reading
-the file again. The registry should keep the events beside the clips.
+[] **Two classes find the nearest place on a mesh.** `api/brep/weight/internal/Surface` and the
+editor's `scene/deform/wrap/Nearest` each do it with a tree of boxes. Make one public class in
+`api/brep`, and use it in both.
+
+## Animation
 
 [] **A game cannot change an entity's pose before its constraints solve.** `advance()`, `animate()`,
 `solve()` and `realtime::entity::poses()` sample the clips and solve in one call. A game that moves
 an IK target to the ground has to step and solve with `api/animation` itself.
 
-[] **A rig's slot holds the deform weights of one mesh.** When a clip keys deforms for two meshes in
-one slot, `rig::sample()` keeps the last channel's weights, whichever mesh the slot shows. The other
-mesh is drawn without its deform, and so it is under a slider. Found by reading the code, and no
-test shows it yet.
+[] **A cut-out part whose clip moves over it keeps the cut of one frame in a USD export.** Writing
+each frame's cut needs faces that change over time in `interchange::Mesh` and in the USD writer,
+and a rule for motion blur between frames that have different points.
+
+[] **A linked mesh on another slot than its source loses its source's deform keys in a glTF
+export.** The engine bends such a mesh by keys of the source in the linked mesh's own slot.
+`V3D_rig` has no node for those keys, so `Clips.cxx` in `api/interchange/rig/write/internal`
+leaves them out with a note. A linked mesh that is written as a mesh of its own keeps them. Found
+by reading the code, and no test shows it yet.
 
 ## Offline rendering
 
 Open work on moya. [offline/](offline/README.md) describes it.
+
+[] **`out/build/cuda` does not link `hdMoya`.** The tree reads the headers of x64-Debug's dynamic
+OIDN before those of the static OIDN it links, so `v3dtest_moya_cuda` cannot be built there. Give
+the static headers the first place.
+
+[] **An image saved while a render makes its texture can leave a wrong texture.** Found by reading
+the code, and no test shows it yet. `Textures::madeFrom()` hashes the image, and `make()` then
+reads it again. If the image changes between the two, the new picture's texture is kept under the
+old picture's name, and a later render of the old picture reads it. Hash the bytes that are read,
+or hash again before the texture is moved into place.
+
+[] **moya's Blender add-on renders a cut-out figure without its marks.** Blender's USD import drops
+the `moya:` primvars and MaterialX. The add-on then has the order of the parts only from the gap
+between them, so from behind they are drawn in the wrong order, and every blend mode is drawn as
+normal. Read the marks from the stage's file, or say in `docs/manual/moya/Blender.md` what is not
+shown.
+
+[] **A render cannot choose its display view.** `moya` writes a picture through the default view,
+which shows white paint as 180 of 255. The colour configuration has a view named "Un-tone-mapped"
+that shows paint as it is, which a flat 2D film needs.
 
 [] **The spectrum table is in four binaries.** The table that turns RGB into spectra is 9.4 MB, and
 `moya.exe`, `hdMoya.dll` and the editor's two executables each link a copy. Ship it once.
@@ -276,16 +299,14 @@ a glass ball of radius 0.5 and index 1.5 over a floor a unit below it. A sphere 
 pixel's paths are likely correlated across bounces on frame 0. Which dimensions are reused needs
 finding.
 
-[] **A render product's file is read at the first frame alone.** moya.exe renders a range of
-frames through one delegate, and the delegate does not read a settings prim's products again when
-the frame moves. A `productName` with a time sample for each frame writes every frame to the
-first frame's file. `moya/Stage.cxx` numbers only the `--output` file and the file a stage with no
-product writes. The products need reading at each frame, as UsdRender lets `productName` vary.
-
-[] **hdMoya warns of primvars a mesh never authored.** A mesh with no `normals`, `velocities` or
-`accelerations` logs a warning for each, that the primvar has no value and is left out. The stage's
-scene index names those primvars with no value, so a stage of many meshes fills the log. A
-primvar with no value needs leaving out without a warning.
+[] **A hair is darker than its model.** One wide `ND_chiang_hair_bsdf` fibre with an absorption of
+0.5, under a uniform dome, returns about 0.17 of the light at its centre line when round and 0.24
+when flat. A single scattering by the model gives about 0.39 by hand. The likely cause, which
+nobody has traced, is that a ray leaving the fibre meets the same fibre again, though the model
+already accounts for the whole path through it. Find the cause, decide how a hair's rays pass over
+the fibre they leave, on every device, and render the hair references again. Then make the curves
+of the manual's `gallery-hair.rib` round, render its picture, and correct the note on hair in
+`Curves.md`.
 
 [] **An OSL glass with no medium closure encloses nothing.** A closured material encloses a medium
 only when its group may give `medium_vdf` or `anisotropic_vdf`. A group of a refracting
@@ -300,6 +321,24 @@ Open work on the editor app. [editor/](editor/README.md) describes the editor. E
 the menu has a handler. Each group below is a piece of work of its own, in any order.
 [MoyaRebuild](roadmap/MoyaRebuild.md#9-interactive-rendering) holds taking an edit into a render
 that is running.
+
+[] **Moving a mirrored item flattens it.** `manipulator::Target::move()` holds each scale at 0.01 or
+above, on every move and turn. An item with a scale of -1 on an axis therefore gets 0.01 there when
+it is moved. Found by reading the code, and no test shows it yet.
+
+[] **Auto key may miss a lattice point dragged back to where it was held.**
+`command/lattice/Held.cxx` takes a point that ends exactly at the value the lattice holds as
+unmoved, so a drag there from a keyed value would set no key. Found by reading the code, and no
+test shows it yet.
+
+[] **Auto key can key an axis a drag did not move.** `tool::Transform` compares a dragged item with
+the placement it holds, not with the one shown. Where a curve drives one axis, dragging another can
+key both. A 2D joint is compared with its shown pose, and is right. Found by reading the code. Write
+a case that fails, and compare every item with what is shown.
+
+[] **No command changes an image file's record.** A figure's regions show image files the scene
+keeps a record of. No command changes a record's name, path, pixels to a unit or parts, or
+removes one that no region shows. Add both, with undo.
 
 [] **The editor once did not exit after its window closed.** One of 66 scripted runs that asked for
 the platform's file dialog was still running 15 seconds after it logged "Shutting down engine...".
@@ -336,6 +375,12 @@ Save As choose through the platform's file dialog, which a headless run does not
 script that works on several projects, or saves a new one where it chooses, needs commands that take
 a directory.
 
+[] **A camera refused without a view does not say what is missing.** With no active view,
+`create::perspective::camera` and `create::ortho::camera` need every parameter. One left out is
+refused as "there is no active view", which names no parameter. A perspective camera also has to be
+given `extent`, which only an orthographic one uses, and an orthographic one `fov`. Name what is
+missing, and ask only for what the kind of camera uses.
+
 [] **Two user settings have no widget.** The interpolation of new keys and the frames a batch
 renders at once are set only by `timeline::new_key_interpolation` and `render::batch_processes`,
 from a script or the console. Each needs a control in the editor.
@@ -355,4 +400,49 @@ are where to start.
 would be made by revolving, lofting or sweeping curves, and trimmed by curves on it. It needs an
 ADR on how it relates to meshes, and moya's `NuPatch` and `TrimCurve` have empty bodies.
 
+[] **An undo of a weight group's new name leaves its lock behind.** The lock and the chosen group go
+by name, so both stay on the name that is gone, and the group is not locked.
 
+[] **The weight brush's Radius reads 1 until the brush meets a mesh.** Its first size comes from the
+first mesh it is used on, and the properties editor shows it before that.
+
+[] **Posing a large figure for the views is slower than for a render.** A figure of 200 slots takes
+about 4.7 ms a frame beyond the evaluation, where making the surfaces for a render takes 2.3. Find
+what `view::figure::Figures` does more.
+
+[] **`region.weigh()` gives a misleading message.** Where a point's only joint is the one named, a
+weight such as 0.75 changes nothing, and the command says that everything is as asked already. Have
+it say that the point has no other joint to share with. The message is made in
+`command/figure/Change.cxx`.
+
+[] **`scripts/pictures.ts` cannot make two of the manual's pictures.** It has no kind for a
+picture rendered from an editor's script. `lamplighter.png` was made by running `lamplighter.ts`
+headless, then rendering its RIB file in `moya.exe` with `Format 800 600 1` and `PixelSamples 16
+16`. `cat.png` was made from `cat.ts` in the same way, at frame 73, with a floor, a wall and a light
+added.
+
+[] **A shaded view is slow to draw a large mesh that changes shape.** A skin of 50,000 points takes
+160 to 230 ms a frame after its evaluation, and the same shape drawn again takes 0.6 ms. Only the
+points and normals change, so find what of making and uploading the triangles can be kept.
+
+[] **A kept shape has its own copy of the skin's weights.** At 52 joints a point that is about 20 MB
+a frame, so a range of 99 frames does not fit in what is kept for playback, and is evaluated again.
+Have the shapes share the layers that a deformer does not change.
+
+[] **moya shades an exported skin a little differently from the editor.** The editor finds the
+normals of the bent points. `moya.exe` turns the USD file's rest normals with the joints, and one
+pixel of the cat's frame 73 differs by 8.7 standard errors. Without normals in the file the two
+agree. Leave the normals of a skinned mesh out of the USD export where the editor would find them.
+
+[] **The manual's pages on figures and characters have not been followed with the mouse.** Scripts
+ran the same steps. Untried by hand are the file dialogs for images, drags in the draw order and the
+outliner, Draw Joints, the weight brush, and the panels for joints, skins and weights. Follow both
+pages in the editor, and take new pictures of it, since `first-scene.png` lacks two of the shelf's
+tools.
+
+[] **Rounding can change the angles the editor keys near a quarter turn.** `eulerNear()` in
+`vertical3d/src/scene/Properties.cxx` splits a turn between the first and the last axis by an exact
+comparison when the middle angle is a quarter turn. The pose on the key is the same either way, but
+the motion between keys is not. Found by reading and not reproduced. In the same file `changed()`
+compares with `!=`, so auto key may key a value that a drag only rounded. Reproduce each with a
+last-bit difference, then make the choice steady.

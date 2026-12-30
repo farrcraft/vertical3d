@@ -30,6 +30,9 @@ class Rotation {
      * An order turns about its first axis first, so its matrix is the last axis's rotation times
      * the middle one's times the first one's. glm names its functions by the matrices they
      * multiply, which is the order reversed.
+     *
+     * Half a turn is given as pi, never as -pi, so the angles do not depend on how a processor
+     * rounds.
      **/
     static glm::vec3 anglesOf(const glm::quat& rotation, Node::Order order);
     /**
