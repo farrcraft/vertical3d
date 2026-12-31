@@ -52,6 +52,7 @@ all of these, and what 1.0.0 needs.
 
 | Roadmap | What it covered | Done by |
 |---|---|---|
+| [co03-MeshesFromImages.md](completed/co03-MeshesFromImages.md) | Milestone 3 of [CutOutAuthoring.md](CutOutAuthoring.md): a region traced into a mesh, its points and edges edited in the views, and linked meshes | [MeshesFromImages](../plans/completed/MeshesFromImages.md), 2026-12-31 |
 | [co02-ImagesIn.md](completed/co02-ImagesIn.md) | Milestone 2 of [CutOutAuthoring.md](CutOutAuthoring.md): a layered PSD made into a figure, and read again after it is painted | [ImagesIn](../plans/completed/ImagesIn.md), 2026-12-31 |
 | [co01-RigsInTheScene.md](completed/co01-RigsInTheScene.md) | Milestone 1 of [CutOutAuthoring.md](CutOutAuthoring.md): cut-out figures in the editor's scene, built from images, posed and keyed, drawn as the engine draws them, rendered by moya, and read from and written to glTF | [CutOutRigs](../plans/completed/CutOutRigs.md), 2026-12-29 |
 | [m07-JointsAndSkins.md](completed/m07-JointsAndSkins.md) | Milestone 7 of [ProductionSuite.md](ProductionSuite.md): joints, skins and weight painting in the editor, glTF skins and UsdSkel both ways, and UsdSkel in moya | [JointsAndSkins](../plans/completed/JointsAndSkins.md), 2026-12-29 |

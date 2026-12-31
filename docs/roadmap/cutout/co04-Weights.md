@@ -5,8 +5,8 @@ joints by weights that are made automatically and then painted, with the tools o
 [M7](../completed/m07-JointsAndSkins.md).
 
 - **Gated by**: nothing.
-- **Needs**: [CO3](co03-MeshesFromImages.md), and M7's automatic weights and weight brush, which
-  are done.
+- **Needs**: [CO3](../completed/co03-MeshesFromImages.md), and M7's automatic weights and weight
+  brush, which are done.
 - **Leads to**: nothing.
 
 ## What exists

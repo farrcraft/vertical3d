@@ -36,6 +36,9 @@ that section to its version, and the section becomes the release's notes.
 - The example script `robin.ts` makes a cut-out figure from a layered PSD, gives it joints and keys,
   and reads the file again after it was painted over. The manual says how to make a figure from a
   painted file.
+- The example script `sleeve.ts` traces a painted sleeve into a mesh, fixes edges round its elbow,
+  bends it, and links a second sleeve to it in another skin. The manual says how to trace an image,
+  draw points and edges on its mesh, and trace it again after it is painted larger.
 - The points and edges of a cut-out figure's mesh can be selected and moved in the views, with a
   click, a rectangle or the handles, on a posed figure too. A linked mesh shows those of its source.
   The mesh is cut again when a triangle would turn over, and `transform::poly::move` takes these

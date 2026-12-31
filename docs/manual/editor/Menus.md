@@ -166,6 +166,15 @@ to the Vertex mask, and selects the points of the selected mesh that are in no w
 | Figure Mesh > Make Mesh | | Makes the image of the selected 2D joint a mesh of the same rectangle, which can bend |
 | Figure Mesh > Bind to Joints | | Binds that mesh to the joints of its figure where they stand now. It works on a clip, a bounding box and a path too |
 | Figure Mesh > Unbind | | Lets the mesh follow the joint of its slot alone again |
+| Figure Mesh > Trace | | Makes the image a mesh whose outline follows its paint, or traces a mesh again |
+| Figure Mesh > Link Mesh | | Adds to the slot a mesh that has the shape of the one it shows |
+| Figure Mesh > Draw | | Turns on the tool that adds points and fixed edges to the mesh. While it is on, the item is checked |
+| Figure Mesh > Erase | | Turns on the tool that removes points and releases fixed edges. While it is on, the item is checked |
+| Figure Mesh > Image Stays | | While checked, moving a mesh's points leaves the image where it is |
+| Figure Mesh > Remove Points | | Removes the selected points |
+| Figure Mesh > Add Point on Edge | | Adds a point in the middle of the selected edge |
+| Figure Mesh > Fix Edges | | Fixes the selected edges, or the one between two selected points, so that no triangle crosses them |
+| Figure Mesh > Release Edges | | Lets triangles cross the selected edges again |
 
 [Characters.md](Characters.md) describes the Weights, Paint Weights, Joints and Skin items. The
 Joints items keep a bound mesh as it shows, but for Go to Rest Pose and Go to Bind Pose, which pose
@@ -175,7 +184,8 @@ they are in.
 The Figure Slot and Figure Mesh items act on the chosen slot, or on the only one on the selected
 joint. Click a part in a view, or a slot in the outliner, to choose it. With several slots chosen,
 the items that change the draw order move all of them. The Figure Skin items act on the figure the
-selection is in. [CutOutFigures.md](CutOutFigures.md) describes all of these.
+selection is in. The items for points and edges act on those you select in a view.
+[CutOutFigures.md](CutOutFigures.md) describes all of these.
 
 [Deformers.md](Deformers.md) describes the Add Deformer, Blend Shape, Lattice and Wrap items.
 
@@ -273,6 +283,7 @@ rests on it. A rule sets the manipulators apart from the modelling operations un
 | Select, Move, Rotate, Scale | The Modify menu's items of those names. The one in use is checked |
 | Draw Joints | Create > Draw Joints. It is checked while the tool is on |
 | Paint Weights | Modify > Paint Weights > Brush. It is checked while the brush is on |
+| Draw Mesh, Erase Mesh | Modify > Figure Mesh > Draw and Erase. The one in use is checked |
 | Extrude Face, Inset Face, Split Face, Split Edge, Merge Vertices | The Modify menu's items of those names |
 
 ## An area's header

@@ -1,18 +1,18 @@
 # Meshes From Images — A Painted Part Becomes a Mesh the Artist Shapes
 
 Drafted 2026-12-30 against `e15535af6`. This plan takes up
-[CO3](../roadmap/cutout/co03-MeshesFromImages.md) of
-[Cut-Out Authoring](../roadmap/CutOutAuthoring.md), for release 0.5.0. When it closes, a region is
+[CO3](../../roadmap/completed/co03-MeshesFromImages.md) of
+[Cut-Out Authoring](../../roadmap/CutOutAuthoring.md), for release 0.5.0. When it closes, a region is
 traced into a mesh that follows its image's outline. The artist adds, moves and removes its points
 and inner edges in the views, and the weights and shapes of the points that stay are kept.
 
 The plan follows these records:
 
-* [ADR-0340](../adr/editor/0340-editor-a-figures-mesh-is-a-geometry-as-a-mesh-items-is.md): a
+* [ADR-0340](../../adr/editor/0340-editor-a-figures-mesh-is-a-geometry-as-a-mesh-items-is.md): a
   figure's mesh is a `brep::BRep`, and the edges an artist sets are an attribute of it.
-* [ADR-0335](../adr/editor/0335-editor-weights-are-an-attribute-listing-each-points-groups.md):
+* [ADR-0335](../../adr/editor/0335-editor-weights-are-an-attribute-listing-each-points-groups.md):
   weights are an attribute on points.
-* [ADR-0358](../adr/editor/0358-editor-cdt-triangulates-a-figures-mesh.md): CDT makes the
+* [ADR-0358](../../adr/editor/0358-editor-cdt-triangulates-a-figures-mesh.md): CDT makes the
   triangles.
 
 ## What the survey found
@@ -47,7 +47,7 @@ The owner approved these on 2026-12-30.
 * **Steps 2 and 3 need step 1**, and not each other. Step 4 needs step 3.
 * **Step 5 needs 2 and 4.** Step 6 needs only 1.
 * **Step 7 needs 5 and 6**, and step 8 needs all of them.
-* **Step 5 reads `image::Part`, which step 3 of [ImagesIn](completed/ImagesIn.md) changes.** That
+* **Step 5 reads `image::Part`, which step 3 of [ImagesIn](ImagesIn.md) changes.** That
   step lands first, or the two agree on what a part gives.
 
 Lane 2 can take steps 2 to 4, and lane 1 takes the rest.
@@ -55,7 +55,7 @@ Lane 2 can take steps 2 to 4, and lane 1 takes the rest.
 ## How every step is verified
 
 * `ctest`, the changed objects in the `verify` tree and the review gates pass, as
-  [Testing.md](../contributing/Testing.md) and [Linting.md](../contributing/Linting.md) describe.
+  [Testing.md](../../contributing/Testing.md) and [Linting.md](../../contributing/Linting.md) describe.
 * Each new case fails without its change.
 * A command has a case for its undo, and one that runs it from a script.
 
@@ -77,7 +77,7 @@ padding.
 * With the padding at zero or more, no pixel above the threshold is left outside.
 
 **State, 2026-12-30: done.** `outline::trace()` in `api/image/outline/` gives the outlines, as
-[Images.md](../api/Images.md#outlines) describes, and `api/image/tests/outline/TraceTest.cxx` checks
+[Images.md](../../api/Images.md#outlines) describes, and `api/image/tests/outline/TraceTest.cxx` checks
 it. For the steps that use it:
 
 * The detail is `Settings::tolerance`, in pixels, and a larger one gives fewer points.
@@ -88,12 +88,12 @@ it. For the steps that use it:
 
 `api/brep` takes outlines, points inside them and fixed edges, and gives triangles. A spacing, when
 given, adds points inside. The `cdt` port joins the manifest and
-[Dependencies.md](../contributing/Dependencies.md), with its notice.
+[Dependencies.md](../../contributing/Dependencies.md), with its notice.
 
 * No triangle crosses a fixed edge.
 * Fixed edges that cross each other, or leave the outline, are refused with a reason.
 
-**State, 2026-12-30: done.** `flat::cut()` in [api/brep/flat/Cut.h](../../api/brep/flat/Cut.h) takes
+**State, 2026-12-30: done.** `flat::cut()` in [api/brep/flat/Cut.h](../../../api/brep/flat/Cut.h) takes
 a `flat::Shape` and an optional spacing, and `api/brep/tests/flat/CutTest.cxx` checks it. `cdt`
 2.0.2 is in the manifests and is a module of the Flatpak, and its notice says where its source is.
 For the steps that use it:
@@ -116,7 +116,7 @@ For the steps that use it:
 * A mesh that folds over itself, or whose points have several UVs, is refused with a reason.
 
 **State, 2026-12-30: done.** `addPoints()`, `addPointOnEdge()`, `movePoints()`, `removePoints()`,
-`fixEdges()` and `releaseEdges()` in [api/brep/flat/Edit.h](../../api/brep/flat/Edit.h) edit a flat
+`fixEdges()` and `releaseEdges()` in [api/brep/flat/Edit.h](../../../api/brep/flat/Edit.h) edit a flat
 mesh, and `api/brep/tests/flat/EditTest.cxx` checks them. For the steps that use them:
 
 * `flat::FIXED`, the attribute `fixed_edge`, marks the edges the artist set.
@@ -130,7 +130,7 @@ mesh, and `api/brep/tests/flat/EditTest.cxx` checks them. For the steps that use
 * A point is put into an outline with `addPointOnEdge()`. One given to `addPoints()` is seldom
   exactly on a side.
 * A mesh with two points in one place, such as closed lips, is refused, as the cut is.
-* `brep::Surface` in [api/brep/Surface.h](../../api/brep/Surface.h) finds the nearest place on a
+* `brep::Surface` in [api/brep/Surface.h](../../../api/brep/Surface.h) finds the nearest place on a
   mesh. Tracing a mesh again can take its shapes from there, as `weight::transfer()` takes weights.
 
 ### Step 5 — The commands
@@ -141,7 +141,7 @@ undo, runs headless, and says what it could not keep.
 * The image stays where it is, or follows the points, as the command is told.
 * A linked mesh follows its source through every edit.
 
-**State, 2026-12-30: done.** [Scripting.md](../editor/Scripting.md#meshes-of-a-figure) describes the
+**State, 2026-12-30: done.** [Scripting.md](../../editor/Scripting.md#meshes-of-a-figure) describes the
 seven commands, from `region::trace` to `region::release_edges`. The cases are in
 `command/figure/MeshTraceTest.cxx`, `command/figure/MeshEditTest.cxx`,
 `app/rig/MeshCommandsTest.cxx` and `scene/figure/PixelsTest.cxx` of the editor's tests, and in
@@ -166,7 +166,7 @@ The points and edges of a figure's mesh are numbered, drawn, picked, taken by a 
 the manipulator, on a posed figure as well. On a linked mesh they are those of its source.
 
 **State, 2026-12-30: done.**
-[PickingAndManipulators.md](../editor/PickingAndManipulators.md#component-selection) describes it,
+[PickingAndManipulators.md](../../editor/PickingAndManipulators.md#component-selection) describes it,
 and `tests/tool/FigureMeshTest.cxx` checks it with the tests beside each source. For the steps that
 use it:
 
@@ -210,12 +210,33 @@ A mesh's outline does not grow when its layer is painted larger, so the new pain
 the mesh is traced again. CutOutFigures.md says that such paint does not show, and has to say how to
 trace it again.
 
-**State: not started.**
+**State, 2026-12-31: done.** The check found no defect.
+
+* **The example** is `data/scripts/examples/sleeve.ts`. It uses the images of the lamplighter.
+* **The roadmap's check for CO3** is that example and its cases, with
+  `tests/support/figure/Sleeve.h` to run it. `tests/document/SleeveFilesTest.cxx` runs the script
+  with and without the point it adds last, holds the two sleeves to one shape on each frame, and
+  renders both in moya. `tests/device/SleevePictureTest.cxx` draws both in a view.
+* **The manual** has the trace, the tools and the linked mesh in CutOutFigures.md, and the entries
+  in Menus.md, Bindings.md and Commands.md. Scripting.md and Images.md are the reference documents.
 
 ## What this plan leaves out
 
 * **Automatic weights, the weight brush on a figure and welding.** They are
-  [CO4](../roadmap/cutout/co04-Weights.md).
-* **Keys of a mesh's shape.** They are [CO5](../roadmap/cutout/co05-KeysARigNeeds.md).
+  [CO4](../../roadmap/cutout/co04-Weights.md).
+* **Keys of a mesh's shape.** They are [CO5](../../roadmap/cutout/co05-KeysARigNeeds.md).
 * **The artist's edge marks in glTF.** `V3D_rig` has no field for them, so a rig exported and read
   back loses the marks and keeps its triangles.
+
+## Outcome
+
+Closed on 2026-12-31, with every step done. The editor traces a region into a mesh that follows its
+image's outline. The artist adds, moves and removes its points and fixed edges in the views, and the
+weights and blend shapes of the points that stay are kept.
+
+* **How it was held.** The example `sleeve.ts` traces a painted sleeve, fixes an edge along its
+  elbow and bends it, with a second sleeve linked to it. A view and a render by moya show no gap
+  along the outline of either. A point added to the bound mesh changed no other point's weights.
+* **What an artist still does by hand.** A mesh loses its fixed edges when it is traced again. Until
+  [CO4](../../roadmap/cutout/co04-Weights.md), the weights of a bend are set from the console, by the
+  numbers of its points.

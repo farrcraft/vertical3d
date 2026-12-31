@@ -223,7 +223,8 @@ v3d::image::Unpacking cut = v3d::image::unpack(*packing.sheet, packing.placement
 ## Outlines
 
 `image::outline::trace()` ([api/image/outline/Trace.h](../../api/image/outline/Trace.h)) draws an
-outline around the painted parts of an image, with few enough points to make a mesh of.
+outline around the painted parts of an image, with few enough points to make a mesh of. The editor
+traces the [meshes of a figure](../editor/Scene.md#meshes-of-a-figure) with it.
 
 ```cpp
 const auto outlines = v3d::image::outline::trace(image, {.tolerance = 3.0F, .padding = 2});

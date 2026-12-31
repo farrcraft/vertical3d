@@ -131,7 +131,8 @@ console says that it changed. Then choose
 - **A new layer** gets a slot in front of the layer it is painted over, on the same joint.
 - **A layer you deleted** is marked missing. Its part keeps the picture it had, until you delete the
   slot.
-- **A mesh keeps its points.** Paint outside its outline does not show.
+- **A mesh keeps its points.** Paint outside its outline does not show until you
+  [trace it again](#trace-a-mesh-again).
 - **The opacity, the blend mode, the tags and the order** of a layer the figure has are not read
   again. Change them in the editor.
 
@@ -192,26 +193,94 @@ An image on one joint stays stiff. To have it bend, make it a mesh and bind the 
 
 1. Put the joints where the image is painted. The sleeve is painted straight, as the arm is at rest.
 2. Click the part.
-3. Choose **Modify > Figure Mesh > Make Mesh**.
-4. Choose **Modify > Figure Mesh > Bind to Joints**. The mesh is bound to every joint of the figure,
+3. Choose **Modify > Figure Mesh > Trace**. The image becomes a mesh whose outline follows its
+   paint.
+4. [Draw an edge](#draw-points-and-edges) across the mesh where it is to bend, such as at the elbow.
+5. Choose **Modify > Figure Mesh > Bind to Joints**. The mesh is bound to every joint of the figure,
    and each point follows the joint whose bone is nearest it.
+6. Have the points at the bend follow both joints alike, from the console. These lines do it for the
+   ends of the edge drawn on the sleeve:
 
-**Make Mesh gives the image four points, one at each corner.** That is enough to lean or stretch an
-image, and too few for an elbow. For a smooth bend, make a mesh with more points across the
-elbow from the console. These lines do it for the sleeve, whose elbow is 1.2 units along the arm.
-If you made the mesh from the menu, undo that first.
+   ```
+   region.weigh({ slot: "sleeve", points: [21, 22], joint: "Arm", weight: 0.5, normalize: false });
+   region.weigh({ slot: "sleeve", points: [21, 22], joint: "Forearm", weight: 0.5, normalize: false });
+   ```
 
-```
-region.mesh({ slot: "sleeve", points: [[-0.4, -0.5], [-0.4, 0.5], [0.9, -0.5], [0.9, 0.5], [1.2, -0.5], [1.2, 0.5], [1.5, -0.5], [1.5, 0.5], [2.6, -0.5], [2.6, 0.5]], triangles: [0, 2, 3, 0, 3, 1, 2, 4, 5, 2, 5, 3, 4, 6, 7, 4, 7, 5, 6, 8, 9, 6, 9, 7] });
-region.bind({ slot: "sleeve", joints: ["Arm", "Forearm"] });
-region.weigh({ slot: "sleeve", points: [4, 5], joint: "Forearm", weight: 0.5 });
-```
+**The points are counted from 0, and the ones you add come last.** The properties editor shows how
+many a mesh has. The traced sleeve has 21 points, so the first two you add are 21 and 22.
 
-The points are five pairs along the arm, and `triangles` names three of them for each triangle,
-counted from 0. The last line has the pair at the elbow follow both joints alike.
+For a rounder bend, draw an edge on each side of the first. Give the ends of the one nearer the
+shoulder less of the forearm, such as 0.2, and those of the other more, such as 0.8. The two weights
+of a point add up to 1.
 
 **Modify > Figure Mesh > Unbind** lets the mesh follow the joint of its slot alone again. It keeps
 its weights for the next bind.
+
+**Modify > Figure Mesh > Make Mesh** makes a mesh of the image's rectangle, with a point at each
+corner. That is enough to lean or stretch an image.
+
+### Choose how closely a trace follows the paint
+
+Click the part. The settings are under **Trace** in the properties editor, and **Trace Image** there
+traces with them. Trace on the menu uses the same ones.
+
+| Setting | What it does |
+|---|---|
+| Threshold | How opaque a pixel has to be to count as paint. Raise it to leave out a soft haze |
+| Tolerance | How far the outline may stand off from the paint, in pixels. Raise it for fewer points |
+| Padding | How many pixels of clear border the outline takes in. Below 0 it cuts into the paint |
+| Speck | Leaves out islands of paint with fewer pixels than this |
+| Points Inside | Adds points inside the outline, as far apart as the **Spacing** under it |
+
+Holes in the paint are filled, and each separate island of paint has an outline of its own. All of
+them are one mesh.
+
+### Draw points and edges
+
+Triangles never cross a fixed edge, so the image bends along it. Click the part, and choose
+**Modify > Figure Mesh > Draw**, or click Draw Mesh on the tool shelf. The mesh's points show, and
+fixed edges are drawn in a colour of their own.
+
+- **To add a point**, click inside the mesh, on its outline or on a fixed edge.
+- **To draw an edge**, press on a point and drag to another one, or to anywhere else on the mesh. A
+  point is added where there is none.
+- **To draw an edge across the mesh**, click its outline on one side. Then drag from the new point
+  to the outline on the other side.
+
+**Modify > Figure Mesh > Erase** turns on the tool that takes them away. Click a point to remove it,
+or a fixed edge to release it. Press Escape, or Q, to put either tool away.
+
+An edit keeps the weights of every point that stays, so you can add points after you bind the mesh.
+A new point takes its weights from the ones round it.
+
+The menu has the same edits for points and edges you select with **Select > Vertex** and
+**Select > Edge**. They are **Remove Points**, **Add Point on Edge**, **Fix Edges** and
+**Release Edges**. With two points selected, Fix Edges fixes the edge between them.
+
+### Move the points
+
+Choose **Select > Vertex** and drag the points with the Move manipulator, on a posed figure too. The
+image follows them. To move the points over an image that stays where it is, turn on
+**Modify > Figure Mesh > Image Stays** first. The properties editor has the same switch.
+
+### Trace a mesh again
+
+Paint that reaches past a mesh's outline is cut off. After you paint a part larger, click it and
+choose **Modify > Figure Mesh > Trace** again. The new points take their weights and blend shapes
+from the nearest places on the old mesh, and it stays bound. Its fixed edges are lost, so draw them
+again. The console says how many there were.
+
+If the image has another size in pixels as well, and is not a layer of a painted file, save it at
+its old size. A mesh shows its image from edge to edge, so a larger one is squeezed.
+
+### Use one shape for two images
+
+A linked mesh shows an image of its own on the points and the weights of another mesh. An edit of
+the first changes both, and both bend alike. Two sleeves with one outline need the work only once.
+
+- **For another slot**, click the mesh and choose the slot from **Link Mesh To**, in the properties
+  editor. Then click the linked mesh and give it its image with **Choose Images**.
+- **For an outfit**, use `region.link()`, as [below](#give-the-figure-an-outfit).
 
 ## Pose and key the figure
 
@@ -286,6 +355,9 @@ of its **Item** tab, and what the slot shows under it.
 - **Mesh**, **Linked mesh**, **Clip**, **Bounding box**, **Point** and **Path** take the place of
   Region for a part of that kind. A clip has the slot it **Ends At**, and **Keeps** what is inside
   it or outside.
+- **Trace**, for a region or a mesh, holds
+  [how a trace follows the paint](#choose-how-closely-a-trace-follows-the-paint). A mesh also says
+  how many **Points** it has, and has **Image Stays** and **Link Mesh To**.
 - **Images** lists the images of the part. Click one to show it. **Choose Images** asks for others,
   and shows them in the order of their names. **Take Image Size** makes a region as large as its
   image at the **Pixels per Unit** under the list.
@@ -337,3 +409,6 @@ folder `lamplighter` into the project's directory first, then run the script as
 
 The script `robin.ts` makes a bird from a painted file, keys it, and reads the file again after it
 was painted over. It needs the folder `robin` in the same way.
+
+The script `sleeve.ts` traces the sleeve of an arm, draws three edges round its elbow and bends it.
+A second skin has a sleeve linked to the first. It needs the folder `lamplighter`.

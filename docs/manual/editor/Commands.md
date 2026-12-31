@@ -192,6 +192,13 @@ is the only one on the selected joint.
 | `region.mesh()` | Makes the `region` a mesh, from `points`, `uvs` and `triangles`, or as its own rectangle |
 | `region.bind()`, `region.unbind()` | Binds the mesh to `joints` where they stand now, or lets it follow the joint of its slot alone |
 | `region.weigh()` | Sets the `weight` of `points` of the mesh for a `joint`. Their other joints share the rest, so a point that follows one joint alone stays with it. Give the weight to another joint to change that |
+| `region.trace()` | Makes the `region` a mesh that follows its paint, or traces a mesh again. `threshold`, `tolerance`, `padding`, `speck` and `spacing` are the [settings of a trace](CutOutFigures.md#choose-how-closely-a-trace-follows-the-paint) |
+| `region.add_points()` | Adds a point to the mesh at each of `points`, which lie inside it |
+| `region.add_point_on_edge()` | Adds a point on the `edge` between two points, a `share` of the way along it, or in its middle |
+| `region.draw_edge()` | Adds a point with a fixed edge to it from the point `from`. The new point is at the place `to`, or on an `edge` as above |
+| `region.move_points()` | Moves each of the `points` to its place in `to`. With `image_stays: true` the image stays where it is |
+| `region.remove_points()` | Removes `points` |
+| `region.fix_edges()`, `region.release_edges()` | Fixes `edges`, so that no triangle crosses them, or releases them. `edges` has two points for each edge |
 | `region.link()` | Adds a mesh that shares the shape of the `region` to the slot `to`, with other `files` |
 | `region.source()` | Links a linked mesh to another mesh, `source`, in `source_slot` |
 | `slot.add_clip()` | Adds a clip through `points` to the `slot`. It hides what is outside it in the slots up to `end`, or what is inside it with `outside: true` |
@@ -209,6 +216,19 @@ is the only one on the selected joint.
 | `skin.own()`, `skin.disown()` | Shows `joints` only while the figure wears the `skin`, or always again |
 
 A mesh has no place or size of its own, so `region.place()` and `resize` do not work on one.
+
+These lines trace the sleeve of an arm, add a point in the middle of its lower side and draw a fixed
+edge from there to the upper one:
+
+```
+region.trace({ slot: "sleeve", tolerance: 4, padding: 2 });
+region.add_point_on_edge({ slot: "sleeve", edge: [1, 2] });
+region.draw_edge({ slot: "sleeve", from: 12, edge: [9, 10] });
+```
+
+A point is named by its number, counted from 0, and a new one is numbered after the others. The
+console says how many points a trace made, which is 12 here. The script `sleeve.ts` below draws
+edges round an elbow this way, and binds and bends the sleeve.
 
 A **skin** is a set of regions that the figure wears together, such as an outfit. Every figure has
 the skin `default`, and shows its region wherever the skin it wears has none of that name. These
@@ -538,6 +558,7 @@ and copy from:
 | `robot.ts` | Models a hovering robot from cubes and a cylinder, with extrudes, insets and a split, gives its body hard, creased edges and its antenna a coloured tip, lays out its UVs, dresses it in a texture set and four materials of its own, keys it rising and falling, its head turning, its antenna bending by a lattice, its visor narrowing by a blend shape and its camera closing in, then saves and exports `robot.glb` and `robot.usda` |
 | `cat.ts` | Models a striped cat as one mesh, gives it joints and automatic weights, keys it stretching, sitting and lifting a paw, then saves and exports `cat.glb` and `cat.usda` |
 | `lamplighter.ts` | Makes a cut-out figure from the images beside it, with joints, slots that blend, a sleeve that bends, a second skin and keys, stands it in a 3D scene, saves, exports it as glTF, USD and RIB, and renders a frame |
+| `sleeve.ts` | Traces a painted sleeve into a mesh, fixes edges round its elbow, bends it, links a second sleeve to it in another skin, then saves and exports `sleeve.glb` |
 | `robin.ts` | Makes a cut-out figure from the layers of a painted file, gives it joints and keys, reads the file again after it was painted over, then saves and exports `robin.glb` |
 
 The console runs one line at a time. To run an example there, type its statements into the
@@ -550,7 +571,7 @@ small picture size render it quickly.
 `robot.ts` reads its texture set from a folder named `robot` in the project's directory. Copy the
 `robot` folder from beside the script into the project first. Without it the script stops where it
 reads the set. `lamplighter.ts` needs its folder of images, `lamplighter`, copied in the same way,
-and `robin.ts` its folder of painted files, `robin`.
+and so does `sleeve.ts`. `robin.ts` needs its folder of painted files, `robin`.
 
 ## Run a script file when the editor starts
 

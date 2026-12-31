@@ -1004,6 +1004,16 @@ The script does the following:
   berry is new. The script then traces the wing again and takes out the leaf's slot.
 - **It saves**, and exports `robin.glb`.
 
+`sleeve.ts` traces a painted sleeve and bends it, with the images of the lamplighter. The script
+does the following:
+
+- **It traces the sleeve** into a mesh of 12 points round its paint.
+- **It draws three fixed edges** across it, one along the elbow and one to each side, and binds the
+  mesh to both joints of the arm. The points of the edges go over from one joint to the other.
+- **It adds a point** in the middle of the elbow, after the mesh is weighed.
+- **It adds the skin `winter`**, whose sleeve is linked to the first and shows another image.
+- **It keys the elbow** bending and straightening over a second, saves, and exports `sleeve.glb`.
+
 The examples ship with the editor. CI checks each against `editor.d.ts`. The editor suite runs each
 headless, in its own process. The project it runs on holds a cube, a timeline of three frames
 and renders of 32 by 24 pixels at one sample, and every file and folder beside the examples is
@@ -1024,6 +1034,12 @@ It runs the robin's script with and without the second read. The poses, the keys
 each unchanged slot shows have to be alike. A game has to load its glTF export. The editor's device
 suite draws the figure before the read and after it, on the frame of the painted pose. Each view has
 to be within 2 of 255 of the painting's merged picture at every pixel.
+
+It runs the sleeve's script with and without the point it adds last, which has to leave the weights
+of the others as they were. Both sleeves have to be the same shape on each frame, with no triangle
+turned over. moya renders each one bent, and the device suite draws each in a view. Every place that
+the paint along the outline is taken to has to show in the picture, and the arm has to be one piece
+with no hole. A game has to load its glTF export.
 
 **The robin's painted files** are written by `tests/fixtures/make_robin_files.ts`, whose header says
 how to run it.

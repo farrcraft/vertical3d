@@ -12,6 +12,7 @@ v3d_add_test(vertical3d
 	"support/figure/Fan.h"
 	"support/figure/MeshBench.h"
 	"support/figure/Painted.h"
+	"support/figure/Sleeve.h"
 	"support/Look.h"
 	"support/Pictures.h"
 	"support/Exports.h" "support/Exports.cxx"
@@ -138,6 +139,7 @@ v3d_add_test(vertical3d
 	"document/LamplighterFilesTest.cxx"
 	"document/RobinFilesTest.cxx"
 	"document/RobotFilesTest.cxx"
+	"document/SleeveFilesTest.cxx"
 	"document/TexturesTest.cxx"
 
 	"control/PlaybackTest.cxx"
@@ -316,6 +318,9 @@ target_compile_definitions(v3dtest_vertical3d PRIVATE V3D_MOYA="$<TARGET_FILE:mo
 add_dependencies(v3dtest_vertical3d vertical3d-headless)
 target_compile_definitions(v3dtest_vertical3d PRIVATE V3D_HEADLESS="$<TARGET_FILE:vertical3d-headless>")
 
+# the cases of the sleeve example read it and its images where they are kept
+target_compile_definitions(v3dtest_vertical3d PRIVATE V3D_EXAMPLES="${CMAKE_CURRENT_SOURCE_DIR}/../data/scripts/examples")
+
 # the diorama demo places the robot example's glTF export, and the robot case holds that file
 # to what the example exports now
 target_compile_definitions(v3dtest_vertical3d PRIVATE V3D_DIORAMA_ROBOT="${CMAKE_SOURCE_DIR}/demos/diorama/data/models/robot.glb")
@@ -361,9 +366,11 @@ v3d_add_test(vertical3d_device
 	"device/RenderedViewTest.cxx"
 	"device/RobinPictureTest.cxx"
 	"device/ShadedPassTest.cxx"
+	"device/SleevePictureTest.cxx"
 	"support/CutOut.h"
 	"support/figure/Fan.h"
 	"support/figure/Painted.h"
+	"support/figure/Sleeve.h"
 	"support/Deformers.h"
 
 	"../../api/render/tests/device/support/Headless.cpp")
@@ -380,7 +387,8 @@ target_link_libraries(v3dtest_vertical3d_device PRIVATE
 	v3dlib_type)
 target_compile_definitions(v3dtest_vertical3d_device PRIVATE V3D_PAINTED_DATA="${V3D_PAINTED_DATA}")
 
-# the cases of the robin example run it with the headless program, on the files kept beside it
+# the cases of the robin and sleeve examples run each with the headless program, on the files kept
+# beside it
 add_dependencies(v3dtest_vertical3d_device vertical3d-headless)
 target_compile_definitions(v3dtest_vertical3d_device PRIVATE V3D_HEADLESS="$<TARGET_FILE:vertical3d-headless>"
 	V3D_EXAMPLES="${CMAKE_CURRENT_SOURCE_DIR}/../data/scripts/examples")
