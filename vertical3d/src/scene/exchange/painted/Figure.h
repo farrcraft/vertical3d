@@ -16,14 +16,15 @@
 namespace v3d::editor::scene::exchange::painted {
 
 /**
- * Make a figure from the layers of a painted file: a slot and a region for each, in their order,
- * on one joint, which the rig names "root".
+ * Make a figure from the layers of a painted file, in their order, on one joint, which the rig
+ * names "root". Each layer has a region, or a traced mesh when it is tagged as one. It is in the
+ * slot and the skin that Arrangement gives it.
  *
  * - The middle of the canvas is at the joint, with its top up. A region stands where its layer
  *   lies, and is as large as its pixels at the file's pixels to a unit.
- * - A hidden layer has its region in a slot that shows nothing.
+ * - A layer that cannot be traced has a region after all.
  * - A layer's opacity is the alpha of its region's colour, so that the slot's colour is free.
- * - A slot and its region are named after the layer. A name that is taken gains a number.
+ * - The import's notes name each thing the figure does not show as the file does.
  *
  * @param images the PNG of each layer, by its path from the project's directory
  * @param file the painted file by its whole path, with the canvas's size and no parts

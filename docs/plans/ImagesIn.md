@@ -205,7 +205,21 @@ the `pixels` to a unit. [Scene.md](../editor/Scene.md#a-figure-from-a-painted-fi
 after [Spine's import](https://esotericsoftware.com/spine-import-psd). A tag on a group applies to
 the layers in it.
 
-**State: not started.**
+**State, 2026-12-30: done.** [Scene.md](../editor/Scene.md#tags-in-a-layers-name) has the rules.
+
+* **The code** is in `src/scene/exchange/painted/`. `Tags` reads a name, `layersOf()` applies the
+  tags of the groups, `Arrangement` chooses the slots and the skins, and `traced()` makes a mesh's
+  geometry. `figureOf()` puts them together, and its notes go to the console with the reader's.
+* **`command/Import.cxx` keeps the skin a figure wears.** The figure arrives in the skin whose
+  layers the file shows. No figure read from glTF names one, so those still wear the default skin.
+* **`[mesh:name]` makes a mesh of its own**, with a note. Spine links it to another mesh.
+* **For step 7.** `painted::Layer::name` is the whole name, tags included, and is what
+  `image::Layer::name` keeps to match by. `Layer::called` is the name without them. A layer that is
+  new finds its slot by its tags, then by its name, as `Arrangement` does.
+* **The fixture** is `layers/tagged.psd`, which `psd_painted.ts` makes with its merged picture. A
+  view and moya are held to it within the tolerances of `painted.psd`.
+* **The cases** are in `tests/scene/exchange/painted/`, `tests/document/PaintedFigureTest.cxx`, and
+  the two `PaintedFigureTest.cxx` of the render and the device suites.
 
 ### Step 7 — The file read again
 

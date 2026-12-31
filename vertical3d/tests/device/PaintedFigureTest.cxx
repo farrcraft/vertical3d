@@ -27,15 +27,12 @@ using v3d::render::realtime::frame::RenderTarget;
 
 const VkFormat colourFormat = VK_FORMAT_R8G8B8A8_UNORM;
 
-BOOST_AUTO_TEST_SUITE(painted_figure_test)
-
 /**
- * A view of a figure made from a PSD is the file's merged picture, at every pixel. A view blends
- * the values an image stores, as Photoshop does, so only the rounding of each blend differs.
+ * Hold a view of a figure made from a file to the file's merged picture.
  **/
-BOOST_AUTO_TEST_CASE(a_view_of_a_painted_figure_is_its_merged_picture) {
+void held(const std::string& file) {
     v3d::test::Headless headless(colourFormat, Painted::SIZE, Painted::SIZE);
-    const Painted painted;
+    const Painted painted(file);
     v3d::editor::view::figure::Pass parts(headless.context, [](const std::string& message) { BOOST_ERROR(message); });
     const boost::shared_ptr<RenderTarget> target = boost::make_shared<RenderTarget>(*headless.context,
         RenderTarget::Spec{ .width = Painted::SIZE, .height = Painted::SIZE, .colour = colourFormat, .depth = true });
@@ -49,11 +46,28 @@ BOOST_AUTO_TEST_CASE(a_view_of_a_painted_figure_is_its_merged_picture) {
     pass->depth(true);
     pass->camera(camera.view(), camera.projection());
     parts.submit(painted.figures.get(), *painted.document->scene(), camera, pass.get());
-    const boost::shared_ptr<v3d::image::Image> picture = headless.picture(frame, *target, "data_out/figure_painted.png");
+    const boost::shared_ptr<v3d::image::Image> picture = headless.picture(frame, *target, "data_out/figure_" + file + ".png");
     BOOST_REQUIRE(picture);
     painted.held(*picture, 2);
     BOOST_CHECK(headless.silent());
     BOOST_CHECK(painted.reports.empty());
+}
+
+BOOST_AUTO_TEST_SUITE(painted_figure_test)
+
+/**
+ * A view of a figure made from a PSD is the file's merged picture, at every pixel. A view blends
+ * the values an image stores, as Photoshop does, so only the rounding of each blend differs.
+ **/
+BOOST_AUTO_TEST_CASE(a_view_of_a_painted_figure_is_its_merged_picture) {
+    held("painted.psd");
+}
+
+/**
+ * The view is the merged picture for a file with tags too, one of whose layers is a traced mesh.
+ **/
+BOOST_AUTO_TEST_CASE(a_view_of_a_tagged_figure_is_its_merged_picture) {
+    held("tagged.psd");
 }
 
 BOOST_AUTO_TEST_SUITE_END()

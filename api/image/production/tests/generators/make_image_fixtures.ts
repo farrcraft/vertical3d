@@ -22,7 +22,7 @@ import * as path from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
 
 import { layeredFiles } from './psd_layers.ts';
-import { paintedFile } from './psd_painted.ts';
+import { paintedFile, taggedFile } from './psd_painted.ts';
 
 const WIDTH = 3;
 const HEIGHT = 2;
@@ -386,6 +386,7 @@ const files: Record<string, Buffer> = {
     'rgb16_rec2100_pq.png': png('word', RGB, [chunk('cICP', Buffer.from([9, 16, 0, 1]))]),
     ...layeredFiles(),
     'layers/painted.psd': paintedFile(),
+    'layers/tagged.psd': taggedFile(),
 };
 
 const data = path.join(import.meta.dirname, '..', 'data');

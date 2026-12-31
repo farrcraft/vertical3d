@@ -166,6 +166,63 @@ BOOST_AUTO_TEST_CASE(what_a_figure_cannot_show_is_noted) {
         boost::test_tools::per_element());
 }
 
+/**
+ * A layer takes the tags of each group it is in, and of two slots or two skins the nearest. It
+ * keeps the whole name, by which it is matched when the file is read again.
+ **/
+BOOST_AUTO_TEST_CASE(a_layer_takes_the_tags_of_its_groups) {
+    layer::Painting painting{ .size = glm::uvec2(8U) };
+    painting.groups = { { .name = "arms [slot] [mesh]" }, { .name = "red [skin]", .group = 0U } };
+    painting.layers = { strip({ .name = "a", .group = 1U }), strip({ .name = "b [slot:own] [skin:blue]", .group = 1U }), strip({ .name = "[slot:hand]" }),
+        strip({ .name = "" }) };
+    std::vector<std::string> notes;
+    const std::vector<painted::Layer> made = painted::layersOf(painting, &notes);
+    BOOST_REQUIRE_EQUAL(made.size(), 4U);
+    BOOST_CHECK(made[0].called == "a" && made[0].slot == "arms" && made[0].skin == "red" && made[0].mesh);
+    BOOST_CHECK(made[1].called == "b" && made[1].slot == "own" && made[1].skin == "blue" && made[1].mesh);
+    BOOST_CHECK_EQUAL(made[1].name, "b [slot:own] [skin:blue]");
+    BOOST_CHECK(made[2].called == "hand" && made[2].slot == "hand" && !made[2].skin && !made[2].mesh);
+    BOOST_CHECK(made[3].called == "Layer" && !made[3].slot);
+    BOOST_CHECK(notes.empty());
+}
+
+/**
+ * A layer that is hidden with its skin, or with a group around that, is visible in the skin. One
+ * hidden on its own within it is not.
+ **/
+BOOST_AUTO_TEST_CASE(a_layer_can_be_hidden_with_its_skin) {
+    layer::Painting painting{ .size = glm::uvec2(8U) };
+    painting.groups = { { .name = "all", .visible = false }, { .name = "red [skin]", .visible = false, .group = 0U }, { .name = "part", .visible = false, .group = 1U } };
+    painting.layers = { strip({ .name = "with", .group = 1U }), strip({ .name = "own", .visible = false, .group = 1U }), strip({ .name = "deep", .group = 2U }),
+        strip({ .name = "self [skin]", .visible = false }), strip({ .name = "none", .group = 0U }), strip({ .name = "seen" }) };
+    std::vector<std::string> notes;
+    std::string visible;
+    std::string within;
+    for (const painted::Layer& each : painted::layersOf(painting, &notes)) {
+        visible += each.visible ? "+" : "-";
+        within += each.visibleInSkin ? "+" : "-";
+    }
+    BOOST_CHECK_EQUAL(visible, "-----+");
+    BOOST_CHECK_EQUAL(within, "+--+-+");
+}
+
+/**
+ * An ignored layer is left out with nothing said of it, and so is all in an ignored group. A tag
+ * that cannot do what it says has a note.
+ **/
+BOOST_AUTO_TEST_CASE(an_ignored_layer_is_left_out) {
+    layer::Painting painting{ .size = glm::uvec2(8U) };
+    painting.groups = { { .name = "notes [ignore]" }, { .name = "dark", .blend = layer::BlendMode::Multiply, .group = 0U }, { .name = "[skin]" } };
+    painting.layers = { strip({ .name = "a [ignore]", .blend = layer::BlendMode::Overlay }), strip({ .name = "b", .group = 1U }),
+        { .attributes = { .name = "c", .group = 0U } }, strip({ .name = "d [mesh:e]", .group = 2U }) };
+    std::vector<std::string> notes;
+    const std::vector<painted::Layer> made = painted::layersOf(painting, &notes);
+    BOOST_REQUIRE_EQUAL(made.size(), 1U);
+    BOOST_CHECK(made[0].called == "d" && made[0].mesh && !made[0].skin);
+    BOOST_TEST(notes == (std::vector<std::string>{ "the layer d [mesh:e] names a mesh to follow, which a figure from a painted file does not do",
+        "the group [skin] has a tag with no value and no name to take, so the tag does nothing" }), boost::test_tools::per_element());
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 
 };  // namespace

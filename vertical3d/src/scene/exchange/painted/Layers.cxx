@@ -27,6 +27,7 @@
 #include <vector>
 
 #include "Layer.h"
+#include "Tags.h"
 
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
@@ -202,13 +203,55 @@ std::vector<const layer::Attributes*> groupsOf(const layer::Painting& painting, 
 }
 
 /**
+ * Note the tags of a layer or a group that do not do what they say.
+ **/
+void noteTags(const std::string& what, const Tags& tags, std::vector<std::string>* notes) {
+    if (tags.unnamed) {
+        notes->push_back(what + " has a tag with no value and no name to take, so the tag does nothing");
+    }
+    if (tags.linked) {
+        notes->push_back(what + " names a mesh to follow, which a figure from a painted file does not do");
+    }
+}
+
+/**
+ * Whether a layer or a group is to be left out, by a tag of its own or of a group it is in.
+ **/
+bool ignored(const layer::Painting& painting, const layer::Attributes& attributes) {
+    const std::vector<const layer::Attributes*> groups = groupsOf(painting, attributes);
+    return Tags::of(attributes.name).ignored ||
+        std::ranges::any_of(groups, [](const layer::Attributes* group) { return Tags::of(group->name).ignored; });
+}
+
+/**
+ * Give a layer what its tags and those of its groups say, and whether they are visible.
+ * @param from the layer's attributes and those of each group it is in, the innermost first
+ **/
+void tag(const std::vector<const layer::Attributes*>& from, Layer* made) {
+    const Tags own = Tags::of(from.front()->name);
+    made->called = own.name.empty() ? own.slot.value_or("Layer") : own.name;
+    for (const layer::Attributes* const each : from) {
+        const Tags tags = Tags::of(each->name);
+        made->slot = made->slot ? made->slot : tags.slot;
+        made->skin = made->skin ? made->skin : tags.skin;
+        made->mesh = made->mesh || tags.mesh;
+        made->visible = made->visible && each->visible;
+        made->visibleInSkin = made->visibleInSkin && (made->skin.has_value() || each->visible);
+    }
+}
+
+/**
  * Note each group that the paint program blends as a whole, where that can be told from blending
  * its layers one by one.
  * @param blending each group with a layer that is not normal
  **/
 void noteGroups(const layer::Painting& painting, const std::vector<const layer::Attributes*>& blending, std::vector<std::string>* notes) {
     for (const layer::Attributes& group : painting.groups) {
+        if (ignored(painting, group)) {
+            continue;
+        }
         const std::string what = "the group " + group.name;
+        noteTags(what, Tags::of(group.name), notes);
         noteOmitted(what, group, notes);
         if (group.blend != BlendMode::PassThrough && group.blend != BlendMode::Normal) {
             notes->push_back(what + " has a blend mode, which its layers do not take");
@@ -226,6 +269,9 @@ std::vector<Layer> layersOf(const layer::Painting& painting, std::vector<std::st
     std::vector<Layer> layers;
     std::vector<const layer::Attributes*> blending;
     for (const layer::Layer& from : painting.layers) {
+        if (ignored(painting, from.attributes)) {
+            continue;
+        }
         const std::string what = "the layer " + from.attributes.name;
         if (!from.pixels) {
             std::string note = what;
@@ -236,6 +282,7 @@ std::vector<Layer> layersOf(const layer::Painting& painting, std::vector<std::st
             continue;
         }
         noteOmitted(what, from.attributes, notes);
+        noteTags(what, Tags::of(from.attributes.name), notes);
         const std::optional<item::flat::Blend> blend = blendOf(from.attributes.blend);
         if (!blend) {
             notes->push_back(what + " has a blend mode that no slot has, so it is normal");
@@ -244,13 +291,13 @@ std::vector<Layer> layersOf(const layer::Painting& painting, std::vector<std::st
         if (blend.value_or(item::flat::Blend::Normal) != item::flat::Blend::Normal) {
             blending.insert(blending.end(), groups.begin(), groups.end());
         }
-        Layer made{ .id = from.attributes.id, .name = from.attributes.name,
+        Layer made{ .id = from.attributes.id, .name = from.attributes.name, .called = {},
             .frame = { .corner = from.place, .size = glm::uvec2(from.pixels->width(), from.pixels->height()) }, .pixels = {},
             .blend = blend.value_or(item::flat::Blend::Normal) };
         std::vector<const layer::Mask*> masks;
         groups.insert(groups.begin(), &from.attributes);
+        tag(groups, &made);
         for (const layer::Attributes* const each : groups) {
-            made.visible = made.visible && each->visible;
             made.opacity *= each->opacity;
             if (each->mask && each->mask->enabled) {
                 masks.push_back(&*each->mask);

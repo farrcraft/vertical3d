@@ -9,6 +9,7 @@
 #include <api/image/production/layer/Read.h>
 #include <api/type/Failure.h>
 #include <vertical3d/src/command/Import.h>
+#include <vertical3d/src/scene/exchange/Import.h>
 #include <vertical3d/src/scene/exchange/painted/Figure.h>
 #include <vertical3d/src/scene/exchange/painted/Layer.h>
 #include <vertical3d/src/scene/exchange/painted/Layers.h>
@@ -84,11 +85,14 @@ Outcome Document::createFigureFrom(const std::string& file, const std::string& n
     }
     std::vector<std::string> notes;
     const std::vector<painted::Layer> layers = painted::layersOf(*painting, &notes);
-    for (const std::string& note : notes) {
-        logger_->get()->warn("{}{}: {}", WHAT, called, note);
-    }
+    const auto log = [&](const std::vector<std::string>& said) {
+        for (const std::string& note : said) {
+            logger_->get()->warn("{}{}: {}", WHAT, called, note);
+        }
+    };
+    log(notes);
     if (layers.empty()) {
-        return v3d::type::fail(WHAT + called + " has no layer with pixels");
+        return v3d::type::fail(WHAT + called + " has no layer with pixels that is not ignored");
     }
     const store::Layers project(logger_, project_->directory());
     std::vector<std::string> kept;
@@ -99,8 +103,10 @@ Outcome Document::createFigureFrom(const std::string& file, const std::string& n
         }
         kept.push_back(*png);
     }
-    const std::expected<boost::shared_ptr<command::Import>, v3d::type::Failure> command =
-        command::Import::make(scene_, painted::figureOf(layers, kept, record, name.empty() ? record.name : name), called, project_);
+    const scene::exchange::Import made = painted::figureOf(layers, kept, record, name.empty() ? record.name : name);
+    log(made.notes);
+    notes.insert(notes.end(), made.notes.begin(), made.notes.end());
+    const std::expected<boost::shared_ptr<command::Import>, v3d::type::Failure> command = command::Import::make(scene_, made, called, project_);
     if (!command) {
         return v3d::type::fail(WHAT + command.error().reason);
     }

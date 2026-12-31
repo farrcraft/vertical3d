@@ -20,6 +20,7 @@
 #include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/flat/Region.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
+#include <vertical3d/src/scene/item/flat/Skin.h>
 #include <vertical3d/src/scene/item/flat/Slot.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -61,7 +62,7 @@ struct Desk {
     Desk() : project(boost::filesystem::temp_directory_path() / "v3d_document_painted_figure") {
         boost::filesystem::remove_all(project);
         boost::filesystem::create_directories(project);
-        for (const char* const name : { "painted.psd", "figure.psd", "zip_short.psd" }) {
+        for (const char* const name : { "painted.psd", "tagged.psd", "figure.psd", "zip_short.psd" }) {
             boost::filesystem::copy_file(boost::filesystem::path(V3D_PAINTED_DATA) / name, project / name);
         }
         document = boost::make_shared<Document>(boost::make_shared<v3d::log::Logger>(), project);
@@ -280,6 +281,47 @@ BOOST_FIXTURE_TEST_CASE(what_holds_no_paint_has_no_slot, Desk) {
     BOOST_TEST(first == (std::vector<std::string>{ "Background", "Arm", "\u0152il \u76ee \U0001D11E", "Shine", "Plain", "Old" }), boost::test_tools::per_element());
     BOOST_CHECK_EQUAL(names.size(), 8U);
     BOOST_CHECK_EQUAL(record().parts.size(), 8U);
+}
+
+/**
+ * The tags of a file give its figure skins, a slot with several regions and a mesh, and leave a
+ * group out. The figure wears the skin the file shows, through an undo, a redo and a save. The
+ * parts have the names without the tags, and their layers the whole names.
+ **/
+BOOST_FIXTURE_TEST_CASE(the_tags_of_a_file_shape_its_figure, Desk) {
+    make("tagged.psd");
+    const boost::shared_ptr<flat::Figure> made = figure("tagged");
+    const flat::Setup& setup = made->setup();
+    std::vector<std::string> slots;
+    for (const flat::Slot& slot : setup.slots) {
+        std::string line = slot.name + ": " + slot.shows + " of";
+        for (const flat::Attachment& each : setup.attachments) {
+            line += each.slot == slot.id ? " " + each.name : std::string();
+        }
+        slots.push_back(line);
+    }
+    BOOST_TEST(slots == (std::vector<std::string>{ "Background: Background of Background", "Coat: Coat of Coat", "Cape: Cape of Cape", "torso: Shirt of Shirt Shirt",
+        "Hat: Hat of Hat", "Mouth: Closed of Closed Open" }), boost::test_tools::per_element());
+    std::vector<std::string> skins;
+    skins.reserve(setup.skins.size());
+    for (const flat::Skin& skin : setup.skins) {
+        skins.push_back(skin.name + " " + std::to_string(skin.attachments.size()));
+    }
+    BOOST_TEST(skins == (std::vector<std::string>{ "default 4", "Blue 2", "red 2" }), boost::test_tools::per_element());
+    BOOST_CHECK_EQUAL(setup.shown().name, "red");
+    BOOST_CHECK_EQUAL(setup.attachments[1].kind(), "mesh");
+    BOOST_REQUIRE_EQUAL(record().parts.size(), 8U);
+    BOOST_CHECK_EQUAL(record().parts[2].name, "Shirt");
+    BOOST_CHECK_EQUAL(layerOf(record().parts[2]).name, "Shirt [slot:torso]");
+
+    std::ignore = document->undo();
+    BOOST_CHECK_EQUAL(document->scene()->count(), 0U);
+    std::ignore = document->redo();
+    BOOST_CHECK_EQUAL(figure("tagged")->setup().shown().name, "red");
+    BOOST_REQUIRE(document->save().has_value());
+    Document again(boost::make_shared<v3d::log::Logger>(), project);
+    BOOST_REQUIRE(again.open(project / "project.json").has_value());
+    BOOST_CHECK_EQUAL(look(*again.scene()), look(*document->scene()));
 }
 
 /**

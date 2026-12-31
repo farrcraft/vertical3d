@@ -1112,7 +1112,8 @@ project, and a `command::Import` adds the figure and the file's record as one st
 - **One joint, `root`, carries every slot.** The middle of the canvas is at the joint.
 - **Each layer has a slot and a region**, named after it. A name that is taken gets a number. The
   slots are in the painting's order. The region is at the layer's place on the canvas, and as large
-  as the layer at the file's pixels to a unit.
+  as the layer at the file's pixels to a unit. [Tags](#tags-in-a-layers-name) in the layer's name
+  change this.
 - **A hidden layer has a slot that shows nothing**, and a layer in a hidden group is hidden.
 - **The opacity goes to the region's colour**, as its alpha. It is the layer's times that of each
   group it is in. The slot's colour stays white.
@@ -1133,6 +1134,48 @@ project, and a `command::Import` adds the figure and the file's record as one st
   clear therefore looks different in a view from what GIMP shows.
 
 [Files.md](Files.md#layers-of-painted-files) describes the PNGs.
+
+##### Tags in a layer's name
+
+A tag is a word in square brackets in the name of a layer or a group, as in `hand [slot:left arm]`.
+It can be anywhere in the name, in upper or lower case. A tag on a group applies to every layer in
+the group. When two slot tags or two skin tags apply to a layer, the nearest one counts, and the
+layer's own is the nearest.
+
+| Tag | What it does |
+|---|---|
+| `[slot:name]` | Puts the layers in the slot of that name |
+| `[skin:name]` | Puts the layers in the skin of that name. `default` is the default skin |
+| `[mesh]` | Makes each layer a mesh |
+| `[ignore]` | Leaves the layers out, and says nothing of them |
+
+`[slot]` and `[skin]` without a name take the name of the layer or the group they are on. The
+attachment, the slot and the image's part have the layer's name without its tags. The part's layer
+keeps the whole name. Brackets with any other word in them are part of the name, and that includes
+Spine's other tags.
+
+- **Attachments.** A slot has an attachment for each layer in it, named after the layer.
+- **What a slot shows.** It shows its frontmost layer that is visible in the file, or nothing. The
+  slot has that layer's place in the draw order and its blend mode.
+- **Which layers replace each other.** Layers of one name in different skins share a slot, and so do
+  a layer in a skin and one of the same name in none. With a slot tag, the layers of two skins
+  replace each other when they have the same name as well as the same slot.
+- **The skin worn.** The figure wears the skin of the rearmost visible layer that is in a skin, or
+  the default one. An artist therefore hides the group of every skin but one, and the figure looks
+  as the file does.
+- **A skin that was hidden.** Its layers show once it is worn, except those that are hidden within
+  its group.
+- **The mesh** follows the outline of the layer's paint, as
+  [`outline::trace()`](../api/Images.md#outlines) gives it with its own settings, and has no points
+  inside. An island of fewer than 16 pixels is left out. A layer that cannot be traced has a region.
+  `[mesh:name]` makes a mesh too, and does not link it to another.
+
+The console names each visible layer that the figure does not show, and each skin with visible
+layers that is not worn. It also names a layer whose blend mode is not its slot's, and a tag that
+could not be followed.
+
+`painted::Tags` reads a name, `painted::layersOf()` applies the tags of the groups, and
+`painted::Arrangement` chooses the slots and the skins.
 
 #### Skins of a figure
 

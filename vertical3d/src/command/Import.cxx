@@ -102,6 +102,8 @@ flat::Setup placed(flat::Setup setup, const Ids& records, const Ids& joints) {
             joint = joints.at(joint);
         }
     }
+    // 0 is the default skin, and no record's id
+    setup.worn = setup.worn == 0 ? 0 : records.at(setup.worn);
     return setup;
 }
 

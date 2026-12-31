@@ -51,14 +51,12 @@ void show(v3d::image::Image* picture) {
     }
 }
 
-BOOST_AUTO_TEST_SUITE(painted_figure_render_test)
-
 /**
- * moya's render of a figure made from a PSD is the file's merged picture, as the render's view
- * shows it. moya blends linear light, so a part that is half clear differs a little.
+ * Hold moya's render of a figure made from a file to the file's merged picture.
+ * @param colours how many colours the merged picture has
  **/
-BOOST_AUTO_TEST_CASE(a_render_of_a_painted_figure_is_its_merged_picture) {
-    const Painted painted;
+void held(const std::string& file, std::size_t colours) {
+    const Painted painted(file);
     v3d::editor::scene::RenderSettings settings;
     settings.size = glm::uvec2(Painted::SIZE, Painted::SIZE);
     settings.samples = 8;
@@ -74,8 +72,28 @@ BOOST_AUTO_TEST_CASE(a_render_of_a_painted_figure_is_its_merged_picture) {
     const boost::shared_ptr<v3d::image::Image> picture = delegate.picture(render::Delegate::Channel::Beauty);
     BOOST_REQUIRE(picture);
     show(painted.merged.get());
-    painted.areasHeld(*picture, 4.0);
+    painted.areasHeld(colours, *picture, 4.0);
     BOOST_CHECK(painted.reports.empty());
+}
+
+BOOST_AUTO_TEST_SUITE(painted_figure_render_test)
+
+/**
+ * moya's render of a figure made from a PSD is the file's merged picture, as the render's view
+ * shows it. moya blends linear light, so a part that is half clear differs a little.
+ **/
+BOOST_AUTO_TEST_CASE(a_render_of_a_painted_figure_is_its_merged_picture) {
+    // three of the background, and those of the torso, the glow, the spark and the arm
+    held("painted.psd", 7);
+}
+
+/**
+ * The render is the merged picture for a file with tags too. The figure wears the skin the file
+ * shows, and the coat is a traced mesh.
+ **/
+BOOST_AUTO_TEST_CASE(a_render_of_a_tagged_figure_is_its_merged_picture) {
+    // three of the background, four of the coat, and those of the shirt, the hat and the mouth
+    held("tagged.psd", 10);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

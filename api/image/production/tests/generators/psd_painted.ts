@@ -1,5 +1,5 @@
 /**
- * A painted file for make_image_fixtures.ts, whose merged picture is what its layers show. A test
+ * Painted files for make_image_fixtures.ts, whose merged picture is what their layers show. A test
  * can hold a figure made from the layers to it.
  *
  * The merged picture is worked out here from the layers, on the values the file stores, as a paint
@@ -62,11 +62,9 @@ const ARM: Shown = {
     there: (x, y) => ARM_PAINT(x, y) && x >= 32 && y < 30,
 };
 
-const SHOWN = [BACKGROUND, TORSO, SHADE, GLOW, SPARK, ARM];
-
-function mergedAt(channel: number, x: number, y: number): number {
+function mergedAt(shown: Shown[], channel: number, x: number, y: number): number {
     let value = 0;
-    for (const each of SHOWN) {
+    for (const each of shown) {
         const [top, left, bottom, right] = each.bounds;
         if (x < left || x >= right || y < top || y >= bottom || !(each.there ?? everywhere)(x, y)) {
             continue;
@@ -113,5 +111,47 @@ export function paintedFile(): Buffer {
         painted('Mouth', 10, WHOLE),
         groupStart({ name: 'Faces', id: 11, hidden: true }, 'pass'),
     ];
-    return psd({ size: [SIZE, SIZE], layers, merged: mergedAt });
+    const shown = [BACKGROUND, TORSO, SHADE, GLOW, SPARK, ARM];
+    return psd({ size: [SIZE, SIZE], layers, merged: (channel, x, y) => mergedAt(shown, channel, x, y) });
+}
+
+/**
+ * It has four colours and a clear corner, so that a mesh of it looks different when it is turned
+ * over or moved.
+ */
+const COAT_PAINT: Test = (x, y) => x < 14 || y < 18;
+const COAT: Shown = {
+    bounds: [6, 4, 26, 22],
+    color: (x, y) => (y < 12 ? (x < 13 ? [240, 220, 60] : [70, 200, 90]) : x < 9 ? [150, 60, 170] : [240, 240, 240]),
+    there: COAT_PAINT,
+};
+const SHIRT: Shown = { bounds: [28, 4, 38, 18], color: () => [210, 50, 40] };
+const HAT: Shown = { bounds: [4, 28, 12, 42], color: () => [120, 20, 30] };
+const CLOSED: Shown = { bounds: [16, 28, 24, 42], color: () => [30, 30, 30] };
+
+/** A file whose layers and groups have tags in their names. */
+export function taggedFile(): Buffer {
+    const layers: LayerSettings[] = [
+        { ...painted('Background', 1, BACKGROUND), opaque: true },
+        GROUP_END,
+        painted('Coat', 2, COAT, COAT_PAINT),
+        groupStart({ name: 'Clothes [mesh]', id: 3 }, 'pass'),
+        GROUP_END,
+        painted('Shirt [slot:torso]', 4, { ...SHIRT, color: () => [40, 60, 210] }),
+        painted('Cape', 5, WHOLE),
+        groupStart({ name: 'Blue [skin]', id: 6, hidden: true }, 'pass'),
+        GROUP_END,
+        painted('Shirt [slot:torso]', 7, SHIRT),
+        painted('Hat', 8, HAT),
+        groupStart({ name: 'Outfit 1 [skin:red]', id: 9 }, 'pass'),
+        GROUP_END,
+        painted('Closed', 10, CLOSED),
+        { ...painted('Open', 11, WHOLE), hidden: true },
+        groupStart({ name: '[slot] Mouth', id: 12 }, 'pass'),
+        GROUP_END,
+        painted('Sketch', 13, WHOLE),
+        groupStart({ name: 'Notes [ignore]', id: 14, hidden: true }, 'pass'),
+    ];
+    const shown = [BACKGROUND, COAT, SHIRT, HAT, CLOSED];
+    return psd({ size: [SIZE, SIZE], layers, merged: (channel, x, y) => mergedAt(shown, channel, x, y) });
 }

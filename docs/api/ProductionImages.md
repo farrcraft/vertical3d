@@ -172,5 +172,5 @@ The suite's fixtures are written by hand by
 `api/image/production/tests/generators/make_image_fixtures.ts`, not through OpenImageIO, and one of
 each depth is in `tests/data/`. The layered files are in `tests/data/layers/`, written by
 `psd_layers.ts` beside it. The suite compares each depth and compression of layer with what
-OpenImageIO reads. `painted.psd`, written by `psd_painted.ts`, holds its merged picture as well, and
-the editor's suites compare a figure made from it with that picture.
+OpenImageIO reads. `painted.psd` and `tagged.psd`, written by `psd_painted.ts`, hold their merged
+pictures as well, and the editor's suites compare a figure made from each with its picture.

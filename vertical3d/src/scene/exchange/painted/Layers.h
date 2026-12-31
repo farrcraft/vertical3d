@@ -22,6 +22,9 @@ namespace v3d::editor::scene::exchange::painted {
  * - A painting of 32 bits is linear, so its colours are encoded as sRGB, in 16 bits. A value above
  *   1 becomes 1.
  * - A blend mode that no slot has becomes normal. A linear dodge is additive.
+ * - The tags of a group are those of each layer in it. Of two slots or two skins, the one nearest
+ *   the layer counts, and the layer's own is the nearest.
+ * - A layer that is tagged to be ignored is left out, and has no line in the notes.
  *
  * @param notes gains a line for each thing the layers do not show as they were painted. That is a
  *        layer with no paint, a blend mode, a group blended as a whole, or what the reader leaves

@@ -36,8 +36,9 @@
 namespace v3d::editor::test {
 
 /**
- * A document of one figure, made from painted.psd, whose merged picture is what its layers show. A
- * picture taken through view() has the canvas edge to edge, and SIZE pixels of it a side.
+ * A document of one figure, made from painted.psd or another file of its size and with a merged
+ * picture that is what its layers show. A picture taken through view() has the canvas edge to edge,
+ * and SIZE pixels of it a side.
  *
  * The project is in a directory of the temporary directory, whose name has a random part since two
  * suites can run at once. It is removed after the case.
@@ -47,14 +48,14 @@ struct Painted {
     static constexpr unsigned int SIZE = 48;
     static constexpr float PIXELS_PER_UNIT = 12.0F;
 
-    Painted() :
+    explicit Painted(const std::string& name = "painted.psd") :
         project(boost::filesystem::temp_directory_path() / boost::filesystem::unique_path("v3d_painted_%%%%-%%%%-%%%%")),
         document(boost::make_shared<v3d::editor::document::Document>(boost::make_shared<v3d::log::Logger>(), project)),
         figures(boost::make_shared<v3d::editor::view::figure::Figures>([this](const std::string& path) { return v3d::editor::store::fileOf(path, project); },
             [this](const std::string& message) { reports.push_back(message); })) {
-        const v3d::editor::document::Outcome made = document->createFigureFrom(file().string(), "Figure", PIXELS_PER_UNIT);
+        const v3d::editor::document::Outcome made = document->createFigureFrom(file(name).string(), "Figure", PIXELS_PER_UNIT);
         BOOST_REQUIRE_MESSAGE(made.has_value(), (made ? std::string() : made.error().reason));
-        merged = mergedOf(file());
+        merged = mergedOf(file(name));
     }
 
     ~Painted() {
@@ -65,8 +66,8 @@ struct Painted {
     Painted(const Painted&) = delete;
     Painted& operator=(const Painted&) = delete;
 
-    static boost::filesystem::path file() {
-        return boost::filesystem::path(V3D_PAINTED_DATA) / "painted.psd";
+    static boost::filesystem::path file(const std::string& name = "painted.psd") {
+        return boost::filesystem::path(V3D_PAINTED_DATA) / name;
     }
 
     /**
@@ -114,9 +115,10 @@ struct Painted {
      * for a renderer whose pixels are noisy. The pixels at the edge of an area are left out, since
      * a renderer that filters an image mixes them.
      *
+     * @param count how many colours the merged picture has
      * @param tolerance how far a channel of a mean may be from the area's colour, out of 255
      **/
-    void areasHeld(const v3d::image::Image& picture, double tolerance) const {
+    void areasHeld(std::size_t count, const v3d::image::Image& picture, double tolerance) const {
         BOOST_REQUIRE_EQUAL(picture.width(), SIZE);
         BOOST_REQUIRE_EQUAL(picture.height(), SIZE);
         struct Area {
@@ -136,8 +138,7 @@ struct Painted {
                 }
             }
         }
-        // the three of the background, and those of the torso, the glow, the spark and the arm
-        BOOST_CHECK_EQUAL(areas.size(), 7U);
+        BOOST_CHECK_EQUAL(areas.size(), count);
         for (const auto& [color, area] : areas) {
             for (std::size_t channel = 0; channel < color.size(); channel++) {
                 const double mean = static_cast<double>(area.sum[channel]) / area.pixels;
