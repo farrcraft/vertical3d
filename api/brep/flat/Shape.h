@@ -29,6 +29,11 @@ struct Shape final {
     std::vector<glm::vec2> points;              /**< the points of the outlines, and those inside them **/
     std::vector<std::vector<Index>> outlines;   /**< each outline, as places in points **/
     std::vector<std::array<Index, 2>> edges;    /**< the fixed edges, each as two places in points **/
+    /**
+     * The number a refusal gives each point, for a shape made from part of something else. A point
+     * past the end of the list is named by its place in points.
+     **/
+    std::vector<Index> names{};
 
     /**
      * @return a shape of these outlines, each given as its points in order, with no point inside

@@ -5,9 +5,6 @@
 
 #pragma once
 
-#include <api/brep/Attributes.h>
-#include <api/brep/BRep.h>
-#include <api/brep/Index.h>
 #include <api/type/geometry/AABBox.h>
 
 #include <array>
@@ -15,10 +12,14 @@
 #include <optional>
 #include <vector>
 
+#include "Attributes.h"
+#include "BRep.h"
+#include "Index.h"
+
 #include <glm/mat4x4.hpp>
 #include <glm/vec3.hpp>
 
-namespace v3d::brep::weight::internal {
+namespace v3d::brep {
 
 /**
  * A mesh's surface as triangles in a tree of boxes, which finds the place on it nearest to a point.
@@ -62,6 +63,11 @@ class Surface final {
      * @return the place, or nothing when no triangle that counts is that near
      **/
     std::optional<Place> nearest(const glm::vec3& point, float within, const std::vector<bool>& among) const;
+
+    /**
+     * The face the place nearest to a point is on. The surface must not be empty.
+     **/
+    Index faceNearest(const glm::vec3& point) const;
 
     /**
      * @return where each vertex of the mesh is, in the space of the surface
@@ -124,8 +130,9 @@ class Surface final {
 
     std::vector<glm::vec3> positions_;
     std::vector<std::array<Index, 3>> triangles_;
+    std::vector<Index> faces_;     // the face each triangle is of
     std::vector<std::size_t> order_;
     std::vector<Node> nodes_;
 };
 
-};  // namespace v3d::brep::weight::internal
+};  // namespace v3d::brep

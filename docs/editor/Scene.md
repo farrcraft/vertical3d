@@ -299,6 +299,28 @@ x toward y. A shape is refused, with a reason, when:
 - a point is outside the outlines, or in the same place as another
 - the spacing is not above 0, or is too small for the shape's size
 
+**Editing a flat mesh.** The functions in `api/brep/flat/Edit.h` edit a mesh whose points are all in
+the plane z = 0. Each returns a `flat::Recut`, or why it refused, and a refusal changes nothing.
+
+| Function | Does |
+|---|---|
+| `addPoints(mesh, places)` | Adds points inside the mesh, with values blended from the triangle each is in |
+| `addPointOnEdge(mesh, ends, share)` | Adds a point on the edge between two points, with values blended from them. An outline or a fixed edge then runs through it |
+| `movePoints(mesh, moves)` | Moves points, which keep every value, their UV included. The mesh is cut again only when a triangle would turn over or have no area |
+| `removePoints(mesh, points)` | Removes points. An outline closes past them, and a fixed edge that ends at one is released |
+| `fixEdges(mesh, edges)` | Fixes edges between points, so that no triangle crosses them. The mesh is cut again only when it does not have one of them |
+| `releaseEdges(mesh, edges)` | Releases numbered edges, and keeps the triangles. It returns whether an edge was released |
+
+- **The fixed edges** are marked by `fixed_edge`, a `Bool` on edges that `flat::FIXED` names.
+- **A cut keeps** every value on the points and corners of a point that stays, exactly. An edge
+  between the same two points keeps its values, and a new triangle has those of the face it is in.
+  Slots and weight groups stay. Faces and edges get new numbers, and `Recut` says where each vertex
+  went.
+- **A mesh is refused** when it folds over itself, when a point has several UVs, or several values
+  of another attribute on corners, and when two points are in one place. An edit is refused when
+  `cut()` refuses its shape, when a hole would leave the mesh, or when an outline would be inside
+  another.
+
 ### Weights
 
 A mesh holds **weight groups**: names, each with a weight for every point in it. A skin moves a
@@ -1147,9 +1169,9 @@ An attachment can be a mesh that bends with the figure's joints. A `flat::Mesh` 
 `brep::BRep`, the same geometry a mesh item has, with its images, its colour and its binds.
 
 - **The geometry** gives the points, the UVs and the weights, each where [Meshes](#meshes) has it.
-  Every point lies in the plane z = 0, in the space of the slot's joint. The geometry can have other
-  parts, such as an edge the artist set. Points can lie in one place and stay apart, as the lips of
-  a closed mouth do. `Meshes.h` makes the geometry with `brep::build::Options::weld` off.
+  Every point lies in the plane z = 0, in the space of the slot's joint. The edges the artist
+  set are marked by the attribute `fixed_edge`. Points can lie in one place and stay apart, as the
+  lips of a closed mouth do. `Meshes.h` makes the geometry with `brep::build::Options::weld` off.
 - **A bind** ties one of the geometry's weight groups to a joint of the figure. Its matrix takes a
   point to that joint's space as the joint stood when it was bound. A point goes where the joints
   it is weighed to take it, and its weights are scaled to sum to one. A point in no bound group

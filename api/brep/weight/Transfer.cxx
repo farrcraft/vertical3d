@@ -10,9 +10,9 @@
 #include <api/brep/BRep.h>
 #include <api/brep/Index.h>
 #include <api/brep/Layer.h>
+#include <api/brep/Surface.h>
 #include <api/brep/Vertex.h>
 #include <api/brep/weight/internal/Editor.h>
-#include <api/brep/weight/internal/Surface.h>
 #include <api/type/Failure.h>
 #include <api/type/geometry/Plane.h>
 
@@ -45,7 +45,7 @@ Assigned transfer(BRep& mesh, const std::vector<Index>& points, const BRep& from
     if (layer != nullptr && layer->type != Type::Weights) {
         return v3d::type::fail("the other mesh's weights attribute is of another type");
     }
-    const internal::Surface surface(from);
+    const Surface surface(from);
     if (surface.empty()) {
         return v3d::type::fail("the other mesh has no face to take weights from");
     }
@@ -113,7 +113,7 @@ Assigned mirror(BRep& mesh, const std::vector<Index>& points, Index from, Index 
     if (!(square > 0.0F)) {
         return v3d::type::fail("the mirror plane has no normal");
     }
-    const internal::Surface surface(mesh);
+    const Surface surface(mesh);
     if (surface.empty()) {
         return v3d::type::fail("the mesh has no face to mirror weights on");
     }

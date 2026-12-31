@@ -5,11 +5,6 @@
 
 #include "Surface.h"
 
-#include <api/brep/Attributes.h>
-#include <api/brep/BRep.h>
-#include <api/brep/Index.h>
-#include <api/brep/Triangulation.h>
-#include <api/brep/Vertex.h>
 #include <api/type/geometry/AABBox.h>
 
 #include <algorithm>
@@ -22,13 +17,19 @@
 #include <utility>
 #include <vector>
 
+#include "Attributes.h"
+#include "BRep.h"
+#include "Index.h"
+#include "Triangulation.h"
+#include "Vertex.h"
+
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
 #include <glm/mat4x4.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
-namespace v3d::brep::weight::internal {
+namespace v3d::brep {
 
 /**
  **/
@@ -40,6 +41,7 @@ Surface::Surface(const BRep& mesh, const glm::mat4& placed) {
     for (Index face = 0; face < mesh.faceCount(); face++) {
         const std::vector<std::array<Index, 3>> cut = triangulateFace(mesh, face);
         triangles_.insert(triangles_.end(), cut.begin(), cut.end());
+        faces_.insert(faces_.end(), cut.size(), face);
     }
     for (std::size_t triangle = 0; triangle < triangles_.size(); triangle++) {
         order_.push_back(triangle);
@@ -90,6 +92,14 @@ std::optional<Surface::Place> Surface::nearest(const glm::vec3& point, float wit
         place.point += positions_[triangles_[found.triangle][corner]] * found.shares[corner];
     }
     return place;
+}
+
+/**
+ **/
+Index Surface::faceNearest(const glm::vec3& point) const {
+    Found found{ .distance = std::numeric_limits<float>::max(), .triangle = 0, .shares = {} };
+    search(0, point, nullptr, &found);
+    return faces_[found.triangle];
 }
 
 /**
@@ -216,4 +226,4 @@ float Surface::distanceTo(const v3d::type::geometry::AABBox& box, const glm::vec
     return glm::dot(apart, apart);
 }
 
-};  // namespace v3d::brep::weight::internal
+};  // namespace v3d::brep

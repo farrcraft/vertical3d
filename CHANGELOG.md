@@ -26,6 +26,9 @@ that section to its version, and the section becomes the release's notes.
   another, and with a padding of 0 or more no painted pixel is left outside.
 - `v3d::brep::flat::cut()` cuts outlines, the points inside them and fixed edges into triangles, and
   can add evenly spaced points inside. It uses the CDT library, a new dependency.
+- `v3d::brep::flat` adds, moves and removes the points and fixed edges of a flat mesh, and cuts it
+  into triangles again when an edit needs it. Points that stay keep their weights, targets and UVs.
+- `v3d::brep::Surface` finds the place on a mesh nearest to a point.
 
 ### Fixed
 

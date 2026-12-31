@@ -115,7 +115,23 @@ For the steps that use it:
 * An attribute on edges marks those the artist set.
 * A mesh that folds over itself, or whose points have several UVs, is refused with a reason.
 
-**State: not started.**
+**State, 2026-12-30: done.** `addPoints()`, `addPointOnEdge()`, `movePoints()`, `removePoints()`,
+`fixEdges()` and `releaseEdges()` in [api/brep/flat/Edit.h](../../api/brep/flat/Edit.h) edit a flat
+mesh, and `api/brep/tests/flat/EditTest.cxx` checks them. For the steps that use them:
+
+* `flat::FIXED`, the attribute `fixed_edge`, marks the edges the artist set.
+* Each edit gives a `Recut`: where each vertex went, the new ones, how many fixed edges went with a
+  removed point, and whether the mesh was cut. A cut gives new faces and numbered edges, so a
+  selection of those is lost.
+* A move cuts the mesh only when a triangle would turn over or have no area. Fixing an edge the mesh
+  has, and releasing one, never cut it.
+* A moved point keeps its UV, so the image follows it. For an image that stays, step 5 gives the
+  moved points the UVs their new places had.
+* A point is put into an outline with `addPointOnEdge()`. One given to `addPoints()` is seldom
+  exactly on a side.
+* A mesh with two points in one place, such as closed lips, is refused, as the cut is.
+* `brep::Surface` in [api/brep/Surface.h](../../api/brep/Surface.h) finds the nearest place on a
+  mesh. Tracing a mesh again can take its shapes from there, as `weight::transfer()` takes weights.
 
 ### Step 5 — The commands
 

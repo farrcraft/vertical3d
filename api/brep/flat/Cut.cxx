@@ -44,20 +44,25 @@ std::unexpected<v3d::type::Failure> refuse(std::string_view reason) {
     return v3d::type::fail(std::format("Could not cut the shape: {}", reason));
 }
 
+/** What a refusal calls a point. **/
+std::size_t called(const Shape& shape, std::size_t point) {
+    return point < shape.names.size() ? shape.names[point] : point;
+}
+
 /**
  * Check what the triangulation cannot: that every number is finite, and every place names a point.
  **/
 std::expected<void, v3d::type::Failure> checkPlaces(const Shape& shape) {
     const auto bad = std::ranges::find_if(shape.points, [](const glm::vec2& point) { return !std::isfinite(point.x) || !std::isfinite(point.y); });
     if (bad != shape.points.end()) {
-        return refuse(std::format("point {} is not finite", bad - shape.points.begin()));
+        return refuse(std::format("point {} is not finite", called(shape, static_cast<std::size_t>(bad - shape.points.begin()))));
     }
     for (const std::array<Index, 2>& edge : shape.edges) {
         if (std::max(edge[0], edge[1]) >= shape.points.size()) {
             return refuse(std::format("an edge names point {}, and there are {} points", std::max(edge[0], edge[1]), shape.points.size()));
         }
         if (edge[0] == edge[1]) {
-            return refuse(std::format("both ends of an edge are point {}", edge[0]));
+            return refuse(std::format("both ends of an edge are point {}", called(shape, edge[0])));
         }
     }
     return {};
@@ -82,7 +87,7 @@ std::expected<Lines, v3d::type::Failure> linesOf(const Shape& shape) {
                 return refuse(std::format("an outline names point {}, and there are {} points", point, shape.points.size()));
             }
             if (lines.onOutline[point] != 0) {
-                return refuse(std::format("the outlines pass through point {} twice", point));
+                return refuse(std::format("the outlines pass through point {} twice", called(shape, point)));
             }
             lines.onOutline[point] = 1;
             lines.sides.emplace_back(before, point);
@@ -120,16 +125,16 @@ std::expected<std::vector<glm::vec2>, v3d::type::Failure> spaced(const Shape& sh
 }
 
 /** An edge as a message names it. **/
-std::string named(const Lines& lines, const CDT::Edge& edge) {
+std::string named(const Shape& shape, const Lines& lines, const CDT::Edge& edge) {
     const bool isSide = std::ranges::find(lines.sides, edge) != lines.sides.end();
-    return std::format("the {} from point {} to {}", isSide ? "side" : "edge", edge.v1(), edge.v2());
+    return std::format("the {} from point {} to {}", isSide ? "side" : "edge", called(shape, edge.v1()), called(shape, edge.v2()));
 }
 
 /**
  * Triangulate points over their whole hull, with each side and each edge kept as sides of the
  * triangles.
  **/
-std::expected<Triangulation, v3d::type::Failure> triangulated(const std::vector<glm::vec2>& points, const Lines& lines) {
+std::expected<Triangulation, v3d::type::Failure> triangulated(const Shape& shape, const std::vector<glm::vec2>& points, const Lines& lines) {
     std::vector<CDT::V2d<double>> vertices;
     vertices.reserve(points.size());
     for (const glm::vec2& point : points) {
@@ -143,9 +148,10 @@ std::expected<Triangulation, v3d::type::Failure> triangulated(const std::vector<
         triangulation.eraseSuperTriangle();
         return triangulation;
     } catch (const CDT::DuplicateVertexError& error) {
-        return refuse(std::format("points {} and {} are in the same place", std::min(error.v1(), error.v2()), std::max(error.v1(), error.v2())));
+        const auto [first, second] = std::minmax({called(shape, error.v1()), called(shape, error.v2())});
+        return refuse(std::format("points {} and {} are in the same place", first, second));
     } catch (const CDT::IntersectingConstraintsError& error) {
-        return refuse(std::format("{} crosses {}", named(lines, error.e1()), named(lines, error.e2())));
+        return refuse(std::format("{} crosses {}", named(shape, lines, error.e1()), named(shape, lines, error.e2())));
     } catch (const CDT::Error& error) {
         return refuse(error.description());
     }
@@ -161,7 +167,7 @@ CDT::EdgeVec partsOf(const Parts& parts, const CDT::Edge& edge) {
  * The parts of every side, or why the outlines touch. A point of an outline that is on a side it is
  * not an end of is where they do.
  **/
-std::expected<CDT::EdgeUSet, v3d::type::Failure> boundaryOf(const Lines& lines, const Parts& parts) {
+std::expected<CDT::EdgeUSet, v3d::type::Failure> boundaryOf(const Shape& shape, const Lines& lines, const Parts& parts) {
     CDT::EdgeUSet boundary;
     for (const CDT::Edge& side : lines.sides) {
         for (const CDT::Edge& part : partsOf(parts, side)) {
@@ -169,7 +175,7 @@ std::expected<CDT::EdgeUSet, v3d::type::Failure> boundaryOf(const Lines& lines, 
                 const bool isEnd = end == side.v1() || end == side.v2();
                 // an added point is never on a side
                 if (!isEnd && lines.onOutline[end] != 0) {
-                    return refuse(std::format("the outlines touch at point {}", end));
+                    return refuse(std::format("the outlines touch at point {}", called(shape, end)));
                 }
             }
             boundary.insert(part);
@@ -243,12 +249,13 @@ Inside insideOf(const Triangulation& triangulation, const CDT::EdgeUSet& boundar
 /**
  * The parts of every fixed edge in order, each once, or which edge has a part outside the outlines.
  **/
-std::expected<std::vector<std::array<Index, 2>>, v3d::type::Failure> fixedInside(const Lines& lines, const Parts& parts, const Inside& inside) {
+std::expected<std::vector<std::array<Index, 2>>, v3d::type::Failure> fixedInside(const Shape& shape, const Lines& lines, const Parts& parts,
+    const Inside& inside) {
     CDT::EdgeVec found;
     for (const CDT::Edge& edge : lines.fixed) {
         for (const CDT::Edge& part : partsOf(parts, edge)) {
             if (!inside.edges.contains(part)) {
-                return refuse(std::format("{} leaves the outlines", named(lines, edge)));
+                return refuse(std::format("{} leaves the outlines", named(shape, lines, edge)));
             }
             found.push_back(part);
         }
@@ -286,12 +293,12 @@ std::expected<Cut, v3d::type::Failure> cut(const Shape& shape, std::optional<flo
         result.points.insert(result.points.end(), added->begin(), added->end());
     }
 
-    const std::expected<Triangulation, v3d::type::Failure> triangulation = triangulated(result.points, *lines);
+    const std::expected<Triangulation, v3d::type::Failure> triangulation = triangulated(shape, result.points, *lines);
     if (!triangulation) {
         return std::unexpected(triangulation.error());
     }
     const Parts parts = CDT::EdgeToPiecesMapping(triangulation->pieceToOriginals);
-    const std::expected<CDT::EdgeUSet, v3d::type::Failure> boundary = boundaryOf(*lines, parts);
+    const std::expected<CDT::EdgeUSet, v3d::type::Failure> boundary = boundaryOf(shape, *lines, parts);
     if (!boundary) {
         return std::unexpected(boundary.error());
     }
@@ -299,9 +306,9 @@ std::expected<Cut, v3d::type::Failure> cut(const Shape& shape, std::optional<flo
     Inside inside = insideOf(*triangulation, *boundary);
     const auto outside = std::ranges::find(inside.points, std::uint8_t{0});
     if (outside != inside.points.end()) {
-        return refuse(std::format("point {} is outside the outlines", outside - inside.points.begin()));
+        return refuse(std::format("point {} is outside the outlines", called(shape, static_cast<std::size_t>(outside - inside.points.begin()))));
     }
-    std::expected<std::vector<std::array<Index, 2>>, v3d::type::Failure> edges = fixedInside(*lines, parts, inside);
+    std::expected<std::vector<std::array<Index, 2>>, v3d::type::Failure> edges = fixedInside(shape, *lines, parts, inside);
     if (!edges) {
         return std::unexpected(edges.error());
     }

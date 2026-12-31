@@ -8,8 +8,8 @@
 #include <api/brep/Attributes.h>
 #include <api/brep/BRep.h>
 #include <api/brep/Index.h>
+#include <api/brep/Surface.h>
 #include <api/brep/Vertex.h>
-#include <api/brep/weight/internal/Surface.h>
 #include <api/type/Failure.h>
 #include <api/type/geometry/AABBox.h>
 #include <api/type/geometry/Plane.h>
@@ -39,7 +39,7 @@ std::expected<Reflection, v3d::type::Failure> Reflection::of(const BRep& mesh, c
     if (!(square > 0.0F)) {
         return v3d::type::fail("the mirror plane has no normal");
     }
-    const weight::internal::Surface surface(mesh);
+    const Surface surface(mesh);
     if (surface.empty()) {
         return v3d::type::fail("the mesh has no face to mirror a stroke on");
     }

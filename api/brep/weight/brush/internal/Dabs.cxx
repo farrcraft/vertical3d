@@ -7,9 +7,9 @@
 
 #include <api/brep/BRep.h>
 #include <api/brep/Index.h>
+#include <api/brep/Surface.h>
 #include <api/brep/weight/brush/Brush.h>
 #include <api/brep/weight/brush/Eye.h>
-#include <api/brep/weight/internal/Surface.h>
 
 #include <algorithm>
 #include <array>
@@ -89,7 +89,7 @@ void Dabs::face(const Eye& eye, bool mirrored) {
 /**
  **/
 void Dabs::set(const glm::vec3& point) {
-    const std::optional<weight::internal::Surface::Place> middle = surface_.nearest(point, brush_.radius, facing_);
+    const std::optional<Surface::Place> middle = surface_.nearest(point, brush_.radius, facing_);
     if (!middle) {
         return;
     }
@@ -147,7 +147,7 @@ float Dabs::distanceTo(std::size_t from, std::size_t to, const glm::vec3& point)
 
 /**
  **/
-const weight::internal::Surface& Dabs::surface() const noexcept {
+const Surface& Dabs::surface() const noexcept {
     return surface_;
 }
 
