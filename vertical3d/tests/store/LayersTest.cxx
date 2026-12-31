@@ -4,6 +4,9 @@
  */
 
 #include <api/asset/Writer.h>
+#include <api/image/Factory.h>
+#include <api/image/Image.h>
+#include <api/image/Reader.h>
 #include <api/log/Logger.h>
 #include <api/material/Material.h>
 #include <api/material/Texture.h>
@@ -27,6 +30,7 @@
 #include <boost/shared_ptr.hpp>
 #include <boost/system/error_code.hpp>
 #include <boost/test/unit_test.hpp>
+#include <glm/vec2.hpp>
 
 namespace {
 
@@ -189,6 +193,36 @@ BOOST_FIXTURE_TEST_CASE(a_project_saved_elsewhere_takes_its_layers, Painted) {
     BOOST_CHECK(boost::filesystem::is_regular_file(directory / "second" / layer('1')));
     BOOST_CHECK(!boost::filesystem::exists(directory / "second" / layer('2')));
     BOOST_CHECK(left() == (std::set<std::string>{ layer('0'), layer('1'), layer('2') }));
+}
+
+/**
+ * A layer is written once under a name made from its pixels, and a save removes it when nothing
+ * names it. One with other pixels, another shape or deeper channels has another name.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_layer_is_named_by_its_pixels, Painted) {
+    using v3d::image::Image;
+    const store::Layers layers(logger, directory / "first");
+    const auto kept = [&layers](const Image& pixels) {
+        const std::expected<std::string, v3d::type::Failure> file = layers.keep(pixels);
+        BOOST_REQUIRE_MESSAGE(file.has_value(), (file ? std::string() : file.error().reason));
+        return *file;
+    };
+    Image one(glm::uvec2(4U, 2U), Image::Format::RGBA, Image::ChannelType::Integer8);
+    const std::string first = kept(one);
+    // the 128 bit FNV-1a of "4 2 4 1 " and 32 bytes of zero
+    BOOST_CHECK_EQUAL(first, "assets/layers/fa2ce8dd7d9284ef5378227dbb60c1c6.png");
+    BOOST_CHECK_EQUAL(kept(Image(glm::uvec2(4U, 2U), Image::Format::RGBA, Image::ChannelType::Integer8)), first);
+    one.data()[31] = 1;
+    const std::set<std::string> all{ first, kept(one), kept(Image(glm::uvec2(2U, 4U), Image::Format::RGBA, Image::ChannelType::Integer8)),
+        kept(Image(glm::uvec2(2U, 2U), Image::Format::RGBA, Image::ChannelType::Integer16)) };
+    BOOST_CHECK_EQUAL(all.size(), 4U);
+    BOOST_CHECK(left() == all);
+    const v3d::image::Decoded read = v3d::image::Factory().read((directory / "first" / first).string());
+    BOOST_REQUIRE(read.has_value());
+    BOOST_CHECK_EQUAL((*read)->width(), 4U);
+    BOOST_CHECK((*read)->format() == Image::Format::RGBA);
+    BOOST_REQUIRE(project.save(scene).has_value());
+    BOOST_CHECK(left().empty());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

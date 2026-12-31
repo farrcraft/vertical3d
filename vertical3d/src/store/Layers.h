@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <api/image/Image.h>
 #include <api/log/Logger.h>
 #include <api/type/Failure.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -34,6 +35,17 @@ class Layers final {
      * @param project the project's directory
      **/
     Layers(const boost::shared_ptr<v3d::log::Logger>& logger, const boost::filesystem::path& project);
+
+    /**
+     * Write a layer's pixels as a PNG of the project. Its name is made from its size, its channel
+     * type and its pixels, so layers that are alike share a file, and one that is there already is
+     * left as it is.
+     *
+     * @param pixels an sRGB image of 8 or 16 bits a channel
+     * @return the PNG's path from the project's directory, with "/" between directories, or why it
+     *         was not written
+     **/
+    [[nodiscard]] std::expected<std::string, v3d::type::Failure> keep(const v3d::image::Image& pixels) const;
 
     /**
      * Copy PNGs to another project, each to the same place in it. One that is not there is left

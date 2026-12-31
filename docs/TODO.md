@@ -85,6 +85,12 @@ and reports that moya, the importers and the exporters collect, by
 many, so change each with its test. `scripts/prose.ts` reads only the messages passed to a logging
 call. Have it read these too once they are rewritten.
 
+[] **Defect: a PSD with a layer group cannot be read as a whole image.** OpenImageIO refuses it with
+"[Layer Record] invalid image width 0", because a group's record has no size. The files Krita, GIMP
+and PhotoCraft save with a group are therefore refused by `image::production::read()`, imagetool and
+an image file's record. Read the merged picture in `api/image/production`, beside the layer reader,
+or patch OpenImageIO's reader in its port.
+
 [] **Two classes find the nearest place on a mesh.** `brep::Surface` in `api/brep/Surface.h` and the
 editor's `scene/deform/wrap/Nearest` each do it with a tree of boxes. Use the first in the editor.
 

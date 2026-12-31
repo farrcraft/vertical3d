@@ -133,6 +133,27 @@ std::expected<std::int64_t, v3d::type::Failure> Records::part(const scene::image
 
 /**
  **/
+std::expected<std::vector<std::int64_t>, v3d::type::Failure> Records::painted(const scene::image::File& file, std::int64_t* next) {
+    const boost::filesystem::path path(file.path);
+    Change* held = named(path);
+    if (held == nullptr) {
+        held = &files_.emplace_back(Change{ .after = { .id = v3d::material::Id::make(), .name = file.name, .path = path.generic_string() } });
+    }
+    std::vector<scene::image::Part>& parts = held->after.parts;
+    std::erase_if(parts, [](const scene::image::Part& each) { return each.layer.has_value(); });
+    std::vector<std::int64_t> ids;
+    for (scene::image::Part part : file.parts) {
+        part.id = (*next)++;
+        ids.push_back(part.id);
+        parts.push_back(part);
+    }
+    held->after.pixelsPerUnit = file.pixelsPerUnit;
+    const std::expected<void, v3d::type::Failure> taken = resize({ .file = path, .size = file.size });
+    return taken.transform([&ids]() { return ids; });
+}
+
+/**
+ **/
 std::expected<void, v3d::type::Failure> Records::scale(const v3d::material::Id& image, float pixelsPerUnit) {
     const auto found = std::ranges::find_if(files_, [&image](const Change& each) { return each.after.id == image; });
     if (found == files_.end()) {

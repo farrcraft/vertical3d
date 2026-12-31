@@ -28,6 +28,11 @@ Ran Reporter::report(const document::Outcome& outcome) const {
             journal->add(outcome ? script::Journal::Kind::Done : script::Journal::Kind::Refused, message);
         }
     }
+    if (outcome && journal) {
+        for (const std::string& note : outcome->notes) {
+            journal->add(script::Journal::Kind::Said, note);
+        }
+    }
     if (!outcome) {
         return std::unexpected(outcome.error());
     }

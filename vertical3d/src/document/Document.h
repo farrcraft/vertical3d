@@ -175,6 +175,23 @@ class Document final {
     Outcome createFigure(const std::string& name);
 
     /**
+     * Make a cut-out figure from the layers of a PSD or a PSB, as one change: a slot and a region
+     * for each on one joint, as scene::exchange::painted::figureOf() makes them. The figure becomes
+     * the selection. Each layer is written as a PNG among the project's layers, where it stays when
+     * the figure is undone. What the figure does not show as it was painted is logged as a warning,
+     * and is in the outcome's notes.
+     *
+     * It is refused when a figure shows a layer of the file already. Layers that nothing shows any
+     * more are replaced in the file's record.
+     *
+     * @param file the painted file, whole or from the project's directory
+     * @param name what the figure is called, or empty for the file's name
+     * @param pixelsPerUnit how many pixels make a unit, or nothing for the number the file's record
+     *        has, or 100 without one
+     **/
+    Outcome createFigureFrom(const std::string& file, const std::string& name, std::optional<float> pixelsPerUnit);
+
+    /**
      * Do a change to a figure's slots or regions, which one of the functions of command::figure
      * made, as one change.
      **/

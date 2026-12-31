@@ -1103,6 +1103,37 @@ it, and `Scene::setup()` puts another in its place.
   shows](Files.md#figures-as-meshes), beside the nodes of its joints. RIB has [a mesh for each
   part](Files.md#rib-export) too, as it stands at the frame written.
 
+#### A figure from a painted file
+
+`create::figure_from_psd` makes a figure from a layered PSD or PSB. `scene::exchange::painted` takes
+the layers from what the reader gives, `Document::createFigureFrom()` puts their pixels in the
+project, and a `command::Import` adds the figure and the file's record as one step of the history.
+
+- **One joint, `root`, carries every slot.** The middle of the canvas is at the joint.
+- **Each layer has a slot and a region**, named after it. A name that is taken gets a number. The
+  slots are in the painting's order. The region is at the layer's place on the canvas, and as large
+  as the layer at the file's pixels to a unit.
+- **A hidden layer has a slot that shows nothing**, and a layer in a hidden group is hidden.
+- **The opacity goes to the region's colour**, as its alpha. It is the layer's times that of each
+  group it is in. The slot's colour stays white.
+- **The masks are part of the image.** The alpha of the layer's PNG has the layer's mask and those
+  of its groups. A mask that is turned off in the file does nothing.
+- **The blend mode is the slot's.** Linear Dodge (Add) is `additive`. A mode that no slot has
+  becomes `normal`.
+- **What the figure does not show is in the console** and the log, by the name of the layer or the
+  group. It can be a blend mode that no slot has, a clipping group, layer effects, or a group that
+  blends as a whole. A layer without pixels, such as an adjustment layer, is left out, and is named
+  too. The command's message counts these.
+- **The file has one record**, with a part for each layer. While a figure shows any of them, the
+  command refuses the file. Once none does, the command puts the new layers in place of the old ones
+  in the record. The record keeps its name and its other parts.
+- **A view shows what Photoshop and Krita do**, because all blend displayed values. moya blends
+  linear light, so a layer that is partly clear, multiplied or screened looks different in a render.
+  GIMP blends the layers of its own documents in linear light too. A layer of one that is partly
+  clear therefore looks different in a view from what GIMP shows.
+
+[Files.md](Files.md#layers-of-painted-files) describes the PNGs.
+
 #### Skins of a figure
 
 A figure has any number of skins and wears one, `Setup::worn`. The document saves the choice, so two

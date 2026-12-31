@@ -32,11 +32,13 @@
 #include <vertical3d/src/scene/item/flat/Slot.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
+#include <vertical3d/src/script/Journal.h>
 #include <vertical3d/src/selection/ChosenSlots.h>
 #include <vertical3d/tests/support/Dialogs.h>
 #include <vertical3d/tests/support/Look.h>
 #include <vertical3d/tests/support/Pictures.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <optional>
 #include <string>
@@ -243,6 +245,32 @@ BOOST_FIXTURE_TEST_CASE(a_figure_takes_the_scenes_light_or_not, Desk) {
     BOOST_CHECK(!figure->lit());
     std::ignore = document->undo();
     BOOST_CHECK(figure->lit());
+}
+
+/**
+ * A script makes a figure from the layers of a PSD, which is one entry of the history.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_script_makes_a_figure_from_a_psd, Desk) {
+    boost::filesystem::copy_file(boost::filesystem::path(V3D_PAINTED_DATA) / "painted.psd", project / "cat.psd");
+    BOOST_CHECK_EQUAL(refused("create::figure_from_psd"), "figure from psd: a file is given");
+    scripting.line(R"(create.figure_from_psd({ file: "cat.psd", name: "Figure", pixels: 48 }))");
+    BOOST_REQUIRE_EQUAL(held().slots.size(), 8U);
+    BOOST_CHECK(std::get<flat::Region>(held().attachments.front().shape).size == glm::vec2(1.0F));
+    const std::string made = look(*document->scene());
+    BOOST_CHECK(history() == std::vector<std::string>{ "import cat.psd" });
+    BOOST_CHECK_EQUAL(look(*document->scene()), made);
+    std::ignore = document->undo();
+    BOOST_CHECK(!document->scene()->named("Figure"));
+    // the console names what the figure does not show
+    boost::filesystem::copy_file(boost::filesystem::path(V3D_PAINTED_DATA) / "figure.psd", project / "dog.psd");
+    run("create::figure_from_psd", { { "file", "dog.psd" } });
+    const auto& entries = reporter.journal->entries();
+    BOOST_CHECK(std::ranges::any_of(entries, [](const v3d::editor::script::Journal::Entry& entry) {
+        return entry.kind == v3d::editor::script::Journal::Kind::Said && entry.text.starts_with("the layer Curves, with an adjustment layer,");
+    }));
+    // the file's name is the figure's when none is given
+    run("create::figure_from_psd", { { "file", "cat.psd" } });
+    BOOST_CHECK(document->scene()->named("cat"));
 }
 
 /**

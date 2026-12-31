@@ -83,6 +83,16 @@ class Records final {
         std::int64_t* next);
 
     /**
+     * Take the layers of a painted file that was read, with its size and its pixels to a unit. The
+     * record of the file is used if there is one, and keeps its name and every part that is no
+     * layer. The layers it had go, so nothing may show one of them. Otherwise a record is added.
+     *
+     * @param file the file by its whole path, whose parts are layers
+     * @return the id of each part, in their order, or a failure when the record cannot be held
+     **/
+    [[nodiscard]] std::expected<std::vector<std::int64_t>, v3d::type::Failure> painted(const scene::image::File& file, std::int64_t* next);
+
+    /**
      * Set the pixels to a unit of a file.
      *
      * @param image the id of a file the scene has a record of

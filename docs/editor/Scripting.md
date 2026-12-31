@@ -136,6 +136,7 @@ whole event, such as a held camera move or an area's command, is not one, nor is
 | `select::weight_group` | `item`, `group` | [Weights](#weights) |
 | `select::unweighted` | `item` | [Weights](#weights) |
 | `create::figure` | `name` | [Figures](#figures) |
+| `create::figure_from_psd` | `file`, `name`, `pixels` | [Figures](#figures) |
 | `figure::add_images` | `files`, `joint` | [Figures](#figures) |
 | `figure::pixels_per_unit` | `figure`, `image`, `pixels` | [Figures](#figures) |
 | `figure::lit` | `figure`, `lit` | [Figures](#figures) |
@@ -599,6 +600,10 @@ file, however many regions show it.
 
 - **`create::figure`** makes a figure called `name`, or `Figure`, with one joint. The joint is
   `root` in the figure's rig, and becomes the selection.
+- **`create::figure_from_psd`** makes a figure from the layers of a layered PSD or PSB, as
+  [Scene.md](Scene.md#a-figure-from-a-painted-file) describes. The `file` is read from the project's
+  directory or by its whole path. The `name` is the figure's, and left out it is the file's. The
+  `pixels` are those to a unit. Left out, they are what the scene's image file has, or 100.
 - **`figure::add_images`** gives each file a slot and a region on the `joint`, named after the file.
   They go in front of the figure's other slots in the order given, so the last is the front one.
   Each region is centred on the joint, and is as large as its image at 100 pixels to a unit.
@@ -814,7 +819,8 @@ console shows it. `CommandTable::journal()` holds the editor's one journal, and 
   acts on the same items at the same frame. A toggle is listed with the state it set, as
   `timeline.auto_key({ on: true })`, so the line sets it rather than flipping it.
 - **A notice** follows the command that posted it, as done or refused. `Reporter::report()` and
-  `Reporter::refuse()` list it.
+  `Reporter::refuse()` list it. The notes of an outcome, `document::Done::notes`, follow the notice
+  as said, one entry each. They name what the command could not do as asked.
 - **A console line** is listed as typed before what it ran. What a script printed or a line
   came to is listed as said, and the problem a script stopped on as failed.
 - The line goes in before the command runs, and is written again with its filled arguments

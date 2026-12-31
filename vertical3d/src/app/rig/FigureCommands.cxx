@@ -63,6 +63,13 @@ void FigureCommands::registerFigures(CommandTable* table) const {
     table->script("create::figure", { { "name", Type::Text } }, [this](script::Arguments* arguments) {
         return parts_.reporter.report(parts_.document->createFigure(textOf(arguments, "name")));
     });
+    table->script("create::figure_from_psd", { { "file", Type::Text }, { "name", Type::Text }, { "pixels", Type::Number } }, [this](script::Arguments* arguments) {
+        std::optional<float> pixels;
+        if (arguments->has("pixels")) {
+            pixels = static_cast<float>(arguments->number("pixels", []() { return 0.0; }));
+        }
+        return parts_.reporter.report(parts_.document->createFigureFrom(textOf(arguments, "file"), textOf(arguments, "name"), pixels));
+    });
     table->script("figure::add_images", { { "files", Type::Texts }, { "joint", Type::Item } }, [this](script::Arguments* arguments) {
         return parts_.reporter.report(jointNamed(*parts_.document, arguments, "add images").and_then([&](const boost::shared_ptr<scene::item::flat::Joint>& joint) {
             return parts_.document->addImages(joint, textsOf(arguments, "files"));

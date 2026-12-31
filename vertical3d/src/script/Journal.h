@@ -31,7 +31,7 @@ class Journal final {
         Done,       /**< a notice that something was done **/
         Refused,    /**< a notice that something could not be done **/
         Typed,      /**< a line typed into the console **/
-        Said,       /**< what a script printed, or the value a console line came to **/
+        Said,       /**< what a script printed, the value a console line came to, or a note on what a command did **/
         Failed,     /**< why a script stopped **/
     };
 

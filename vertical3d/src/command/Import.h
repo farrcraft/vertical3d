@@ -46,6 +46,9 @@ class Import final : public Command {
     /**
      * The same for an import whose figures show images, each picture named by its whole path.
      *
+     * A painted file's layers take the place of those its record has, as
+     * figure::Records::painted() puts them, and nothing may show one of those.
+     *
      * @param project the project the scene is in
      * @return the command, or a failure when a file is smaller than a part of it the scene has
      **/

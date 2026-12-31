@@ -25,6 +25,7 @@ declare namespace console {
 
 declare namespace create {
     function figure(args?: { name?: string }): void;
+    function figure_from_psd(args?: { file?: string; name?: string; pixels?: number }): void;
     function group(args?: { items?: string[] }): void;
     function joint(args?: { parent?: string; translation?: [number, number, number] }): void;
     function joint_2d(args?: { parent?: string; translation?: [number, number, number] }): void;

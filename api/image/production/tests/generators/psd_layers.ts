@@ -10,6 +10,8 @@
  * - 32 bits: the 8 bit value over 128, less 0.25 in a colour.
  *
  * A mask holds the values of the channel 0 of its own seed.
+ *
+ * A layer or a mask that is painted has the values its paint gives instead.
  */
 
 import { deflateSync } from 'node:zlib';
@@ -18,26 +20,31 @@ type Bits = 8 | 16 | 32;
 type Compression = 'raw' | 'runs' | 'zip' | 'differences';
 
 /** Top, left, bottom and right. */
-type Bounds = [number, number, number, number];
+export type Bounds = [number, number, number, number];
 
-interface MaskSettings {
+/** The byte of a channel at a pixel of the canvas. */
+export type Paint = (channel: number, x: number, y: number) => number;
+
+export interface MaskSettings {
     bounds: Bounds;
     outside: number;
     flags: number;
     seed: number;
+    paint?: Paint;
     /** A painted mask kept apart from the one drawn with the path. */
     second?: { bounds: Bounds; outside: number; flags: number; seed: number };
     /** The densities and feathers, as their bytes. */
     softening?: number[];
 }
 
-interface LayerSettings {
+export interface LayerSettings {
     /** The name in single bytes, and the whole name, which is left out when undefined. */
     short?: Buffer;
     name?: string;
     id?: number;
     bounds?: Bounds;
     seed?: number;
+    paint?: Paint;
     compression?: Compression;
     /** Whether it has no alpha. */
     opaque?: boolean;
@@ -52,11 +59,13 @@ interface LayerSettings {
     data?: Buffer;
 }
 
-interface FileSettings {
+export interface FileSettings {
     bits?: Bits;
     grey?: boolean;
     wide?: boolean;
     size?: [number, number];
+    /** The merged picture, in 8 bits. It is black when left out. */
+    merged?: Paint;
     layers: LayerSettings[];
 }
 
@@ -79,10 +88,14 @@ function length(value: number, wide: boolean): Buffer {
     return wide ? u32(0, value) : u32(value);
 }
 
-/** One sample of a layer, as its bytes. */
-function sample(bits: Bits, seed: number, channel: number, x: number, y: number): Buffer {
+/** The byte a layer without paint has at a place in it. */
+function seeded(seed: number, channel: number, x: number, y: number): number {
+    return channel === 3 ? 255 - 60 * y : (seed + 40 * x + 90 * y + 50 * channel) % 256;
+}
+
+/** A byte as one sample of a file. */
+function sample(bits: Bits, channel: number, byte: number): Buffer {
     const alpha = channel === 3;
-    const byte = alpha ? 255 - 60 * y : (seed + 40 * x + 90 * y + 50 * channel) % 256;
     if (bits === 8) {
         return Buffer.from([byte]);
     }
@@ -137,14 +150,23 @@ function differences(row: Buffer, bits: Bits): Buffer {
 }
 
 /** A channel's compression and its samples. */
-function channelData(file: FileSettings, bounds: Bounds, seed: number, channel: number, compression: Compression): Buffer {
+function channelData(
+    file: FileSettings,
+    { bounds, seed, paint }: { bounds: Bounds; seed: number; paint?: Paint | undefined },
+    channel: number,
+    compression: Compression,
+): Buffer {
     const bits = file.bits ?? 8;
     const [top, left, bottom, right] = bounds;
     if (bottom <= top || right <= left) {
         return u16(0);
     }
     const rows = Array.from({ length: bottom - top }, (_row, y) =>
-        Buffer.concat(Array.from({ length: right - left }, (_sample, x) => sample(bits, seed, channel, x, y))),
+        Buffer.concat(
+            Array.from({ length: right - left }, (_sample, x) =>
+                sample(bits, channel, paint === undefined ? seeded(seed, channel, x, y) : paint(channel, left + x, top + y)),
+            ),
+        ),
     );
     switch (compression) {
         case 'raw':
@@ -168,12 +190,12 @@ function channels(file: FileSettings, layer: LayerSettings): Array<[number, Buff
     const ids = layer.opaque === true ? colours : [-1, ...colours];
     const out: Array<[number, Buffer]> = ids.map((id) => [
         id,
-        layer.data ?? channelData(file, bounds, layer.seed ?? 0, id < 0 ? 3 : id, layer.compression ?? 'raw'),
+        layer.data ?? channelData(file, { bounds, seed: layer.seed ?? 0, paint: layer.paint }, id < 0 ? 3 : id, layer.compression ?? 'raw'),
     ]);
     if (layer.mask !== undefined) {
-        out.push([-2, channelData(file, layer.mask.bounds, layer.mask.seed, 0, layer.compression ?? 'raw')]);
+        out.push([-2, channelData(file, layer.mask, 0, layer.compression ?? 'raw')]);
         if (layer.mask.second !== undefined) {
-            out.push([-3, channelData(file, layer.mask.second.bounds, layer.mask.second.seed, 0, 'raw')]);
+            out.push([-3, channelData(file, layer.mask.second, 0, 'raw')]);
         }
     }
     return out;
@@ -226,8 +248,22 @@ function record(file: FileSettings, layer: LayerSettings, held: Array<[number, B
     ]);
 }
 
-/** A whole file. Its merged picture is black. */
-function psd(file: FileSettings): Buffer {
+/** The merged picture, channel after channel. */
+function merged(file: FileSettings, colours: number): Buffer {
+    const [width, height] = file.size ?? [8, 6];
+    const { merged: paint } = file;
+    if (paint === undefined) {
+        return Buffer.alloc((width * height * colours * (file.bits ?? 8)) / 8);
+    }
+    return Buffer.from(
+        Array.from({ length: width * height * colours }, (_byte, at) =>
+            paint(Math.floor(at / (width * height)), at % width, Math.floor(at / width) % height),
+        ),
+    );
+}
+
+/** A whole file. */
+export function psd(file: FileSettings): Buffer {
     const bits = file.bits ?? 8;
     const wide = file.wide === true;
     const [width, height] = file.size ?? [8, 6];
@@ -253,16 +289,16 @@ function psd(file: FileSettings): Buffer {
         length(section.length, wide),
         section,
         u16(0),
-        Buffer.alloc((width * height * colours * bits) / 8),
+        merged(file, colours),
     ]);
 }
 
 /** The record above a group's layers, which says what the group is, and the one below them. */
-function groupStart(layer: LayerSettings, blend: string, closed = false): LayerSettings {
+export function groupStart(layer: LayerSettings, blend: string, closed = false): LayerSettings {
     return { ...layer, tags: [['lsct', Buffer.concat([u32(closed ? 2 : 1), Buffer.from(`8BIM${blend}`)])], ...(layer.tags ?? [])] };
 }
 
-const GROUP_END: LayerSettings = { name: '</Layer group>', id: 99, tags: [['lsct', u32(3)]] };
+export const GROUP_END: LayerSettings = { name: '</Layer group>', id: 99, tags: [['lsct', u32(3)]] };
 
 /** The start of a layer's effects, as far as the setting that turns them on or off. */
 function effects(on: boolean): Buffer {

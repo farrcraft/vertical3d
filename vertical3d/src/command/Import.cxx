@@ -12,6 +12,7 @@
 #include <vertical3d/src/scene/deform/Skinning.h>
 #include <vertical3d/src/scene/deform/Stack.h>
 #include <vertical3d/src/scene/exchange/Import.h>
+#include <vertical3d/src/scene/image/File.h>
 #include <vertical3d/src/scene/image/Part.h>
 #include <vertical3d/src/scene/item/flat/Attachment.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
@@ -25,6 +26,7 @@
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/store/Project.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -32,6 +34,7 @@
 #include <string>
 #include <unordered_set>
 #include <variant>
+#include <vector>
 
 #include "figure/Held.h"
 #include "figure/Records.h"
@@ -49,6 +52,13 @@ namespace flat = scene::item::flat;
  * The ids of a setup's parts, of whatever kind, by the ids they had.
  **/
 using Ids = std::map<std::int64_t, std::int64_t>;
+
+/**
+ * Whether an image file has layers of a painted file.
+ **/
+bool isPainted(const scene::image::File& file) {
+    return std::ranges::any_of(file.parts, [](const scene::image::Part& each) { return each.layer.has_value(); });
+}
 
 /**
  * Give an attachment's images other ids.
@@ -115,6 +125,16 @@ std::expected<boost::shared_ptr<Import>, v3d::type::Failure> Import::make(const 
     std::int64_t next = scene->nextDocumentId();
     Ids images;
     for (const scene::exchange::Import::Picture& picture : imported.pictures) {
+        if (isPainted(picture.file)) {
+            const std::expected<std::vector<std::int64_t>, v3d::type::Failure> held = records.painted(picture.file, &next);
+            if (!held) {
+                return std::unexpected(held.error());
+            }
+            for (std::size_t index = 0; index < held->size(); index++) {
+                images[picture.file.parts[index].id] = (*held)[index];
+            }
+            continue;
+        }
         for (const scene::image::Part& part : picture.file.parts) {
             const std::expected<std::int64_t, v3d::type::Failure> held = records.part(picture.file, part, picture.measured, &next);
             if (!held) {

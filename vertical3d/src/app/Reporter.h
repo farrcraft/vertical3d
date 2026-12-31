@@ -24,7 +24,7 @@ namespace v3d::editor::app {
  **/
 struct Reporter final {
     /**
-     * Log what an operation said, show it as a notice, and list it in the journal.
+     * Log what an operation said, show it as a notice, and list it in the journal with its notes.
      * @return nothing, or why it refused, for a command to return
      **/
     Ran report(const document::Outcome& outcome) const;

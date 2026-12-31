@@ -21,6 +21,9 @@ that section to its version, and the section becomes the release's notes.
   An older build cannot open a scene with figures' images saved by this one.
 - The editor's scripts can change the record of an image file that figures show: its name, its path,
   its pixels to a unit and its parts. They can also remove one that nothing shows. Each is one undo.
+- The command `create::figure_from_psd` makes a cut-out figure from a layered PSD or PSB file. Each
+  layer gets a slot and a region, at its place and in its order. The region has the layer's opacity,
+  masks and blend mode. It is one undo, and the console names what the figure does not show.
 - `image::outline::trace()` traces the painted parts of an image into simplified outlines, with a
   threshold, a tolerance, a padding and a smallest island. Holes are filled, no outline touches
   another, and with a padding of 0 or more no painted pixel is left outside.

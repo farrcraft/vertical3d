@@ -390,6 +390,10 @@ layer when it was last read:
 
 - **A PNG is named by its content**, as at least 32 hexadecimal digits in lower case. A layer
   painted again therefore has another PNG, and an undo finds the pixels it had.
+  `store::Layers::keep()` writes one, and takes the name from the size, the channels and the pixels.
+  Layers that are alike share a PNG.
+- **A PNG has 8 or 16 bits a channel**, as the painted file has. The layers of a file of 32 bits are
+  linear, and are kept as sRGB in 16 bits, without what is above white.
 - **Save As copies the PNGs to the new project**: those of every layer the scene has had since it
   was opened. An undo after it therefore finds them. A PNG that is not there is left out, and the
   log names it. The painted files stay where they are.

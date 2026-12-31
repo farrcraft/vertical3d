@@ -10,6 +10,7 @@ v3d_add_test(vertical3d
 	"support/Dialogs.h"
 	"support/Figures.h"
 	"support/figure/Fan.h"
+	"support/figure/Painted.h"
 	"support/Look.h"
 	"support/Pictures.h"
 	"support/Exports.h" "support/Exports.cxx"
@@ -77,6 +78,7 @@ v3d_add_test(vertical3d
 	"scene/exchange/ImportSkinTest.cxx"
 	"scene/exchange/cutout/ExportedTest.cxx"
 	"scene/exchange/cutout/FiguresTest.cxx"
+	"scene/exchange/painted/LayersTest.cxx"
 	"scene/exchange/drawn/DrawnTest.cxx"
 	"scene/exchange/shape/BeneathTest.cxx"
 	"scene/exchange/shape/ShapesTest.cxx"
@@ -122,6 +124,7 @@ v3d_add_test(vertical3d
 	"document/ExportFiguresTest.cxx"
 	"document/FiguresTest.cxx"
 	"document/ImportFiguresTest.cxx"
+	"document/PaintedFigureTest.cxx"
 	"document/ImportMaterialsTest.cxx"
 	"document/LamplighterFilesTest.cxx"
 	"document/RobotFilesTest.cxx"
@@ -220,6 +223,7 @@ v3d_add_test(vertical3d
 	"render/FigureExportTest.cxx"
 	"render/FigurePicturesTest.cxx"
 	"render/FigureRenderTest.cxx"
+	"render/PaintedFigureTest.cxx"
 	"render/FigureStageTest.cxx"
 
 	"tool/CameraControlTest.cxx"
@@ -324,6 +328,10 @@ endif()
 target_compile_definitions(v3dtest_vertical3d PRIVATE V3D_INTERCHANGE_DATA="${V3D_ROOT}/api/interchange/tests/data"
 	V3D_RIG_DATA="${V3D_ROOT}/api/asset/tests/data/rigs")
 
+# the cases of painted figures read the layered files of the image production suite
+set(V3D_PAINTED_DATA "${V3D_ROOT}/api/image/production/tests/data/layers")
+target_compile_definitions(v3dtest_vertical3d PRIVATE V3D_PAINTED_DATA="${V3D_PAINTED_DATA}")
+
 v3d_copy_data(v3dtest_vertical3d app "${CMAKE_CURRENT_SOURCE_DIR}/../data")
 v3d_copy_usd_plugins(v3dtest_vertical3d)
 
@@ -333,10 +341,12 @@ v3d_copy_usd_plugins(v3dtest_vertical3d)
 v3d_add_test(vertical3d_device
 	"device/TestMain.cxx"
 	"device/FigurePassTest.cxx"
+	"device/PaintedFigureTest.cxx"
 	"device/RenderedViewTest.cxx"
 	"device/ShadedPassTest.cxx"
 	"support/CutOut.h"
 	"support/figure/Fan.h"
+	"support/figure/Painted.h"
 	"support/Deformers.h"
 
 	"../../api/render/tests/device/support/Headless.cpp")
@@ -351,6 +361,7 @@ target_link_libraries(v3dtest_vertical3d_device PRIVATE
 	v3dlib_material
 	v3dlib_render
 	v3dlib_type)
+target_compile_definitions(v3dtest_vertical3d_device PRIVATE V3D_PAINTED_DATA="${V3D_PAINTED_DATA}")
 set_tests_properties(vertical3d_device PROPERTIES SKIP_RETURN_CODE 77)
 
 # The panels' cases measure through the ui suite's monospaced fixture face.

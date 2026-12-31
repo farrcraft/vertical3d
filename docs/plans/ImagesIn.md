@@ -28,12 +28,15 @@ The tree was read at `c8827a6cd`, and OpenImageIO's PSD reader at 3.2.1.2, the v
 * **An `image::Area` cannot be negative**, and a layer can start outside its canvas.
 * **No command changes an image file's record**, as [TODO.md](../TODO.md) lists.
 
-**What writes a layer's id.** The exporters' sources were read on 2026-12-30. No file was opened.
+**What writes a layer's id.** The exporters' sources were read on 2026-12-30, and
+files saved by Krita 5.3.5, GIMP 3.2.8 and PhotoCraft 0.25.0 after them.
 
 * **Krita** writes a layer's Unicode name and its group, and no id. A layer renamed there can only
   be matched by its pixels, or by hand.
-* **GIMP** writes an id, which is the one it holds for the layer.
-* **PhotoCraft** keeps the ids of a file it opened, and gives new layers ids of their own.
+* **GIMP** writes an id, which is the layer's place in the stack at each export. The files it saved
+  showed this, and not the id it holds, as its source had been read to say.
+* **PhotoCraft** keeps the ids of a PSD it opened, and gives a new layer the lowest free one, which
+  can be a deleted layer's. It numbers a document that began there by place at each export.
 * **Photoshop** cannot be run here. The PhotoCraft Corpus holds 258 PSD files made by it, under MIT
   or Apache 2.0.
 
@@ -48,9 +51,13 @@ The owner approved these on 2026-12-30. Step 1 writes them as records.
 * **Each layer is written as a PNG** in a folder of the project, named by its content. The PSD stays
   the source. What shows a figure is unchanged, and an undo finds the pixels it had.
 * **A layer is matched in four passes**: by its id and name together, by a name that one layer has,
-  by its id, and by pixels identical to those of one missing layer. This allows for a renamed layer,
-  for a program that numbers its layers again at each save, and for one that writes no ids. A
-  command corrects a wrong match.
+  by pixels identical to those of one missing layer, and by its id. The last is used only when one
+  new layer and one missing part are left, and no layer matched by its name has another id than
+  before. The console names the layer it matches. This allows for a renamed layer, for a program
+  that numbers its layers again at each save, and for one that writes no ids. A command corrects a
+  wrong match.
+  [ADR-0359](../adr/editor/0359-editor-an-id-alone-matches-one-leftover-layer.md) records this
+  rule, which amends ADR-0356.
 * **A layer's frame grows and never shrinks.** When it grows, the regions that show it and the UVs
   of its meshes are changed so that the art stays where it was.
 
@@ -85,7 +92,8 @@ that goes against the matching rule goes to the owner.
 [ADR-0355](../adr/editor/0355-editor-each-layer-is-kept-as-a-png-of-the-project.md),
 [ADR-0356](../adr/editor/0356-editor-layers-match-by-id-name-then-pixels.md) and
 [ADR-0357](../adr/editor/0357-editor-a-layers-frame-only-grows.md), which amends ADR-0339. The
-samples from Krita, GIMP and PhotoCraft are still to be made and read. Steps 2 and 3 can start.
+samples from Krita, GIMP and PhotoCraft were read later that day. They changed how a layer is
+matched, which ADR-0359 records.
 
 ### Step 2 — The layer reader
 
@@ -99,11 +107,11 @@ pixels.
 * The fixtures come from `make_image_fixtures.ts`. The cases compare a layer's pixels with
   OpenImageIO's.
 
-**State, 2026-12-30: done, but for three programs' samples.**
+**State, 2026-12-30: done.**
 
 * **An artboard is a group with `Omission::Artboard`**, by its `artb` block. `artd` is a block of
   the whole file, and `abdd` was in no file read, so neither marks a group.
-* **The samples from Krita, GIMP and PhotoCraft are left.** The programs are not installed here.
+* **The samples from Krita, GIMP and PhotoCraft are read rightly.** Step 5 made figures from them.
 * **The reader** is in `api/image/production/layer/`. `layer::read()` and `layer::decode()` give a
   `Painting`, which [ProductionImages.md](../api/ProductionImages.md#the-layers-of-a-psd) describes.
 * **The manifest names zlib**, in the `moya` feature, for the ZIP channels. CI's package build has
@@ -167,7 +175,29 @@ its order. It is one undo.
 * The figure is compared with the PSD's merged picture, in a view and in moya, within a tolerance
   the step sets. The fixture uses blend modes the engine has.
 
-**State: not started.**
+**State, 2026-12-30: done.** The command is `create::figure_from_psd`, with a `file`, a `name` and
+the `pixels` to a unit. [Scene.md](../editor/Scene.md#a-figure-from-a-painted-file) has its rules.
+
+* **The code.** `src/scene/exchange/painted/` turns a `Painting` into layers, then into an
+  `exchange::Import`. `Document::createFigureFrom()`, in `src/document/Painting.cxx`, joins the
+  steps. `store::Layers::keep()` writes a PNG, and names it by a hash of its pixels.
+* **The console names what a figure does not show.** `document::Done::notes` holds it for the
+  journal, and any other command can use that.
+* **The opacity is the region's**, so that step 6 can put several layers in one slot.
+* **For step 6.** A `painted::Layer` does not hold its groups, whose tags the step needs.
+* **For step 7.** `figure::Records::painted()` puts new parts in place of a record's old layers.
+  The command refuses a file while a figure shows one of its layers.
+* **The fixture** is `layers/painted.psd`, which `psd_painted.ts` makes with its merged picture. A
+  view has to be within 2 of 255 at each pixel, and was equal. In moya, the mean of each area of
+  one colour has to be within 4, because its pixels are noisy.
+* **The fixture multiplies and screens with black and white alone.** moya blends in ACEScg, where a
+  saturated colour gives another result.
+* **The samples from Krita, GIMP and PhotoCraft each made the right figure.** The three
+  `before.psd` files gave the same five PNGs. Put together, the layers of all the samples are within
+  1 of the merged picture. For the files GIMP exported from its own documents, that holds when
+  they are blended in linear light, as GIMP does.
+* **OpenImageIO opens no PSD that has a group**, because a group's record has no size. Such a file
+  cannot be shown whole, as an image of one part.
 
 ### Step 6 — Tags in a layer's name
 
@@ -186,6 +216,8 @@ A command reads the file again as one undo. The console says when a PSD has chan
 * A layer that is gone is marked missing, and its attachments are kept.
 * A figure is posed, keyed and has regions moved. Its file is then painted over, given a new layer
   and a renamed one, and read again. The poses, the keys and the moves are kept.
+* [Scene.md](../editor/Scene.md#figures) states how a layer is matched.
+* The samples from Krita, GIMP and PhotoCraft are in `out/tools/psd-samples/`, which git ignores.
 
 **State: not started.**
 

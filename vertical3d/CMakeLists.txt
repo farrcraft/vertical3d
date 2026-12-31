@@ -50,6 +50,7 @@ add_library("v3dlib_editor"
 	"src/document/Joints.cxx"
 	"src/document/Blends.cxx"
 	"src/document/Lattices.cxx"
+	"src/document/Painting.cxx"
 	"src/document/Parts.cxx"
 	"src/document/Skins.cxx"
 	"src/document/Weights.cxx"
@@ -226,6 +227,9 @@ add_library("v3dlib_editor"
 	"src/scene/exchange/drawn/Frames.h" "src/scene/exchange/drawn/Frames.cxx"
 	"src/scene/exchange/drawn/Placements.h" "src/scene/exchange/drawn/Placements.cxx"
 	"src/scene/exchange/drawn/Turned.h" "src/scene/exchange/drawn/Turned.cxx"
+	"src/scene/exchange/painted/Figure.h" "src/scene/exchange/painted/Figure.cxx"
+	"src/scene/exchange/painted/Layer.h"
+	"src/scene/exchange/painted/Layers.h" "src/scene/exchange/painted/Layers.cxx"
 	"src/scene/exchange/Import.h" "src/scene/exchange/Import.cxx"
 	"src/scene/exchange/Into.h"
 	"src/scene/exchange/Importer.h" "src/scene/exchange/Importer.cxx"
@@ -496,6 +500,7 @@ target_link_libraries("v3dlib_editor" PUBLIC
 	v3dlib_engine
 	v3dlib_event
 	v3dlib_image
+	v3dlib_image_production
 	v3dlib_interchange
 	v3dlib_log
 	v3dlib_material

@@ -5,6 +5,10 @@
 
 #include "Layers.h"
 
+#include <api/asset/Writer.h>
+#include <api/image/Image.h>
+#include <api/image/production/Encode.h>
+#include <api/image/Writer.h>
 #include <api/log/Logger.h>
 #include <api/material/Constant.h>
 #include <api/material/Input.h>
@@ -17,8 +21,13 @@
 #include <vertical3d/src/scene/Scene.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <expected>
+#include <iomanip>
+#include <ios>
 #include <set>
+#include <span>
+#include <sstream>
 #include <string>
 #include <variant>
 #include <vector>
@@ -34,6 +43,38 @@
 namespace v3d::editor::store {
 
 namespace {
+
+/**
+ * The name of a layer's PNG, without its extension: 32 hexadecimal digits that hash its size, its
+ * channel type and its pixels by the 128 bit FNV-1a. The hash is of the pixels and not of the PNG,
+ * because one image can be compressed in many ways.
+ **/
+std::string nameOf(const v3d::image::Image& pixels) {
+    // FNV-1a's offset basis, and its prime, which is 2^88 + 0x13b
+    constexpr std::uint64_t BASIS_HIGH = 0x6c62272e07bb0142U;
+    constexpr std::uint64_t BASIS_LOW = 0x62b821756295c58dU;
+    constexpr std::uint64_t PRIME = 0x13bU;
+    constexpr std::uint64_t HALF = 0xffffffffU;
+    std::uint64_t high = BASIS_HIGH;
+    std::uint64_t low = BASIS_LOW;
+    const auto add = [&high, &low](std::span<const std::byte> bytes) {
+        for (const std::byte byte : bytes) {
+            low ^= std::to_integer<std::uint64_t>(byte);
+            const std::uint64_t bottom = (low & HALF) * PRIME;
+            const std::uint64_t top = ((low >> 32U) * PRIME) + (bottom >> 32U);
+            high = (high * PRIME) + (top >> 32U) + (low << 24U);
+            low = (top << 32U) | (bottom & HALF);
+        }
+    };
+    std::ostringstream shape;
+    shape << pixels.width() << ' ' << pixels.height() << ' ' << static_cast<int>(pixels.format()) << ' ' << pixels.channelBytes() << ' ';
+    const std::string said = shape.str();
+    add(std::as_bytes(std::span(said)));
+    add(std::as_bytes(std::span(pixels.data(), pixels.size())));
+    std::ostringstream name;
+    name << std::hex << std::setfill('0') << std::setw(16) << high << std::setw(16) << low;
+    return name.str();
+}
 
 /**
  * Whether a path is a file with a name the editor gives a layer's PNG.
@@ -114,6 +155,30 @@ void addNames(const scene::Scene& scene, std::set<std::string>* names) {
 Layers::Layers(const boost::shared_ptr<v3d::log::Logger>& logger, const boost::filesystem::path& project) :
     logger_(logger),
     project_(project) {
+}
+
+/**
+ **/
+std::expected<std::string, v3d::type::Failure> Layers::keep(const v3d::image::Image& pixels) const {
+    std::string layer = std::string(DIRECTORY) + "/" + nameOf(pixels) + ".png";
+    const boost::filesystem::path file = project_ / layer;
+    boost::system::error_code error;
+    if (boost::filesystem::is_regular_file(file, error)) {
+        return layer;
+    }
+    boost::filesystem::create_directories(file.parent_path(), error);
+    if (error) {
+        return v3d::type::fail(file.parent_path().string() + " cannot be made: " + error.message());
+    }
+    const v3d::image::Encoded encoded = v3d::image::production::encode(pixels, "png", "srgb_rec709_scene");
+    if (!encoded) {
+        return std::unexpected(encoded.error());
+    }
+    const std::expected<void, v3d::type::Failure> written = v3d::asset::writeFile(file, *encoded);
+    if (!written) {
+        return std::unexpected(written.error());
+    }
+    return layer;
 }
 
 /**
