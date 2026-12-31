@@ -48,6 +48,14 @@ class Layers final {
     [[nodiscard]] std::expected<std::string, v3d::type::Failure> keep(const v3d::image::Image& pixels) const;
 
     /**
+     * Read a layer's PNG at the depth it was written with.
+     *
+     * @param layer its path from the project's directory
+     * @return the pixels, or why it was not read
+     **/
+    [[nodiscard]] std::expected<boost::shared_ptr<v3d::image::Image>, v3d::type::Failure> read(const std::string& layer) const;
+
+    /**
      * Copy PNGs to another project, each to the same place in it. One that is not there is left
      * out with a warning, since what shows it is drawn plain in either project.
      *

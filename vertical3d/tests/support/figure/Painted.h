@@ -8,6 +8,7 @@
 #include <api/image/Image.h>
 #include <api/log/Logger.h>
 #include <api/type/camera/Profile.h>
+#include <vertical3d/src/command/image/Change.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/document/Outcome.h>
 #include <vertical3d/src/store/Paths.h>
@@ -65,6 +66,18 @@ struct Painted {
 
     Painted(const Painted&) = delete;
     Painted& operator=(const Painted&) = delete;
+
+    /**
+     * Have the figure's file be another, and read it again.
+     **/
+    void repaint(const std::string& name) {
+        const v3d::editor::command::image::Change::Subject subject{ .scene = document->scene(), .project = document->project(),
+            .image = document->scene()->images().front()->name };
+        BOOST_REQUIRE(document->moveImage(subject, file(name).string()).has_value());
+        const v3d::editor::document::Outcome made = document->readAgain(subject);
+        BOOST_REQUIRE_MESSAGE(made.has_value(), (made ? std::string() : made.error().reason));
+        merged = mergedOf(file(name));
+    }
 
     static boost::filesystem::path file(const std::string& name = "painted.psd") {
         return boost::filesystem::path(V3D_PAINTED_DATA) / name;

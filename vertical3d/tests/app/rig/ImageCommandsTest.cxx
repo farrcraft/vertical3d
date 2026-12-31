@@ -18,6 +18,7 @@
 #include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
+#include <vertical3d/src/script/Journal.h>
 #include <vertical3d/tests/support/Pictures.h>
 
 #include <cstddef>
@@ -217,6 +218,33 @@ BOOST_FIXTURE_TEST_CASE(an_image_command_says_why_it_refuses, Desk) {
     BOOST_CHECK_EQUAL(refused("image::rename_part", { { "image", "hat" }, { "name", "brim" } }), "rename image part: hat has no part");
     document->scene()->clear();
     BOOST_CHECK_EQUAL(refused("image::remove"), "remove image: the scene has no image");
+}
+
+/**
+ * A script reads a painted file again, as one entry of the history, and the console lists what
+ * changed. A file with no layers is refused.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_script_reads_a_painted_file_again, Desk) {
+    BOOST_CHECK_EQUAL(refused("image::read_again"), "read image again: arm has no layers. The views read its file when it changes");
+    const boost::filesystem::path data(V3D_PAINTED_DATA);
+    boost::filesystem::copy_file(data / "painted.psd", project / "cat.psd");
+    BOOST_REQUIRE(document->createFigureFrom("cat.psd", "Cat", 12.0F).has_value());
+    const std::vector<image::File> before = held();
+    boost::filesystem::copy_file(data / "repainted.psd", project / "cat.psd", boost::filesystem::copy_options::overwrite_existing);
+    const std::size_t depth = document->history()->undoDepth();
+    scripting.line(R"(image.read_again({ image: "cat" }))");
+    BOOST_CHECK_EQUAL(document->history()->undoDepth(), depth + 1);
+    const std::vector<image::File> after = held();
+    BOOST_CHECK(after != before);
+    std::size_t noted = 0;
+    for (const v3d::editor::script::Journal::Entry& entry : table.journal()->entries()) {
+        noted += entry.text.contains("the layer Hat is missing") ? 1 : 0;
+    }
+    BOOST_CHECK_EQUAL(noted, 1U);
+    std::ignore = document->undo();
+    BOOST_CHECK(held() == before);
+    std::ignore = document->redo();
+    BOOST_CHECK(held() == after);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

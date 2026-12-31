@@ -212,6 +212,19 @@ class Document final {
     Outcome moveImage(const command::image::Change::Subject& subject, const std::string& file);
 
     /**
+     * Read the painted file of a record again, as one change to the record and to the figures that
+     * show it, as scene::exchange::painted::again::Reading has it. Each layer that was painted over
+     * is written as a PNG among the project's layers, where it stays when the change is undone. The
+     * outcome's notes, which are logged as warnings too, say what is new, what is missing and what
+     * is not shown as it was painted.
+     *
+     * It is refused for a record with no layers, and for a file whose layers cannot be read.
+     *
+     * @param subject the record. Its part is not read
+     **/
+    Outcome readAgain(const command::image::Change::Subject& subject);
+
+    /**
      * Set whether the scene's lights light a figure in a render, as one change.
      **/
     Outcome light(const boost::shared_ptr<scene::item::flat::Figure>& figure, bool lit);

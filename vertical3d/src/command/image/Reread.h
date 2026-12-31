@@ -1,0 +1,60 @@
+/*
+ * Vertical3D
+ * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
+ */
+
+#pragma once
+
+#include <api/type/Failure.h>
+#include <vertical3d/src/command/Command.h>
+#include <vertical3d/src/command/figure/Held.h>
+#include <vertical3d/src/command/figure/Records.h>
+#include <vertical3d/src/scene/exchange/painted/again/Reading.h>
+#include <vertical3d/src/scene/Scene.h>
+#include <vertical3d/src/store/Project.h>
+
+#include <expected>
+#include <string>
+#include <vector>
+
+#include <boost/shared_ptr.hpp>
+
+namespace v3d::editor::command::image {
+
+/**
+ * A painted file read again: its record, and the figures that show it, as one change.
+ *
+ * It holds the whole record and the whole setup of each figure from before the read and from after
+ * it. The poses and the keys of the figures are no part of it.
+ **/
+class Reread final : public Command {
+ public:
+    /**
+     * Make the change, which leaves the scene as it is until redo().
+     *
+     * @param project the one the scene is in
+     * @param reading what is to be, whose file is named as the scene names it
+     * @return the command, or why the scene cannot hold what it would make
+     **/
+    [[nodiscard]] static std::expected<boost::shared_ptr<Reread>, v3d::type::Failure> make(const boost::shared_ptr<scene::Scene>& scene,
+        const boost::shared_ptr<const store::Project>& project, const scene::exchange::painted::again::Reading& reading);
+
+    void undo() override;
+    void redo() override;
+    std::string name() const override;
+
+    /**
+     * @return whether the change changes nothing
+     **/
+    bool empty() const;
+
+ private:
+    Reread(const boost::shared_ptr<scene::Scene>& scene, const boost::shared_ptr<const store::Project>& project);
+
+    boost::shared_ptr<scene::Scene> scene_;
+    boost::shared_ptr<const store::Project> project_;
+    figure::Records::Change image_;
+    std::vector<figure::Held> figures_;
+};
+
+};  // namespace v3d::editor::command::image

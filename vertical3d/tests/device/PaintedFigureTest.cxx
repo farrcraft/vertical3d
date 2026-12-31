@@ -29,10 +29,14 @@ const VkFormat colourFormat = VK_FORMAT_R8G8B8A8_UNORM;
 
 /**
  * Hold a view of a figure made from a file to the file's merged picture.
+ * @param after the file as it is once it is painted over, or empty to leave it as it is
  **/
-void held(const std::string& file) {
+void held(const std::string& file, const std::string& after = "") {
     v3d::test::Headless headless(colourFormat, Painted::SIZE, Painted::SIZE);
-    const Painted painted(file);
+    Painted painted(file);
+    if (!after.empty()) {
+        painted.repaint(after);
+    }
     v3d::editor::view::figure::Pass parts(headless.context, [](const std::string& message) { BOOST_ERROR(message); });
     const boost::shared_ptr<RenderTarget> target = boost::make_shared<RenderTarget>(*headless.context,
         RenderTarget::Spec{ .width = Painted::SIZE, .height = Painted::SIZE, .colour = colourFormat, .depth = true });
@@ -46,7 +50,7 @@ void held(const std::string& file) {
     pass->depth(true);
     pass->camera(camera.view(), camera.projection());
     parts.submit(painted.figures.get(), *painted.document->scene(), camera, pass.get());
-    const boost::shared_ptr<v3d::image::Image> picture = headless.picture(frame, *target, "data_out/figure_" + file + ".png");
+    const boost::shared_ptr<v3d::image::Image> picture = headless.picture(frame, *target, "data_out/figure_" + (after.empty() ? file : after) + ".png");
     BOOST_REQUIRE(picture);
     painted.held(*picture, 2);
     BOOST_CHECK(headless.silent());
@@ -68,6 +72,14 @@ BOOST_AUTO_TEST_CASE(a_view_of_a_painted_figure_is_its_merged_picture) {
  **/
 BOOST_AUTO_TEST_CASE(a_view_of_a_tagged_figure_is_its_merged_picture) {
     held("tagged.psd");
+}
+
+/**
+ * The view is the merged picture of a file that was painted over and read again. The torso grew,
+ * the glow lost its top, and the scarf is new.
+ **/
+BOOST_AUTO_TEST_CASE(a_view_of_a_figure_read_again_is_its_merged_picture) {
+    held("painted.psd", "repainted.psd");
 }
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -101,6 +101,7 @@ declare namespace image {
     function path(args?: { image?: string; file?: string }): void;
     function pixels_per_unit(args?: { image?: string; pixels?: number }): void;
     function place_part(args?: { image?: string; part?: string; area?: number[] }): void;
+    function read_again(args?: { image?: string }): void;
     function remove(args?: { image?: string }): void;
     function remove_part(args?: { image?: string; part?: string }): void;
     function rename(args?: { image?: string; name?: string }): void;

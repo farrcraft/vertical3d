@@ -115,6 +115,45 @@ export function paintedFile(): Buffer {
     return psd({ size: [SIZE, SIZE], layers, merged: (channel, x, y) => mergedAt(shown, channel, x, y) });
 }
 
+/** The torso painted over, past each side but the left of what it had. */
+const WIDER_TORSO: Shown = {
+    ...TORSO,
+    bounds: [6, -6, 30, 22],
+    color: (_x, y) => (y < 20 ? [220, 150, 90] : [190, 120, 100]),
+};
+
+/** It is in the torso's group, and in front of it. */
+const SCARF: Shown = { bounds: [20, 2, 24, 16], color: () => [150, 130, 110], opacity: 128 / 255 };
+
+/** The glow with its top erased. */
+const LOWER_GLOW: Shown = { ...GLOW, bounds: [32, 4, 38, 30] };
+
+/**
+ * The file of paintedFile() after an artist worked on it, in a program that numbers the layers by
+ * their place. The torso is wider, the glow is lower, the scarf is new, the spark is called Ember,
+ * and the hat is gone.
+ */
+export function repaintedFile(): Buffer {
+    const layers: LayerSettings[] = [
+        { ...painted('Background', 1, BACKGROUND), opaque: true },
+        GROUP_END,
+        { ...painted('Torso', 2, WIDER_TORSO), opacity: 204 },
+        painted('Scarf', 3, SCARF),
+        groupStart({ name: 'Body', id: 4, opacity: 128 }, 'pass'),
+        { ...painted('Shade', 5, SHADE), blend: 'mul ' },
+        { ...painted('Glow', 6, LOWER_GLOW), blend: 'scrn' },
+        { ...painted('Ember', 7, SPARK), blend: 'lddg' },
+        GROUP_END,
+        { ...painted('Arm', 8, ARM, ARM_PAINT), mask: hiding([12, 28, 34, 32]) },
+        groupStart({ name: 'Right', id: 9, mask: hiding([30, 0, 48, 48]) }, 'pass'),
+        GROUP_END,
+        painted('Mouth', 10, WHOLE),
+        groupStart({ name: 'Faces', id: 11, hidden: true }, 'pass'),
+    ];
+    const shown = [BACKGROUND, WIDER_TORSO, SCARF, SHADE, LOWER_GLOW, SPARK, ARM];
+    return psd({ size: [SIZE, SIZE], layers, merged: (channel, x, y) => mergedAt(shown, channel, x, y) });
+}
+
 /**
  * It has four colours and a clear corner, so that a mesh of it looks different when it is turned
  * over or moved.

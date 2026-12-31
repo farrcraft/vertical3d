@@ -1177,6 +1177,67 @@ could not be followed.
 `painted::Tags` reads a name, `painted::layersOf()` applies the tags of the groups, and
 `painted::Arrangement` chooses the slots and the skins.
 
+##### Reading a painted file again
+
+`image::read_again` reads the painted file of an image's record again, as one step of the history.
+The poses, the keys and what the artist moved stay. `Document::readAgain()` joins the steps, which
+are in `scene::exchange::painted::again`, and a `command::image::Reread` holds the result. While the
+editor is open, the console says when a painted file changes on disk.
+
+**How a layer finds its part.** Four passes run in this order. Each looks only at the layers and the
+parts that the ones before it left. Names are compared whole, with their tags.
+
+1. A layer takes the part with its id and its name.
+2. It takes the part with its name, where only one layer and one part have it.
+3. It takes the part with the same paint, where only one layer and one part have it. The clear
+   pixels around the paint do not count, so a layer that moved is still found.
+4. It takes the part with its id. One layer and one part have to be left. No layer matched by its
+   name alone may have another id than its part had.
+
+A layer that finds no part is new. The console names each layer matched by its paint or by its id
+alone. A program can give a deleted layer's id to a new layer, so a match by the id alone can be
+wrong.
+
+**What a matched layer changes.** The part takes the layer's pixels, its name and its id. It keeps
+its own id and its own name. The attachments, the slots and the skins that show it stay as the
+artist left them. The layer's tags, opacity, blend mode and visibility are not read again, and
+neither is its place in the order.
+
+**The frame** is the rectangle of the painting that a part's image covers. A read makes it larger
+where the layer reaches past it, and never smaller. When it grows, `again::follow()` keeps the paint
+in place on the figure:
+
+- A region is made larger and is moved, by its own angle and scale.
+- A mesh gets other UVs, and its points stay.
+- An attachment follows the image it shows at rest, and a linked mesh follows its source. Another
+  image on the same shape is stretched if it did not grow alike, and the console names the
+  attachment.
+- A layer that moved in the painting gets a frame that covers both places, and the figure shows the
+  move.
+- Places are measured from the top left corner of the canvas. A canvas that grew to the left or at
+  the top therefore moves every layer. The console says when the canvas has another size.
+
+**A new layer** gets a part. The figure that shows the most of the file's layers shows it too, and
+each other figure that shows as many. `again::Newcomers` gives it a place there:
+
+- Its [tags](#tags-in-a-layers-name) choose its slot and its skin. Without a slot tag it goes in the
+  slot of its name, when its skin has nothing of that name there. It can thus replace a layer of
+  another skin.
+- Any other new layer gets a slot of its own, directly in front of the slot of the nearest layer
+  behind it in the painting. With none behind, the slot goes directly behind that of the nearest
+  layer in front.
+- The new slot stands on that layer's joint. The new layer lies beside that layer as it does in the
+  painting, wherever the artist has moved or turned it.
+- A new slot shows the layer when the painting does. A slot that the figure had shows what it did,
+  and the console names the new layer that does not show.
+
+**A layer that is gone** leaves its part marked as missing, with its last picture and what shows it.
+A later read can match the part again when the layer is back. A layer that is now tagged `[ignore]`
+counts as gone.
+
+A file that cannot be read, or that has no layer with pixels, is refused and changes nothing. A
+layer that moved so far that its frame would have more than 268 million pixels is refused too.
+
 #### Skins of a figure
 
 A figure has any number of skins and wears one, `Setup::worn`. The document saves the choice, so two

@@ -153,6 +153,8 @@ The functions of `command/image/Files.h` name the record, move it to another fil
 to a unit. Those of `Parts.h` set its parts, or add, rename, place or remove one. `Change::remove()`
 takes the record out of the scene. Each leaves the scene as it is, and refuses and reports no change
 as those of `command::Material` do. Whatever would take away a part that a figure shows is refused.
+Reading a painted file again records one `command::image::Reread`, which holds the record and the
+setup of each figure that changed, before and after.
 The command holds the whole record from before the change and from after it, with the layers of its
 parts, and names the file by its whole path. An undo gives a part back under the same id.
 `Document::image()` does the change and records it. `Document::moveImage()` reads the file a record

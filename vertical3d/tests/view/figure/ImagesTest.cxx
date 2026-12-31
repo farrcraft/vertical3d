@@ -137,6 +137,44 @@ BOOST_FIXTURE_TEST_CASE(a_layers_image_is_kept_while_the_scene_has_it, Shown) {
 }
 
 /**
+ * A painted file is not read, and a change to it is reported once it settles. A file that is gone
+ * is not reported until it is back with a change.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_painted_file_that_changes_is_reported, Shown) {
+    BOOST_REQUIRE(scene.add(v3d::editor::scene::image::File{ .id = {}, .name = "cat", .path = "cat.psd",
+        .parts = { { .name = "hat", .layer = v3d::editor::scene::image::Layer{ .image = "layer.png" } } } }).has_value());
+    const auto paint = [this](const std::string& what, int time) {
+        std::ofstream((project / "cat.psd").string(), std::ios::binary) << what;
+        boost::filesystem::last_write_time(project / "cat.psd", time);
+    };
+    paint("one", 1000);
+    look();
+    look();
+    BOOST_CHECK(reports.empty());
+    paint("two", 2000);
+    look();
+    paint("three", 3000);
+    look();
+    BOOST_CHECK(reports.empty());
+    look();
+    look();
+    BOOST_REQUIRE_EQUAL(reports.size(), 1U);
+    BOOST_CHECK_EQUAL(reports.front(), "The painted file cat.psd has changed on disk. Run image::read_again to show the change.");
+
+    boost::filesystem::remove(project / "cat.psd");
+    look();
+    look();
+    paint("three", 3000);
+    look();
+    look();
+    BOOST_CHECK_EQUAL(reports.size(), 1U);
+    paint("four", 4000);
+    look();
+    look();
+    BOOST_CHECK_EQUAL(reports.size(), 2U);
+}
+
+/**
  * A render is given the whole path of an image that has pixels, and nothing for one that has none.
  **/
 BOOST_FIXTURE_TEST_CASE(a_render_reads_the_file_the_views_show, Shown) {

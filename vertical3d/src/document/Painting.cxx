@@ -5,14 +5,11 @@
 
 #include "Document.h"
 
-#include <api/image/production/layer/Painting.h>
-#include <api/image/production/layer/Read.h>
 #include <api/type/Failure.h>
 #include <vertical3d/src/command/Import.h>
 #include <vertical3d/src/scene/exchange/Import.h>
 #include <vertical3d/src/scene/exchange/painted/Figure.h>
 #include <vertical3d/src/scene/exchange/painted/Layer.h>
-#include <vertical3d/src/scene/exchange/painted/Layers.h>
 #include <vertical3d/src/scene/image/File.h>
 #include <vertical3d/src/scene/image/Part.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
@@ -29,6 +26,7 @@
 
 #include "Counted.h"
 #include "Outcome.h"
+#include "PaintedFile.h"
 
 #include <boost/filesystem/path.hpp>
 #include <boost/shared_ptr.hpp>
@@ -75,25 +73,22 @@ Outcome Document::createFigureFrom(const std::string& file, const std::string& n
     }
     record.pixelsPerUnit = pixelsPerUnit.value_or(record.pixelsPerUnit);
 
-    const std::expected<v3d::image::production::layer::Painting, v3d::type::Failure> painting = v3d::image::production::layer::read(whole.string());
-    if (!painting) {
-        return v3d::type::fail(WHAT + painting.error().reason);
+    const std::expected<PaintedFile, v3d::type::Failure> read = PaintedFile::read(whole);
+    if (!read) {
+        return v3d::type::fail(WHAT + read.error().reason);
     }
-    record.size = painting->size;
+    record.size = read->size;
     if (const std::expected<void, v3d::type::Failure> checked = record.check(); !checked) {
         return v3d::type::fail(WHAT + called + " cannot be used: " + checked.error().reason);
     }
-    std::vector<std::string> notes;
-    const std::vector<painted::Layer> layers = painted::layersOf(*painting, &notes);
+    std::vector<std::string> notes = read->notes;
+    const std::vector<painted::Layer>& layers = read->layers;
     const auto log = [&](const std::vector<std::string>& said) {
         for (const std::string& note : said) {
             logger_->get()->warn("{}{}: {}", WHAT, called, note);
         }
     };
     log(notes);
-    if (layers.empty()) {
-        return v3d::type::fail(WHAT + called + " has no layer with pixels that is not ignored");
-    }
     const store::Layers project(logger_, project_->directory());
     std::vector<std::string> kept;
     for (const painted::Layer& layer : layers) {

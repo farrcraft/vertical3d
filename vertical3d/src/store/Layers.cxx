@@ -8,6 +8,8 @@
 #include <api/asset/Writer.h>
 #include <api/image/Image.h>
 #include <api/image/production/Encode.h>
+#include <api/image/production/Picture.h>
+#include <api/image/production/Read.h>
 #include <api/image/Writer.h>
 #include <api/log/Logger.h>
 #include <api/material/Constant.h>
@@ -179,6 +181,12 @@ std::expected<std::string, v3d::type::Failure> Layers::keep(const v3d::image::Im
         return std::unexpected(written.error());
     }
     return layer;
+}
+
+/**
+ **/
+std::expected<boost::shared_ptr<v3d::image::Image>, v3d::type::Failure> Layers::read(const std::string& layer) const {
+    return v3d::image::production::read((project_ / layer).string()).transform([](const v3d::image::production::Picture& picture) { return picture.image; });
 }
 
 /**

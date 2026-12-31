@@ -122,6 +122,9 @@ void ImageCommands::registerCommands(CommandTable* table) const {
             }
             return parts_.document->image(command::image::scale(subject, static_cast<float>(arguments->number("pixels", []() { return 0.0; }))));
         });
+    image("image::read_again", {}, "read image again", [this](const Change::Subject& subject, script::Arguments* /*arguments*/) {
+        return parts_.document->readAgain(subject);
+    });
     image("image::remove", {}, "remove image", [this](const Change::Subject& subject, script::Arguments* /*arguments*/) {
         return parts_.document->image(Change::remove(subject));
     });

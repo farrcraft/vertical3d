@@ -233,7 +233,29 @@ A command reads the file again as one undo. The console says when a PSD has chan
 * [Scene.md](../editor/Scene.md#figures) states how a layer is matched.
 * The samples from Krita, GIMP and PhotoCraft are in `out/tools/psd-samples/`, which git ignores.
 
-**State: not started.**
+**State, 2026-12-30: done.** The command is `image::read_again`, with an `image`.
+[Scene.md](../editor/Scene.md#reading-a-painted-file-again) has its rules.
+
+* **The code** is in `src/scene/exchange/painted/again/`, and changes no scene. `Match` finds the
+  part of each layer, and `framed()` puts a layer in its frame. `follow()` keeps the paint in place
+  when a frame grew, and `Newcomers` places the new layers. `Reading` puts these together.
+  `Document::readAgain()` writes the PNGs, and `command/image/Reread` holds the change.
+* **The console** names each layer matched by its paint or its id alone, and each that is new or
+  missing. `view::figure::Images` reports a painted file that changed on disk.
+* **For step 8.** A command that matches by hand can fill `Match::part` itself, and use the rest as
+  it is. A new layer that a read already gave a slot leaves that slot to be removed. The mark of a
+  missing layer is `image::Layer::missing`.
+* **A matched layer's tags, opacity, blend mode and visibility are not read again**, because the
+  artist can have changed what they set. Neither is the order of the layers.
+* **A canvas that grew to the left or at the top moves every layer**, since places are measured from
+  its top left corner. The console says that the size changed. Nothing corrects it.
+* **The fixture** is `layers/repainted.psd`, which is `painted.psd` after an artist worked on it. A
+  view of the figure is within 2 of 255 of its merged picture once it is read again.
+* **The samples** of Krita, GIMP and PhotoCraft were read again through `vertical3d-headless`. A
+  layer that was deleted and one that was added are taken for one, by the id alone, where the
+  program gives the new layer the old id. The console names it, and step 8 corrects it.
+* **The cases** are in `tests/scene/exchange/painted/again/`, `tests/document/PaintedAgainTest.cxx`
+  and beside those of the commands, of the image watch and of the device suite.
 
 ### Step 8 — Panels and scripts
 

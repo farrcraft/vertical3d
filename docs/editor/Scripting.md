@@ -166,6 +166,7 @@ whole event, such as a held camera move or an area's command, is not one, nor is
 | `image::rename` | `image`, `name` | [Image files](#image-files) |
 | `image::path` | `image`, `file` | [Image files](#image-files) |
 | `image::pixels_per_unit` | `image`, `pixels` | [Image files](#image-files) |
+| `image::read_again` | `image` | [Image files](#image-files) |
 | `image::remove` | `image` | [Image files](#image-files) |
 | `image::add_part` | `image`, `name`, `area` | [Image files](#image-files) |
 | `image::rename_part` | `image`, `part`, `name` | [Image files](#image-files) |
@@ -662,6 +663,9 @@ the image's only one.
   names it, or when a part's rectangle is not within it. The file of an image with
   [layers](Files.md#layers-of-painted-files) only has to be there.
 - **`image::pixels_per_unit`** sets the `pixels` to a unit, whether or not a figure shows the image.
+- **`image::read_again`** reads the painted file of an image with layers again, as
+  [Reading a painted file again](Scene.md#reading-a-painted-file-again) says. It is refused for an
+  image with no layers, whose file the views read when it changes.
 - **`image::remove`** takes the record out of the scene. It is refused while a figure shows a part
   of the image.
 - **`image::add_part`** adds a part called `name`, or after the image. Its `area` is a rectangle in

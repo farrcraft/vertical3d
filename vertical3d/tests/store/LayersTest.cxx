@@ -18,6 +18,7 @@
 #include <vertical3d/src/store/Project.h>
 #include <vertical3d/src/store/Scene.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <expected>
 #include <set>
@@ -223,6 +224,28 @@ BOOST_FIXTURE_TEST_CASE(a_layer_is_named_by_its_pixels, Painted) {
     BOOST_CHECK((*read)->format() == Image::Format::RGBA);
     BOOST_REQUIRE(project.save(scene).has_value());
     BOOST_CHECK(left().empty());
+}
+
+/**
+ * A layer is read at the depth it was kept with, and one that is not there is refused.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_layer_is_read_as_it_was_kept, Painted) {
+    using v3d::image::Image;
+    const store::Layers layers(logger, directory / "first");
+    for (const Image::ChannelType depth : { Image::ChannelType::Integer8, Image::ChannelType::Integer16 }) {
+        Image made(glm::uvec2(2U, 1U), Image::Format::RGBA, depth);
+        for (std::size_t each = 0; each < made.size(); each++) {
+            made.data()[each] = static_cast<unsigned char>(each + 1);
+        }
+        const auto kept = layers.keep(made);
+        BOOST_REQUIRE(kept.has_value());
+        const auto read = layers.read(*kept);
+        BOOST_REQUIRE_MESSAGE(read.has_value(), (read ? std::string() : read.error().reason));
+        BOOST_CHECK((*read)->channelType() == depth);
+        BOOST_REQUIRE_EQUAL((*read)->size(), made.size());
+        BOOST_CHECK(std::equal(made.data(), made.data() + made.size(), (*read)->data()));
+    }
+    BOOST_CHECK(!layers.read(layer('9')).has_value());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -341,6 +341,10 @@ the placement it holds, not with the one shown. Where a curve drives one axis, d
 key both. A 2D joint is compared with its shown pose, and is right. Found by reading the code. Write
 a case that fails, and compare every item with what is shown.
 
+[] **Reading a painted file again moves every layer when its canvas grew at the left or top.**
+A layer's place is measured from the top left corner of the canvas. The console says that the size
+changed, and nothing corrects the places. Offer to keep the layers where they were.
+
 [] **No command shows a rectangle of an image in a region.** `image::add_part` gives a record a part
 that is a rectangle, and `region::images` makes regions of whole files only. Add a command that
 sets the part a region shows, with undo.
