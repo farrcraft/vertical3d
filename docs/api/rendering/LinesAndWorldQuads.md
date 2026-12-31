@@ -71,6 +71,12 @@ renderer_->worldQuads()->submit(world, pass.get());
   and sparks give the same result in any order. `Blend::Multiply` multiplies what is there by
   the colour and only darkens. `Blend::Screen` lightens by the inverse of multiply and never goes
   past white. Each blend mode leaves the target's alpha as normal would.
+- **A floating-point target keeps light above white**, and there a colour may be above white too.
+  Normal and additive work as they do below it. Multiply brightens where its colour is above white.
+  Screen adds its colour, and scales what is behind by one minus that colour, held between 0 and 1.
+  A screened colour at or above white therefore replaces what is behind it. Light behind that is
+  already above white can come out darker under screen, so use additive over it. A GPU without the
+  `dualSrcBlend` feature holds a screened colour at white.
 - **A dark colour is a two-colour tint.** The picture takes the dark colour where its texture is
   black and the colour where it is white, mixing between. A picture with no dark colour leaves
   dark texels dark.

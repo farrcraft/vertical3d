@@ -41,6 +41,7 @@ v3d_add_test(render_device
 	"device/TestMain.cpp"
 	"device/support/FloatScene.cpp"
 	"device/support/Headless.cpp"
+	"device/support/Light.cpp"
 	"device/support/Reference.cpp"
 	"device/support/Shapes.cpp"
 	"device/frame/DepthTargetTest.cpp"
@@ -55,6 +56,7 @@ v3d_add_test(render_device
 	"device/lighting/LitPassTest.cpp"
 	"device/lighting/LitSceneTest.cpp"
 	"device/lighting/LitShadowTest.cpp"
+	"device/lighting/LitSparkTest.cpp"
 	"device/lighting/LitWorldTest.cpp"
 	"device/lighting/SkinTest.cpp"
 	"device/renderer/CurveTextTest.cpp"
@@ -68,6 +70,7 @@ v3d_add_test(render_device
 	"device/renderer/WorldClipTest.cpp"
 	"device/renderer/WorldDepthTest.cpp"
 	"device/renderer/WorldFigureTest.cpp"
+	"device/renderer/WorldLightTest.cpp"
 	"device/renderer/WorldTrianglesTest.cpp"
 	"device/renderer/WorldPaintTest.cpp"
 	"device/resource/MeshEventsTest.cpp"
@@ -113,6 +116,10 @@ v3d_add_shader(v3dtest_render_device "shaders/scene.frag")
 
 # a full-screen pass that copies by position, so the identity case is exact on any implementation
 v3d_add_shader(v3dtest_render_device "shaders/copy.frag")
+
+# a full-screen pass that copies by position and scales what it copies, so a case can read light
+# brighter than white
+v3d_add_shader(v3dtest_render_device "shaders/scaled.frag")
 
 # a full-screen pass that writes the colour it is pushed
 v3d_add_shader(v3dtest_render_device "shaders/pushed.frag")

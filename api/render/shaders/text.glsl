@@ -5,11 +5,14 @@
  * the contrast strengthens the coverage first, in every target: from 0, no change, to 1, which
  * lifts half coverage to three quarters.
  *
- * Built with ENCODED_TARGET, the target is _SRGB and blends in linear light, so the same
+ * Built with LINEAR_TARGET, the target holds linear light and blends in it, so the same
  * coverage would look thinner for dark text on a light ground and bolder for light text on a
  * dark ground. The coverage is then changed so that the linear blend gives the colour a
  * display space blend would, over a ground of the opposite luminance. Such a stage includes
  * srgb.glsl first.
+ *
+ * Built with FLOAT_TARGET as well, the target keeps light above white. Text brighter than white
+ * then has the coverage of white text, so lowering the exposure shows it as white text is shown.
  **/
 
 /**
@@ -22,8 +25,11 @@ float textCoverage(float coverage, vec3 shown, float contrast) {
         return coverage;
     }
     float corrected = coverage + (contrast * coverage * (1.0 - coverage));
-#ifdef ENCODED_TARGET
+#ifdef LINEAR_TARGET
     float text = dot(shown, vec3(0.2126, 0.7152, 0.0722));
+#ifdef FLOAT_TARGET
+    text = min(text, 1.0);
+#endif
     float ground = 1.0 - text;
     vec3 lit = linear(vec3(text, ground, mix(ground, text, corrected)));
     if (abs(lit.x - lit.y) > 1.0 / 1024.0) {

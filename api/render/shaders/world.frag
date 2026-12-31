@@ -16,11 +16,18 @@
  * additive picture's alpha 0, so the one blend adds it rather than laying it over. Text's colour
  * arrives straight and is premultiplied once its coverage is known.
  *
- * Text's coverage is corrected by text.glsl, as quad.frag's is. Built with ENCODED_TARGET, for
- * an _SRGB target, a quad's colour is in linear light.
+ * Text's coverage is corrected by text.glsl, as quad.frag's is. Built with LINEAR_TARGET, for a
+ * target that holds linear light, a quad's colour is in linear light. FLOAT_TARGET is added for
+ * a floating-point one, which keeps light above white.
  *
  * Built with DARK, the stage draws only pictures, with a two-colour tint: the texture's colour
  * moves from the dark colour where it is black to the light colour where it is white.
+ *
+ * Built with SCREEN, it draws what is blended by screen into a floating-point target. Screen
+ * scales what is there by one minus the picture's colour, and a target that clamps nothing would
+ * take light away for a colour above white. With DUAL_SOURCE too, the stage writes the colour
+ * held between 0 and 1 as a second output for the blend to scale by. Without it, for a device
+ * with no such blend, the picture itself is held at white.
  **/
 
 layout(location = 0) in vec2 fragmentUv;
@@ -32,7 +39,13 @@ layout(location = 2) flat in uint fragmentGlyph;
 layout(location = 3) flat in float fragmentContrast;
 #endif
 
+#if defined(SCREEN) && defined(DUAL_SOURCE)
+layout(location = 0, index = 0) out vec4 outColour;
+// what the blend takes from one to scale what is there
+layout(location = 0, index = 1) out vec4 outScreen;
+#else
 layout(location = 0) out vec4 outColour;
+#endif
 
 // set 1 is every texture the context holds, and the batch's is the one at its slot
 layout(set = 1, binding = 0) uniform sampler2D textures[];
@@ -47,13 +60,25 @@ layout(push_constant) uniform Push {
 
 #include "picture.glsl"
 
+// write a premultiplied colour as the pipeline's blend takes it
+void writeColour(vec4 colour) {
+#if defined(SCREEN) && defined(DUAL_SOURCE)
+    outColour = colour;
+    outScreen = clamp(colour, 0.0, 1.0);
+#elif defined(SCREEN)
+    outColour = min(colour, vec4(1.0));
+#else
+    outColour = colour;
+#endif
+}
+
 #ifdef DARK
 
 void main() {
     vec4 texel = premultiplied(texture(textures[push.texture], fragmentUv), push.straight);
     // texel.a - texel.rgb is how dark the texel is, premultiplied
-    outColour.rgb = ((texel.a - texel.rgb) * fragmentDark) + (texel.rgb * fragmentColour.rgb);
-    outColour.a = texel.a * fragmentColour.a;
+    vec3 mixed = ((texel.a - texel.rgb) * fragmentDark) + (texel.rgb * fragmentColour.rgb);
+    writeColour(vec4(mixed, texel.a * fragmentColour.a));
 }
 
 #else
@@ -63,8 +88,8 @@ void main() {
 #include "curves.glsl"
 #include "field.glsl"
 
-#ifdef ENCODED_TARGET
-// in an _SRGB target a colour is in linear light, and its displayed value is its encoding
+#ifdef LINEAR_TARGET
+// in such a target a colour is in linear light, and its displayed value is its encoding
 #include "srgb.glsl"
 #endif
 
@@ -72,7 +97,7 @@ void main() {
 
 // the colour as it is displayed, for text's correction
 vec3 shown(vec3 colour) {
-#ifdef ENCODED_TARGET
+#ifdef LINEAR_TARGET
     return display(colour);
 #else
     return colour;
@@ -86,28 +111,28 @@ void main() {
     vec2 pixelsPerEm = 1.0 / max(fwidth(fragmentUv), vec2(1.0 / 65536.0));
     if (push.mode == CURVES && (fragmentGlyph & COLOUR_PROGRAM) != 0u) {
         // a colour glyph's colours are as they are displayed, and so is the text's colour it may
-        // take. An _SRGB target is given them in linear light
+        // take. A target of linear light is given them decoded
         vec4 painted = colourGlyph(push.texture, push.bands, fragmentUv, fragmentGlyph & ~COLOUR_PROGRAM, vec4(shown(fragmentColour.rgb), 1.0), pixelsPerEm);
         vec4 straight = painted.a > 0.0 ? vec4(painted.rgb / painted.a, painted.a * fragmentColour.a) : vec4(0.0);
-#ifdef ENCODED_TARGET
+#ifdef LINEAR_TARGET
         straight.rgb = linear(straight.rgb);
 #endif
-        outColour = premultiply(straight);
+        writeColour(premultiply(straight));
         return;
     }
     if (push.mode == CURVES) {
         // uv is the sample's place in the glyph, in em units
         float coverage = textCoverage(curveCoverage(push.texture, push.bands, fragmentUv, fragmentGlyph), shown(fragmentColour.rgb), fragmentContrast);
-        outColour = premultiply(vec4(fragmentColour.rgb, fragmentColour.a * coverage));
+        writeColour(premultiply(vec4(fragmentColour.rgb, fragmentColour.a * coverage)));
         return;
     }
     vec4 texel = texture(textures[push.texture], fragmentUv);
     if (push.mode == DISTANCE) {
         float coverage = textCoverage(fieldCoverage(texel.a, fragmentGlyph), shown(fragmentColour.rgb), fragmentContrast);
-        outColour = premultiply(vec4(fragmentColour.rgb, fragmentColour.a * coverage));
+        writeColour(premultiply(vec4(fragmentColour.rgb, fragmentColour.a * coverage)));
         return;
     }
-    outColour = fragmentColour * premultiplied(texel, push.straight);
+    writeColour(fragmentColour * premultiplied(texel, push.straight));
 }
 
 #endif

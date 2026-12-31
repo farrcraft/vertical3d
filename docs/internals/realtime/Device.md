@@ -74,6 +74,11 @@ chosen. It lets a pipeline draw a triangle as its edges or its corners, with
 on, and a pipeline built without it must draw filled, or validation reports it. A pipeline that
 draws in point mode also needs its vertex stage to write `gl_PointSize`.
 
+`dualSrcBlend` is requested in the same way. It lets a fragment stage write a second colour, which
+the `VK_BLEND_FACTOR_SRC1` factors read. `Device::dualSourceBlend()` says whether it is on.
+`renderer::World` uses it to blend by screen into a floating-point target, and has a second shader
+for a device without it.
+
 A device given no surface is headless: it selects on the graphics family alone, enables no
 swapchain extension, and has no present queue. Everything that draws works on it; `Swapchain` and
 `Presenter` need a presenting device.

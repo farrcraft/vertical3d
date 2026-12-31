@@ -24,9 +24,9 @@ depth state.
 
 | Renderer | Pipelines | Depth variant | Notes |
 |---|---|---|---|
-| `Quad` | 2 | neither tests nor writes | one vertex format (position, uv, colour, glyph, contrast); untextured quads sample white; the `text` push value selects a picture, the distance-field branch or the curve branch; into an `_SRGB` format, `quad.frag` is compiled with `LINEARISE` and decodes before it writes |
+| `Quad` | 2 | neither tests nor writes | one vertex format (position, uv, colour, glyph, contrast); untextured quads sample white; the `text` push value selects a picture, the distance-field branch or the curve branch; into a format that holds linear light, `quad.frag` is compiled with `LINEARISE` and decodes before it writes |
 | `Line` | 2 | tests and writes, unless the pass turns writing off | `LINE_LIST`, no index buffer; positions in world space through set 0 |
-| `World` | 4 (alpha and additive, each with and without depth) | tests, does not write unless the pass turns writing on | additive: colour added by source alpha, destination alpha kept; a vertex carries a glyph and a contrast, and the `mode` push value selects a picture, the curve branch or the distance-field branch, as `Quad`'s `text` does; into an `_SRGB` format, `world.frag` is compiled with `ENCODED_TARGET` |
+| `World` | 12 (normal, multiply and screen, each with and without a dark colour, and with and without depth) | tests, does not write unless the pass turns writing on | an additive picture is drawn by normal's, with its alpha written as 0; a vertex carries a glyph and a contrast, and the `mode` push value selects a picture, the curve branch or the distance-field branch, as `Quad`'s `text` does; into a format that holds linear light, `world.frag` is compiled with `LINEAR_TARGET` |
 | `Lit` | cel, outline, shadow, and a skinned version of each | tests and writes | front face given at construction, clockwise by default; back faces culled (outline culls front); shadow pipeline has depth bias and a push constant, the cascade; built only when given a shadow format |
 | `FullScreen` | 1 | neither | one triangle from three vertices and no vertex buffer; caller's fragment SPIR-V; push constants, if the spec declares any, given with each draw |
 
@@ -50,6 +50,12 @@ stages include, so `World`'s `mode` takes the same numbers:
   curves and `bands` the slot of its bands. A vertex's uv is the sample's place in em units, and
   its `glyph` is where the glyph's bands start, passed to the fragment stage flat. Both textures
   are float textures, read with `texelFetch`.
+
+**Screen above white.** Screen scales what is behind a quad by one minus the quad's colour. An 8-bit
+target clamps the colour before it blends, and a floating-point one does not, so a colour above
+white would take light away. Into `R16G16B16A16_SFLOAT`, `World`'s screen pipelines write the colour
+held between 0 and 1 as a second output, and blend with `ONE_MINUS_SRC1_COLOR`. That needs
+`Device::dualSourceBlend()`. Without it, the shader holds the colour itself at white.
 
 **Lit front faces are clockwise by default.** A model is wound counter-clockwise seen from
 outside, and the cameras in `api/type` flip y into Vulkan clip space. A camera on

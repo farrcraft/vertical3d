@@ -201,10 +201,14 @@ that wants to replace them.
 | Shader | Used by |
 |---|---|
 | `quad.vert`, `quad.frag` | `Quad` |
-| `linear_quad.frag` | `Quad` drawing into an `_SRGB` format: `quad.frag` compiled with `LINEARISE` |
+| `linear_quad.frag` | `Quad` drawing into a format that holds linear light: `quad.frag` compiled with `LINEARISE` |
 | `line.vert`, `line.frag` | `Line` |
 | `world.vert`, `world.frag` | `World` |
-| `encoded_world.frag` | `World` drawing into an `_SRGB` format: `world.frag` compiled with `ENCODED_TARGET` |
+| `linear_world.frag` | `World` drawing into an `_SRGB` format: `world.frag` compiled with `LINEAR_TARGET` |
+| `float_world.frag` | `World` drawing into `R16G16B16A16_SFLOAT`: `world.frag` compiled with `LINEAR_TARGET` and `FLOAT_TARGET` |
+| `screen_world.frag`, `dark_screen_world.frag` | `World` blending by screen into `R16G16B16A16_SFLOAT`, without and with a dark colour: `world.frag` compiled with `SCREEN` and `DUAL_SOURCE` |
+| `clamped_screen_world.frag`, `clamped_dark_screen_world.frag` | The same two for a device without `dualSrcBlend`, compiled without `DUAL_SOURCE` |
+| `dark_world.vert`, `dark_world.frag` | `World` drawing pictures with a dark colour: `world.vert` and `world.frag` compiled with `DARK` |
 | `fullscreen.vert`, `grade.frag` | `FullScreen`, `renderer::Grade` |
 | `grade_linear_scene.frag`, `grade_linear_target.frag`, `grade_linear.frag` | `renderer::Grade`: `grade.frag` compiled with `LINEAR_SCENE` for an `_SRGB` scene, `LINEAR_TARGET` for an `_SRGB` target, or both |
 | `grade_float_scene.frag`, `grade_float_scene_linear_target.frag` | `renderer::Grade`: `grade.frag` compiled with `FLOAT_SCENE` for a float scene, and with `LINEAR_TARGET` too for an `_SRGB` target |
@@ -214,12 +218,14 @@ that wants to replace them.
 
 `curves.glsl` finds a curve glyph's coverage from its curves and bands, as the Slug algorithm
 does. `field.glsl` finds a distance field's coverage at a glyph's edge or through an effect's
-ramp. `text.glsl` applies text's contrast, and in an `_SRGB` target corrects its coverage to
-its display space weight. `quad.frag` and `world.frag` include all three.
+ramp. `text.glsl` applies text's contrast, and in a target that holds linear light corrects its
+coverage to its display space weight. `quad.frag` and `world.frag` include all three.
 
 `srgb.glsl` holds the sRGB decode and encode. `quad.frag` and `grade.frag` include it, so the
-two agree to the bit. Which formats encode is `vulkan::pipeline::encodesSrgb()` in `Formats.h`,
-and `Quad`, `World` and `Grade` each pick their shader by it.
+two agree to the bit. `Formats.h` says what a format holds. `vulkan::pipeline::holdsLight()` is
+whether it holds linear light, as the `_SRGB` formats and `R16G16B16A16_SFLOAT` do, and `Quad` and
+`World` pick their shader by it. `encodesSrgb()` is whether it encodes what is stored, which only
+the `_SRGB` formats do. `Grade` picks by that, and `World` tells the two kinds of light apart by it.
 
 A number a shader and the C++ both read is stated once, in a header both include.
 `renderer/internal/TextModes.h` is one: its C++ side sits inside `#ifdef __cplusplus`, and the rest

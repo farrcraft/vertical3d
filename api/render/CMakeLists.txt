@@ -94,8 +94,8 @@ v3d_add_api_library(render
 # from disk, by v3d_add_shader in cmake/v3dHelpers.cmake.
 v3d_add_shader(v3dlib_render "shaders/quad.vert")
 v3d_add_shader(v3dlib_render "shaders/quad.frag")
-# the same stage for an _SRGB target, which decodes before writing so the target's encode on store
-# gives back the colour the quad was given
+# the same stage for a target that holds linear light, which decodes before writing. An _SRGB
+# target's encode on store then gives back the colour the quad was given
 v3d_add_shader(v3dlib_render "shaders/quad.frag" OUTPUT "linear_quad.frag" DEFINES LINEARISE)
 
 # The world space line primitive.
@@ -105,11 +105,19 @@ v3d_add_shader(v3dlib_render "shaders/line.frag")
 # The world space quad primitive.
 v3d_add_shader(v3dlib_render "shaders/world.vert")
 v3d_add_shader(v3dlib_render "shaders/world.frag")
-# The same stage for an _SRGB target, where text's coverage is corrected to its display weight
-v3d_add_shader(v3dlib_render "shaders/world.frag" OUTPUT "encoded_world.frag" DEFINES ENCODED_TARGET)
+# The same stage for a target that holds linear light, where text's coverage is corrected to its
+# display weight: an _SRGB target, then a floating-point one
+v3d_add_shader(v3dlib_render "shaders/world.frag" OUTPUT "linear_world.frag" DEFINES LINEAR_TARGET)
+v3d_add_shader(v3dlib_render "shaders/world.frag" OUTPUT "float_world.frag" DEFINES LINEAR_TARGET FLOAT_TARGET)
 # The two-colour pictures, whose vertices carry a dark colour in place of a glyph's data
 v3d_add_shader(v3dlib_render "shaders/world.vert" OUTPUT "dark_world.vert" DEFINES DARK)
 v3d_add_shader(v3dlib_render "shaders/world.frag" OUTPUT "dark_world.frag" DEFINES DARK)
+# Pictures blended by screen into a floating-point target, with and without a dark colour, and
+# each for a device that blends from two colours and for one that does not
+v3d_add_shader(v3dlib_render "shaders/world.frag" OUTPUT "screen_world.frag" DEFINES LINEAR_TARGET FLOAT_TARGET SCREEN DUAL_SOURCE)
+v3d_add_shader(v3dlib_render "shaders/world.frag" OUTPUT "clamped_screen_world.frag" DEFINES LINEAR_TARGET FLOAT_TARGET SCREEN)
+v3d_add_shader(v3dlib_render "shaders/world.frag" OUTPUT "dark_screen_world.frag" DEFINES DARK SCREEN DUAL_SOURCE)
+v3d_add_shader(v3dlib_render "shaders/world.frag" OUTPUT "clamped_dark_screen_world.frag" DEFINES DARK SCREEN)
 
 # The lit renderer. The blocks its shaders share are in shaders/lit/lit.glsl.
 v3d_add_shader(v3dlib_render "shaders/lit/mesh.vert")

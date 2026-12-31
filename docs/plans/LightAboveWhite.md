@@ -114,7 +114,7 @@ The owner approved these on 2026-12-28, from the draft of this plan. Step 1 reco
 | [1](#step-1--the-record-and-the-table) | The record and the tone shader | `docs/adr`, `api/colour`, `api/render` | **0351** | done 2026-12-30 |
 | [2](#step-2--the-tone-map-in-the-grade) | The tone map in the grade | `renderer`, `vulkan/memory`, `shaders` | 0351 | done 2026-12-30 |
 | [3](#step-3--the-floating-point-target) | The floating-point target | `lighting` | 0351, 0066 | done 2026-12-31 |
-| [4](#step-4--world-quads-and-particles-as-light) | World quads and particles as light | `renderer`, `vulkan/pipeline`, `shaders` | — | open |
+| [4](#step-4--world-quads-and-particles-as-light) | World quads and particles as light | `renderer`, `vulkan/pipeline`, `vulkan/device`, `shaders` | — | done 2026-12-31 |
 | [5](#step-5--an-exposure-that-follows-the-scene) | An exposure that follows the scene | `renderer`, `lighting`, `shaders` | — | open |
 | [6](#step-6--the-cost-a-demo-and-the-documents) | The cost, a demo and the documents | `demos/diorama`, `docs` | — | open |
 
@@ -305,6 +305,29 @@ drew before the step is the same bytes after it, `lit_scene.png` among them.
 white shown at 0 stops. World text at an exposure of 0 has the same coverage in a float scene as in
 an sRGB one. No blend mode darkens what is behind a source brighter than white, except multiply by
 a colour below 1.
+
+**State, 2026-12-31: done.** `vulkan::pipeline::holdsLight()` says whether a format holds linear
+light, and `Quad`, `World` and `LitScene` ask it. The shader define `ENCODED_TARGET` is now
+`LINEAR_TARGET`. The new cases are `WorldLightTest.cpp` and `LitSparkTest.cpp` in the render
+device suite, with others in `TextBlendTest.cpp`, `CurveTextTest.cpp` and `FormatsTest.cpp`.
+`support/Light` reads a float target without the tone map.
+
+* **Screen blends from two colours.** `World`'s screen pipelines for a float target write the
+  colour held between 0 and 1 as a second output, and what is behind is scaled by one minus
+  that. This needs the device feature `dualSrcBlend`, which is asked for where it is offered. A
+  device without it holds a screened colour at white. The one GPU here has the feature, so the
+  other path was checked by turning the feature off in `Device.cxx` for one run. No test does
+  that.
+* **Text brighter than white has white text's coverage**, in a float target only.
+* **Light behind that is already above white can come out darker under screen**, whose result at
+  or below white does not change. The cases check a background up to white, and
+  [LinesAndWorldQuads.md](../api/rendering/LinesAndWorldQuads.md#world-quads-and-sprites) says
+  to use additive over brighter light.
+
+On one AMD GPU a white spark at 0 stops and one at 8 times white at −3 stops give the same
+bytes, for normal, additive and screen. Half covered world text is 129 of 255 in an sRGB target
+and in a float one. All 133 pictures the render suites drew before the step are the same bytes
+after it.
 
 ## Step 5 — An exposure that follows the scene
 

@@ -16,6 +16,7 @@
 #include <api/render/realtime/canvas/FieldRamp.h>
 #include <api/render/realtime/canvas/World.h>
 #include <api/render/tests/device/support/Headless.h>
+#include <api/render/tests/device/support/Light.h>
 
 #include <vulkan/vulkan.h>
 
@@ -39,6 +40,7 @@ using v3d::render::realtime::resource::TextureHandle;
 using v3d::render::realtime::canvas::Canvas;
 
 const uint32_t kSize = 8;
+const VkFormat kFloatFormat = VK_FORMAT_R16G16B16A16_SFLOAT;
 
 /**
  * Half coverage drawn in white over black: the stored value of a display space blend.
@@ -64,6 +66,19 @@ struct Drawn {
         pass(frame.pass("text")) {
         pass->target(target);
         pass->clearColour(glm::vec4(0.0F, 0.0F, 0.0F, 1.0F));
+    }
+
+    /**
+     * Draw the frame and read the red of the target's middle back. Light in a floating-point
+     * target is scaled and then encoded, as an _SRGB target encodes it.
+     **/
+    int middle(v3d::test::Headless* headless, const std::string& path, float scale = 1.0F) {
+        const boost::shared_ptr<v3d::image::Image> picture = target->format() == VK_FORMAT_R16G16B16A16_SFLOAT ?
+            v3d::test::readLight(headless, &frame, target, { .scale = scale, .format = VK_FORMAT_R8G8B8A8_SRGB, .path = path }) :
+            headless->picture(frame, *target, path);
+        BOOST_REQUIRE(picture);
+        BOOST_CHECK(headless->silent());
+        return picture->data()[((static_cast<std::size_t>(kSize / 2) * kSize) + (kSize / 2)) * 4];
     }
 };
 
@@ -94,12 +109,23 @@ int coverage(VkFormat format, float contrast, const std::string& path) {
         { .position = glm::vec2(side, 0.0F), .uv = glm::vec2(1.0F, 0.0F), .colour = white, .contrast = contrast } };
     canvas.glyphs(corners, std::vector<uint32_t>{ 0, 1, 2, 2, 3, 0 }, page);
 
-    const Drawn drawn(&headless, format);
+    Drawn drawn(&headless, format);
     headless.context->quads()->submit(canvas, drawn.pass.get());
-    const boost::shared_ptr<v3d::image::Image> picture = headless.picture(drawn.frame, *drawn.target, path);
-    BOOST_REQUIRE(picture);
-    BOOST_CHECK(headless.silent());
-    return picture->data()[((static_cast<std::size_t>(kSize / 2) * kSize) + (kSize / 2)) * 4];
+    return drawn.middle(&headless, path);
+}
+
+/**
+ * Draw a grey rectangle over the whole target and read the red of its middle back.
+ **/
+int grey(VkFormat format, const std::string& path) {
+    v3d::test::Headless headless(format, kSize, kSize);
+    Canvas canvas;
+    canvas.resize(glm::uvec2(kSize, kSize));
+    canvas.clear();
+    canvas.rect(glm::vec2(0.0F), glm::vec2(static_cast<float>(kSize)), glm::vec4(glm::vec3(static_cast<float>(kDisplayHalf) / 255.0F), 1.0F));
+    Drawn drawn(&headless, format);
+    headless.context->quads()->submit(canvas, drawn.pass.get());
+    return drawn.middle(&headless, path);
 }
 
 /**
@@ -117,22 +143,21 @@ glm::mat4 pixels() {
 /**
  * Stand a field of middle values in the world over the whole target, faded across a ramp so its
  * coverage is a half, white with a contrast, and read the red of its middle back.
+ *
+ * @param brightness how many times white the text is. What is read back is divided by it
  **/
-int worldCoverage(VkFormat format, float contrast, const std::string& path) {
+int worldCoverage(VkFormat format, float contrast, const std::string& path, float brightness = 1.0F) {
     v3d::test::Headless headless(format, kSize, kSize);
     const TextureHandle field = half(&headless);
     const auto side = static_cast<float>(kSize);
     v3d::render::realtime::canvas::World world;
     world.field({ glm::vec3(0.0F, 0.0F, 0.5F), glm::vec3(side, 0.0F, 0.5F), glm::vec3(side, side, 0.5F), glm::vec3(0.0F, side, 0.5F) },
-        glm::vec2(0.0F), glm::vec2(1.0F), glm::vec4(1.0F), field, v3d::render::realtime::canvas::fieldRamp(0.75F, 0.25F), contrast);
+        glm::vec2(0.0F), glm::vec2(1.0F), glm::vec4(glm::vec3(brightness), 1.0F), field, v3d::render::realtime::canvas::fieldRamp(0.75F, 0.25F), contrast);
 
-    const Drawn drawn(&headless, format);
+    Drawn drawn(&headless, format);
     drawn.pass->camera(glm::mat4(1.0F), pixels());
     headless.context->worldQuads()->submit(world, drawn.pass.get());
-    const boost::shared_ptr<v3d::image::Image> picture = headless.picture(drawn.frame, *drawn.target, path);
-    BOOST_REQUIRE(picture);
-    BOOST_CHECK(headless.silent());
-    return picture->data()[((static_cast<std::size_t>(kSize / 2) * kSize) + (kSize / 2)) * 4];
+    return drawn.middle(&headless, path, 1.0F / brightness);
 }
 
 /**
@@ -182,6 +207,37 @@ BOOST_AUTO_TEST_CASE(world_text_has_one_weight_in_either_target) {
     BOOST_TEST_MESSAGE("unorm " << unorm << ", srgb " << srgb);
     BOOST_CHECK(near(unorm, kDisplayHalf));
     BOOST_CHECK(near(srgb, kDisplayHalf));
+}
+
+/**
+ * Text in a floating-point target has the coverage it has in an _SRGB one, in the world and on a
+ * canvas, since both blend in linear light.
+ **/
+BOOST_AUTO_TEST_CASE(text_in_a_float_target_has_the_same_weight) {
+    const int world = worldCoverage(kFloatFormat, 0.0F, "data_out/text_blend_world_float.png");
+    const int canvas = coverage(kFloatFormat, 0.0F, "data_out/text_blend_float.png");
+    BOOST_TEST_MESSAGE("world " << world << ", canvas " << canvas);
+    BOOST_CHECK(near(world, kDisplayHalf));
+    BOOST_CHECK(near(canvas, kDisplayHalf));
+}
+
+/**
+ * World text 8 times brighter than white has the coverage of white text, so an exposure that
+ * brings it down to white shows it the same.
+ **/
+BOOST_AUTO_TEST_CASE(text_brighter_than_white_keeps_its_weight) {
+    const int bright = worldCoverage(kFloatFormat, 0.0F, "data_out/text_blend_world_bright.png", 8.0F);
+    BOOST_TEST_MESSAGE("bright " << bright);
+    BOOST_CHECK(near(bright, kDisplayHalf));
+}
+
+/**
+ * A canvas quad's colour is the colour that should appear, so a floating-point target holds the
+ * light that is encoded as it.
+ **/
+BOOST_AUTO_TEST_CASE(a_quad_is_decoded_into_a_float_target) {
+    BOOST_CHECK(near(grey(kFloatFormat, "data_out/text_blend_grey_float.png"), kDisplayHalf));
+    BOOST_CHECK(near(grey(VK_FORMAT_R8G8B8A8_SRGB, "data_out/text_blend_grey_srgb.png"), kDisplayHalf));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

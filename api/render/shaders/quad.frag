@@ -17,17 +17,17 @@
  * it covers at any size and under any transform. Everything else multiplies its texel into
  * its colour, but for a coverage glyph, whose texel's alpha is its coverage.
  *
- * Text's coverage is corrected by text.glsl, so it looks the same weight in a UNORM and an
- * _SRGB target. A quad whose contrast is below 0 is not text.
+ * Text's coverage is corrected by text.glsl, so it looks the same weight in a target of display
+ * values and in one of linear light. A quad whose contrast is below 0 is not text.
  *
  * Everything is written premultiplied, as the pipeline blends. A picture's texel
  * is premultiplied by picture.glsl when its texture is stored straight, and its
  * colour is applied premultiplied.
  *
- * A quad's colour is display-referred: the value written is the value that should appear. An
- * _SRGB target encodes what it stores, so it would show that value a shade too bright. Built
- * with LINEARISE, the stage decodes the colour to linear before writing it, and the target's
- * encoding gives the authored value back.
+ * A quad's colour is display-referred: the value written is the value that should appear. A
+ * target that holds linear light would show that value too bright. Built with LINEARISE, the
+ * stage decodes the colour to linear before writing it. An _SRGB target's encoding then gives
+ * the authored value back, and a floating-point target holds the light the value stands for.
  **/
 
 layout(location = 0) in vec2 fragmentUv;
@@ -54,9 +54,9 @@ layout(push_constant) uniform Push {
 #include "field.glsl"
 
 #ifdef LINEARISE
-// the decode, which the target's encode on store undoes
+// the decode, which an _SRGB target's encode on store undoes
 #include "srgb.glsl"
-#define ENCODED_TARGET
+#define LINEAR_TARGET
 #endif
 
 #include "text.glsl"

@@ -39,4 +39,15 @@ constexpr bool encodesSrgb(VkFormat colour) noexcept {
     }
 }
 
+/**
+ * Whether a colour format holds linear light, so that a shader writing into it writes linear
+ * light and what it writes is blended as light. The _SRGB formats do, and lose light above white.
+ * R16G16B16A16_SFLOAT does, and keeps it. Any other format holds display values.
+ *
+ * Needs no device, so a test can check which formats hold light.
+ **/
+constexpr bool holdsLight(VkFormat colour) noexcept {
+    return encodesSrgb(colour) || colour == VK_FORMAT_R16G16B16A16_SFLOAT;
+}
+
 };  // namespace v3d::render::realtime::vulkan::pipeline

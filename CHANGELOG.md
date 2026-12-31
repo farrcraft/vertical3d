@@ -65,6 +65,10 @@ that section to its version, and the section becomes the release's notes.
   transform, with an exposure in stops. `renderer::FullScreen` takes push constants.
 - A lit scene can keep light brighter than white. `LitScene::Spec::colour` takes
   `R16G16B16A16_SFLOAT`, and each `Shot` has an exposure in stops.
+- World quads, particles and text are drawn into a floating-point scene as light, and colours above
+  white are kept. Screen blending no longer takes light away there. On a GPU without
+  `dualSrcBlend`, a screened colour stops at white. `vulkan::pipeline::holdsLight()` and
+  `Device::dualSourceBlend()` are new.
 
 ### Changed
 

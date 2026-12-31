@@ -154,6 +154,14 @@ class Device final {
     bool nonSolidFill() const noexcept;
 
     /**
+     * Whether a fragment stage may write a second colour for the blend to scale what is there by,
+     * with the VK_BLEND_FACTOR_SRC1 factors. Those need the dualSrcBlend feature, which the device
+     * turns on when the gpu offers it. A device without it is still chosen, and a pipeline built
+     * on one uses none of those factors.
+     **/
+    bool dualSourceBlend() const noexcept;
+
+    /**
      * Choose the extensions a logical device is created with.
      *
      * Public because it has no side effects and needs no device, so a test can check both
@@ -235,6 +243,7 @@ class Device final {
     float timestampPeriod_;
     Description description_;
     bool nonSolidFill_;
+    bool dualSourceBlend_;
     /**< created after the logical device. Everything it allocated is freed before it goes **/
     boost::shared_ptr<memory::Allocator> allocator_;
 };

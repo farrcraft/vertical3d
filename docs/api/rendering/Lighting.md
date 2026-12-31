@@ -87,8 +87,9 @@ shot.exposure = -2.0F;  // a quarter of the light, to see into a bright scene
   sRGB scene.
 - **Light goes above white** where `Settings::colour`, `Settings::bands` or a material's base colour
   does. `Spec::clearColour` may be above white too.
-- **World quads are not yet right in a float scene.** A `World` built against its format gives text
-  the wrong weight, and does not decode colour glyphs to linear light.
+- **World quads and particles are light too.** A `World` built against the scene's format
+  [draws them](#world-quads-in-a-lit-scene). A colour above white is a spark or a glow brighter than
+  the screen shows, and an exposure brings it down with the rest of the scene.
 
 The sections below describe the parts of a lit scene, for an app that composes the passes itself.
 
@@ -372,7 +373,7 @@ its front faces culled, so only a rim shows around the silhouette.
 
 World quads can be drawn in the lit pass after its meshes, so they are depth-tested against the
 models and graded with them. `WindowRenderer::worldQuads()` is built for the window's format, so it
-cannot draw into an sRGB scene target. Build a `World` against the target's formats:
+cannot draw into a scene's target. Build a `World` against the target's formats:
 
 ```cpp
 renderer::World litQuads(context->services(), renderer::World::Spec{.colour = scene->format(), .depth = scene->depthFormat()});
@@ -381,6 +382,13 @@ litQuads.submit(worldCanvas, pass.get());
 ```
 
 Colours given to world quads in this pass are linear.
+
+- **In a float scene a colour may be above white**, and the light that leaves is kept. A spark at 8
+  times white, shown at an exposure of -3 stops, looks as a white one does at 0.
+- Text has the same weight in an sRGB scene and a float one. Text brighter than white has the
+  coverage of white text.
+- [World quads and sprites](LinesAndWorldQuads.md#world-quads-and-sprites) says what each blend mode
+  does above white.
 
 ### Replacing the lit shaders
 

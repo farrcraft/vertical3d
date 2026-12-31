@@ -36,7 +36,7 @@ boost::shared_ptr<frame::RenderTarget> LitScene::sceneTarget(const DeviceContext
         throw std::runtime_error("The lit scene " + spec.name + " names no format for its grade to draw into");
     }
     // any other format would clamp or encode the light in a way the grade does not undo
-    if (!vulkan::pipeline::encodesSrgb(spec.colour) && spec.colour != VK_FORMAT_R16G16B16A16_SFLOAT) {
+    if (!vulkan::pipeline::holdsLight(spec.colour)) {
         throw std::runtime_error("The lit scene " + spec.name + " asks for a target in format " + std::to_string(spec.colour) +
             ", and it can be drawn only into an _SRGB format or R16G16B16A16_SFLOAT");
     }
