@@ -340,6 +340,7 @@ reported, so the table lists only tags in use.
 | [0356](editor/0356-editor-layers-match-by-id-name-then-pixels.md) | Editor: layers match by id, name, then pixels |
 | [0357](editor/0357-editor-a-layers-frame-only-grows.md) | Editor: a layer's frame only grows |
 | [0358](editor/0358-editor-cdt-triangulates-a-figures-mesh.md) | Editor: CDT triangulates a figure's mesh |
+| [0359](editor/0359-editor-an-id-alone-matches-one-leftover-layer.md) | Editor: an id alone matches one leftover layer |
 
 ### files
 
@@ -385,6 +386,7 @@ reported, so the table lists only tags in use.
 | [0355](editor/0355-editor-each-layer-is-kept-as-a-png-of-the-project.md) | Editor: each layer is kept as a PNG of the project |
 | [0356](editor/0356-editor-layers-match-by-id-name-then-pixels.md) | Editor: layers match by id, name, then pixels |
 | [0357](editor/0357-editor-a-layers-frame-only-grows.md) | Editor: a layer's frame only grows |
+| [0359](editor/0359-editor-an-id-alone-matches-one-leftover-layer.md) | Editor: an id alone matches one leftover layer |
 
 ### includes
 

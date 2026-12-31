@@ -1,16 +1,18 @@
 # ADR-0356: Editor: layers match by id, name, then pixels
 
-**Status**: accepted
+**Status**: amended
 **Date**: 2026-12-30
 **Tags**: editor, images
+**Amended by**: [ADR-0359](0359-editor-an-id-alone-matches-one-leftover-layer.md)
 **Documented in**: [editor/Scene.md](../../editor/Scene.md#figures)
 
 ## Context
 
 A PSD is read again after layers are repainted, renamed, moved and added, and each layer has to
 find the part it was. A PSD can hold an id for each layer. Photoshop, GIMP and PhotoCraft write
-one, and Krita does not. A program can also number its layers again at a save. Artists often
-change a layer's name, and two layers can share one.
+one, and Krita does not. GIMP numbers its layers again by their place at each export, and PhotoCraft
+does so for a document that was not opened from a PSD. Artists often change a layer's name, and two
+layers can share one.
 
 ## Decision
 
@@ -38,7 +40,7 @@ identical pixels. A layer that matches nothing is new, and the artist can match 
 ## Consequences
 
 - **Gains**:
-  - A layer keeps its part when it is repainted, moved or renamed in a program that writes ids.
+  - A layer keeps its part when it is repainted, moved or renamed in a program that keeps ids.
   - A layer renamed in a program without ids keeps its part when its paint is unchanged.
   - A file whose layers were numbered again still matches by name.
 - **Costs**:
