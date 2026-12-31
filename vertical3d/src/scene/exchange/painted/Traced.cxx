@@ -11,15 +11,12 @@
 #include <api/brep/build/Built.h>
 #include <api/brep/build/Options.h>
 #include <api/brep/build/Polygons.h>
-#include <api/brep/flat/Cut.h>
-#include <api/brep/flat/Shape.h>
-#include <api/brep/Index.h>
 #include <api/brep/Layer.h>
 #include <api/image/Image.h>
-#include <api/image/outline/Settings.h>
-#include <api/image/outline/Trace.h>
 #include <api/type/Failure.h>
+#include <vertical3d/src/scene/figure/mesh/Retrace.h>
 
+#include <cstdint>
 #include <expected>
 #include <string>
 #include <vector>
@@ -32,29 +29,27 @@ namespace v3d::editor::scene::exchange::painted {
 namespace {
 
 namespace brep = v3d::brep;
-namespace outline = v3d::image::outline;
 
 /**
- * Build the triangles of a cut, whose points are in pixels with y down.
+ * The rectangle that shows a whole image, as two triangles.
+ *
+ * @param corner where the image's top left corner is, with y running up
  **/
-std::expected<boost::shared_ptr<brep::BRep>, v3d::type::Failure> built(const brep::flat::Cut& cut, const glm::vec2& pixels, float pixelsPerUnit,
-    const glm::vec2& corner) {
+std::expected<boost::shared_ptr<brep::BRep>, v3d::type::Failure> rectangle(const glm::vec2& corner, const glm::vec2& size) {
     brep::build::Polygons polygons;
-    for (const glm::vec2& point : cut.points) {
-        polygons.points.emplace_back(corner + (glm::vec2(point.x, -point.y) / pixelsPerUnit), 0.0F);
+    const std::vector<glm::vec2> uvs{ { 0.0F, 0.0F }, { 1.0F, 0.0F }, { 1.0F, 1.0F }, { 0.0F, 1.0F } };
+    for (const glm::vec2& uv : uvs) {
+        polygons.points.emplace_back(corner + (glm::vec2(uv.x, uv.y - 1.0F) * size), 0.0F);
     }
-    std::vector<glm::vec2> uvs;
-    for (const auto& triangle : cut.triangles) {
-        polygons.counts.push_back(3);
-        for (const brep::Index point : triangle) {
-            const glm::vec2 along = cut.points[point] / pixels;
-            polygons.indices.push_back(point);
-            uvs.emplace_back(along.x, 1.0F - along.y);
-        }
+    polygons.counts = { 3, 3 };
+    polygons.indices = { 0, 1, 2, 0, 2, 3 };
+    std::vector<glm::vec2> corners;
+    corners.reserve(polygons.indices.size());
+    for (const std::uint32_t point : polygons.indices) {
+        corners.push_back(uvs[point]);
     }
-    polygons.corners.push_back({ .name = std::string(brep::Attributes::UV), .domain = brep::Domain::Corner, .type = brep::Type::Uv, .values = uvs });
-    // a cut winds from x to y, which is clockwise once y runs up
-    return brep::build::mesh(polygons, { .winding = brep::build::Winding::Clockwise, .weld = false }).transform([](const brep::build::Built& made) {
+    polygons.corners.push_back({ .name = std::string(brep::Attributes::UV), .domain = brep::Domain::Corner, .type = brep::Type::Uv, .values = corners });
+    return brep::build::mesh(polygons, { .winding = brep::build::Winding::CounterClockwise, .weld = false }).transform([](const brep::build::Built& made) {
         return made.mesh;
     });
 }
@@ -65,21 +60,13 @@ std::expected<boost::shared_ptr<brep::BRep>, v3d::type::Failure> built(const bre
  **/
 std::expected<boost::shared_ptr<brep::BRep>, v3d::type::Failure> traced(const v3d::image::Image& image, const glm::vec2& corner, float pixelsPerUnit,
     bool* speckled) {
-    const outline::Settings settings;
-    const std::expected<std::vector<outline::Polygon>, v3d::type::Failure> outlines = outline::trace(image, settings);
-    if (!outlines) {
-        return std::unexpected(outlines.error());
-    }
-    outline::Settings every = settings;
-    every.speck = 0;
-    const std::expected<std::vector<outline::Polygon>, v3d::type::Failure> all = outline::trace(image, every);
-    *speckled = all && *all != *outlines;
-    if (outlines->empty()) {
-        return v3d::type::fail(*speckled ? "it has no more than specks of paint" : "nothing is painted on it");
-    }
-    return brep::flat::cut(brep::flat::Shape::of(*outlines)).and_then([&](const brep::flat::Cut& cut) {
-        return built(cut, glm::vec2(image.width(), image.height()), pixelsPerUnit, corner);
-    });
+    return rectangle(corner, glm::vec2(image.width(), image.height()) / pixelsPerUnit)
+        .and_then([&](const boost::shared_ptr<brep::BRep>& mesh) {
+            return figure::mesh::retrace(mesh.get(), image, {}).transform([&](const figure::mesh::Retraced& made) {
+                *speckled = made.speckled;
+                return mesh;
+            });
+        });
 }
 
 };  // namespace v3d::editor::scene::exchange::painted

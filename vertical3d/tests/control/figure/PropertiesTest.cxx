@@ -552,6 +552,33 @@ BOOST_FIXTURE_TEST_CASE(several_slots_are_counted, Bench) {
     BOOST_CHECK(wrote("Transform"));
 }
 
+/**
+ * A region of a painted file shows its layer, and says when the file has none for it. A layer is
+ * picked for a part from a list, or taken from it. An image that is no layer shows none of this.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_part_shows_its_layer, Bench) {
+    choose({ .slot = "torso" });
+    BOOST_CHECK(!wrote("Layer"));
+    BOOST_CHECK(!wrote("Read Again"));
+    const boost::filesystem::path data(V3D_PAINTED_DATA);
+    boost::filesystem::copy_file(data / "painted.psd", project / "cat.psd");
+    BOOST_REQUIRE(document->createFigureFrom("cat.psd", "Cat", 12.0F).has_value());
+    figure = v3d::editor::scene::item::as<flat::Figure>(document->scene()->named("Cat"));
+    boost::filesystem::copy_file(data / "repainted.psd", project / "cat.psd", boost::filesystem::copy_options::overwrite_existing);
+    choose({ .slot = "Hat", .attachment = "Hat" });
+    BOOST_CHECK(wrote("Layer"));
+    BOOST_CHECK(!wrote("Missing"));
+    one("read image again", [this]() { click(at("Read Again")); });
+    BOOST_CHECK(wrote("Hat (missing)"));
+    BOOST_CHECK(wrote("Missing"));
+    BOOST_CHECK(wrote("The painted file has no layer Hat"));
+    one("match layer", [this]() { pick({ .list = "Layer", .name = "Scarf" }); });
+    BOOST_CHECK(!wrote("Missing"));
+    BOOST_CHECK(wrote("Scarf (Hat)"));
+    one("split layer", [this]() { pick({ .list = "Layer", .name = "Not This Part" }); });
+    BOOST_CHECK(wrote("Missing"));
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 
 };  // namespace

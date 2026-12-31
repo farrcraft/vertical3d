@@ -34,6 +34,8 @@ namespace v3d::editor::scene::exchange::painted::again {
  * - A part whose layer is gone is marked as missing, and keeps its picture and what shows it.
  * - A new layer gets a part. The figure that shows the most of the file's layers shows it as well,
  *   as Newcomers has it, and so does any other figure that shows as many.
+ * - A part can be taken out, with the attachments that show it alone and the slots they leave
+ *   empty.
  **/
 struct Reading final {
     image::File file{};         /**< the file's record **/
@@ -51,9 +53,11 @@ struct Reading final {
      * @param canvas the size of the painting now, in pixels
      * @param layers the layers of the painting now
      * @param matches one for each layer, with the PNG of each
+     * @param gone the id of a part to take out, which no layer is matched to, or 0 for none. Each
+     *        attachment that shows it shows nothing else
      **/
     static Reading of(const Scene& scene, const image::File& held, const glm::uvec2& canvas, const std::vector<Layer>& layers,
-        const std::vector<Match>& matches);
+        const std::vector<Match>& matches, std::int64_t gone = 0);
 };
 
 };  // namespace v3d::editor::scene::exchange::painted::again

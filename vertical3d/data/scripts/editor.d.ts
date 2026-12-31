@@ -98,6 +98,7 @@ declare namespace figure {
 
 declare namespace image {
     function add_part(args?: { image?: string; name?: string; area?: number[] }): void;
+    function match_layer(args?: { image?: string; part?: string; from?: string }): void;
     function path(args?: { image?: string; file?: string }): void;
     function pixels_per_unit(args?: { image?: string; pixels?: number }): void;
     function place_part(args?: { image?: string; part?: string; area?: number[] }): void;
@@ -106,6 +107,7 @@ declare namespace image {
     function remove_part(args?: { image?: string; part?: string }): void;
     function rename(args?: { image?: string; name?: string }): void;
     function rename_part(args?: { image?: string; part?: string; name?: string }): void;
+    function split_layer(args?: { image?: string; part?: string }): void;
 }
 
 declare namespace joint {

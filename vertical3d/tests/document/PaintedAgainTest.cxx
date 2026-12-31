@@ -7,6 +7,7 @@
 #include <vertical3d/src/command/figure/Change.h>
 #include <vertical3d/src/command/figure/Meshes.h>
 #include <vertical3d/src/command/figure/Regions.h>
+#include <vertical3d/src/command/image/Change.h>
 #include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/document/Outcome.h>
@@ -27,6 +28,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <iterator>
 #include <stdexcept>
 #include <string>
@@ -112,6 +114,43 @@ struct Desk {
 
     void run(const figure::Change::Made& made) const {
         BOOST_REQUIRE(document->figure(made).has_value());
+    }
+
+    v3d::editor::command::image::Change::Subject part(const std::string& name) const {
+        return { .scene = document->scene(), .project = document->project(), .image = "cat", .part = name };
+    }
+
+    /**
+     * Do something that is one change of a name, whose undo and redo give what was before it and
+     * after it.
+     **/
+    v3d::editor::document::Done one(const std::string& name, const std::function<Outcome()>& act) const {
+        const std::string before = look(*document->scene());
+        const image::File was = record();
+        const Outcome made = act();
+        BOOST_REQUIRE_MESSAGE(made.has_value(), (made ? std::string() : made.error().reason));
+        const std::string after = look(*document->scene());
+        const image::File is = record();
+        BOOST_CHECK_EQUAL(document->history()->undo()->name(), name);
+        BOOST_CHECK_EQUAL(look(*document->scene()), before);
+        BOOST_CHECK(record() == was);
+        document->history()->redo();
+        BOOST_CHECK_EQUAL(look(*document->scene()), after);
+        BOOST_CHECK(record() == is);
+        return *made;
+    }
+
+    /** Read the file as it is now again, which finds every layer where the last change put it. **/
+    void settled() const {
+        BOOST_CHECK_EQUAL(read().message, "read image again: cat.psd is as it was");
+    }
+
+    std::string slots() const {
+        std::string names;
+        for (const flat::Slot& slot : cat->setup().slots) {
+            names += (names.empty() ? "" : ", ") + slot.name;
+        }
+        return names;
     }
 
     boost::filesystem::path project;
@@ -235,6 +274,105 @@ BOOST_FIXTURE_TEST_CASE(what_cannot_be_read_again_is_refused, Desk) {
     BOOST_REQUIRE(document->scene()->add(plain).has_value());
     BOOST_CHECK_EQUAL(document->readAgain({ .scene = document->scene(), .project = document->project(), .image = "plain" }).error().reason,
         "read image again: plain has no layers. The views read its file when it changes");
+}
+
+/**
+ * A layer that arrived as new is the one that went missing. The part that went takes it, and what
+ * the last read added for it goes. The part keeps its id, its name and its slot.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_missing_part_takes_a_new_layer, Desk) {
+    const std::int64_t hat = std::ranges::find(record().parts, "Hat", &image::Part::name)->id;
+    const std::string before = slots();
+    paint("repainted.psd");
+    BOOST_REQUIRE(layerOf("Hat").name == "Hat");
+    BOOST_REQUIRE(read().undoable);
+    BOOST_REQUIRE(layerOf("Hat").missing);
+    const image::Layer scarf = layerOf("Scarf");
+    const v3d::editor::document::Done done = one("match layer", [this]() { return document->matchLayer(part("Hat"), "Scarf"); });
+    BOOST_CHECK_EQUAL(done.message, "matched the part Hat with the layer Scarf of cat.psd: 1 layer repainted, 1 renamed - the console lists 1 thing to know");
+    BOOST_REQUIRE_EQUAL(done.notes.size(), 1U);
+    BOOST_CHECK_EQUAL(done.notes.front(), "the region Scarf is taken out of the slot Scarf, and the slot with it");
+    BOOST_CHECK_EQUAL(slots(), before);
+    BOOST_CHECK(std::ranges::find(record().parts, "Scarf", &image::Part::name) == record().parts.end());
+    BOOST_CHECK_EQUAL(std::ranges::find(record().parts, "Hat", &image::Part::name)->id, hat);
+    const image::Layer now = layerOf("Hat");
+    BOOST_CHECK(!now.missing);
+    BOOST_CHECK_EQUAL(now.name, "Scarf");
+    BOOST_CHECK(now.id == scarf.id);
+    BOOST_CHECK_EQUAL(attachmentOf("Hat").images().front(), hat);
+    settled();
+}
+
+/**
+ * A layer that was taken for a part is a new one. It gets a part and a slot, and the part it had is
+ * missing. No later read gives the part the layer back.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_layer_is_not_the_part_it_was_taken_for, Desk) {
+    paint("repainted.psd");
+    BOOST_REQUIRE(read().undoable);
+    BOOST_REQUIRE_EQUAL(layerOf("Spark").name, "Ember");
+    const flat::Attachment spark = attachmentOf("Spark");
+    const v3d::editor::document::Done done = one("split layer", [this]() { return document->splitLayer(part("Spark")); });
+    BOOST_CHECK_EQUAL(done.message, "made the layer Ember of cat.psd a part of its own: 1 new, 1 missing - the console lists 2 things to know");
+    BOOST_CHECK(layerOf("Spark").missing);
+    BOOST_CHECK_EQUAL(layerOf("Spark").name, "Spark");
+    BOOST_CHECK(attachmentOf("Spark") == spark);
+    BOOST_CHECK_EQUAL(layerOf("Ember").name, "Ember");
+    BOOST_CHECK_EQUAL(attachmentOf("Ember").name, "Ember");
+    settled();
+
+    // the same is said before the file is read, when the part still has its picture and its name
+    std::ignore = document->undo();
+    std::ignore = document->undo();
+    const image::Layer was = layerOf("Spark");
+    one("split layer", [this]() { return document->splitLayer(part("Spark")); });
+    BOOST_CHECK(layerOf("Spark").missing);
+    BOOST_CHECK_EQUAL(layerOf("Spark").image, was.image);
+    settled();
+}
+
+/**
+ * Two parts whose layers are both in the file trade them, and nothing is missing.
+ **/
+BOOST_FIXTURE_TEST_CASE(two_parts_trade_their_layers, Desk) {
+    const v3d::editor::document::Done done = one("match layer", [this]() { return document->matchLayer(part("Torso"), "Glow"); });
+    BOOST_CHECK_EQUAL(done.message, "matched the part Torso with the layer Glow of cat.psd: 2 layers repainted, 2 renamed");
+    BOOST_CHECK_EQUAL(layerOf("Torso").name, "Glow");
+    BOOST_CHECK_EQUAL(layerOf("Glow").name, "Torso");
+    BOOST_CHECK(!layerOf("Torso").missing && !layerOf("Glow").missing);
+    settled();
+}
+
+/**
+ * A part that the figure had from the start loses its layer to a missing one. It is marked missing
+ * and is still shown, since the artist can have worked on it.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_part_the_figure_had_is_kept, Desk) {
+    paint("repainted.psd");
+    BOOST_REQUIRE(read().undoable);
+    const std::string before = slots();
+    const flat::Attachment torso = attachmentOf("Torso");
+    one("match layer", [this]() { return document->matchLayer(part("Hat"), "Torso"); });
+    BOOST_CHECK_EQUAL(slots(), before);
+    BOOST_CHECK(attachmentOf("Torso") == torso);
+    BOOST_CHECK(layerOf("Torso").missing);
+    BOOST_CHECK_EQUAL(layerOf("Torso").name, "Torso (replaced)");
+    BOOST_CHECK_EQUAL(layerOf("Hat").name, "Torso");
+    settled();
+}
+
+/**
+ * What cannot be matched is refused and changes nothing.
+ **/
+BOOST_FIXTURE_TEST_CASE(what_cannot_be_matched_is_refused, Desk) {
+    paint("repainted.psd");
+    BOOST_REQUIRE(read().undoable);
+    const std::string before = look(*document->scene());
+    BOOST_CHECK_EQUAL(document->matchLayer(part("Hat"), "Hat").error().reason, "match layer: the part Hat has its own layer already");
+    BOOST_CHECK_EQUAL(document->matchLayer(part("Torso"), "Hat").error().reason, "match layer: the file has no layer for the part Hat");
+    BOOST_CHECK_EQUAL(document->matchLayer(part("Torso"), "Boot").error().reason, "match layer: there is no part called Boot");
+    BOOST_CHECK_EQUAL(document->splitLayer(part("Hat")).error().reason, "split layer: the file has no layer for the part Hat");
+    BOOST_CHECK_EQUAL(look(*document->scene()), before);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

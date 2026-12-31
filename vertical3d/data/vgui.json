@@ -114,6 +114,7 @@
                 { "label": "Draw Joints", "type": "check", "context": "joint", "command": "draw" },
                 { "label": "2D Joint", "type": "action", "context": "create", "command": "joint_2d" },
                 { "label": "Figure", "type": "action", "context": "create", "command": "figure" },
+                { "label": "Figure from PSD", "type": "action", "context": "create", "command": "painted_figure" },
                 { "label": "Figure Images", "type": "action", "context": "create", "command": "figure_images" },
                 { "type": "separator" },
                 { "label": "Group", "type": "action", "context": "create", "command": "group" }
@@ -265,6 +266,13 @@
                     { "label": "Add", "type": "action", "context": "skin", "command": "add" },
                     { "label": "Duplicate", "type": "action", "context": "skin", "command": "duplicate" },
                     { "label": "Remove", "type": "action", "context": "skin", "command": "remove" }
+                  ]
+                },
+                {
+                  "label": "Figure Image",
+                  "type": "submenu",
+                  "items": [
+                    { "label": "Read Painted File Again", "type": "action", "context": "image", "command": "read_again" }
                   ]
                 },
                 {

@@ -10,6 +10,7 @@
 #include <vertical3d/src/command/figure/Held.h>
 #include <vertical3d/src/command/figure/Records.h>
 #include <vertical3d/src/scene/exchange/painted/again/Reading.h>
+#include <vertical3d/src/scene/image/File.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/store/Project.h>
 
@@ -34,10 +35,11 @@ class Reread final : public Command {
      *
      * @param project the one the scene is in
      * @param reading what is to be, whose file is named as the scene names it
+     * @param name what the change is called
      * @return the command, or why the scene cannot hold what it would make
      **/
     [[nodiscard]] static std::expected<boost::shared_ptr<Reread>, v3d::type::Failure> make(const boost::shared_ptr<scene::Scene>& scene,
-        const boost::shared_ptr<const store::Project>& project, const scene::exchange::painted::again::Reading& reading);
+        const boost::shared_ptr<const store::Project>& project, const scene::exchange::painted::again::Reading& reading, const std::string& name);
 
     void undo() override;
     void redo() override;
@@ -49,11 +51,13 @@ class Reread final : public Command {
     bool empty() const;
 
  private:
-    Reread(const boost::shared_ptr<scene::Scene>& scene, const boost::shared_ptr<const store::Project>& project);
+    Reread(const boost::shared_ptr<scene::Scene>& scene, const boost::shared_ptr<const store::Project>& project, const std::string& name);
 
     boost::shared_ptr<scene::Scene> scene_;
     boost::shared_ptr<const store::Project> project_;
+    std::string name_;
     figure::Records::Change image_;
+    scene::image::File between_;            // the record as it is to be, with the parts it had before as well
     std::vector<figure::Held> figures_;
 };
 

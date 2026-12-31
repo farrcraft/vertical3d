@@ -174,6 +174,8 @@ whole event, such as a held camera move or an area's command, is not one, nor is
 | `image::path` | `image`, `file` | [Image files](#image-files) |
 | `image::pixels_per_unit` | `image`, `pixels` | [Image files](#image-files) |
 | `image::read_again` | `image` | [Image files](#image-files) |
+| `image::match_layer` | `image`, `part`, `from` | [Image files](#image-files) |
+| `image::split_layer` | `image`, `part` | [Image files](#image-files) |
 | `image::remove` | `image` | [Image files](#image-files) |
 | `image::add_part` | `image`, `name`, `area` | [Image files](#image-files) |
 | `image::rename_part` | `image`, `part`, `name` | [Image files](#image-files) |
@@ -652,9 +654,10 @@ file, however many regions show it.
 A name that is taken is made unique as an item's is. Create > Figure Images is
 `create::figure_images`, which no script can run. It asks for the files with the platform's dialog,
 then runs `figure::add_images` with them in the order of their paths, so the journal lists that
-line. The Choose Images button of the properties editor is `region::choose_images`, which no script
-can run either. It runs `region::images` in the same way, for the region that is chosen or that the
-chosen slot shows.
+line. Create > Figure from PSD is `create::painted_figure`, which asks for one file and runs
+`create::figure_from_psd` with it. The Choose Images button of the properties editor is
+`region::choose_images`, which no script can run either. It runs `region::images` in the same way,
+for the region that is chosen or that the chosen slot shows.
 
 ### Image files
 
@@ -663,6 +666,10 @@ figure that shows it. None changes a file, and a region keeps its size through e
 step of the history. The `image` is the record's name. Left out, it is the scene's only one, which
 then fills it. The `part` is a part's name, and the first where several have it. Left out, it is
 the image's only one.
+
+The commands that read a painted file again look further for an `image` left out. It is the painted
+file that the chosen region shows, then the only one the selected figure shows, then the scene's
+only one. Modify > Figure Image > Read Painted File Again runs `image::read_again` this way.
 
 - **`image::rename`** gives the record a `name`, made unique as an item's is.
 - **`image::path`** has the record name another `file`, from the project's directory or by its whole
@@ -673,6 +680,11 @@ the image's only one.
 - **`image::read_again`** reads the painted file of an image with layers again, as
   [Reading a painted file again](Scene.md#reading-a-painted-file-again) says. It is refused for an
   image with no layers, whose file the views read when it changes.
+- **`image::match_layer`** reads the painted file again, and gives a `part` the layer that the part
+  `from` has. The part `from` takes the layer that `part` had. With none to take, it is marked
+  missing or [taken out](Scene.md#reading-a-painted-file-again).
+- **`image::split_layer`** reads the painted file again, and takes the layer of a `part` for a new
+  one. The part is marked missing.
 - **`image::remove`** takes the record out of the scene. It is refused while a figure shows a part
   of the image.
 - **`image::add_part`** adds a part called `name`, or after the image. Its `area` is a rectangle in

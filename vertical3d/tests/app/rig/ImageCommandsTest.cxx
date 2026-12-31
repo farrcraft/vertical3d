@@ -4,6 +4,7 @@
  */
 
 #include <api/event/Commands.h>
+#include <api/event/Event.h>
 #include <api/log/Logger.h>
 #include <vertical3d/src/app/CommandTable.h>
 #include <vertical3d/src/app/Reporter.h>
@@ -15,10 +16,12 @@
 #include <vertical3d/src/scene/image/File.h>
 #include <vertical3d/src/scene/image/Layer.h>
 #include <vertical3d/src/scene/image/Part.h>
+#include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/script/Journal.h>
+#include <vertical3d/src/selection/ChosenSlots.h>
 #include <vertical3d/tests/support/Pictures.h>
 
 #include <cstddef>
@@ -53,7 +56,7 @@ struct Desk {
         project(boost::filesystem::temp_directory_path() / "v3d_image_commands"),
         table(&commands, []() {}),
         scripting(&table),
-        images({ .reporter = reporter, .document = document }) {
+        images({ .reporter = reporter, .document = document, .slots = slots }) {
         boost::filesystem::remove_all(project);
         v3d::editor::test::picture(project / "arm.png", glm::uvec2(50U, 25U));
         v3d::editor::test::picture(project / "leg.png", glm::uvec2(80U, 40U));
@@ -103,6 +106,7 @@ struct Desk {
     v3d::editor::app::Scripting scripting;
     v3d::editor::app::Reporter reporter;
     boost::shared_ptr<v3d::editor::document::Document> document;
+    boost::shared_ptr<v3d::editor::selection::ChosenSlots> slots = boost::make_shared<v3d::editor::selection::ChosenSlots>();
     v3d::editor::app::rig::ImageCommands images;
 };
 
@@ -245,6 +249,62 @@ BOOST_FIXTURE_TEST_CASE(a_script_reads_a_painted_file_again, Desk) {
     BOOST_CHECK(held() == before);
     std::ignore = document->redo();
     BOOST_CHECK(held() == after);
+}
+
+/**
+ * A script gives a missing part the layer that came as new, and then says that the layer is not
+ * that part. Each is one entry of the history.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_script_matches_a_layer, Desk) {
+    const boost::filesystem::path data(V3D_PAINTED_DATA);
+    boost::filesystem::copy_file(data / "painted.psd", project / "cat.psd");
+    BOOST_REQUIRE(document->createFigureFrom("cat.psd", "Cat", 12.0F).has_value());
+    boost::filesystem::copy_file(data / "repainted.psd", project / "cat.psd", boost::filesystem::copy_options::overwrite_existing);
+    scripting.line("image.read_again()");
+    BOOST_CHECK_EQUAL(refused("image::match_layer"), "match layer: cat has several parts, so name one");
+    BOOST_CHECK_EQUAL(refused("image::match_layer", { { "part", "Hat" } }), "match layer: the part whose layer is taken is given as from");
+    BOOST_CHECK_EQUAL(refused("image::split_layer", { { "part", "Boot" } }), "split layer: there is no part called Boot");
+    std::vector<std::vector<image::File>> states{ held() };
+    for (const std::string line : { R"(image.match_layer({ part: "Hat", from: "Scarf" }))", R"(image.split_layer({ image: "cat", part: "Hat" }))" }) {
+        BOOST_TEST_CONTEXT(line) {
+            const std::size_t depth = document->history()->undoDepth();
+            scripting.line(line);
+            BOOST_CHECK_EQUAL(document->history()->undoDepth(), depth + 1);
+            states.push_back(held());
+            BOOST_CHECK(states.back() != states[states.size() - 2]);
+        }
+    }
+    std::ignore = document->undo();
+    BOOST_CHECK(held() == states[1]);
+    std::ignore = document->undo();
+    BOOST_CHECK(held() == states[0]);
+}
+
+/**
+ * The menu reads the painted file that the selection shows again. Without one it reads the scene's
+ * only one, and with several it asks for a name.
+ **/
+BOOST_FIXTURE_TEST_CASE(the_menu_reads_what_the_selection_shows, Desk) {
+    const boost::filesystem::path data(V3D_PAINTED_DATA);
+    const auto said = [this]() { return table.journal()->entries().back().text; };
+    const auto press = [this]() { commands.invoke(v3d::event::Event("image::read_again")); };
+    boost::filesystem::copy_file(data / "painted.psd", project / "cat.psd");
+    boost::filesystem::copy_file(data / "painted.psd", project / "dog.psd");
+    BOOST_REQUIRE(document->createFigureFrom("cat.psd", "Cat", 12.0F).has_value());
+    document->scene()->deselect();
+    press();
+    BOOST_CHECK_EQUAL(said(), "read image again: cat.psd is as it was");
+    BOOST_REQUIRE(document->createFigureFrom("dog.psd", "Dog", 12.0F).has_value());
+    document->scene()->deselect();
+    press();
+    BOOST_CHECK_EQUAL(said(), "read image again: the scene has several painted files, so name one or select what shows it");
+    document->scene()->named("Cat")->selected(true);
+    press();
+    BOOST_CHECK_EQUAL(said(), "read image again: cat.psd is as it was");
+    const flat::Figure& dog = *v3d::editor::scene::item::as<flat::Figure>(document->scene()->named("Dog"));
+    slots->click(document->scene().get(), { .slot = dog.setup().slots.front().id }, false);
+    press();
+    BOOST_CHECK_EQUAL(said(), "read image again: dog.psd is as it was");
 }
 
 BOOST_AUTO_TEST_SUITE_END()

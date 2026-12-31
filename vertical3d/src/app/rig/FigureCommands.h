@@ -88,6 +88,11 @@ class FigureCommands final {
     void chooseImages(CommandTable* table) const;
 
     /**
+     * Ask for a PSD or a PSB, and make a figure of its layers through the command a script does.
+     **/
+    void choosePainted(CommandTable* table) const;
+
+    /**
      * Ask for the images of the region that is chosen, or that the chosen slot shows, and give it
      * them through the command a script does. A sequence is in the order of the files' paths.
      **/

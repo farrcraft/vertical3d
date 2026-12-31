@@ -35,6 +35,7 @@
 #include <vertical3d/src/command/Topology.h>
 #include <vertical3d/src/command/Uvs.h>
 #include <vertical3d/src/command/weight/Change.h>
+#include <vertical3d/src/scene/exchange/painted/again/ByHand.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
@@ -223,6 +224,30 @@ class Document final {
      * @param subject the record. Its part is not read
      **/
     Outcome readAgain(const command::image::Change::Subject& subject);
+
+    /**
+     * Read the painted file of a record again, and give a part the layer that another part has. The
+     * other part takes the layer this one had. When this one had none, the other is marked missing.
+     * It is taken out instead, with what shows it, when
+     * scene::exchange::painted::again::supersedes() says that this one takes its place.
+     *
+     * It is refused as readAgain() is, and when either part is no layer or the file has none for
+     * the other.
+     *
+     * @param subject the record, and the part that takes the layer
+     * @param from the name of the part that has the layer
+     **/
+    Outcome matchLayer(const command::image::Change::Subject& subject, const std::string& from);
+
+    /**
+     * Read the painted file of a record again, and take the layer of a part for a new one. The part
+     * is marked missing, and keeps what shows it and the picture it has.
+     *
+     * It is refused as readAgain() is, and when the file has no layer for the part.
+     *
+     * @param subject the record, and the part that loses its layer
+     **/
+    Outcome splitLayer(const command::image::Change::Subject& subject);
 
     /**
      * Set whether the scene's lights light a figure in a render, as one change.
@@ -656,6 +681,13 @@ class Document final {
     Outcome exportScene(const boost::filesystem::path& file);
 
  private:
+    /**
+     * Read the painted file of a record again, as readAgain() describes.
+     * @param name what the change is called, which begins a refusal
+     * @param byHand what the artist says of one layer, or none to match every layer alone
+     **/
+    Outcome reread(const command::image::Change::Subject& subject, const std::string& name,
+        const std::optional<scene::exchange::painted::again::ByHand>& byHand);
     /**
      * What an operation is called, which begins what it says when there was nothing to change,
      * and what it says when it made the change.

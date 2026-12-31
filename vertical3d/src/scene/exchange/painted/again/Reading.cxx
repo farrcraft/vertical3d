@@ -13,6 +13,7 @@
 #include <vertical3d/src/scene/item/flat/Attachment.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
+#include <vertical3d/src/scene/item/flat/Slot.h>
 #include <vertical3d/src/scene/Scene.h>
 
 #include <algorithm>
@@ -106,11 +107,40 @@ void lose(const std::set<std::int64_t>& there, Reading* made) {
     }
 }
 
+/**
+ * Take what shows a part out of a figure, with each slot that is left with nothing by it.
+ **/
+void takeOut(std::int64_t part, item::flat::Setup* setup, std::vector<std::string>* notes) {
+    std::set<std::int64_t> showing;
+    std::set<std::int64_t> slots;
+    for (const item::flat::Attachment& each : setup->attachments) {
+        if (std::ranges::find(each.images(), part) != each.images().end()) {
+            showing.insert(each.id);
+            slots.insert(each.slot);
+        }
+    }
+    if (showing.empty()) {
+        return;
+    }
+    const item::flat::Setup before = *setup;
+    setup->withoutAttachments(showing);
+    setup->withoutSlots([&](const item::flat::Slot& slot) {
+        return slots.contains(slot.id) && std::ranges::find(setup->attachments, slot.id, &item::flat::Attachment::slot) == setup->attachments.end();
+    });
+    for (const item::flat::Attachment& each : before.attachments) {
+        if (setup->attachment(each.id) == nullptr) {
+            notes->push_back("the " + std::string(each.kind()) + " " + each.name + " is taken out of the slot " + before.slot(each.slot)->name +
+                (setup->slot(each.slot) == nullptr ? ", and the slot with it" : ""));
+        }
+    }
+}
+
 };  // namespace
 
 /**
  **/
-Reading Reading::of(const Scene& scene, const image::File& held, const glm::uvec2& canvas, const std::vector<Layer>& layers, const std::vector<Match>& matches) {
+Reading Reading::of(const Scene& scene, const image::File& held, const glm::uvec2& canvas, const std::vector<Layer>& layers, const std::vector<Match>& matches,
+    std::int64_t gone) {
     Reading made{ .file = held, .next = scene.nextDocumentId() };
     if (canvas != held.size) {
         made.notes.push_back("the canvas has " + sized(canvas) + " pixels, and had " + sized(held.size) + ". A layer's place is measured from its top left corner");
@@ -124,6 +154,7 @@ Reading Reading::of(const Scene& scene, const image::File& held, const glm::uvec
     }
     std::vector<std::int64_t> parts;
     const std::map<std::int64_t, Growth> grown = take(layers, matches, &parts, &made);
+    std::erase_if(made.file.parts, [gone](const image::Part& part) { return part.id == gone; });
     lose(std::set<std::int64_t>(parts.begin(), parts.end()), &made);
 
     const std::vector<boost::shared_ptr<item::flat::Figure>> figures = figuresOf(scene);
@@ -134,7 +165,10 @@ Reading Reading::of(const Scene& scene, const image::File& held, const glm::uvec
     for (const boost::shared_ptr<item::flat::Figure>& figure : figures) {
         item::flat::Setup setup = figure->setup();
         follow(grown, &setup, &made.notes);
-        if (most > 0 && shownOf(setup, known) == most) {
+        if (gone != 0) {
+            takeOut(gone, &setup, &made.notes);
+        }
+        if (most > 0 && shownOf(figure->setup(), known) == most) {
             Newcomers newcomers(scene, *figure, made.file, layers, parts);
             for (std::size_t each = 0; each < layers.size(); each++) {
                 if (!matches[each].part) {

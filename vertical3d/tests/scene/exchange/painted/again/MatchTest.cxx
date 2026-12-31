@@ -94,6 +94,7 @@ std::string matched(const Painted& file) {
             case Match::By::Name: said += " name"; break;
             case Match::By::Pixels: said += " pixels"; break;
             case Match::By::Id: said += " id"; break;
+            case Match::By::Hand: said += " hand"; break;
         }
     }
     return said;

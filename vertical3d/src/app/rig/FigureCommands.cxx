@@ -80,6 +80,7 @@ void FigureCommands::registerFigures(CommandTable* table) const {
         return parts_.reporter.report(selectFigures(arguments));
     });
     table->press("create::figure_images", [this, table]() { chooseImages(table); });
+    table->press("create::painted_figure", [this, table]() { choosePainted(table); });
     // left without a state, it changes the one the figure has
     table->script("figure::lit", { { "figure", Type::Item }, { "lit", Type::Boolean } }, [this](script::Arguments* arguments) {
         return parts_.reporter.report(figureNamed(*parts_.document, arguments, "light figure").and_then([&](const Change::Subject& subject) {
@@ -219,6 +220,13 @@ void FigureCommands::chooseImages(CommandTable* table) const {
         // the command says itself why it refused
         std::ignore = table->run("figure::add_images", { { "files", files }, { "joint", named } });
     });
+}
+
+/**
+ **/
+void FigureCommands::choosePainted(CommandTable* table) const {
+    parts_.choice.open(parts_.document->project()->directory(), { .name = "Painted Files", .extensions = { ".psd", ".psb" } },
+        [table](const boost::filesystem::path& file) { std::ignore = table->run("create::figure_from_psd", { { "file", file.generic_string() } }); });
 }
 
 /**

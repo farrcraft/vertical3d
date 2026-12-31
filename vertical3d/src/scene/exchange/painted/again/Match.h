@@ -31,7 +31,7 @@ struct Match final {
     /**
      * What told that the layer is the part.
      **/
-    enum class By : std::uint8_t { IdAndName, Name, Pixels, Id };
+    enum class By : std::uint8_t { IdAndName, Name, Pixels, Id, Hand };
 
     std::optional<std::size_t> part{};  /**< the part's index in the file's record, or none for a new layer **/
     By by = By::IdAndName;

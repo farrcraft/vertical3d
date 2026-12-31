@@ -117,11 +117,11 @@ BOOST_AUTO_TEST_CASE(a_tagged_layer_is_a_traced_mesh) {
 BOOST_AUTO_TEST_CASE(what_a_mesh_cannot_have_is_noted) {
     const auto clear = figureOf(meshed([](unsigned int, unsigned int) { return false; }));
     BOOST_CHECK(std::holds_alternative<flat::Region>(clear.figures.at(0).setup.attachments.at(0).shape));
-    BOOST_TEST(clear.notes == (std::vector<std::string>{ "the layer arm [mesh] is a region and no mesh, since nothing is painted on it" }),
+    BOOST_TEST(clear.notes == (std::vector<std::string>{ "the layer arm [mesh] is a region and no mesh, since nothing is painted on its image" }),
         boost::test_tools::per_element());
     const auto speck = figureOf(meshed([](unsigned int column, unsigned int row) { return column == 3 && row == 3; }));
     BOOST_CHECK(std::holds_alternative<flat::Region>(speck.figures.at(0).setup.attachments.at(0).shape));
-    BOOST_TEST(speck.notes == (std::vector<std::string>{ "the layer arm [mesh] is a region and no mesh, since it has no more than specks of paint" }),
+    BOOST_TEST(speck.notes == (std::vector<std::string>{ "the layer arm [mesh] is a region and no mesh, since its image has only specks of paint" }),
         boost::test_tools::per_element());
     const auto beside = figureOf(meshed([](unsigned int column, unsigned int row) { return column < 8 || (column == 15 && row == 3); }));
     BOOST_CHECK(std::holds_alternative<flat::Mesh>(beside.figures.at(0).setup.attachments.at(0).shape));

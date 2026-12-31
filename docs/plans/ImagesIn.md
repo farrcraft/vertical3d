@@ -262,7 +262,23 @@ A command reads the file again as one undo. The console says when a PSD has chan
 The menu makes a figure from a PSD and reads one again. The properties editor shows a part's layer
 and whether it is missing, and matches a layer by hand. Every command runs headless.
 
-**State: not started.**
+**State, 2026-12-30: done.** [Scene.md](../editor/Scene.md#reading-a-painted-file-again) has the
+rules for a layer matched by hand.
+
+* **The menus** have Create > Figure from PSD and Modify > Figure Image > Read Painted File Again.
+  `image::read_again` without an `image` now takes the painted file the selection shows.
+* **The commands** are `image::match_layer`, with a `part` and the part `from` whose layer it takes,
+  and `image::split_layer`, which makes a part's layer a new one. Both read the file again.
+  `painted/again/ByHand` corrects the matches, and `Document::reread()` does all three commands.
+* **A part that a read added goes** when the part it was taken from gets its layer. `supersedes()`
+  tells one by its document id, which is above those of the attachments that showed the other.
+* **The properties editor** has the Layer list and Read Again under Images, in `AttachmentRows`.
+* **One trace.** `scene/figure/mesh/Retrace` finds the outlines and gives them to a mesh, for
+  `region::trace` and for a layer tagged `[mesh]`.
+* **The cases** are in `tests/document/PaintedAgainTest.cxx`, and beside those of the image
+  commands, the figure commands and the properties editor.
+* **For step 9.** The manual lists neither the two menu items nor the `image` commands, and its page
+  on figures does not have the Layer list.
 
 ### Step 9 — The documents
 

@@ -1242,6 +1242,23 @@ counts as gone.
 A file that cannot be read, or that has no layer with pixels, is refused and changes nothing. A
 layer that moved so far that its frame would have more than 268 million pixels is refused too.
 
+**Matching a layer by hand.** `Document::matchLayer()` and `Document::splitLayer()` read the file
+again with one match corrected, and `again::ByHand` corrects it. A layer is named by the part that
+has it, because two layers can share a name and no two parts do. A layer that no part has gets one
+when the file is read again.
+
+- **A part takes the layer of another part.** It keeps its id, its name and what shows it, and its
+  frame grows as at any read. When the file has a layer for it already, the two parts trade theirs.
+- **The other part is left without a layer** when there is none to trade. It is taken out when an
+  earlier read added it after the figures showed the first part, and each figure that shows it shows
+  the first part too. Each region of it goes, and its slot if nothing else is in it. The console
+  names them. Otherwise the part is marked missing, and stays as the artist left it.
+- **A layer can also be split from its part.** It is then new, and the part is marked missing with
+  the picture it has. To keep the picture from before a wrong match, undo the read and split the
+  layer then.
+- **A later read keeps the choice.** The part left without a layer has no id, and no name that a
+  layer of the file has. Where its layer had its name, the name is followed by "(replaced)".
+
 #### Skins of a figure
 
 A figure has any number of skins and wears one, `Setup::worn`. The document saves the choice, so two
@@ -1350,10 +1367,11 @@ An attachment can be a mesh that bends with the figure's joints. A `flat::Mesh` 
 **Tracing and editing.** `command/figure/mesh/` traces a mesh and changes its points and edges, and
 the [commands](Scripting.md#meshes-of-a-figure) call it.
 
-- **`mesh::trace()` follows the paint** of the image shown at rest. A region becomes a mesh that
-  shows each part of the image where the region did. A mesh traced again keeps its binds and takes
-  its weights and blend shapes from the nearest places on the old one. It loses its fixed edges. The
-  message says so, and says when specks of paint are left out.
+- **`mesh::trace()` follows the paint** of the image shown at rest.
+  `scene::figure::mesh::retrace()` does it, and makes the mesh of a layer tagged `[mesh]` too. A
+  region becomes a mesh that shows each part of the image where the region did. A mesh traced again
+  keeps its binds and takes its weights and blend shapes from the nearest places on the old one. It
+  loses its fixed edges. The message says so, and says when specks of paint are left out.
 - **The edits** are those of `flat/Edit.h`. A point that stays keeps its weights and blend shapes.
   `mesh::movePoints()` takes the image along with the points, or moves them under it.
 - **A linked mesh is refused**, and the message names its source. It follows every edit of the
@@ -2822,8 +2840,14 @@ shows of a [cut-out figure](#figures).
   | Bounding box | Nothing. Its points are counted |
 
 - **Images** lists the sequence, and a click on one shows it at rest. Under it are the path, the
-  size and the pixels to a unit of the file shown. Choose Images runs `region::choose_images`, which
-  asks for files. Take Image Size, for a region, reads the images again and gives the region the
+  size and the pixels to a unit of the file shown. A layer that its file no longer has is marked as
+  missing.
+- **Layer** is there for a part of a [painted file](#a-figure-from-a-painted-file). It shows the
+  layer the part is, with the part's name when that differs, or Missing. Another layer picked from
+  the list becomes the part's, and Not This Part [splits the
+  layer](#reading-a-painted-file-again) from it. Read Again reads the file again.
+- **The buttons** are under the images. Choose Images runs `region::choose_images`, which asks for
+  files. Take Image Size, for a region, reads the images again and gives the region the
   size of the one it shows.
 - With several slots of one joint chosen, the editor says how many and shows none of them.
 - **Each change is the one a script's command makes**, with the same name in the history. A number,

@@ -29,6 +29,10 @@ that section to its version, and the section becomes the release's notes.
 - `image::read_again` reads a painted PSD or PSB file again as one undo. Poses, keys and moved
   regions are kept, a new layer gains a slot beside its neighbours, and a layer that is gone is
   marked missing. The console says when a painted file changes on disk.
+- The editor's menus make a figure from a PSD, with Create > Figure from PSD, and read its file
+  again, with Modify > Figure Image > Read Painted File Again.
+- The properties editor shows which layer of a painted file a part is, and whether it is missing. A
+  layer is matched by hand there, or with `image::match_layer` and `image::split_layer`.
 - The points and edges of a cut-out figure's mesh can be selected and moved in the views, with a
   click, a rectangle or the handles, on a posed figure too. A linked mesh shows those of its source.
   The mesh is cut again when a triangle would turn over, and `transform::poly::move` takes these

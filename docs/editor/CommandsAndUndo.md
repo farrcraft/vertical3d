@@ -154,7 +154,8 @@ to a unit. Those of `Parts.h` set its parts, or add, rename, place or remove one
 takes the record out of the scene. Each leaves the scene as it is, and refuses and reports no change
 as those of `command::Material` do. Whatever would take away a part that a figure shows is refused.
 Reading a painted file again records one `command::image::Reread`, which holds the record and the
-setup of each figure that changed, before and after.
+setup of each figure that changed, before and after. Matching one of its layers by hand records one
+too, and can take a part out of the record.
 The command holds the whole record from before the change and from after it, with the layers of its
 parts, and names the file by its whole path. An undo gives a part back under the same id.
 `Document::image()` does the change and records it. `Document::moveImage()` reads the file a record
@@ -279,7 +280,7 @@ what several classes read from a script's arguments: the items, the parts, the k
 | `rig::ChainCommands` | `joint::draw`, `joint::move_alone`, `select::skeleton`, and those that [change a chain](Scene.md#chains-of-joints) |
 | `rig::WeightCommands` | The other `weight::*`, `select::weight_group` and `select::unweighted` |
 | `rig::BrushCommands` | `weight::paint`, `brush::*` and `view::weights` |
-| `rig::FigureCommands` | `create::figure`, `create::figure_images`, `figure::*`, `select::figure`, the other `slot::*`, `region::choose_images` and the `region::*` that any region takes |
+| `rig::FigureCommands` | `create::figure`, `create::figure_from_psd`, `create::figure_images`, `create::painted_figure`, `figure::*`, `select::figure`, the other `slot::*`, `region::choose_images` and the `region::*` that any region takes |
 | `rig::MeshCommands` | `region::mesh`, `region::trace`, `region::link`, `region::source`, `region::bind`, `region::unbind`, `region::weigh` and those that [edit a mesh](Scripting.md#meshes-of-a-figure): `region::add_points`, `region::add_point_on_edge`, `region::move_points`, `region::remove_points`, `region::fix_edges` and `region::release_edges` |
 | `rig::OutlineCommands` | `slot::add_clip`, `slot::add_box`, `slot::add_point`, `slot::add_path`, `region::draw`, `region::clip` and `region::path` |
 | `rig::FigureSkinCommands` | `skin::*` |

@@ -489,6 +489,30 @@ BOOST_AUTO_TEST_CASE(the_menu_adds_images_as_a_script_does) {
 }
 
 /**
+ * The menu asks for a painted file, and makes a figure of it with the command a script does. A
+ * cancel makes nothing.
+ **/
+BOOST_FIXTURE_TEST_CASE(the_menu_makes_a_figure_from_a_painted_file, Desk) {
+    const boost::filesystem::path file = boost::filesystem::path(V3D_PAINTED_DATA) / "painted.psd";
+    commands.invoke(v3d::event::Event("create::painted_figure"));
+    BOOST_REQUIRE_EQUAL(dialogs.asked.size(), 1U);
+    BOOST_CHECK(dialogs.asked.back().location == project);
+    BOOST_REQUIRE_EQUAL(dialogs.asked.back().filters.size(), 1U);
+    BOOST_TEST(dialogs.asked.back().filters.front().extensions == (std::vector<std::string>{ ".psd", ".psb" }), boost::test_tools::per_element());
+    dialogs.answer(std::optional<boost::filesystem::path>());
+    BOOST_CHECK_EQUAL(document->history()->undoDepth(), 0U);
+    commands.invoke(v3d::event::Event("create::painted_figure"));
+    dialogs.answer(std::optional(file));
+    const std::string made = look(*document->scene());
+    BOOST_CHECK(document->scene()->named("painted"));
+    BOOST_CHECK_EQUAL(document->history()->undoDepth(), 1U);
+    std::ignore = document->undo();
+    Desk other;
+    other.run("create::figure_from_psd", { { "file", file.generic_string() } });
+    BOOST_CHECK_EQUAL(look(*other.document->scene()), made);
+}
+
+/**
  * The menu is refused before it asks for files when no joint is selected. A cancel adds nothing.
  **/
 BOOST_FIXTURE_TEST_CASE(the_menu_asks_only_for_a_joint, Desk) {

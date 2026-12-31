@@ -50,7 +50,7 @@ meshes_({ .reporter = parts.reporter, .document = parts.document, .slots = parts
 outlines_({ .reporter = parts.reporter, .document = parts.document, .slots = parts.tools.slots }),
 figureSkins_({ .reporter = parts.reporter, .document = parts.document, .slots = parts.tools.slots }),
 orders_({ .reporter = parts.reporter, .document = parts.document, .slots = parts.tools.slots }),
-images_({ .reporter = parts.reporter, .document = parts.document }),
+images_({ .reporter = parts.reporter, .document = parts.document, .slots = parts.tools.slots }),
 workspaces_({ .reporter = parts.reporter, .places = parts.places, .document = parts.document, .choice = choice_ }),
 files_({ .reporter = parts.reporter, .places = parts.places, .document = parts.document, .tools = parts.tools, .choice = choice_, .prompt = parts.prompt },
     &workspaces_),

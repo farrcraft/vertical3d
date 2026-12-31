@@ -10,10 +10,12 @@
 #include <vertical3d/src/command/figure/Change.h>
 #include <vertical3d/src/command/figure/Outlines.h>
 #include <vertical3d/src/command/figure/Regions.h>
+#include <vertical3d/src/command/image/Change.h>
 #include <vertical3d/src/control/figure/LiveChange.h>
 #include <vertical3d/src/control/figure/Record.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/scene/image/File.h>
+#include <vertical3d/src/scene/image/Layer.h>
 #include <vertical3d/src/scene/image/Part.h>
 #include <vertical3d/src/scene/item/flat/Attachment.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
@@ -169,6 +171,39 @@ void AttachmentRows::shape(const Widgets& widgets, const Subject& subject, const
 
 /**
  **/
+void AttachmentRows::layer(const Widgets& widgets, const Subject& subject, const scene::image::File& file, std::int64_t part) const {
+    const scene::image::Part& own = *std::ranges::find(file.parts, part, &scene::image::Part::id);
+    if (!own.layer) {
+        return;
+    }
+    const auto called = [](const scene::image::Part& each) {
+        const std::string name = each.layer.value_or(scene::image::Layer()).name;
+        return name + (name == each.name ? "" : " (" + each.name + ")");
+    };
+    const bool missing = own.layer->missing;
+    // the first is what the part has, and the last of a part with a layer lets the layer go
+    std::vector<std::string> names{ missing ? "Missing" : called(own) };
+    std::vector<std::string> from{ own.name };
+    for (const scene::image::Part& each : file.parts) {
+        if (each.layer && !each.layer->missing && each.id != own.id) {
+            names.push_back(called(each));
+            from.push_back(each.name);
+        }
+    }
+    if (!missing) {
+        names.emplace_back("Not This Part");
+    }
+    if (missing) {
+        widgets.says("The painted file has no layer " + own.layer->name);
+    }
+    const command::image::Change::Subject image{ .scene = subject.scene, .project = parts_.document->project(), .image = file.name, .part = own.name };
+    if (const std::optional<std::size_t> picked = widgets.choice("Layer", 0, names)) {
+        parts_.report(*picked < from.size() ? parts_.document->matchLayer(image, from[*picked]) : parts_.document->splitLayer(image));
+    }
+}
+
+/**
+ **/
 void AttachmentRows::images(v3d::ui::Immediate* ui, const Widgets& widgets, const Subject& subject, const flat::Attachment& attachment) const {
     ui->text("Images");
     ui->pushId("images");
@@ -184,7 +219,9 @@ void AttachmentRows::images(v3d::ui::Immediate* ui, const Widgets& widgets, cons
             shown = file;
         }
         ui->pushId(static_cast<int>(index));
-        const bool picked = ui->selectable(std::ranges::find(file->parts, parts[index], &scene::image::Part::id)->name, own);
+        const scene::image::Part& part = *std::ranges::find(file->parts, parts[index], &scene::image::Part::id);
+        const bool missing = part.layer && part.layer->missing;
+        const bool picked = ui->selectable(part.name + (missing ? " (missing)" : ""), own);
         ui->popId();
         if (picked && !own) {
             parts_.live->finish();
@@ -192,11 +229,17 @@ void AttachmentRows::images(v3d::ui::Immediate* ui, const Widgets& widgets, cons
         }
     }
     if (shown) {
+        layer(widgets, subject, *shown, parts[attachment.shown()]);
         ui->textDisabled(shown->path);
         ui->textDisabled(std::to_string(shown->size.x) + " x " + std::to_string(shown->size.y) + " pixels");
         widgets.number("Pixels per Unit", shown->pixelsPerUnit, { .speed = 1.0F }, [&](float value) {
             return LiveChange::stepOf(subject, command::figure::scaleImages(subject, parts_.document->project(), shown->name, value));
         });
+    }
+    const bool painted = shown && std::ranges::any_of(shown->parts, [](const scene::image::Part& each) { return each.layer.has_value(); });
+    if (painted && ui->button("Read Again")) {
+        parts_.live->finish();
+        parts_.report(parts_.document->readAgain({ .scene = subject.scene, .project = parts_.document->project(), .image = shown->name }));
     }
     if (parts_.run && ui->button("Choose Images")) {
         parts_.live->finish();

@@ -9,6 +9,7 @@
 #include <vertical3d/src/command/figure/Change.h>
 #include <vertical3d/src/control/figure/Edits.h>
 #include <vertical3d/src/control/shading/NameField.h>
+#include <vertical3d/src/scene/image/File.h>
 #include <vertical3d/src/scene/item/flat/Attachment.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/LinkedMesh.h>
@@ -18,6 +19,8 @@
 #include <vertical3d/src/scene/item/flat/outline/Path.h>
 #include <vertical3d/src/scene/item/flat/outline/Point.h>
 #include <vertical3d/src/scene/item/flat/Region.h>
+
+#include <cstdint>
 
 #include "Parts.h"
 #include "Widgets.h"
@@ -66,9 +69,21 @@ class AttachmentRows final {
     void place(const Widgets& widgets, const Subject& subject, const Shape& shape) const;
 
     /**
-     * Draw the images it shows, one to a row with the one shown at rest marked. A click on another
-     * shows that one. Under them are the file of the one shown and its pixels to a unit, a button
-     * that asks for other images, and for a region one that takes the size of its image.
+     * Draw the layer of a painted file that a part is, or that the file has none for it. A list has
+     * the layers of the file's other parts, of which the part takes the one picked. Its last entry
+     * says that the layer is not this part.
+     *
+     * It draws nothing for a part that is no layer.
+     *
+     * @param part the part's id, in the file
+     **/
+    void layer(const Widgets& widgets, const Subject& subject, const scene::image::File& file, std::int64_t part) const;
+
+    /**
+     * Draw the images it shows, one to a row with the one shown at rest marked, and a missing layer
+     * marked as one. A click on another shows that one. Under them are the layer and the file of
+     * the one shown, and its pixels to a unit. Below are a button that reads a painted file again,
+     * one that asks for other images, and for a region one that takes the size of its image.
      **/
     void images(v3d::ui::Immediate* ui, const Widgets& widgets, const Subject& subject, const scene::item::flat::Attachment& attachment) const;
 

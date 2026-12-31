@@ -10,11 +10,14 @@
 #include <vertical3d/src/command/figure/Records.h>
 #include <vertical3d/src/scene/exchange/painted/again/Reading.h>
 #include <vertical3d/src/scene/image/File.h>
+#include <vertical3d/src/scene/image/Part.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/store/Paths.h>
 #include <vertical3d/src/store/Project.h>
 
+#include <algorithm>
 #include <expected>
+#include <iterator>
 #include <string>
 
 #include <boost/shared_ptr.hpp>
@@ -23,15 +26,16 @@ namespace v3d::editor::command::image {
 
 /**
  **/
-Reread::Reread(const boost::shared_ptr<scene::Scene>& scene, const boost::shared_ptr<const store::Project>& project) :
+Reread::Reread(const boost::shared_ptr<scene::Scene>& scene, const boost::shared_ptr<const store::Project>& project, const std::string& name) :
     scene_(scene),
-    project_(project) {
+    project_(project),
+    name_(name) {
 }
 
 /**
  **/
 std::expected<boost::shared_ptr<Reread>, v3d::type::Failure> Reread::make(const boost::shared_ptr<scene::Scene>& scene,
-    const boost::shared_ptr<const store::Project>& project, const scene::exchange::painted::again::Reading& reading) {
+    const boost::shared_ptr<const store::Project>& project, const scene::exchange::painted::again::Reading& reading, const std::string& name) {
     const boost::shared_ptr<const scene::image::File> held = scene->image(reading.file.id);
     if (!held) {
         return v3d::type::fail("there is no image called " + reading.file.name);
@@ -39,11 +43,15 @@ std::expected<boost::shared_ptr<Reread>, v3d::type::Failure> Reread::make(const 
     if (const auto checked = reading.file.check(); !checked) {
         return v3d::type::fail(reading.file.name + " cannot be used: " + checked.error().reason);
     }
-    boost::shared_ptr<Reread> made(new Reread(scene, project));
+    boost::shared_ptr<Reread> made(new Reread(scene, project, name));
     scene::image::File before = *held;
     before.path = store::fileOf(before.path, project->directory()).generic_string();
     made->image_ = { .before = before, .after = reading.file };
     made->image_.after.path = before.path;
+    made->between_ = made->image_.after;
+    std::ranges::copy_if(before.parts, std::back_inserter(made->between_.parts), [&reading](const scene::image::Part& each) {
+        return std::ranges::find(reading.file.parts, each.id, &scene::image::Part::id) == reading.file.parts.end();
+    });
     for (const auto& [figure, setup] : reading.figures) {
         if (const auto checked = setup.check(); !checked) {
             return v3d::type::fail(figure->name() + " cannot show it: " + checked.error().reason);
@@ -59,7 +67,8 @@ std::expected<boost::shared_ptr<Reread>, v3d::type::Failure> Reread::make(const 
 /**
  **/
 void Reread::undo() {
-    // a figure lets a new part go before its record does
+    // a record keeps each part until no figure shows it
+    figure::hold(scene_.get(), { { .before = image_.after, .after = between_ } }, project_->directory());
     for (const figure::Held& held : figures_) {
         figure::give(scene_.get(), *held.figure, held.before);
     }
@@ -69,16 +78,17 @@ void Reread::undo() {
 /**
  **/
 void Reread::redo() {
-    figure::hold(scene_.get(), { image_ }, project_->directory());
+    figure::hold(scene_.get(), { { .before = image_.before, .after = between_ } }, project_->directory());
     for (const figure::Held& held : figures_) {
         figure::give(scene_.get(), *held.figure, held.after);
     }
+    figure::hold(scene_.get(), { image_ }, project_->directory());
 }
 
 /**
  **/
 std::string Reread::name() const {
-    return "read image again";
+    return name_;
 }
 
 /**

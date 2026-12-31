@@ -16,14 +16,20 @@
 #include <vertical3d/src/scene/image/Area.h>
 #include <vertical3d/src/scene/image/File.h>
 #include <vertical3d/src/scene/image/Part.h>
+#include <vertical3d/src/scene/item/flat/Attachment.h>
+#include <vertical3d/src/scene/item/flat/Setup.h>
+#include <vertical3d/src/scene/item/flat/Slot.h>
 #include <vertical3d/src/scene/Scene.h>
+#include <vertical3d/src/scene/Slots.h>
 #include <vertical3d/src/script/Arguments.h>
 #include <vertical3d/src/script/Parameter.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <expected>
 #include <functional>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -48,6 +54,67 @@ std::expected<Change::Subject, v3d::type::Failure> imageNamed(const document::Do
         return v3d::type::fail(what + ": the scene has " + (images.empty() ? "no image" : "several images, so name one"));
     }
     const std::string named = arguments->text("image", [&images]() { return images.front()->name; });
+    return Change::Subject{ .scene = document.scene(), .project = document.project(), .image = named };
+}
+
+bool isPainted(const scene::image::File& file) {
+    return std::ranges::any_of(file.parts, [](const scene::image::Part& each) { return each.layer.has_value(); });
+}
+
+/**
+ * The name of the only painted file that some attachments show at rest, or an empty string when
+ * they show none or several.
+ **/
+std::string paintedOf(const scene::Scene& scene, const std::vector<scene::item::flat::Attachment>& attachments) {
+    std::set<std::string> names;
+    for (const scene::item::flat::Attachment& each : attachments) {
+        const boost::shared_ptr<const scene::image::File> file = each.images().empty() ? nullptr : scene.imageOf(each.images()[each.shown()]);
+        if (file && isPainted(*file)) {
+            names.insert(file->name);
+        }
+    }
+    return names.size() == 1 ? *names.begin() : std::string();
+}
+
+/**
+ * The painted file that "image" names. Left out, it is the one that the chosen region shows, then
+ * the only one the selected figure shows, then the only one of the scene. It then fills the
+ * parameter. Without a painted file it is what imageNamed() finds.
+ **/
+std::expected<Change::Subject, v3d::type::Failure> paintedNamed(const ImageCommands::Parts& parts, script::Arguments* arguments, const std::string& what) {
+    const document::Document& document = *parts.document;
+    if (arguments->has("image")) {
+        return imageNamed(document, arguments, what);
+    }
+    const scene::Scene& scene = *document.scene();
+    std::string found;
+    script::Arguments chosen;
+    if (const Subjected region = regionNamed(document, *parts.slots, &chosen, what)) {
+        scene::item::flat::Setup setup = region->figure->setup();
+        const std::int64_t slot = std::ranges::find(setup.slots, region->slot, &scene::item::flat::Slot::name)->id;
+        found = paintedOf(scene, { *scene::attachmentNamed(&setup, slot, region->region) });
+    }
+    if (found.empty()) {
+        script::Arguments selected;
+        const Subjected figure = figureNamed(document, &selected, what);
+        found = figure ? paintedOf(scene, figure->figure->setup().attachments) : std::string();
+    }
+    if (found.empty()) {
+        std::vector<std::string> names;
+        for (const boost::shared_ptr<const scene::image::File>& each : scene.images()) {
+            if (isPainted(*each)) {
+                names.push_back(each->name);
+            }
+        }
+        if (names.size() > 1) {
+            return v3d::type::fail(what + ": the scene has several painted files, so name one or select what shows it");
+        }
+        if (names.empty()) {
+            return imageNamed(document, arguments, what);
+        }
+        found = names.front();
+    }
+    const std::string named = arguments->text("image", [&found]() { return found; });
     return Change::Subject{ .scene = document.scene(), .project = document.project(), .image = named };
 }
 
@@ -122,9 +189,7 @@ void ImageCommands::registerCommands(CommandTable* table) const {
             }
             return parts_.document->image(command::image::scale(subject, static_cast<float>(arguments->number("pixels", []() { return 0.0; }))));
         });
-    image("image::read_again", {}, "read image again", [this](const Change::Subject& subject, script::Arguments* /*arguments*/) {
-        return parts_.document->readAgain(subject);
-    });
+    registerPainted(table);
     image("image::remove", {}, "remove image", [this](const Change::Subject& subject, script::Arguments* /*arguments*/) {
         return parts_.document->image(Change::remove(subject));
     });
@@ -152,6 +217,34 @@ void ImageCommands::registerCommands(CommandTable* table) const {
         return partNamed(subject, arguments, "remove image part").and_then([&](const Change::Subject& part) {
             return parts_.document->image(command::image::removePart(part));
         });
+    });
+}
+
+/**
+ **/
+void ImageCommands::registerPainted(CommandTable* table) const {
+    using Made = std::function<document::Outcome(const Change::Subject& subject, script::Arguments* arguments)>;
+    const auto painted = [this, table](const std::string& name, std::vector<script::Parameter> taken, const std::string& what, const Made& made) {
+        taken.insert(taken.begin(), { "image", Type::Text });
+        table->script(name, taken, [this, what, made](script::Arguments* arguments) {
+            return parts_.reporter.report(paintedNamed(parts_, arguments, what).and_then([&](const Change::Subject& subject) { return made(subject, arguments); }));
+        });
+    };
+    painted("image::read_again", {}, "read image again", [this](const Change::Subject& subject, script::Arguments* /*arguments*/) {
+        return parts_.document->readAgain(subject);
+    });
+    painted("image::match_layer", { { "part", Type::Text }, { "from", Type::Text } }, "match layer",
+        [this](const Change::Subject& subject, script::Arguments* arguments) {
+            return partNamed(subject, arguments, "match layer").and_then([&](const Change::Subject& part) -> document::Outcome {
+                const std::string from = textOf(arguments, "from");
+                if (from.empty()) {
+                    return v3d::type::fail("match layer: the part whose layer is taken is given as from");
+                }
+                return parts_.document->matchLayer(part, from);
+            });
+        });
+    painted("image::split_layer", { { "part", Type::Text } }, "split layer", [this](const Change::Subject& subject, script::Arguments* arguments) {
+        return partNamed(subject, arguments, "split layer").and_then([&](const Change::Subject& part) { return parts_.document->splitLayer(part); });
     });
 }
 
