@@ -6,7 +6,7 @@ the shadow functions are in `realtime::lighting`, in `api/render/realtime/lighti
 
 ## A lit scene
 
-`lighting::LitScene` is the lit pass with everything around it: the shadow map, the sRGB target the
+`lighting::LitScene` is the lit pass with everything around it: the shadow map, the target the
 scene is drawn into, the lit renderer, and the grade that carries the scene into the app's own pass.
 An app builds one and calls `draw()` once a frame.
 
@@ -59,10 +59,38 @@ std::expected<void, v3d::type::Failure> MyApp::render() {
   reads the new one from the next frame.
 - A scene built with `shadowTexels` of zero has no map. A frame that names shadows for it
   throws, and so does one that names more cascades than the map has layers.
+- **A scene keeps light above white only in a float target**, as
+  [below](#light-brighter-than-white). The default target is sRGB. Any format that is neither
+  `_SRGB` nor `R16G16B16A16_SFLOAT` throws when the scene is built.
 - `lit()` and `grade()` give the parts the scene holds, for an app that adds draws to the lit
   pass or changes the grade's table.
 
-The sections below describe those parts, for an app that composes the passes itself.
+### Light brighter than white
+
+An sRGB target cuts light off at white, so a surface lit to several times white loses the detail
+in its texture. A scene in a floating-point target keeps the detail. Name the format in the
+`Spec`, and give each shot an exposure:
+
+```cpp
+scene_ = boost::make_shared<lighting::LitScene>(*context, lighting::LitScene::Spec{.width = width, .height = height,
+    .colour = VK_FORMAT_R16G16B16A16_SFLOAT, .output = context->colourFormat()});
+
+lighting::LitScene::Shot shot{.view = camera.view(), .projection = camera.projection(), .settings = settings};
+shot.exposure = -2.0F;  // a quarter of the light, to see into a bright scene
+```
+
+- **`Shot::exposure` is in stops**, and is 0 by default. 1 doubles the scene's light and -1 halves
+  it. Lower it to separate the tones of a bright surface, and raise it to separate a dim one's. A
+  scene in an sRGB target ignores it.
+- **The scene is shown through moya's display transform**, before the grade's table, as
+  [Grade](ColourAndPost.md#grade) describes. White paint in white light is shown darker than in an
+  sRGB scene.
+- **Light goes above white** where `Settings::colour`, `Settings::bands` or a material's base colour
+  does. `Spec::clearColour` may be above white too.
+- **World quads are not yet right in a float scene.** A `World` built against its format gives text
+  the wrong weight, and does not decode colour glyphs to linear light.
+
+The sections below describe the parts of a lit scene, for an app that composes the passes itself.
 
 ## The lit pass
 
@@ -75,7 +103,8 @@ three flat bands. A cast shadow drops a fragment one band.
 
 ### Setting it up
 
-A lit scene draws linear light into an sRGB target (see [Colour](ColourAndPost.md#colour)).
+A lit scene draws linear light into an sRGB target, or into a floating-point one to keep light above
+white (see [Colour](ColourAndPost.md#colour)).
 Build the targets and the renderer once:
 
 ```cpp

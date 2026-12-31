@@ -17,6 +17,7 @@
 #include <api/render/realtime/entity/Meshes.h>
 #include <api/render/realtime/lighting/SceneUniforms.h>
 #include <api/render/realtime/renderer/Lit.h>
+#include <api/render/realtime/vulkan/pipeline/Formats.h>
 
 #include <cstdint>
 #include <exception>
@@ -33,6 +34,11 @@ namespace v3d::render::realtime::lighting {
 boost::shared_ptr<frame::RenderTarget> LitScene::sceneTarget(const DeviceContext& context, const LitScene::Spec& spec) {
     if (spec.output == VK_FORMAT_UNDEFINED) {
         throw std::runtime_error("The lit scene " + spec.name + " names no format for its grade to draw into");
+    }
+    // any other format would clamp or encode the light in a way the grade does not undo
+    if (!vulkan::pipeline::encodesSrgb(spec.colour) && spec.colour != VK_FORMAT_R16G16B16A16_SFLOAT) {
+        throw std::runtime_error("The lit scene " + spec.name + " asks for a target in format " + std::to_string(spec.colour) +
+            ", and it can be drawn only into an _SRGB format or R16G16B16A16_SFLOAT");
     }
     if (spec.cascades == 0 || spec.cascades > lighting::maximumCascades) {
         throw std::runtime_error("The lit scene " + spec.name + " asks for " + std::to_string(spec.cascades) +
@@ -174,7 +180,7 @@ frame::Pass* LitScene::draw(frame::Frame* frame, frame::Pass* into, const entt::
     entity::meshes(registry, shot.alpha, meshes, &lit_, shot.settings.outline, drawn.get(), shot.poses);
 
     into->reads(scene_);
-    grade_.submit(source_, into);
+    grade_.submit(source_, into, shot.exposure);
     return drawn.get();
 }
 

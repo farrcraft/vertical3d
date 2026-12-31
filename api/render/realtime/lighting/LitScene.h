@@ -52,6 +52,8 @@ namespace v3d::render::realtime::lighting {
  * Each shadow pass draws one cascade into its layer of the map. The lit pass reads the map,
  * draws the registry's meshes into the scene target, and names the scene both kinds of pass
  * share. The grade is submitted to the pass the caller hands in, which reads the scene target.
+ * A scene in a floating-point target keeps light brighter than the screen shows, and the grade
+ * shows it at the shot's exposure.
  * Every rule the three passes have to keep between them is kept here. The scene is written
  * before any draw names it. Each shadow pass names its depth bias, its layer and its cascade.
  * Each reader names what it reads.
@@ -68,7 +70,12 @@ class LitScene final {
         std::string name = "lit";  /**< the lit pass's name, which the shadow passes' names start with **/
         uint32_t width = 0;        /**< the scene target's size in pixels **/
         uint32_t height = 0;
-        VkFormat colour = VK_FORMAT_R8G8B8A8_SRGB;  /**< the scene target's colour, which has to be sRGB **/
+        /**
+         * The scene target's colour. An _SRGB format loses light above white. R16G16B16A16_SFLOAT
+         * keeps it, and the scene is shown through the tone map at Shot::exposure. No other format
+         * is taken.
+         **/
+        VkFormat colour = VK_FORMAT_R8G8B8A8_SRGB;
         /** the format of what the grade draws into, such as DeviceContext::colourFormat() **/
         VkFormat output = VK_FORMAT_UNDEFINED;
         /** the depth format of the pass the grade is drawn in, or undefined for none **/
@@ -103,14 +110,20 @@ class LitScene final {
         float alpha = 1.0F;  /**< engine::Engine::alpha(), how far the frame is between two steps **/
         /** this frame's poses of the skinned entities, or empty for static models only **/
         entity::Poses poses;
+        /**
+         * How much the scene's light is scaled by before the tone map, in stops: 1 doubles it and
+         * -1 halves it. A scene in an _SRGB target ignores it.
+         **/
+        float exposure = 0.0F;
     };
 
     /**
      * @param context the device and the stores the scene is built on. The scene holds what it
      *        uses of them, and not the context
      * @param spec the targets' sizes and formats, the shadow map's layers, and the shaders
-     * @throw std::runtime_error if a target or a pipeline cannot be built, if the size is zero,
-     *        if no output format is named, or for cascades outside 1 to maximumCascades
+     * @throw std::runtime_error if a target or a pipeline cannot be built, or if the size is zero.
+     *        It is also thrown for a spec that names no output format, a colour format the scene
+     *        does not take, or cascades outside 1 to maximumCascades
      **/
     LitScene(const DeviceContext& context, const Spec& spec);
 

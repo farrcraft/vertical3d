@@ -113,7 +113,7 @@ The owner approved these on 2026-12-28, from the draft of this plan. Step 1 reco
 |---|---|---|---|---|
 | [1](#step-1--the-record-and-the-table) | The record and the tone shader | `docs/adr`, `api/colour`, `api/render` | **0351** | done 2026-12-30 |
 | [2](#step-2--the-tone-map-in-the-grade) | The tone map in the grade | `renderer`, `vulkan/memory`, `shaders` | 0351 | done 2026-12-30 |
-| [3](#step-3--the-floating-point-target) | The floating-point target | `lighting` | 0351, 0066 | open |
+| [3](#step-3--the-floating-point-target) | The floating-point target | `lighting` | 0351, 0066 | done 2026-12-31 |
 | [4](#step-4--world-quads-and-particles-as-light) | World quads and particles as light | `renderer`, `vulkan/pipeline`, `shaders` | — | open |
 | [5](#step-5--an-exposure-that-follows-the-scene) | An exposure that follows the scene | `renderer`, `lighting`, `shaders` | — | open |
 | [6](#step-6--the-cost-a-demo-and-the-documents) | The cost, a demo and the documents | `demos/diorama`, `docs` | — | open |
@@ -171,7 +171,7 @@ answer. A second one fills a table with it, looks up colours that lie between th
 finds each within 4 of 255 of that answer. The cases cover greys, saturated colours and the
 brightest light the table holds.
 
-**State, 2026-12-30: done, and not committed.** `colour_displaylight`, in
+**State, 2026-12-30: done.** `colour_displaylight`, in
 `api/colour/tools/displaylight`, writes `api/render/shaders/tone/aces.glsl`.
 `api/render/shaders/tone/shaper.glsl` holds the shaper, `log2(c / 0.02 + 1)` scaled to the top.
 The cases are in `DisplayLightTest.cxx` of the colour suite and `ToneTest.cpp` of the render
@@ -230,7 +230,7 @@ With a top of 16, grey stops at 249 of 255. It reaches 255 with a top of 128.
 within 4 of 255 and one step of rounding, for both kinds of output. An inverting grade table
 inverts the tone-mapped picture. The existing cases of `PostTest.cpp` pass unchanged.
 
-**State, 2026-12-30: done, and not committed.** `renderer::ToneTable` holds the table. The context
+**State, 2026-12-30: done.** `renderer::ToneTable` holds the table. The context
 makes it with nothing on the device, and `renderer::Services` carries it to every grade. Its first
 `texture()` call draws the slices with `tone/fill.frag` and copies them with a new
 `TextureFactory::volume()`. `FullScreen::Spec::push` declares push constants, and `submit()` takes
@@ -269,6 +269,27 @@ bytes after it, `lit_scene.png`, the full lit scene at its defaults, among them.
 dim one, each with detail in its texture. Lowering the exposure separates the bright surface's
 tones, and raising it separates the dim one's. In an sRGB scene the bright surface's tones are all
 one value.
+
+**State, 2026-12-31: done.** `LitScene::Spec::colour` takes an `_SRGB` format
+or `R16G16B16A16_SFLOAT`, and any other throws. `Shot::exposure` is handed to the grade. The files
+are `LitScene.h` and `LitScene.cpp`, the new `LitFloatTest.cpp` in the render device suite and its
+line in `api/render/tests/CMakeLists.txt`. The documents are Lighting.md, ColourAndPost.md and
+Renderers.md. Lighting.md says that world quads are not yet right in a float scene, and step 4 takes
+that out. The objects of both sources are clean in the `verify` tree, and the changed files pass the
+syntax check with GCC and Clang.
+
+The test scene has a surface 32 times brighter than white beside one a 32nd of white, with the same
+four greys in the texture of each. On one AMD GPU, the smallest step between neighbouring greys, of
+255, was:
+
+| Exposure | Bright surface | Dim surface |
+|---|---|---|
+| −5 stops | 33 | 0 |
+| 0 stops | 3 | 1 |
+| 5 stops | 0 | 33 |
+
+In an sRGB scene all four greys of the bright surface are 255. Every picture the render device suite
+drew before the step is the same bytes after it, `lit_scene.png` among them.
 
 ## Step 4 — World quads and particles as light
 

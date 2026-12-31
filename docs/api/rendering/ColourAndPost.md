@@ -94,7 +94,9 @@ renderer_ = boost::make_shared<WindowRenderer>(logger(), VK_FORMAT_B8G8R8A8_SRGB
 **A lit scene works in linear light and draws into an `_SRGB` target**, which encodes the result
 when it is stored. Its albedo textures are uploaded with `TextureFactory::Encoding::Srgb`, so they
 are decoded to linear when sampled. `resource::MeshRegistry` does this for you. A glTF base colour
-factor is already linear. Every other texture keeps the `Display` default.
+factor is already linear. Every other texture keeps the `Display` default. A lit scene can draw into
+an `R16G16B16A16_SFLOAT` target instead, which stores the light as it is and
+[keeps what is above white](Lighting.md#light-brighter-than-white).
 
 Background: [ADR-0009](../../adr/rendering/0009-colour-display-space-unorm-swapchain.md),
 [ADR-0066](../../adr/rendering/0066-lighting-light-in-linear-draw-to-srgb.md),

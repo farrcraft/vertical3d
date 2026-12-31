@@ -103,6 +103,10 @@ pass, so the scene needs no second full-size target:
 3. The result is clamped to 0 to 1 and encoded as sRGB. The grade's own table is then looked up by
    that value, as for any other scene.
 
+**`lighting::LitScene`** takes an `_SRGB` format or `R16G16B16A16_SFLOAT` for its target, and
+refuses any other when it is built. The lit shaders write linear light and clamp nothing, so they
+are the same for both. Only the grade differs, and `draw()` hands it the shot's exposure.
+
 **`renderer::ToneTable`** is one 3D image of 128 half-float entries a side, shared by every grade of
 the context and kept as long as the context. The first `texture()` call fills it:
 

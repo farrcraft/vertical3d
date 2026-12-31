@@ -57,6 +57,13 @@ that section to its version, and the section becomes the release's notes.
 - `v3d::brep::Surface` finds the place on a mesh nearest to a point.
 - `renderer::Grade` shows a scene in an `R16G16B16A16_SFLOAT` target through moya's display
   transform, with an exposure in stops. `renderer::FullScreen` takes push constants.
+- A lit scene can keep light brighter than white. `LitScene::Spec::colour` takes
+  `R16G16B16A16_SFLOAT`, and each `Shot` has an exposure in stops.
+
+### Changed
+
+- `LitScene` throws for a colour format that is neither an `_SRGB` one nor `R16G16B16A16_SFLOAT`.
+  It drew a wrong picture before.
 
 ### Fixed
 
