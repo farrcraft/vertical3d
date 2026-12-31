@@ -4,7 +4,7 @@ Milestone 9 of the [realtime rendering roadmap](../RealtimeRendering.md). The st
 fog with distance and height, and lanterns have halos in it.
 
 - **Gated by**: whether fog is a formula for each pixel, or held in a grid.
-- **Needs**: [RT1](rt01-LightAboveWhite.md) and [RT4](rt04-LocalLights.md).
+- **Needs**: [RT1](../completed/rt01-LightAboveWhite.md) and [RT4](rt04-LocalLights.md).
 - **Leads to**: nothing.
 
 ## What exists

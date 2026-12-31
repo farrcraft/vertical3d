@@ -3,6 +3,7 @@ add_executable(diorama
 	"src/Layout.h" "src/Layout.cxx"
 	"src/Playing.h" "src/Playing.cxx"
 	"src/Renderer.h" "src/Renderer.cxx"
+	"src/Village.h" "src/Village.cxx"
 	"src/main.cxx"
 )
 

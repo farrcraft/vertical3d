@@ -51,6 +51,7 @@ v3d_add_test(render_device
 	"device/frame/RenderTargetTest.cpp"
 	"device/frame/SceneSetTest.cpp"
 	"device/lighting/CascadeTest.cpp"
+	"device/lighting/LitCostTest.cpp"
 	"device/lighting/LitCrowdTest.cpp"
 	"device/lighting/LitFloatTest.cpp"
 	"device/lighting/LitFollowTest.cpp"

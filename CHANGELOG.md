@@ -72,6 +72,8 @@ that section to its version, and the section becomes the release's notes.
 - A lit scene in a floating-point target can have an exposure that follows its brightness.
   `LitScene::Shot::follow` gives the rates, the limits and the time that passed. `renderer::Meter`
   does the same for an app that composes its own passes. It is off by default.
+- Diorama can draw its village into a floating-point scene, with L, and = and - move its exposure.
+  The choice is kept in the player's settings, and an sRGB scene is the default.
 - Binding a figure's mesh to joints weighs its points by the shape of the mesh, so it bends smoothly
   with no weight set by hand. A point no joint reaches goes to the nearest joint, and the message
   counts them.

@@ -133,7 +133,7 @@ otherwise:
 * **Step 9 needs 7 and 8.** Step 10 needs all of them.
 
 Lane 2 can take step 2, which changes only `api/brep` and its tables in Scene.md. Lane 1 takes the
-rest. No step changes `api/render`, so none meets [LightAboveWhite](LightAboveWhite.md).
+rest. No step changes `api/render`, so none meets [LightAboveWhite](completed/LightAboveWhite.md).
 
 ## How every step is verified
 

@@ -110,6 +110,10 @@ its tables written as constant arrays. Nothing in the file is edited by hand.
   out\build\x64-Debug\api\colour\tools\displaylight\colour_displaylight.exe api\render\shaders\tone\aces.glsl
   ```
 
+- **The tone table itself is not a file.** The realtime renderer fills it from the shader on the
+  GPU, for the first float scene of a context, so building the tree again is enough to renew it.
+  The render device suite's `ToneTest.cpp` then compares the table with OpenColorIO.
+
 **The shader is meant to fill a table, not to run on every pixel.**
 [tone/shaper.glsl](../../api/render/shaders/tone/shaper.glsl) says where the tone table's entries
 are: 128 a side, spaced by a logarithm, from black to light 128 times white. The entries hold what

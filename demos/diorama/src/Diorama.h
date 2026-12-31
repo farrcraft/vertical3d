@@ -12,6 +12,7 @@
 #include <api/type/Failure.h>
 #include <api/type/camera/Isometric.h>
 #include <demos/diorama/src/Renderer.h>
+#include <demos/diorama/src/Village.h>
 
 #include <expected>
 #include <string>
@@ -26,6 +27,9 @@ namespace diorama {
  * around the sky, and a cat that plays its clip. The camera is an isometric orbit the player
  * turns, pans and zooms, and the well plays a looping voice placed where it stands, heard from the
  * camera.
+ *
+ * The village is drawn into an sRGB target, or into a floating-point one shown at an exposure, as
+ * the player chooses. The choice is kept in the player's settings.
  *
  * The menu pauses the game: the sun and the cat stand still, and the camera neither turns, pans
  * nor zooms. The well plays on behind it.
@@ -46,6 +50,11 @@ class Diorama final : public v3d::engine::Engine {
 
     std::expected<void, v3d::type::Failure> render() override;
 
+    /**
+     * @return how the village's light is shown
+     **/
+    const Village::Display& display() const noexcept;
+
  protected:
     /**
      * Open the audio device, build the ui and the renderer, stand the village up, and start the
@@ -58,6 +67,14 @@ class Diorama final : public v3d::engine::Engine {
     bool release() override;
 
  private:
+    /** The settings the display is kept under. **/
+    static constexpr const char* FLOAT_SCENE = "floatScene";
+    static constexpr const char* EXPOSURE = "exposure";
+
+    /** How far one press moves the exposure, and how far it goes either side of 0, in stops. **/
+    static constexpr float EXPOSURE_STEP = 0.5F;
+    static constexpr float EXPOSURE_LIMIT = 8.0F;
+
     /** The clip the well plays, as sounds.json files it. **/
     static constexpr const char* WELL_CLIP = "well";
 
@@ -70,6 +87,21 @@ class Diorama final : public v3d::engine::Engine {
     /** The orthographic half height the camera starts at, which shows the whole village. **/
     static constexpr float START_ZOOM = 8.0F;
 
+    /**
+     * Read how the player last had the village shown. An sRGB scene is the default.
+     **/
+    void recall();
+
+    /**
+     * Show the village another way, and keep the choice in the player's settings.
+     **/
+    void show(const Village::Display& display);
+
+    /**
+     * Move the exposure by some stops. An sRGB scene has none, so its display is left alone.
+     **/
+    void expose(float stops);
+
     // the ui, the menu, the screen and the statistics overlay
     v3d::shell::Shell shell_;
     boost::shared_ptr<v3d::audio::Player> sound_;
@@ -77,6 +109,7 @@ class Diorama final : public v3d::engine::Engine {
     // declared after orbit_, which it drives
     v3d::engine::IsometricController controller_;
     boost::shared_ptr<Renderer> renderer_;
+    Village::Display display_;
     float time_ = 0.0F;  /**< seconds into the sun's day **/
 };
 

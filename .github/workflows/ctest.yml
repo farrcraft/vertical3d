@@ -563,7 +563,7 @@ jobs:
           VK_LAYER_VALIDATE_SYNC: "1"
         run: |
           call "%RUNNER_TEMP%\vcvars.bat" >nul
-          ctest --test-dir "%BUILD_DIR%" --output-on-failure -j %NUMBER_OF_PROCESSORS% -E "^(render_(device|window)|ui_device|vertical3d_device)$" || exit /b 1
+          ctest --test-dir "%BUILD_DIR%" --output-on-failure -j %NUMBER_OF_PROCESSORS% -E "^(render_(device|window)|ui_device|vertical3d_device|diorama_device)$" || exit /b 1
 
       # A skipped render suite is a failure here even though it is not one locally. A run where
       # the suite skipped is green but has checked nothing about the renderer. Locally the skip
@@ -656,6 +656,28 @@ jobs:
           Pop-Location
           if ($exit -eq 77) { throw "the ui device suite found no device and skipped" }
           if ($exit -ne 0) { throw "the ui device suite exited $exit" }
+
+      # Diorama's device suite is held to the same rule, on the same device.
+      - name: The diorama device suite ran rather than skipped
+        if: matrix.part == 'build'
+        shell: pwsh
+        env:
+          VK_LAYER_VALIDATE_SYNC: "1"
+        run: |
+          $tests = (Resolve-Path "$env:BUILD_DIR\demos\diorama\tests").Path
+          Push-Location $tests
+          & "$tests\v3dtest_diorama_device.exe" --detect_memory_leaks=0
+          $exit = $LASTEXITCODE
+          if ($exit -ne 0) {
+            $log = Join-Path $tests "v3d.log"
+            if (Test-Path $log) {
+              Write-Host "--- $log"
+              Get-Content $log
+            }
+          }
+          Pop-Location
+          if ($exit -eq 77) { throw "the diorama device suite found no device and skipped" }
+          if ($exit -ne 0) { throw "the diorama device suite exited $exit" }
 
       # The window suite is held to the same rule. This runner opens a window and lavapipe
       # presents to it, so a skip means one of the two stopped working, and the WindowRenderer cases

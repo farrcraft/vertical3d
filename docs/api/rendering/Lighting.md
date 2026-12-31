@@ -85,12 +85,30 @@ shot.exposure = -2.0F;  // a quarter of the light, to see into a bright scene
   [follow the scene](#an-exposure-that-follows-the-scene).
 - **The scene is shown through moya's display transform**, before the grade's table, as
   [Grade](ColourAndPost.md#grade) describes. White paint in white light is shown darker than in an
-  sRGB scene.
+  sRGB scene. An exposure of about 1 brings a scene with no light above white close to the
+  brightness it has in an sRGB one.
+- **The format is chosen when the scene is built.** An app that changes it while it runs builds
+  another `LitScene`, and another `World` for what it draws into the lit pass. It then takes every
+  pass that drew or read the old scene out of the frame with `Frame::remove()`, before anything is
+  submitted, and asks for its own again. A pass keeps every target it was told it reads.
 - **Light goes above white** where `Settings::colour`, `Settings::bands` or a material's base colour
   does. `Spec::clearColour` may be above white too.
 - **World quads and particles are light too.** A `World` built against the scene's format
   [draws them](#world-quads-in-a-lit-scene). A colour above white is a spark or a glow brighter than
   the screen shows, and an exposure brings it down with the rest of the scene.
+- **The target takes 8 bytes a pixel**, twice what an sRGB one does. The first float scene also
+  makes the [tone table](ColourAndPost.md#grade), 16 MB for the whole context.
+
+The passes of a scene of a hundred cubes that cast shadows took these times at 1920 × 1080, in
+milliseconds. They are from a Radeon RX 6600 with driver 32.0.12033.1030, in a Debug build.
+
+| Pass | sRGB | Float | Float, followed |
+|---|---|---|---|
+| Shadow map | 0.008 | 0.008 | 0.008 |
+| Lit | 0.161 | 0.172 | 0.173 |
+| Measuring | none | none | 0.143 |
+| Grade | 0.043 | 0.048 | 0.048 |
+| All | 0.212 | 0.228 | 0.372 |
 
 ### An exposure that follows the scene
 

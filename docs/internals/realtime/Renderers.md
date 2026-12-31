@@ -116,6 +116,13 @@ are the same for both. Only the grade differs, and `draw()` hands it the shot's 
 shot that follows the scene makes a `Meter` and a grade source for each slot of its exposure. A
 shot that does not follow it removes the meter's passes from the frame.
 
+`LitCostTest.cpp` in the render device suite prints the GPU time of each pass of an sRGB scene, a
+float one and one whose exposure follows it, at 1920 by 1080. Run it by hand to measure a change:
+
+```
+v3dtest_render_device.exe --run_test=a_lit_scene_is_timed_in_each_kind_of_target --log_level=message
+```
+
 **`renderer::Meter`** moves an exposure after a scene's brightness, all on the device:
 
 - `meter/measure.frag` makes each square of 4 by 4 texels into one, until one is left. The first

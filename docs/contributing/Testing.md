@@ -83,6 +83,10 @@ build on Windows, with Clang and with GCC on Linux, and under the sanitizers.
   `vertical3d/tests/device/`. It draws the editor's shaded pass through the render device
   suite's headless device, whose `Headless.cpp` it compiles. It skips where there is no device,
 as that suite does, and CI fails it on a skip, as it does that suite.
+- **One more for diorama on a real device**, `diorama_device`, from
+  `demos/diorama/tests/device/`. It draws the village into an sRGB scene and into a
+  floating-point one, through the same headless device. It skips where there is no device, and
+  CI fails it on a skip.
 
 - **A check of the glTF files a suite writes**, `<suite>_gltf_valid`, for `interchange_gltf` and
   `vertical3d`. The suite writes each file into `written/` beside its executable, and ctest
@@ -175,9 +179,9 @@ are grouped.
 
 You link the library under test yourself, and every other library whose header the suite
 includes, rather than reaching it through the library under test. Each suite's `TestMain`
-defines `BOOST_TEST_MODULE` and nothing else. The exceptions are `render_device`, `ui_device`
-and `vertical3d_device`, whose `main` checks for a device first, and `render_window`, whose `main`
-checks for a window.
+defines `BOOST_TEST_MODULE` and nothing else. The exceptions are `render_device`, `ui_device`,
+`vertical3d_device` and `diorama_device`, whose `main` checks for a device first, and
+`render_window`, whose `main` checks for a window.
 
 A test file puts everything after its includes in one anonymous namespace, its suites and cases
 as well as its fixtures and helpers. `BOOST_AUTO_TEST_CASE` declares a struct named after the

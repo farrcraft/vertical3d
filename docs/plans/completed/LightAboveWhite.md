@@ -1,8 +1,8 @@
 # Light Above White — A Floating-Point Scene, an Exposure and a Tone Map
 
 Drafted 2026-12-28 against `1395fb64c`. This plan takes up
-[RT1](../roadmap/realtime/rt01-LightAboveWhite.md), the first milestone of the
-[realtime rendering roadmap](../roadmap/RealtimeRendering.md). When it closes, an app can ask for a
+[RT1](../../roadmap/completed/rt01-LightAboveWhite.md), the first milestone of the
+[realtime rendering roadmap](../../roadmap/RealtimeRendering.md). When it closes, an app can ask for a
 lit scene that keeps light brighter than the screen can show. An exposure scales that light, and a
 tone map brings it into range before the colour grade. The tone map gives the colours moya's
 display transform gives. An app that asks for nothing new draws the same bytes as before.
@@ -13,12 +13,12 @@ fog build on that step.
 
 The plan starts from these accepted records:
 
-* [ADR-0009](../adr/rendering/0009-colour-display-space-unorm-swapchain.md): colours that are not
+* [ADR-0009](../../adr/rendering/0009-colour-display-space-unorm-swapchain.md): colours that are not
   lit are authored in display space.
-* [ADR-0066](../adr/rendering/0066-lighting-light-in-linear-draw-to-srgb.md): the lit pipelines work
+* [ADR-0066](../../adr/rendering/0066-lighting-light-in-linear-draw-to-srgb.md): the lit pipelines work
   in linear light and draw into an sRGB target. [Step 1](#step-1--the-record-and-the-table) amends
   it.
-* [ADR-0324](../adr/scene/0324-images-production-formats-through-openimageio-colour-apart.md):
+* [ADR-0324](../../adr/scene/0324-images-production-formats-through-openimageio-colour-apart.md):
   OpenColorIO is linked by a colour library of its own, which games do not carry.
 
 ---
@@ -80,7 +80,7 @@ that moves over time can be held in such a target.
 library also builds only with the manifest's `moya` feature. The realtime renderer therefore cannot
 run OpenColorIO, and cannot need it to build.
 
-**White paint is not white through moya's view.** [TODO.md](../TODO.md) records that moya shows it
+**White paint is not white through moya's view.** [TODO.md](../../TODO.md) records that moya shows it
 as 180 of 255. A float scene at an exposure of 0 stops will show the same.
 
 ---
@@ -116,7 +116,7 @@ The owner approved these on 2026-12-28, from the draft of this plan. Step 1 reco
 | [3](#step-3--the-floating-point-target) | The floating-point target | `lighting` | 0351, 0066 | done 2026-12-31 |
 | [4](#step-4--world-quads-and-particles-as-light) | World quads and particles as light | `renderer`, `vulkan/pipeline`, `vulkan/device`, `shaders` | — | done 2026-12-31 |
 | [5](#step-5--an-exposure-that-follows-the-scene) | An exposure that follows the scene | `renderer`, `lighting`, `shaders` | — | done 2026-12-31 |
-| [6](#step-6--the-cost-a-demo-and-the-documents) | The cost, a demo and the documents | `demos/diorama`, `docs` | — | open |
+| [6](#step-6--the-cost-a-demo-and-the-documents) | The cost, a demo and the documents | `demos/diorama`, `docs` | — | done 2026-12-31 |
 
 `shaders` is `api/render/shaders`. The other paths without a root are under `api/render/realtime`.
 
@@ -138,7 +138,7 @@ The owner approved these on 2026-12-28, from the draft of this plan. Step 1 reco
 * **The build and the gates.** Everything compiles at `/W4 /WX`, and cpplint, `/analyze`,
   clang-tidy and every review gate stay clean. Each step builds the objects it changes in the
   `verify` tree, and the whole tree is analysed before the branch is pushed, as
-  [Linting.md](../contributing/Linting.md#analysing-a-change) has it.
+  [Linting.md](../../contributing/Linting.md#analysing-a-change) has it.
 * **The suites.** `v3dtest_render` and `v3dtest_render_device` pass, with no message from the
   validation layer. Each step with code adds cases, and `failsfirst.ts` is run on the branch before
   it is pushed.
@@ -321,7 +321,7 @@ device suite, with others in `TextBlendTest.cpp`, `CurveTextTest.cpp` and `Forma
 * **Text brighter than white has white text's coverage**, in a float target only.
 * **Light behind that is already above white can come out darker under screen**, whose result at
   or below white does not change. The cases check a background up to white, and
-  [LinesAndWorldQuads.md](../api/rendering/LinesAndWorldQuads.md#world-quads-and-sprites) says
+  [LinesAndWorldQuads.md](../../api/rendering/LinesAndWorldQuads.md#world-quads-and-sprites) says
   to use additive over brighter light.
 
 On one AMD GPU a white spark at 0 stops and one at 8 times white at −3 stops give the same
@@ -369,22 +369,61 @@ cost to measure.
 * **The cost is recorded here**: the GPU time of the lit pass, the grade and the measuring passes at
   1920 × 1080 on a named GPU, for an sRGB scene and a float one.
 * **Diorama gains a setting for a float scene**, off by default, with an exposure.
-* **The documents.** [ColourAndPost.md](../api/rendering/ColourAndPost.md) and
-  [Lighting.md](../api/rendering/Lighting.md) say how to ask for a float scene and what an exposure
-  means. [Renderers.md](../internals/realtime/Renderers.md) describes the passes.
-  [Colour.md](../api/Colour.md) says how to make the table again.
-  [CHANGELOG.md](../../CHANGELOG.md) names the feature.
+* **The documents.** [ColourAndPost.md](../../api/rendering/ColourAndPost.md) and
+  [Lighting.md](../../api/rendering/Lighting.md) say how to ask for a float scene and what an exposure
+  means. [Renderers.md](../../internals/realtime/Renderers.md) describes the passes.
+  [Colour.md](../../api/Colour.md) says how to make the table again.
+  [CHANGELOG.md](../../../CHANGELOG.md) names the feature.
 * **The roadmap.** RT1 and the limits listed in
-  [RealtimeRendering.md](../roadmap/RealtimeRendering.md#what-exists) are brought up to date.
+  [RealtimeRendering.md](../../roadmap/RealtimeRendering.md#what-exists) are brought up to date.
 
 **Done when** a reader can turn an sRGB scene into a float one from Lighting.md alone, and diorama
 draws both.
+
+**State, 2026-12-31: done.** `LitCostTest.cpp` in the render device suite measures the cost, and
+prints it. It draws a hundred cubes that cast shadows, on a ground that fills the view, with one
+shadow map of 2048 texels. Each scene is drawn for up to 2 seconds with no wait between frames, and
+the median of each pass is kept. These are milliseconds of GPU time at 1920 × 1080, on a Radeon
+RX 6600 with driver 32.0.12033.1030, in the `x64-Debug` build. The runs agreed to 0.002.
+
+| Pass | sRGB | Float | Float, followed |
+|---|---|---|---|
+| Shadow map | 0.008 | 0.008 | 0.008 |
+| Lit | 0.161 | 0.172 | 0.173 |
+| First measuring pass | — | — | 0.125 |
+| The other five, and the exposure | — | — | 0.018 |
+| Grade | 0.043 | 0.048 | 0.048 |
+| All | 0.212 | 0.228 | 0.372 |
+
+* **Diorama changes between the two scenes while it runs.** L changes the scene, and = and - move
+  the exposure by half a stop. Both are kept in the player's settings. The default is an sRGB scene.
+* **`Village` draws without a window.** It was split out of diorama's `Renderer`, and takes a device
+  context and a pass. The new `diorama_device` suite draws the village through it in both scenes.
+* **The village has no light above white**, so its float scene is darker at 0 stops. At 1 stop its
+  average is 177 of 255, against 185 in sRGB.
+* **Not checked:** the keys and the change of scene in diorama's own window. No window was opened.
 
 ---
 
 ## Not in this plan
 
-* **Glow**, which is [RT6](../roadmap/realtime/rt06-Glow.md). It adds its light before the tone map.
-* **Materials that emit**, which are [RT3](../roadmap/realtime/rt03-PhysicallyBasedMaterials.md).
+* **Glow**, which is [RT6](../../roadmap/realtime/rt06-Glow.md). It adds its light before the tone map.
+* **Materials that emit**, which are [RT3](../../roadmap/realtime/rt03-PhysicallyBasedMaterials.md).
 * **Screens brighter than a standard one**, and a choice of tone maps.
 * **The editor's views**, which are drawn as they are now.
+
+## Outcome
+
+Closed on 2026-12-31, with every step done. An app asks `LitScene` for a floating-point target, and
+light above white is kept until the grade shows it. The exposure is fixed or follows the scene, and
+the tone map gives the colours of moya's display transform. World quads, particles and text are drawn
+into such a scene as light.
+
+* **How it was held.** The render device suite compares the tone map with OpenColorIO, within 4 of
+  255. It draws the roadmap's scene of a bright surface beside a dim one. The pictures of an sRGB
+  scene were the same bytes after each of steps 2 to 5.
+* **What it costs.** On a Radeon RX 6600 at 1920 × 1080, a floating-point scene takes 0.228 ms where
+  an sRGB one takes 0.212. An exposure that follows the scene takes it to 0.372.
+* **What a device can lack.** Without `dualSrcBlend`, a colour blended by screen stops at white.
+* **What was not checked.** Diorama's keys, and its change of scene, were not tried in its window. The
+  `diorama_device` suite draws the village both ways with no window.

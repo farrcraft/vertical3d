@@ -4,7 +4,7 @@ Milestone 7 of the [realtime rendering roadmap](../RealtimeRendering.md). Edges,
 small highlights do not crawl or flicker as the camera moves.
 
 - **Gated by**: multisampling, a temporal filter, or a choice of the two.
-- **Needs**: [RT1](rt01-LightAboveWhite.md), and the decision of [RT4](rt04-LocalLights.md).
+- **Needs**: [RT1](../completed/rt01-LightAboveWhite.md), and the decision of [RT4](rt04-LocalLights.md).
 - **Leads to**: [RT8](rt08-ReflectionsAndContact.md), if its method reads the last frame.
 
 ## What exists

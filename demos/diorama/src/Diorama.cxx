@@ -19,7 +19,9 @@
 #include <api/window/Window.h>
 #include <demos/diorama/src/Layout.h>
 #include <demos/diorama/src/Renderer.h>
+#include <demos/diorama/src/Village.h>
 
+#include <algorithm>
 #include <expected>
 #include <string>
 
@@ -36,12 +38,19 @@ Diorama::Diorama(const std::string& appPath) :
     shell_(this, { .menu = true, .statistics = "diorama::toggleStatistics" }), controller_(&orbit_, *this) {
     // the cat is drawn between two steps of its clip
     interpolate<v3d::ecs::component::Mixer>();
+
+    commands().addPress("diorama::toggleFloatScene", [this]() {
+        show({ .floating = !display_.floating, .exposure = display_.exposure });
+    });
+    commands().addPress("diorama::raiseExposure", [this]() { expose(EXPOSURE_STEP); });
+    commands().addPress("diorama::lowerExposure", [this]() { expose(-EXPOSURE_STEP); });
 }
 
 /**
  **/
 std::expected<void, v3d::type::Failure> Diorama::start() {
     window()->caption("Diorama");
+    recall();
     v3d::asset::media::registerLoaders(*assets(), logger());
 
     // a player that did not open stays silent, and the diorama runs without sound
@@ -112,7 +121,51 @@ bool Diorama::simulate(float step) {
 /**
  **/
 std::expected<void, v3d::type::Failure> Diorama::render() {
-    return renderer_->draw(orbit_, sunlight(time_), alpha(), registry());
+    return renderer_->draw({ .orbit = orbit_, .light = sunlight(time_), .alpha = alpha() }, display_, registry());
+}
+
+/**
+ **/
+const Village::Display& Diorama::display() const noexcept {
+    return display_;
+}
+
+/**
+ **/
+void Diorama::recall() {
+    if (!settings()) {
+        return;
+    }
+    display_.floating = settings()->flag(FLOAT_SCENE, display_.floating);
+    // the document can be edited by hand, so the exposure is held to what the keys reach
+    display_.exposure = static_cast<float>(std::clamp(settings()->number(EXPOSURE, display_.exposure),
+        static_cast<double>(-EXPOSURE_LIMIT), static_cast<double>(EXPOSURE_LIMIT)));
+}
+
+/**
+ **/
+void Diorama::show(const Village::Display& display) {
+    display_ = display;
+    // an engine that was never started has neither settings nor a log
+    if (!settings()) {
+        return;
+    }
+    logger()->get()->info("Drawing into {} at an exposure of {} stops", display_.floating ? "a floating-point scene" : "an sRGB scene",
+        display_.floating ? display_.exposure : 0.0F);
+    settings()->set(FLOAT_SCENE, display_.floating);
+    settings()->set(EXPOSURE, static_cast<double>(display_.exposure));
+    if (const std::expected<void, v3d::type::Failure> saved = settings()->save(); !saved) {
+        logger()->get()->warn("Could not save how the village is shown: {}", saved.error().describe());
+    }
+}
+
+/**
+ **/
+void Diorama::expose(float stops) {
+    if (!display_.floating) {
+        return;
+    }
+    show({ .floating = true, .exposure = std::clamp(display_.exposure + stops, -EXPOSURE_LIMIT, EXPOSURE_LIMIT) });
 }
 
 /**
