@@ -307,6 +307,8 @@ the plane z = 0. Each returns a `flat::Recut`, or why it refused, and a refusal 
 | `addPoints(mesh, places)` | Adds points inside the mesh, with values blended from the triangle each is in |
 | `addPointOnEdge(mesh, ends, share)` | Adds a point on the edge between two points, with values blended from them. An outline or a fixed edge then runs through it |
 | `movePoints(mesh, moves)` | Moves points, which keep every value, their UV included. The mesh is cut again only when a triangle would turn over or have no area |
+| `slidePoints(mesh, moves)` | Moves points under an image that stays. Each point that moves takes the UV the mesh had at its new place |
+| `replaceOutlines(mesh, outlines, spacing)` | Gives the mesh other outlines, with points inside that far apart when there is a spacing. Each point has the values of the nearest place on the old mesh, and the image stays. The fixed edges are lost, and `Recut::released` counts them |
 | `removePoints(mesh, points)` | Removes points. An outline closes past them, and a fixed edge that ends at one is released |
 | `fixEdges(mesh, edges)` | Fixes edges between points, so that no triangle crosses them. The mesh is cut again only when it does not have one of them |
 | `releaseEdges(mesh, edges)` | Releases numbered edges, and keeps the triangles. It returns whether an edge was released |
@@ -320,6 +322,8 @@ the plane z = 0. Each returns a `flat::Recut`, or why it refused, and a refusal 
   of another attribute on corners, and when two points are in one place. An edit is refused when
   `cut()` refuses its shape, when a hole would leave the mesh, or when an outline would be inside
   another.
+- **`flat::Chart`** takes a place on a mesh to its UV, and a UV to its place. Past the sides of the
+  mesh the image runs on as it does in the nearest triangle.
 
 ### Weights
 
@@ -1342,6 +1346,21 @@ An attachment can be a mesh that bends with the figure's joints. A `flat::Mesh` 
 - **A slot that moves to another joint in place** keeps its meshes where they are, whatever shear
   that needs. It is refused when a linked mesh with no binds has its source on another slot, since
   one of the two would move.
+
+**Tracing and editing.** `command/figure/mesh/` traces a mesh and changes its points and edges, and
+the [commands](Scripting.md#meshes-of-a-figure) call it.
+
+- **`mesh::trace()` follows the paint** of the image shown at rest. A region becomes a mesh that
+  shows each part of the image where the region did. A mesh traced again keeps its binds and takes
+  its weights and blend shapes from the nearest places on the old one. It loses its fixed edges. The
+  message says so, and says when specks of paint are left out.
+- **The edits** are those of `flat/Edit.h`. A point that stays keeps its weights and blend shapes.
+  `mesh::movePoints()` takes the image along with the points, or moves them under it.
+- **A linked mesh is refused**, and the message names its source. It follows every edit of the
+  source.
+- **The points an edit adds are selected** after it. After a trace or a removal nothing is. An undo
+  selects what was selected before.
+- **`scene::figure::pixelsOf()`** reads the pixels of one part of an image file, for a trace.
 
 **The engine's copy of a mesh.** `scene/figure/Shape.h` gives the engine a mesh as vertices,
 triangles and influences. A point with several UVs is several vertices to it. A UV's v runs up from

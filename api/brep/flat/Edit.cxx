@@ -26,9 +26,11 @@
 #include <unordered_set>
 #include <vector>
 
+#include "Chart.h"
 #include "Cut.h"
 #include "Move.h"
 #include "Recut.h"
+#include "Shape.h"
 #include "internal/Sheet.h"
 
 #include <glm/vec2.hpp>
@@ -89,6 +91,23 @@ std::optional<std::vector<Index>> held(const Sheet& sheet, const Cut& made) {
         edges.push_back(*edge);
     }
     return edges;
+}
+
+/**
+ * Give every corner at some points a UV, one for each point.
+ **/
+void show(BRep* mesh, const std::vector<Index>& points, const std::vector<glm::vec2>& uvs) {
+    std::vector<std::optional<glm::vec2>> given(mesh->vertexCount());
+    for (std::size_t each = 0; each < points.size(); ++each) {
+        given[points[each]] = uvs[each];
+    }
+    std::vector<glm::vec2>& values = *mesh->attributes().values<glm::vec2>(Attributes::UV);
+    for (Index half = 0; half < mesh->edgeCount(); ++half) {
+        if (const std::optional<glm::vec2>& uv = given[mesh->edge(half)->vertex()]) {
+            values[half] = *uv;
+        }
+    }
+    mesh->touch();
 }
 
 };  // namespace
@@ -176,6 +195,66 @@ Edited movePoints(BRep& mesh, const std::vector<Move>& moves) {
     }
     mesh.touch();
     return uncut(mesh);
+}
+
+/**
+ **/
+Edited slidePoints(BRep& mesh, const std::vector<Move>& moves) {
+    const std::expected<Chart, v3d::type::Failure> chart = Chart::of(mesh);
+    if (!chart) {
+        return Sheet::refuse(chart.error().reason);
+    }
+    std::vector<Index> points;
+    std::vector<glm::vec2> uvs;
+    for (const Move& move : moves) {
+        // a point that stays keeps the UV it has, which the chart would round
+        if (move.point < mesh.vertexCount() && glm::vec2(mesh.vertex(move.point)->point()) != move.to) {
+            points.push_back(move.point);
+            uvs.push_back(chart->uvAt(move.to));
+        }
+    }
+    return movePoints(mesh, moves).transform([&](const Recut& made) {
+        if (!points.empty()) {
+            for (Index& point : points) {
+                point = made.points[point];
+            }
+            show(&mesh, points, uvs);
+        }
+        return made;
+    });
+}
+
+/**
+ **/
+Edited replaceOutlines(BRep& mesh, const std::vector<std::vector<glm::vec2>>& outlines, std::optional<float> spacing) {
+    const std::expected<Chart, v3d::type::Failure> chart = Chart::of(mesh);
+    if (!chart) {
+        return Sheet::refuse(chart.error().reason);
+    }
+    std::expected<Sheet, v3d::type::Failure> sheet = Sheet::of(mesh);
+    if (!sheet) {
+        return std::unexpected(sheet.error());
+    }
+    const std::expected<Cut, v3d::type::Failure> made = cut(Shape::of(outlines), spacing);
+    if (!made) {
+        return std::unexpected(made.error());
+    }
+    std::size_t released = 0;
+    for (Index point = 0; point < mesh.vertexCount(); ++point) {
+        released += sheet->remove(point);
+    }
+    const Surface surface(mesh);
+    std::vector<glm::vec2> uvs;
+    uvs.reserve(made->points.size());
+    for (const glm::vec2& point : made->points) {
+        sheet->add(point, surface.nearest(glm::vec3(point, 0.0F)));
+        uvs.push_back(chart->uvAt(point));
+    }
+    return sheet->rebuild(&mesh, *made).transform([&](Recut replaced) {
+        replaced.released = released;
+        show(&mesh, replaced.added, uvs);
+        return replaced;
+    });
 }
 
 /**

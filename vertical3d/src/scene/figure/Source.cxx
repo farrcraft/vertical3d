@@ -28,14 +28,10 @@
 
 namespace v3d::editor::scene::figure {
 
-namespace {
-
 /**
- * A part and where it lies on the image that shows it. A layer has an image of its own, all of it
- * the layer's.
  **/
-Source::Image imageOf(const image::File& file, std::int64_t part) {
-    Source::Image made{ .part = part, .path = file.path };
+Source::Image Source::Image::of(const image::File& file, std::int64_t part) {
+    Image made{ .part = part, .path = file.path };
     const auto found = std::ranges::find(file.parts, part, &image::Part::id);
     if (found == file.parts.end()) {
         return made;
@@ -51,8 +47,6 @@ Source::Image imageOf(const image::File& file, std::int64_t part) {
     }
     return made;
 }
-
-};  // namespace
 
 /**
  **/
@@ -73,7 +67,7 @@ Source Source::of(const Scene& scene, const item::flat::Figure& figure) {
         for (const std::int64_t part : attachment.images()) {
             const boost::shared_ptr<const image::File> file = scene.imageOf(part);
             if (file && seen.insert(part).second) {
-                source.images.push_back(imageOf(*file, part));
+                source.images.push_back(Image::of(*file, part));
             }
         }
     }

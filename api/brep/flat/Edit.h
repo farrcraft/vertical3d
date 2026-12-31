@@ -12,6 +12,7 @@
 
 #include <array>
 #include <expected>
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -93,6 +94,34 @@ inline constexpr std::string_view FIXED = "fixed_edge";
  * @return what was done, or why nothing was
  **/
 [[nodiscard]] std::expected<Recut, v3d::type::Failure> movePoints(BRep& mesh, const std::vector<Move>& moves);
+
+/**
+ * Move points of a mesh and leave its image where it is.
+ *
+ * It does what movePoints() does. Each point that moves then takes the UV the mesh had at its new
+ * place, as Chart::uvAt() gives it. The image stays exactly where it was on a mesh that shows it
+ * without bending it.
+ *
+ * @param mesh the mesh to change
+ * @param moves the points and where each goes, no point twice
+ * @return what was done, or why nothing was. It also refuses a mesh with no UVs
+ **/
+[[nodiscard]] std::expected<Recut, v3d::type::Failure> slidePoints(BRep& mesh, const std::vector<Move>& moves);
+
+/**
+ * Give a mesh other outlines, with none of the points and fixed edges it has.
+ *
+ * Each new point takes its values from the place on the old mesh that is nearest to it. Its UV is
+ * the one Chart::uvAt() gives, so the image stays where it is.
+ *
+ * @param mesh the mesh to change
+ * @param outlines each outline as its points in order. One inside another is a hole
+ * @param spacing how far apart the points added inside are, or nothing to add none
+ * @return what was done, or why nothing was. Recut::added has the points of the outlines in order,
+ *         then those inside
+ **/
+[[nodiscard]] std::expected<Recut, v3d::type::Failure> replaceOutlines(BRep& mesh, const std::vector<std::vector<glm::vec2>>& outlines,
+    std::optional<float> spacing = std::nullopt);
 
 /**
  * Remove points of a mesh.

@@ -141,7 +141,24 @@ undo, runs headless, and says what it could not keep.
 * The image stays where it is, or follows the points, as the command is told.
 * A linked mesh follows its source through every edit.
 
-**State: not started.**
+**State, 2026-12-30: done.** [Scripting.md](../editor/Scripting.md#meshes-of-a-figure) describes the
+seven commands, from `region::trace` to `region::release_edges`. The cases are in
+`command/figure/MeshTraceTest.cxx`, `command/figure/MeshEditTest.cxx`,
+`app/rig/MeshCommandsTest.cxx` and `scene/figure/PixelsTest.cxx` of the editor's tests, and in
+`flat/ChartTest.cxx` and `flat/EditTest.cxx` of `api/brep`. For the steps that use them:
+
+* `command/figure/mesh/Trace.h` and `mesh/Edit.h` make the changes, and `Document::figure()` does
+  them. A change that sets `Change::Draft::chosen` leaves those points selected, and undoing it
+  selects what was selected before.
+* The points and ends of edges they take are the mesh's own numbers, as `outline::pointAt()` and
+  `outline::edgesAt()` give them. An edge is named by its two points, since a cut renumbers edges.
+* A command fills in the figure, slot and region, and never the points or edges. Step 7's menus take
+  those from the selection.
+* A linked mesh is refused by its own name, and the message names its source.
+* `scene::figure::pixelsOf()` reads the pixels of one part of an image file.
+* `flat::Chart` takes a place on a mesh to its UV and back. `flat::slidePoints()` moves points under
+  an image that stays, and `flat::movePoints()` moves the image with them.
+* A mesh traced again loses its fixed edges, and the message counts them.
 
 ### Step 6 — A mesh's points in the views
 

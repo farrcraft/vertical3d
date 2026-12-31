@@ -33,6 +33,11 @@ that section to its version, and the section becomes the release's notes.
   click, a rectangle or the handles, on a posed figure too. A linked mesh shows those of its source.
   The mesh is cut again when a triangle would turn over, and `transform::poly::move` takes these
   parts by number.
+- The editor's scripts can trace a cut-out figure's region or mesh around what is painted on its
+  image, with `region::trace`. They can add, move and remove a mesh's points, and fix and release
+  its edges. The image follows the points or stays where it is. Each is one undo.
+- `v3d::brep::flat::Chart` takes a place on a flat mesh to its UV and back. `flat::slidePoints()`
+  moves points under an image that stays, and `flat::replaceOutlines()` gives a mesh other outlines.
 - `image::outline::trace()` traces the painted parts of an image into simplified outlines, with a
   threshold, a tolerance, a padding and a smallest island. Holes are filled, no outline touches
   another, and with a padding of 0 or more no painted pixel is left outside.

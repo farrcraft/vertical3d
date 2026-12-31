@@ -280,7 +280,7 @@ what several classes read from a script's arguments: the items, the parts, the k
 | `rig::WeightCommands` | The other `weight::*`, `select::weight_group` and `select::unweighted` |
 | `rig::BrushCommands` | `weight::paint`, `brush::*` and `view::weights` |
 | `rig::FigureCommands` | `create::figure`, `create::figure_images`, `figure::*`, `select::figure`, the other `slot::*`, `region::choose_images` and the `region::*` that any region takes |
-| `rig::MeshCommands` | `region::mesh`, `region::link`, `region::source`, `region::bind`, `region::unbind` and `region::weigh` |
+| `rig::MeshCommands` | `region::mesh`, `region::trace`, `region::link`, `region::source`, `region::bind`, `region::unbind`, `region::weigh` and those that [edit a mesh](Scripting.md#meshes-of-a-figure): `region::add_points`, `region::add_point_on_edge`, `region::move_points`, `region::remove_points`, `region::fix_edges` and `region::release_edges` |
 | `rig::OutlineCommands` | `slot::add_clip`, `slot::add_box`, `slot::add_point`, `slot::add_path`, `region::draw`, `region::clip` and `region::path` |
 | `rig::FigureSkinCommands` | `skin::*` |
 | `rig::ImageCommands` | `image::*` |

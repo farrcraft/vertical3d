@@ -159,18 +159,25 @@ declare namespace project {
 
 declare namespace region {
     function add(args?: { figure?: string; slot?: string; files?: string[]; name?: string; skin?: string }): void;
+    function add_point_on_edge(args?: { figure?: string; slot?: string; region?: string; edge?: number[]; share?: number; skin?: string }): void;
+    function add_points(args?: { figure?: string; slot?: string; region?: string; points?: [number, number][]; skin?: string }): void;
     function bind(args?: { figure?: string; slot?: string; region?: string; joints?: string[]; skin?: string }): void;
     function clip(args?: { figure?: string; slot?: string; region?: string; end?: string; outside?: boolean; skin?: string }): void;
     function color(args?: { figure?: string; slot?: string; region?: string; color?: [number, number] | [number, number, number] | [number, number, number, number]; skin?: string }): void;
     function draw(args?: { figure?: string; slot?: string; region?: string; points?: [number, number][]; handles?: [number, number][]; skin?: string }): void;
+    function fix_edges(args?: { figure?: string; slot?: string; region?: string; edges?: number[]; skin?: string }): void;
     function images(args?: { figure?: string; slot?: string; region?: string; files?: string[]; shown?: number; resize?: boolean; skin?: string }): void;
     function link(args?: { figure?: string; slot?: string; region?: string; to?: string; to_skin?: string; name?: string; files?: string[]; skin?: string }): void;
     function mesh(args?: { figure?: string; slot?: string; region?: string; points?: [number, number][]; uvs?: [number, number][]; triangles?: number[]; skin?: string }): void;
+    function move_points(args?: { figure?: string; slot?: string; region?: string; points?: number[]; to?: [number, number][]; image_stays?: boolean; skin?: string }): void;
     function path(args?: { figure?: string; slot?: string; region?: string; closed?: boolean; constant_speed?: boolean; skin?: string }): void;
     function place(args?: { figure?: string; slot?: string; region?: string; translation?: [number, number]; rotation?: number; scale?: [number, number]; size?: [number, number]; skin?: string }): void;
+    function release_edges(args?: { figure?: string; slot?: string; region?: string; edges?: number[]; skin?: string }): void;
     function remove(args?: { figure?: string; slot?: string; region?: string; skin?: string }): void;
+    function remove_points(args?: { figure?: string; slot?: string; region?: string; points?: number[]; skin?: string }): void;
     function rename(args?: { figure?: string; slot?: string; region?: string; name?: string; skin?: string }): void;
     function source(args?: { figure?: string; slot?: string; region?: string; source_slot?: string; source?: string; source_skin?: string; skin?: string }): void;
+    function trace(args?: { figure?: string; slot?: string; region?: string; threshold?: number; tolerance?: number; padding?: number; speck?: number; spacing?: number; skin?: string }): void;
     function unbind(args?: { figure?: string; slot?: string; region?: string; skin?: string }): void;
     function weigh(args?: { figure?: string; slot?: string; region?: string; points?: number[]; joint?: string; weight?: number; normalize?: boolean; skin?: string }): void;
 }

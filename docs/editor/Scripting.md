@@ -163,6 +163,13 @@ whole event, such as a held camera move or an area's command, is not one, nor is
 | `region::bind` | `figure`, `slot`, `region`, `joints`, `skin` | [Meshes](#meshes-of-a-figure) |
 | `region::unbind` | `figure`, `slot`, `region`, `skin` | [Meshes](#meshes-of-a-figure) |
 | `region::weigh` | `figure`, `slot`, `region`, `points`, `joint`, `weight`, `normalize`, `skin` | [Meshes](#meshes-of-a-figure) |
+| `region::trace` | `figure`, `slot`, `region`, `threshold`, `tolerance`, `padding`, `speck`, `spacing`, `skin` | [Meshes](#meshes-of-a-figure) |
+| `region::add_points` | `figure`, `slot`, `region`, `points`, `skin` | [Meshes](#meshes-of-a-figure) |
+| `region::add_point_on_edge` | `figure`, `slot`, `region`, `edge`, `share`, `skin` | [Meshes](#meshes-of-a-figure) |
+| `region::move_points` | `figure`, `slot`, `region`, `points`, `to`, `image_stays`, `skin` | [Meshes](#meshes-of-a-figure) |
+| `region::remove_points` | `figure`, `slot`, `region`, `points`, `skin` | [Meshes](#meshes-of-a-figure) |
+| `region::fix_edges` | `figure`, `slot`, `region`, `edges`, `skin` | [Meshes](#meshes-of-a-figure) |
+| `region::release_edges` | `figure`, `slot`, `region`, `edges`, `skin` | [Meshes](#meshes-of-a-figure) |
 | `image::rename` | `image`, `name` | [Image files](#image-files) |
 | `image::path` | `image`, `file` | [Image files](#image-files) |
 | `image::pixels_per_unit` | `image`, `pixels` | [Image files](#image-files) |
@@ -724,6 +731,31 @@ and the figure, slot and region left out are filled as above. Each is one step o
 - **`region::weigh`** sets the `weight` of `points` for a `joint` the mesh is bound to. Each point's
   other joints share the rest, unless `normalize` is false. A point with no other joint stays wholly
   the joint's, so give it to the other joint instead.
+
+The rest trace a mesh from its image and edit it. A point is named by its number in the mesh, from
+0, and a place is x and y in the space of the slot's joint. Each names a mesh and not one linked to
+it, which follows its source.
+
+- **`region::trace`** gives a region or a mesh the outlines of what is painted on its image. A pixel
+  is painted when its alpha is above `threshold`. `tolerance` is how far an outline may stand off
+  from the paint, and `padding` how far the paint is grown first. An island of fewer pixels than
+  `speck` is left out. These four are in pixels of the image, but for `threshold`, which is from 0
+  to 1. Left out, they have the values [outlines](../api/Images.md#outlines) have. `spacing` adds
+  points inside, that far apart. A mesh traced again takes its weights and blend shapes from the
+  nearest places on the old one, and loses its fixed edges.
+- **`region::add_points`** adds a point inside the mesh at each of `points`, and selects them.
+- **`region::add_point_on_edge`** adds a point on the `edge` between two points, and selects it.
+  `share` is how far along the edge it is, from the first point, and is 0.5 when left out.
+- **`region::move_points`** moves each of `points` to the place in the same position in `to`. The
+  image follows the points. With `image_stays` true it stays where it is, and the points move over
+  it.
+- **`region::remove_points`** removes `points`, and the fixed edges that end at them.
+- **`region::fix_edges`** fixes edges, so that no triangle crosses them. `edges` has two points for
+  each edge, one edge after another.
+- **`region::release_edges`** releases fixed edges, given the same way. The triangles stay.
+
+A point that stays keeps its weights and its blend shapes. The points change their numbers when
+others are removed, and new ones are numbered after them.
 
 `region::color`, `region::images`, `region::rename` and `region::remove` work on a mesh too.
 `region::place` and the `resize` of `region::images` do not, since a mesh has points and no place or

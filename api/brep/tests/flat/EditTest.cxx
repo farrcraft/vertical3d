@@ -492,6 +492,73 @@ BOOST_AUTO_TEST_CASE(an_island_moved_inside_another_is_refused) {
     BOOST_TEST(refusal(before, mesh, v3d::brep::flat::movePoints(mesh, moves)) == "Could not edit the mesh: the outline through point 4 would be inside another");
 }
 
+/**
+ * Points that slide take the UV of their new place, past the sides of the mesh too and when it is
+ * cut again. The rest keep the one they have.
+ **/
+BOOST_AUTO_TEST_CASE(the_image_stays_where_it_is_under_points_that_slide) {
+    const BRep before = meshOf(sleeve());
+    BRep mesh = before;
+    const Edited edit = v3d::brep::flat::slidePoints(mesh, {{.point = 4, .to = {9.0F, 5.0F}}, {.point = 0, .to = {-3.0F, -2.0F}}, {.point = 1, .to = {10.0F, 0.0F}}});
+    BOOST_REQUIRE(edit.has_value());
+    BOOST_TEST(edit->cut);
+    BOOST_TEST(near(uvOf(mesh, 4), uvAt({9.0F, 5.0F})));
+    BOOST_TEST(near(uvOf(mesh, 0), uvAt({-3.0F, -2.0F})));
+    for (const Index vertex : {1U, 2U, 3U, 5U}) {
+        BOOST_TEST((uvOf(mesh, vertex) == uvOf(before, vertex)));
+    }
+    for (Index vertex = 0; vertex < mesh.vertexCount(); ++vertex) {
+        BOOST_TEST((valueOf<Influences>(mesh, Attributes::WEIGHTS, vertex) == valueOf<Influences>(before, Attributes::WEIGHTS, vertex)));
+        BOOST_TEST((valueOf<glm::vec3>(mesh, TARGET, vertex) == valueOf<glm::vec3>(before, TARGET, vertex)));
+    }
+
+    BRep still = before;
+    BOOST_TEST(v3d::brep::flat::slidePoints(still, {{.point = 1, .to = {10.0F, 0.0F}}}).has_value());
+    BOOST_TEST(still.changes() == before.changes());
+    BOOST_TEST(refusal(before, still, v3d::brep::flat::slidePoints(still, {{.point = 9, .to = {1.0F, 1.0F}}})).contains("it has no point 9"));
+    still.attributes().remove(Attributes::UV);
+    const BRep bare = still;
+    BOOST_TEST(refusal(bare, still, v3d::brep::flat::slidePoints(still, {{.point = 4, .to = {4.0F, 5.0F}}})) == "Could not edit the mesh: the mesh has no UVs");
+}
+
+/**
+ * A mesh with other outlines has its values from the nearest places of the one before, and its
+ * image where it was.
+ **/
+BOOST_AUTO_TEST_CASE(other_outlines_take_the_values_of_the_mesh_they_replace) {
+    Shape shape = sleeve();
+    shape.edges = {{4, 5}};
+    BRep before = meshOf(shape);
+    before.slots() = {"skin"};
+    BRep mesh = before;
+    // points 0 to 3, then 4 to 6 of an island past the side
+    const Edited edit = v3d::brep::flat::replaceOutlines(mesh, {squareAt({3.0F, 0.0F}, 7.0F), {{12.0F, 0.0F}, {14.0F, 0.0F}, {12.0F, 4.0F}}}, 2.0F);
+    BOOST_REQUIRE_MESSAGE(edit.has_value(), (edit ? std::string() : edit.error().reason));
+    BOOST_TEST(edit->cut);
+    BOOST_TEST(edit->released == 1U);
+    BOOST_TEST(edit->added.size() == mesh.vertexCount());
+    BOOST_TEST(edit->points.size() == before.vertexCount());
+    BOOST_TEST(std::ranges::all_of(edit->points, [](Index point) { return point == INVALID_ID; }));
+    BOOST_TEST(mesh.vertexCount() > 7U);
+    BOOST_TEST(mesh.validateStrict().has_value());
+    BOOST_TEST(near(static_cast<float>(areaOf(mesh)), 53.0F));
+    BOOST_TEST(fixedOf(mesh).empty());
+    BOOST_TEST((mesh.groups() == before.groups()));
+    BOOST_TEST((mesh.slots() == before.slots()));
+    for (Index vertex = 0; vertex < mesh.vertexCount(); ++vertex) {
+        BOOST_TEST(near(uvOf(mesh, vertex), uvAt(glm::vec2(mesh.vertex(vertex)->point()))));
+    }
+    // point 1 is where one was, and point 4 is nearest to that one as well
+    for (const Index vertex : {1U, 4U}) {
+        BOOST_TEST((valueOf<Influences>(mesh, Attributes::WEIGHTS, vertex) == valueOf<Influences>(before, Attributes::WEIGHTS, 1)));
+        BOOST_TEST((valueOf<glm::vec3>(mesh, TARGET, vertex) == valueOf<glm::vec3>(before, TARGET, 1)));
+    }
+
+    BRep same = before;
+    BOOST_TEST(refusal(before, same, v3d::brep::flat::replaceOutlines(same, {})).contains("no outline"));
+    BOOST_TEST(!refusal(before, same, v3d::brep::flat::replaceOutlines(same, {squareAt({0.0F, 0.0F}, 1.0F)}, -1.0F)).empty());
+}
+
 BOOST_AUTO_TEST_CASE(a_point_removed_leaves_the_others_as_they_were) {
     Shape shape = sleeve();
     shape.points.emplace_back(5.0F, 8.0F);

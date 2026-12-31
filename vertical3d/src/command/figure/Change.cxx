@@ -5,8 +5,11 @@
 
 #include "Change.h"
 
+#include <api/brep/Index.h>
 #include <api/type/Failure.h>
+#include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/flat/Attachment.h>
+#include <vertical3d/src/scene/item/flat/outline/Parts.h>
 #include <vertical3d/src/scene/item/flat/Skin.h>
 #include <vertical3d/src/scene/item/flat/Slot.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -14,6 +17,7 @@
 #include <vertical3d/src/store/Project.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <stdexcept>
@@ -95,6 +99,7 @@ Change::Made Change::make(const Subject& subject, const boost::shared_ptr<const 
     }
     made->held_.after = std::move(draft.setup);
     made->images_ = std::move(draft.images);
+    made->chosen_ = std::move(draft.chosen);
     made->said_ = made->empty() ? name + ": everything is as it was asked to be already" : draft.said;
     if (draft.next != subject.scene->nextDocumentId()) {
         subject.scene->nextDocumentId(draft.next);
@@ -137,6 +142,11 @@ Change::Made Change::ofRegion(const Subject& subject, const boost::shared_ptr<co
  **/
 void Change::undo() {
     give(scene_.get(), *held_.figure, held_.before);
+    if (chosen_) {
+        for (std::size_t kind = 0; kind < PARTS.size(); kind++) {
+            scene_->components().replace(held_.figure->id(), PARTS[kind], selected_[kind]);
+        }
+    }
     // the figure has let the images go by now
     if (!images_.empty()) {
         letGo(scene_.get(), images_, project_->directory());
@@ -149,7 +159,24 @@ void Change::redo() {
     if (!images_.empty()) {
         hold(scene_.get(), images_, project_->directory());
     }
+    scene::item::Components& parts = scene_->components();
+    const unsigned int figure = held_.figure->id();
+    if (chosen_) {
+        for (std::size_t kind = 0; kind < PARTS.size(); kind++) {
+            selected_[kind] = parts.of(figure, PARTS[kind]);
+        }
+    }
     give(scene_.get(), *held_.figure, held_.after);
+    if (chosen_) {
+        const auto held = std::ranges::find(held_.after.attachments, chosen_->attachment, &scene::item::flat::Attachment::id);
+        const v3d::brep::Index first = scene::item::flat::outline::firstPoint(held_.after, static_cast<std::size_t>(held - held_.after.attachments.begin()));
+        std::vector<v3d::brep::Index> points = chosen_->points;
+        for (v3d::brep::Index& point : points) {
+            point += first;
+        }
+        parts.clear(figure);
+        parts.replace(figure, scene::item::Component::Vertex, points);
+    }
 }
 
 /**
