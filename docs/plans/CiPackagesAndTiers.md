@@ -83,10 +83,10 @@ ADR-0308 on the same day from the options step 2 weighed.
 | [4](#step-4--the-jobs-read-the-feed) | The jobs read the feed | `.github/workflows`, `scripts/portable` | 0306 | done |
 | [5](#step-5--the-feed-kept-within-bounds) | The feed kept within bounds | `.github/workflows`, `scripts` | 0306 | in part; a deletion is not verified yet |
 | [6](#step-6--the-long-checks-on-a-label) | The long checks on a label | `.github/workflows` | 0307 | done |
-| [7](#step-7--the-actions-cache-within-its-size) | The Actions cache within its size | `.github/workflows` | — | done; a second Flatpak entry would take it over its size |
-| [8](#step-8--the-scheduled-run-on-main) | The scheduled run on main | `.github/workflows/scheduled.yml` | 0307 | its fix is on main; a full run has not passed yet |
+| [7](#step-7--the-actions-cache-within-its-size) | The Actions cache within its size | `.github/workflows` | — | done; 7.06 GB on 2026-12-30, and a second Flatpak entry would take it over its size |
+| [8](#step-8--the-scheduled-run-on-main) | The scheduled run on main | `.github/workflows/scheduled.yml` | 0307 | a full run passed on 2026-12-28; a fuzz crash that opens its issue is not verified yet |
 | [9](#step-9--required-checks) | Required checks | the repository's settings | 0307 | open |
-| [10](#step-10--the-documents) | The documents | `docs` | — | in part |
+| [10](#step-10--the-documents) | The documents | `docs` | — | in part; Build.md's steps are not checked again yet |
 
 ## What blocks what
 
@@ -329,10 +329,14 @@ nothing.
 * **`prune` no longer needs the macOS sets, 2026-12-27.** When one is missing, the job passes
   `--keep arm64-osx,arm64-osx-release`, and `scripts/prunefeed.ts` deletes nothing on those
   triplets. It still needs every Windows and Linux set. The daily run itself still fails when a
-  macOS job is cancelled. The change has not run in CI, and the daily run takes it from main.
+  macOS job is cancelled.
+* **`prune` was skipped again, 2026-12-27 to 30.** All four daily runs were on `a68cff23`, which
+  lacks the change, and each lost at least one macOS job after 15 minutes. The change reached main
+  on 2026-12-30 with pull request 42, after that day's run.
 * **Left to verify:** that `prune` runs on main without a macOS set, and that the job's token can
-  delete a version its workflow pushed, on the first daily run from 2026-12-31 that has the
-  change. The feed's size and the packages near the cap wait for a month of runs.
+  delete a version its workflow pushed. The daily run of 2026-12-31 is the first that has the
+  change, and the first with versions old enough to delete. The feed's size and the packages near
+  the cap wait for a month of runs.
 
 ### Step 6 — The long checks on a label
 
@@ -423,6 +427,11 @@ held 10.12 GB in 7 entries:
   entries, and rebuilt modules the pull request had built. Those runs took 95 to 173 minutes.
 * **The Flatpak's restores have all hit since.** Main saved its entry on 2026-12-24, and the six
   runs on 2026-12-26 and 27 restored it and took 37 to 47 minutes.
+* **Its size, 2026-12-30.** The cache holds 7.06 GB in 8 entries, all on main: the Flatpak's modules
+  4.70 GB, CodeQL's trap cache 1.82 GB in three entries, and the tools and the corpus 0.54 GB.
+* **The next Flatpak entry is likely to take it over 10 GB.** `plan/images-in` changes the Flatpak's
+  manifest, so its pull request gets a new key, and its long checks would save an entry of about
+  4.7 GB beside main's. GitHub then evicts the entries read longest ago.
 
 **Done.**
 
@@ -434,7 +443,8 @@ verification CI Workflows left open.
 * **A run by hand on main passes**, and a run that crashes a fuzz target opens its issue.
 * **The cold build's time is recorded**, since it is the time a release takes.
 
-**State, 2026-12-27.** Run by hand on main once. It failed, and its fix is now on main.
+**State, 2026-12-30.** A full run on main has passed with the fix. A fuzz crash that opens its issue
+is left to verify.
 
 * **Run 50202282648, 2026-12-18, on `87b8c393`.** It ran the fuzz job, ctest's cold build and
   every long check, and opened issue 38. Every job passed but ctest's `ci-release`. Every suite and
@@ -444,17 +454,26 @@ verification CI Workflows left open.
 * **The scheduled runs since.** Monday's run 50789647263, 2026-12-21, was on `87b8c393`, before the
   fix, and failed at the same step. Thursday's run 51570786463, 2026-12-24, was on `a68cff23` and
   passed, but a Thursday run only fuzzes.
-* **The cold build's time.** `release-packages` built every package from source in 2 hours 30
-  minutes, 01:34 to 04:04 UTC. The slowest test job after it, `ci, build`, ended at 07:16, 5 hours
-  42 minutes after the start. The fuzz job ran 4 hours 35 minutes beside them.
-* **Left to verify:** a full run on main with the fix, which Monday's run on 2026-12-28 is the first
-  to be, and a fuzz crash that opens its issue.
+* **A full run passed, 2026-12-28.** Monday's run 52296973907, on `a68cff23`, passed every job:
+  the fuzz job, ctest's cold build with `ci-release`, and every long check it calls.
+* **The cold build's time on that run.** `release-packages` took 3 hours 5 minutes, 12:40 to 15:45
+  UTC. The slowest test job after it, `ci, build`, ended at 18:51, 6 hours 11 minutes after the
+  start. The fuzz job ran 4 hours 35 minutes beside them.
+* **The cold build's time on 2026-12-18.** `release-packages` built every package from source in 2
+  hours 30 minutes, 01:34 to 04:04 UTC. The slowest test job after it, `ci, build`, ended at
+  07:16, 5 hours 42 minutes after the start. The fuzz job ran 4 hours 35 minutes beside them.
+* **Left to verify:** a fuzz crash that opens its issue. Issue 38 was opened by the failed OSL step,
+  not by a crash.
 
 ### Step 9 — Required checks
 
 * **Branch protection on main names the core checks** that must pass before a merge.
 
-**State, 2026-12-27.** Open. Main is protected, but its list of required checks is empty.
+**State, 2026-12-30.** Open. Main is protected, but its list of required checks is empty. The
+list is a setting of the repository, which the owner changes.
+
+* **Recommended:** every core check but portable's `macos` job. GitHub often has no macOS runner
+  free and cancels the job, and a required check that was cancelled blocks the merge.
 
 **Tests:** a pull request with a failing core check cannot merge.
 
@@ -468,17 +487,17 @@ verification CI Workflows left open.
   port runs the package workflow before its other checks can pass.
 * **Each record's `Documented in` line** names the page that states its rule.
 
-**State, 2026-12-16.** In part.
+**State, 2026-12-30.** In part.
 
-* **Done.** CI.md states what runs on each event, the label, and the feed and who writes it.
+* **Done.** CI.md states what runs on each event, the label, the feed and who writes it, each job's
+  time and limit, and what the Actions cache holds.
   Build.md's "Packages from CI's feed" says how a developer reads the feed with a token that has
   `read:packages`. A package is found only with `vendor/vcpkg` at the baseline and the runner
   image's tools version. Dependencies.md says a change to what a package is built from
   waits for packages.yml. ADR-0306 names all three pages, and ADR-0307 and ADR-0308 already named
   theirs.
-* **Left to do:** each job's time once the jobs read the feed, and what the Actions cache still
-  holds after step 7. Build.md's steps are checked again here once packages.yml has run with
-  `VCPKG_FORCE_DOWNLOADED_BINARIES`.
+* **Left to do:** check Build.md's steps again on a developer's machine, now that packages.yml has
+  run with `VCPKG_FORCE_DOWNLOADED_BINARIES`.
 * **Found by reading the feed from here, 2026-12-17.** A fresh install of zlib through the tree's
   triplets, reading the feed alone, restored nothing. Every ABI entry of vcpkg-cmake-config
   matched CI's package, the triplet and `VCToolsVersion` among them, but for CMake and

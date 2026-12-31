@@ -67,39 +67,40 @@ the label `long-checks`.** A push to `main` runs both, and so does Monday's sche
 
 The times are from a pull request's run with the caches warm. Every job but packages.yml's reads
 vcpkg's packages from the feed and builds none, as [the caches](#the-caches) describes, so its
-limit has no room for a package build. packages.yml's jobs build the packages from source, and
-each has six hours, the longest a hosted job may run.
+limit has no room for a package build. packages.yml's times are of a run that finds every package
+in the feed. Its jobs build what the feed lacks from source, and each has six hours, the longest a
+hosted job may run.
 
 | Job | Runner | What it does | Time | Limit |
 |---|---|---|---|---|
-| packages `windows` | Windows | The manifest's default features | — | 360 |
-| packages `windows-gpu (hip)`, `windows-gpu (cuda)` | Windows | moya's packages with each GPU back end's | — | 360 |
-| packages `windows-osl` | Windows | moya's packages with OSL's, LLVM among them, in Release alone | — | 360 |
-| packages `linux (clang)`, `linux (gcc)` | Ubuntu | The manifest's default features, in the portable image, with each compiler | — | 360 |
-| packages `linux-gpu (hip)`, `linux-gpu (cuda)` | Ubuntu | moya's packages with each GPU back end's, with Clang | — | 360 |
-| packages `linux-arm64` | Ubuntu on arm64 | moya's packages on `arm64-linux`, with Clang | — | 360 |
-| packages `macos (default)` | macOS | The manifest's default features on `arm64-osx` | — | 360 |
-| packages `macos (osl)` | macOS | moya's packages with OSL's, LLVM among them, in Release alone | — | 360 |
-| ctest `test (ci, build)` | Windows | The Debug build and every suite | 66 min | 120 |
-| ctest `test (ci-release, build)` | Windows | The Release build, every suite, the install and the installer | 41 min | 90 |
-| ctest `test (ci, beside)` | Windows | The starter example, and on a pull request the fails-first harness | 21 min | 90 |
-| portable `clang (libraries)` | Ubuntu | The libraries without a window or a device, their suites under both sanitizers | 9 min | 45 |
-| portable `clang (moya)` | Ubuntu | moya and its suite under both sanitizers | 14 min | 75 |
-| portable `clang (rgb)` | Ubuntu | moya's RGB build and its suite under both sanitizers | 16 min | 75 |
-| portable `clang (fuzz)` | Ubuntu | Each fuzz target, fuzzed for 60 seconds | 6 min | 20 |
-| portable `clang (threads)` | Ubuntu | The editor's evaluator and its cases, under the thread sanitizer | — | 20 |
-| portable `arm64` | Ubuntu on arm64 | moya and its suite under both sanitizers, with the CPU device's Advanced SIMD library | — | 75 |
-| portable `macos` | macOS | The libraries without a window or a device, with Apple's Clang and libc++, their suites under both sanitizers | 11 min | 60 |
-| long `whole / whole (gcc)` | Ubuntu | The whole tree with GCC, and every suite | 57 min | 90 |
-| long `whole / whole (clang)` | Ubuntu | The whole tree with Clang, and every suite but moya's | — | 90 |
-| long `whole / macos` | macOS | The whole tree with Apple's Clang and libc++, and every suite, moya's included | 64 min | 120 |
+| packages `windows` | Windows | The manifest's default features | 2 min | 360 |
+| packages `windows-gpu (hip)`, `windows-gpu (cuda)` | Windows | moya's packages with each GPU back end's | 3 and 2 min | 360 |
+| packages `windows-osl` | Windows | moya's packages with OSL's, LLVM among them, in Release alone | 4 min | 360 |
+| packages `linux (clang)`, `linux (gcc)` | Ubuntu | The manifest's default features, in the portable image, with each compiler | 6 and 7 min | 360 |
+| packages `linux-gpu (hip)`, `linux-gpu (cuda)` | Ubuntu | moya's packages with each GPU back end's, with Clang | 6 min each | 360 |
+| packages `linux-arm64` | Ubuntu on arm64 | moya's packages on `arm64-linux`, with Clang | 4 min | 360 |
+| packages `macos (default)` | macOS | The manifest's default features on `arm64-osx` | 2 min | 360 |
+| packages `macos (osl)` | macOS | moya's packages with OSL's, LLVM among them, in Release alone | 3 min | 360 |
+| ctest `test (ci, build)` | Windows | The Debug build and every suite | 87 min | 120 |
+| ctest `test (ci-release, build)` | Windows | The Release build, every suite, the install and the installer | 83 min | 120 |
+| ctest `test (ci, beside)` | Windows | The starter example, and on a pull request the fails-first harness | 73 min | 90 |
+| portable `clang (libraries)` | Ubuntu | The libraries without a window or a device, their suites under both sanitizers | 14 min | 45 |
+| portable `clang (moya)` | Ubuntu | moya and its suite under both sanitizers | 39 min | 75 |
+| portable `clang (rgb)` | Ubuntu | moya's RGB build and its suite under both sanitizers | 38 min | 75 |
+| portable `clang (fuzz)` | Ubuntu | Each fuzz target, fuzzed for 60 seconds | 8 min | 20 |
+| portable `clang (threads)` | Ubuntu | The editor's evaluator and its cases, under the thread sanitizer | 6 min | 20 |
+| portable `arm64` | Ubuntu on arm64 | moya and its suite under both sanitizers, with the CPU device's Advanced SIMD library | 29 min | 75 |
+| portable `macos` | macOS | The libraries without a window or a device, with Apple's Clang and libc++, their suites under both sanitizers | 13 min | 60 |
+| long `whole / whole (gcc)` | Ubuntu | The whole tree with GCC, and every suite | 45 min | 90 |
+| long `whole / whole (clang)` | Ubuntu | The whole tree with Clang, and every suite but moya's | 51 min | 90 |
+| long `whole / macos` | macOS | The whole tree with Apple's Clang and libc++, and every suite, moya's included | 66 min | 120 |
 | long `hip / windows` | Windows | moya with its HIP back end for three GPUs, the HIP suite's skip and a render asked of the GPU | 36 min | 120 |
-| long `hip / linux` | Ubuntu | The same with Clang under both sanitizers, through build.sh's `hip` stage | 24 min | 90 |
-| long `blender / windows` | Windows | moya's add-on for Blender against Blender's libraries, the delegate's suite, and Blender rendering through the add-on | — | 90 |
-| long `cuda / windows` | Windows | moya with its CUDA back end, the CUDA suite's skip and a render asked of the GPU | — | 120 |
-| long `cuda / linux` | Ubuntu | The same with Clang under both sanitizers, through build.sh's `cuda` stage | — | 90 |
-| long `osl / windows` | Windows | moya with OSL in Release, and the suites it builds, OSL's among them | 25 min | 120 |
-| long `flatpak / build` | Ubuntu | The Flatpak, as Flathub builds it | 151 min with no module cached | 240 |
+| long `hip / linux` | Ubuntu | The same with Clang under both sanitizers, through build.sh's `hip` stage | 32 min | 90 |
+| long `blender / windows` | Windows | moya's add-on for Blender against Blender's libraries, the delegate's suite, and Blender rendering through the add-on | 25 min | 90 |
+| long `cuda / windows` | Windows | moya with its CUDA back end, the CUDA suite's skip and a render asked of the GPU | 19 min | 120 |
+| long `cuda / linux` | Ubuntu | The same with Clang under both sanitizers, through build.sh's `cuda` stage | 17 min | 90 |
+| long `osl / windows` | Windows | moya with OSL in Release, and the suites it builds, OSL's among them | 29 min | 120 |
+| long `flatpak / build` | Ubuntu | The Flatpak, as Flathub builds it | 59 min, or 151 with no module cached | 240 |
 | codeql `analyze` | Ubuntu | CodeQL over the C++, the TypeScript and the workflows | 9 min | 60 |
 | cpplint, review gates, docs | Ubuntu | cpplint, the gates and the workflows' audit, the documentation site | 1 min each | |
 
