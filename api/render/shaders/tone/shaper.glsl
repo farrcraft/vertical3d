@@ -6,8 +6,7 @@
  * The stage that fills the table and every stage that reads it include this, so they agree.
  **/
 
-// the entries along each side
-const int TONE_SIZE = 128;
+#include "../../realtime/renderer/internal/ToneLayout.h"
 
 // the brightest light the table holds, which is 128 times white. Brighter light is read as this
 const float TONE_TOP = 128.0;

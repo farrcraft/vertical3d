@@ -50,6 +50,8 @@ that section to its version, and the section becomes the release's notes.
 - `v3d::brep::flat` adds, moves and removes the points and fixed edges of a flat mesh, and cuts it
   into triangles again when an edit needs it. Points that stay keep their weights, targets and UVs.
 - `v3d::brep::Surface` finds the place on a mesh nearest to a point.
+- `renderer::Grade` shows a scene in an `R16G16B16A16_SFLOAT` target through moya's display
+  transform, with an exposure in stops. `renderer::FullScreen` takes push constants.
 
 ### Fixed
 

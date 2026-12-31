@@ -39,6 +39,7 @@ target_compile_definitions(v3dtest_render PRIVATE V3D_ASSET_FIXTURES="${CMAKE_CU
 # binary exits before the test framework starts.
 v3d_add_test(render_device
 	"device/TestMain.cpp"
+	"device/support/FloatScene.cpp"
 	"device/support/Headless.cpp"
 	"device/support/Reference.cpp"
 	"device/support/Shapes.cpp"
@@ -60,6 +61,7 @@ v3d_add_test(render_device
 	"device/renderer/FieldEffectTest.cpp"
 	"device/renderer/PostTest.cpp"
 	"device/renderer/TextBlendTest.cpp"
+	"device/renderer/ToneGradeTest.cpp"
 	"device/renderer/ToneTest.cpp"
 	"device/renderer/WorldBlendTest.cpp"
 	"device/renderer/WorldClipTest.cpp"
@@ -85,9 +87,7 @@ v3d_add_test(render_device
 # The tone table is checked against OpenColorIO's own answers, so its cases are built where the
 # colour library is. A selection of libraries without it lists the file and does not compile it.
 if("colour" IN_LIST V3D_API_BUILD)
-	v3d_add_shader(v3dtest_render_device "shaders/tone_fill.frag")
-	v3d_add_shader(v3dtest_render_device "shaders/tone_error.frag" OUTPUT "tone_direct.frag")
-	v3d_add_shader(v3dtest_render_device "shaders/tone_error.frag" OUTPUT "tone_lookup.frag" DEFINES TABLE)
+	v3d_add_shader(v3dtest_render_device "shaders/tone_error.frag")
 	target_link_libraries(v3dtest_render_device PRIVATE v3dlib_colour)
 else()
 	set_source_files_properties("device/renderer/ToneTest.cpp" PROPERTIES HEADER_FILE_ONLY TRUE)
@@ -112,6 +112,9 @@ v3d_add_shader(v3dtest_render_device "shaders/scene.frag")
 
 # a full-screen pass that copies by position, so the identity case is exact on any implementation
 v3d_add_shader(v3dtest_render_device "shaders/copy.frag")
+
+# a full-screen pass that writes the colour it is pushed
+v3d_add_shader(v3dtest_render_device "shaders/pushed.frag")
 
 # writes the texture at a pushed slot of the array at set 1, so a case can show which texture a
 # draw was recorded with

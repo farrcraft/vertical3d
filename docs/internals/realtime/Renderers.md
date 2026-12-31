@@ -17,8 +17,10 @@ depth state.
 - `Quad`, `World` and `Lit` bind the textures they sample through the context's
   `resource::Textures`.
 - `Lit` also takes the shadow map's format, its shaders and the front face.
-- `FullScreen` takes its fragment shader, how many images it samples, and the formats
-  of the pass it draws in.
+- `FullScreen` takes its fragment shader, how many images it samples, how many bytes of push
+  constants it reads, and the formats of the pass it draws in.
+- `Grade` also takes the context's `renderer::ToneTable`, which is made with the context and holds
+  nothing on the device until a grade reads a float scene.
 
 | Renderer | Pipelines | Depth variant | Notes |
 |---|---|---|---|
@@ -26,7 +28,7 @@ depth state.
 | `Line` | 2 | tests and writes, unless the pass turns writing off | `LINE_LIST`, no index buffer; positions in world space through set 0 |
 | `World` | 4 (alpha and additive, each with and without depth) | tests, does not write unless the pass turns writing on | additive: colour added by source alpha, destination alpha kept; a vertex carries a glyph and a contrast, and the `mode` push value selects a picture, the curve branch or the distance-field branch, as `Quad`'s `text` does; into an `_SRGB` format, `world.frag` is compiled with `ENCODED_TARGET` |
 | `Lit` | cel, outline, shadow, and a skinned version of each | tests and writes | front face given at construction, clockwise by default; back faces culled (outline culls front); shadow pipeline has depth bias and a push constant, the cascade; built only when given a shadow format |
-| `FullScreen` | 1 | neither | one triangle from three vertices and no vertex buffer; caller's fragment SPIR-V |
+| `FullScreen` | 1 | neither | one triangle from three vertices and no vertex buffer; caller's fragment SPIR-V; push constants, if the spec declares any, given with each draw |
 
 `DeviceContext` builds `Quad`, `Line` and `World` on first request against its colour format and
 `depthFormat()`. `Quad` is lazy too, because `WindowContext` has no format until the
@@ -77,18 +79,44 @@ bytes in all.
 
 **`FullScreen` sources** are allocated from its own `DescriptorPool`, one binding per source. A
 depth image is bound in `DEPTH_READ_ONLY_OPTIMAL`. A source must be released before the `FullScreen`
-goes, since the set belongs to its pool. `renderer::Grade` holds two `FullScreen`s, one for a scene
+goes, since the set belongs to its pool.
+
+**`renderer::Grade`** holds two `FullScreen`s, one for a scene
 that holds display values and one for an `_SRGB` scene, which is read decoded. Both are built for
 the grade's target, so they decode the result before an `_SRGB` target stores it. A source belongs
-to the one that matches its scene's format. `renderer::Grade` keeps a map from the handle a caller
+to the one that matches its scene's format. A third, for a float scene, is built by the first
+source in `R16G16B16A16_SFLOAT`. It also binds the tone table, and pushes the exposure as the
+factor the light is multiplied by. `renderer::Grade` keeps a map from the handle a caller
 holds to the current material; `replace()` creates a new table, rebinds every source to new
 materials, and retires the old table and materials through the ring. `replace()` uploads through
 `Uploader::submit`, which does not wait for the upload. `renderer::Grade`'s destructor releases its
 table and every source still in the map, before its `FullScreen` goes. `source()` releases the
 scene's registration if binding the material throws.
 
+**`grade.frag` compiled with `FLOAT_SCENE`** does the whole of a float scene's display in one
+pass, so the scene needs no second full-size target:
+
+1. The light is multiplied by the exposure. A channel that is not a number or is below 0 becomes
+   black, so a bad pixel stays one.
+2. `shaped()` gives the light's place in the tone table, and the sampler filters between entries.
+   Light past the table's top is read as the top.
+3. The result is clamped to 0 to 1 and encoded as sRGB. The grade's own table is then looked up by
+   that value, as for any other scene.
+
+**`renderer::ToneTable`** is one 3D image of 128 half-float entries a side, shared by every grade of
+the context and kept as long as the context. The first `texture()` call fills it:
+
+- A `FullScreen` built from `tone/fill.frag` draws the 128 slices into one flat picture of 2048 by
+  1024, and `TextureFactory::volume()` copies them into the 3D image. Vulkan's portability subset
+  lets a device refuse to draw into a slice of a 3D image, and every device can do this.
+- Both are submissions of the context's `Uploader`, ahead of the frame being built, and nothing
+  waits for them. The picture and the pipeline are retired through the ring.
+- The table's size and the picture's columns are in `renderer/internal/ToneLayout.h`, which the C++
+  and the shaders both include. `tone/shaper.glsl` says where the entries are.
+
 Background: [ADR-0005](../../adr/rendering/0005-2d-one-batched-quad-pipeline.md),
 [ADR-0011](../../adr/rendering/0011-rendering-lines-as-a-world-space-primitive.md),
 [ADR-0036](../../adr/text/0036-text-sdf-glyphs-through-the-quad-shader.md),
 [ADR-0042](../../adr/rendering/0042-rendering-world-space-sprites.md),
-[ADR-0071](../../adr/rendering/0071-skinning-joint-matrices-in-one-storage-buffer.md)
+[ADR-0071](../../adr/rendering/0071-skinning-joint-matrices-in-one-storage-buffer.md),
+[ADR-0351](../../adr/rendering/0351-colour-a-generated-shader-fills-the-tone-table.md)

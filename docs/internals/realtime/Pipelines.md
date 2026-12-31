@@ -136,7 +136,9 @@ Current blocks:
 |---|---|---|
 | Quad | `mat4 projection; uint text; uint texture; uint bands` | 76 bytes |
 | World | `vec4 tint; uint texture; uint bands; uint mode` | 28 bytes |
-| Line, FullScreen, Lit | none | |
+| Grade, for a float scene | `float scale` | 4 bytes |
+| Any other `FullScreen` | what its spec declares, for the fragment stage | `Spec::push` bytes, 0 by default |
+| Line, Lit | none | |
 
 The block is copied into the item by value, so the unused part of the 128 bytes is copied per
 item per frame whether or not a pipeline declared it.
@@ -205,6 +207,8 @@ that wants to replace them.
 | `encoded_world.frag` | `World` drawing into an `_SRGB` format: `world.frag` compiled with `ENCODED_TARGET` |
 | `fullscreen.vert`, `grade.frag` | `FullScreen`, `renderer::Grade` |
 | `grade_linear_scene.frag`, `grade_linear_target.frag`, `grade_linear.frag` | `renderer::Grade`: `grade.frag` compiled with `LINEAR_SCENE` for an `_SRGB` scene, `LINEAR_TARGET` for an `_SRGB` target, or both |
+| `grade_float_scene.frag`, `grade_float_scene_linear_target.frag` | `renderer::Grade`: `grade.frag` compiled with `FLOAT_SCENE` for a float scene, and with `LINEAR_TARGET` too for an `_SRGB` target |
+| `tone_fill.frag` | `renderer::ToneTable`: `tone/fill.frag`, which includes the generated `tone/aces.glsl` |
 | `lit/mesh.vert`, `lit/cel.frag`, `lit/outline.vert`, `lit/outline.frag`, `lit/shadow.vert` | `Lit` |
 | `skinned_mesh.vert`, `skinned_outline.vert`, `skinned_shadow.vert` | `Lit`, the three lit vertex stages compiled with `SKINNED` |
 

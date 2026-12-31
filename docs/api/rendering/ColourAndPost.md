@@ -27,6 +27,10 @@ post.submit(source, colour.get());
 - A source binds the images as they are now. After a target is resized, or a texture released,
   make a new source.
 - Release every source with `post.release(source)` before the `FullScreen` is destroyed.
+- For values that change from frame to frame, set `spec.push` to the bytes of push constants the
+  shader reads, up to 128, and give them with each draw:
+  `post.submit(source, colour.get(), std::as_bytes(std::span(&values, 1)))`. A draw given another
+  size throws.
 
 ### Grade
 
@@ -50,6 +54,12 @@ grade.submit(source, colour.get());
   is encoded before the lookup, and a result drawn into one is decoded before it is stored, so
   neither changes what the table means. A lit scene in an `_SRGB` target can be graded into a
   `UNORM` swapchain.
+- **A scene in an `R16G16B16A16_SFLOAT` target is a float scene**, which holds linear light brighter
+  than the screen can show. `grade.submit(source, colour.get(), exposure)` scales its light by an
+  exposure in stops: 1 doubles the light and -1 halves it. The light is then shown through moya's
+  display transform, within 4 of 255 in each channel, and graded as it is shown. White paint in
+  white light is shown well below the screen's white, as in moya's pictures. The first float scene
+  of a context makes a table of 16 MB on the GPU. Any other scene ignores the exposure.
 - The scene is read one texel per pixel, so the grade must draw into a target the scene's size.
 - `replace(texels)` changes the table from the next frame. Use it for a zone's own look, or lerp two
   tables yourself for a slow change. Call it before the frame's `submit()`. The texels are in the
@@ -87,4 +97,5 @@ are decoded to linear when sampled. `resource::MeshRegistry` does this for you. 
 factor is already linear. Every other texture keeps the `Display` default.
 
 Background: [ADR-0009](../../adr/rendering/0009-colour-display-space-unorm-swapchain.md),
-[ADR-0066](../../adr/rendering/0066-lighting-light-in-linear-draw-to-srgb.md)
+[ADR-0066](../../adr/rendering/0066-lighting-light-in-linear-draw-to-srgb.md),
+[ADR-0351](../../adr/rendering/0351-colour-a-generated-shader-fills-the-tone-table.md)

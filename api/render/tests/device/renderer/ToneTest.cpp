@@ -10,9 +10,11 @@
 #include <api/render/realtime/frame/Pass.h>
 #include <api/render/realtime/frame/RenderTarget.h>
 #include <api/render/realtime/renderer/FullScreen.h>
+#include <api/render/realtime/renderer/Grade.h>
 #include <api/render/realtime/resource/Handle.h>
 #include <api/render/realtime/resource/Textures.h>
 #include <api/render/realtime/vulkan/memory/TextureFactory.h>
+#include <api/render/tests/device/support/FloatScene.h>
 #include <api/render/tests/device/support/Headless.h>
 
 #include <algorithm>
@@ -28,31 +30,25 @@
 #include <boost/make_shared.hpp>
 #include <boost/test/unit_test.hpp>
 
+#include <glm/gtc/packing.hpp>
 #include <glm/vec3.hpp>
 
 using v3d::render::realtime::frame::Frame;
 using v3d::render::realtime::frame::Pass;
 using v3d::render::realtime::frame::RenderTarget;
 using v3d::render::realtime::renderer::FullScreen;
+using v3d::render::realtime::renderer::Grade;
 using v3d::render::realtime::resource::MaterialHandle;
 using v3d::render::realtime::resource::TextureHandle;
 using v3d::render::realtime::vulkan::memory::TextureFactory;
 
 namespace {
 
-const VkFormat errorFormat = VK_FORMAT_R8G8B8A8_UNORM;
+const VkFormat outputFormat = VK_FORMAT_R8G8B8A8_UNORM;
 
-const uint32_t fillShader[] =
-#include "shaders/tone_fill.frag.inc"
+const uint32_t errorShader[] =
+#include "shaders/tone_error.frag.inc"
 ;  // NOLINT(whitespace/semicolon) - the initialiser it terminates is the include above
-
-const uint32_t directShader[] =
-#include "shaders/tone_direct.frag.inc"
-;  // NOLINT(whitespace/semicolon)
-
-const uint32_t lookupShader[] =
-#include "shaders/tone_lookup.frag.inc"
-;  // NOLINT(whitespace/semicolon)
 
 /** What tone_error.frag scales a difference by: a whole channel is this many steps of 255. **/
 const float errorRange = 8.0F;
@@ -72,7 +68,15 @@ float spread(float at) {
     return at == 0.0F ? 0.0F : top * std::exp2(16.0F * (at - 1.0F));
 }
 
-/** Light of each kind, four floats to a colour. The engine gives the same numbers everywhere. **/
+/** The half float a value is stored as. **/
+float halved(float value) {
+    return glm::unpackHalf1x16(glm::packHalf1x16(value));
+}
+
+/**
+ * Light of each kind, four floats to a colour. Each is a half float, so a floating-point scene
+ * holds it as it is. The engine gives the same numbers everywhere.
+ **/
 std::vector<float> lights() {
     // NOLINTNEXTLINE(bugprone-random-generator-seed) - every run draws the same colours
     std::mt19937 engine(7);
@@ -97,7 +101,7 @@ std::vector<float> lights() {
             } else if (kind == 5) {
                 light[static_cast<int>(i % 3)] = top;
             }
-            texels.insert(texels.end(), { light.r, light.g, light.b, 1.0F });
+            texels.insert(texels.end(), { halved(light.r), halved(light.g), halved(light.b), 1.0F });
         }
     }
     return texels;
@@ -114,98 +118,85 @@ std::vector<float> answers(std::vector<float> texels) {
     return texels;
 }
 
-/**
- * Show each colour on the device, and find how far each kind is from OpenColorIO's answer.
- *
- * @param table whether the colours are looked up in a table the device fills first, rather than
- *        put through the shader that fills it
- * @param path where the picture of the differences is written
- * @return the largest difference in any channel for each kind, in steps of 255
- **/
-std::vector<float> errors(bool table, const std::string& path) {
-    const std::vector<float> scene = lights();
-    const std::vector<float> wanted = answers(scene);
-
-    v3d::test::Headless headless(errorFormat, width, height);
-    const auto& services = headless.context->services();
-    const auto upload = [&headless](const std::vector<float>& texels) {
-        return headless.context->textures()->texture(TextureFactory::Texels{.data = texels.data(), .width = width, .height = height}).value();
-    };
-    std::vector<TextureHandle> sources = { upload(scene), upload(wanted) };
-
-    const boost::shared_ptr<RenderTarget> entries = boost::make_shared<RenderTarget>(*headless.context,
-        RenderTarget::Spec{.width = 2048, .height = 1024, .colour = VK_FORMAT_R16G16B16A16_SFLOAT});
-    const boost::shared_ptr<RenderTarget> output = boost::make_shared<RenderTarget>(*headless.context,
-        RenderTarget::Spec{.width = width, .height = height, .colour = errorFormat});
-
-    FullScreen fill(services, FullScreen::Spec{.name = "tone fill",
-        .fragment = std::vector<uint32_t>(std::begin(fillShader), std::end(fillShader)),
-        .colour = VK_FORMAT_R16G16B16A16_SFLOAT});
-    // the fill reads nothing, and a full-screen pass is given at least one image
-    const MaterialHandle nothing = fill.source({ sources.front() });
-
-    std::vector<uint32_t> fragment(std::begin(directShader), std::end(directShader));
-    if (table) {
-        fragment.assign(std::begin(lookupShader), std::end(lookupShader));
-        sources.push_back(headless.context->textures()->texture(*entries));
-    }
-    FullScreen compare(services, FullScreen::Spec{.name = "tone error",
-        .fragment = fragment,
-        .sources = static_cast<uint32_t>(sources.size()),
-        .colour = errorFormat});
-    const MaterialHandle compared = compare.source(sources);
-
-    Frame frame;
-    if (table) {
-        const boost::shared_ptr<Pass> filled = frame.pass("fill");
-        filled->target(entries);
-        fill.submit(nothing, filled.get());
-    }
-    const boost::shared_ptr<Pass> shown = frame.pass("compare");
-    shown->target(output);
-    if (table) {
-        shown->reads(entries);
-    }
-    compare.submit(compared, shown.get());
-
-    const boost::shared_ptr<v3d::image::Image> picture = headless.picture(frame, *output, path);
-    compare.release(compared);
-    fill.release(nothing);
-    for (const TextureHandle& source : sources) {
-        headless.context->textures()->release(source);
-    }
-    BOOST_TEST_REQUIRE(picture);
-
-    const std::size_t channels = picture->bpp() / 8;
-    std::vector<float> worst(std::size(kinds), 0.0F);
-    for (std::size_t pixel = 0; pixel < static_cast<std::size_t>(width) * height; pixel++) {
-        float& most = worst[pixel / (static_cast<std::size_t>(width) * rowsPerKind)];
-        for (std::size_t channel = 0; channel < 3; channel++) {
-            most = std::max(most, static_cast<float>(picture->data()[(pixel * channels) + channel]) * errorRange / 255.0F);
-        }
-    }
-    return worst;
+/** The kind of light a pixel of the picture shows, as a place in kinds. **/
+std::size_t kindOf(std::size_t pixel) {
+    return pixel / (static_cast<std::size_t>(width) * rowsPerKind);
 }
 
 BOOST_AUTO_TEST_SUITE(tone_test)
 
 // the shader that fills the tone table is OpenColorIO's own, so a device has to give its answer
 BOOST_AUTO_TEST_CASE(the_tone_shader_gives_opencolorios_answer_test) {
-    const std::vector<float> worst = errors(false, "tone_direct.png");
+    const std::vector<float> scene = lights();
+    const std::vector<float> wanted = answers(scene);
+
+    v3d::test::Headless headless(outputFormat, width, height);
+    const auto upload = [&headless](const std::vector<float>& texels) {
+        return headless.context->textures()->texture(TextureFactory::Texels{.data = texels.data(), .width = width, .height = height}).value();
+    };
+    const std::vector<TextureHandle> sources = { upload(scene), upload(wanted) };
+    const boost::shared_ptr<RenderTarget> output = boost::make_shared<RenderTarget>(*headless.context,
+        RenderTarget::Spec{.width = width, .height = height, .colour = outputFormat});
+    FullScreen compare(headless.context->services(), FullScreen::Spec{.name = "tone error",
+        .fragment = std::vector<uint32_t>(std::begin(errorShader), std::end(errorShader)),
+        .sources = static_cast<uint32_t>(sources.size()),
+        .colour = outputFormat});
+    const MaterialHandle compared = compare.source(sources);
+
+    Frame frame;
+    const boost::shared_ptr<Pass> shown = frame.pass("compare");
+    shown->target(output);
+    compare.submit(compared, shown.get());
+    const boost::shared_ptr<v3d::image::Image> picture = headless.picture(frame, *output, "data_out/tone_direct.png");
+    compare.release(compared);
+    for (const TextureHandle& source : sources) {
+        headless.context->textures()->release(source);
+    }
+    BOOST_TEST_REQUIRE(picture);
+
+    const std::size_t channels = picture->bpp() / 8;
+    std::array<float, std::size(kinds)> worst{};
+    for (std::size_t pixel = 0; pixel < static_cast<std::size_t>(width) * height; pixel++) {
+        for (std::size_t channel = 0; channel < 3; channel++) {
+            worst[kindOf(pixel)] = std::max(worst[kindOf(pixel)],
+                static_cast<float>(picture->data()[(pixel * channels) + channel]) * errorRange / 255.0F);
+        }
+    }
     for (std::size_t kind = 0; kind < std::size(kinds); kind++) {
         BOOST_TEST_MESSAGE(kinds[kind] << ": " << worst[kind] << " of 255");
         BOOST_TEST(worst[kind] <= 0.5F, kinds[kind] << " are up to " << worst[kind] << " of 255 away");
     }
 }
 
-// a scene's light falls between the table's entries, and what the table gives there has to stay
-// within 4 of 255 of what moya writes
-BOOST_AUTO_TEST_CASE(light_between_the_tone_tables_entries_is_within_its_tolerance_test) {
-    const std::vector<float> worst = errors(true, "tone_lookup.png");
-    for (std::size_t kind = 0; kind < std::size(kinds); kind++) {
-        BOOST_TEST_MESSAGE(kinds[kind] << ": " << worst[kind] << " of 255");
-        BOOST_TEST(worst[kind] <= 4.0F, kinds[kind] << " are up to " << worst[kind] << " of 255 away");
+// a scene's light falls between the table's entries. What the grade shows for it has to stay within
+// 4 of 255 of what moya writes, and one step of rounding, into either kind of target
+BOOST_AUTO_TEST_CASE(a_graded_float_scene_is_within_the_tone_tables_tolerance_test) {
+    const std::vector<float> scene = lights();
+    const std::vector<float> wanted = answers(scene);
+
+    v3d::test::Headless headless(outputFormat, width, height);
+    v3d::test::FloatScene drawn(&headless, scene, width, height);
+    for (const VkFormat format : { outputFormat, VK_FORMAT_R8G8B8A8_SRGB }) {
+        const bool encodes = format != outputFormat;
+        Grade graded(headless.context->services(), Grade::Spec{.colour = format});
+        const boost::shared_ptr<v3d::image::Image> picture = drawn.graded(graded, graded.source(*drawn.target()),
+            {.format = format, .path = encodes ? "data_out/tone_graded_srgb.png" : "data_out/tone_graded.png"});
+        BOOST_TEST_REQUIRE(picture);
+
+        const std::size_t channels = picture->bpp() / 8;
+        std::array<float, std::size(kinds)> worst{};
+        for (std::size_t pixel = 0; pixel < static_cast<std::size_t>(width) * height; pixel++) {
+            for (std::size_t channel = 0; channel < 3; channel++) {
+                const float shown = static_cast<float>(picture->data()[(pixel * channels) + channel]);
+                worst[kindOf(pixel)] = std::max(worst[kindOf(pixel)], std::abs(shown - (wanted[(pixel * 4) + channel] * 255.0F)));
+            }
+        }
+        for (std::size_t kind = 0; kind < std::size(kinds); kind++) {
+            BOOST_TEST_MESSAGE(kinds[kind] << (encodes ? " in an sRGB target: " : ": ") << worst[kind] << " of 255");
+            BOOST_TEST(worst[kind] <= 5.0F, kinds[kind] << " are up to " << worst[kind] << " of 255 away");
+        }
     }
+    BOOST_TEST(headless.silent());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

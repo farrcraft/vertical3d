@@ -112,7 +112,7 @@ The owner approved these on 2026-12-28, from the draft of this plan. Step 1 reco
 | | What | Where | ADR | State |
 |---|---|---|---|---|
 | [1](#step-1--the-record-and-the-table) | The record and the tone shader | `docs/adr`, `api/colour`, `api/render` | **0351** | done 2026-12-30 |
-| [2](#step-2--the-tone-map-in-the-grade) | The tone map in the grade | `renderer`, `vulkan/memory`, `shaders` | 0351 | open |
+| [2](#step-2--the-tone-map-in-the-grade) | The tone map in the grade | `renderer`, `vulkan/memory`, `shaders` | 0351 | done 2026-12-30 |
 | [3](#step-3--the-floating-point-target) | The floating-point target | `lighting` | 0351, 0066 | open |
 | [4](#step-4--world-quads-and-particles-as-light) | World quads and particles as light | `renderer`, `vulkan/pipeline`, `shaders` | — | open |
 | [5](#step-5--an-exposure-that-follows-the-scene) | An exposure that follows the scene | `renderer`, `lighting`, `shaders` | — | open |
@@ -229,6 +229,32 @@ With a top of 16, grey stops at 249 of 255. It reaches 255 with a top of 128.
 **Done when** known linear colours, drawn through the pass on a device, match OpenColorIO's answer
 within 4 of 255 and one step of rounding, for both kinds of output. An inverting grade table
 inverts the tone-mapped picture. The existing cases of `PostTest.cpp` pass unchanged.
+
+**State, 2026-12-30: done, and not committed.** `renderer::ToneTable` holds the table. The context
+makes it with nothing on the device, and `renderer::Services` carries it to every grade. Its first
+`texture()` call draws the slices with `tone/fill.frag` and copies them with a new
+`TextureFactory::volume()`. `FullScreen::Spec::push` declares push constants, and `submit()` takes
+them. `Grade::source()` takes a target in `R16G16B16A16_SFLOAT`, and `Grade::submit()` takes an
+exposure in stops, 0 by default. Step 3 passes the shot's exposure there.
+
+The cases are in `ToneTest.cpp`, which compares with OpenColorIO, and `ToneGradeTest.cpp`, which
+needs no colour library. Both draw through `support/FloatScene`. The case that worked out a
+sampler's weights in a shader is replaced by one that draws through the grade itself.
+
+On one AMD GPU, the same 196,608 colours through the grade gave these worst errors, of 255. Each
+includes the rounding to 8 bits.
+
+| Colours | Into `UNORM` | Into sRGB |
+|---|---|---|
+| Greys | 0.7 | 0.7 |
+| Any colour | 2.8 | 2.8 |
+| Saturated | 2.6 | 2.6 |
+| Near pure blue | 3.0 | 3.1 |
+| Up to white | 0.9 | 0.9 |
+| With a channel at the top | 0.6 | 0.6 |
+
+The render device suite's pictures were captured on that GPU before the step. All 113 are the same
+bytes after it, `lit_scene.png`, the full lit scene at its defaults, among them.
 
 ## Step 3 — The floating-point target
 

@@ -18,6 +18,8 @@
 
 namespace v3d::render::realtime::renderer {
 
+class ToneTable;
+
 /**
  * What a renderer is built on and draws through. DeviceContext::services() gives a context's.
  *
@@ -33,6 +35,7 @@ struct Services final {
     boost::shared_ptr<vulkan::frame::FrameUniforms> frameUniforms;  /**< set 0, which every pipeline declares first **/
     boost::shared_ptr<vulkan::memory::Uploader> uploader;
     boost::shared_ptr<resource::Textures> textures;  /**< set 1, and every texture a draw reads by slot **/
+    boost::shared_ptr<ToneTable> tone;  /**< what a float scene is shown through, made when it is first read **/
 };
 
 };  // namespace v3d::render::realtime::renderer

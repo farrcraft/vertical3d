@@ -82,12 +82,13 @@ v3d_add_api_library(render
 	"realtime/vulkan/memory/internal/Transition.h"
 	"realtime/vulkan/memory/TextureFactory.h" "realtime/vulkan/memory/TextureFactory.cxx"
 	"realtime/renderer/Clip.h"
-	"realtime/renderer/internal/TextModes.h"
+	"realtime/renderer/internal/TextModes.h" "realtime/renderer/internal/ToneLayout.h"
 	"realtime/renderer/Quad.h" "realtime/renderer/Quad.cxx"
 	"realtime/renderer/Line.h" "realtime/renderer/Line.cxx"
 	"realtime/renderer/World.h" "realtime/renderer/World.cxx"
 	"realtime/renderer/Lit.h" "realtime/renderer/Lit.cxx"
-	"realtime/renderer/FullScreen.h" "realtime/renderer/FullScreen.cxx")
+	"realtime/renderer/FullScreen.h" "realtime/renderer/FullScreen.cxx"
+	"realtime/renderer/ToneTable.h" "realtime/renderer/ToneTable.cxx")
 
 # The batched quad primitive. Every shader is compiled to SPIR-V and embedded, not loaded
 # from disk, by v3d_add_shader in cmake/v3dHelpers.cmake.
@@ -131,6 +132,11 @@ v3d_add_shader(v3dlib_render "shaders/grade.frag")
 v3d_add_shader(v3dlib_render "shaders/grade.frag" OUTPUT "grade_linear_scene.frag" DEFINES LINEAR_SCENE)
 v3d_add_shader(v3dlib_render "shaders/grade.frag" OUTPUT "grade_linear_target.frag" DEFINES LINEAR_TARGET)
 v3d_add_shader(v3dlib_render "shaders/grade.frag" OUTPUT "grade_linear.frag" DEFINES LINEAR_SCENE LINEAR_TARGET)
+# FLOAT_SCENE reads a floating-point scene, and applies the exposure and the tone table first
+v3d_add_shader(v3dlib_render "shaders/grade.frag" OUTPUT "grade_float_scene.frag" DEFINES FLOAT_SCENE)
+v3d_add_shader(v3dlib_render "shaders/grade.frag" OUTPUT "grade_float_scene_linear_target.frag" DEFINES FLOAT_SCENE LINEAR_TARGET)
+# The pass that fills the tone table
+v3d_add_shader(v3dlib_render "shaders/tone/fill.frag" OUTPUT "tone_fill.frag")
 
 # PUBLIC: these sources compile Logger.h, and so do their consumers.
 # v3dlib_image: Grade.h takes the image::Image a colour grade is built from.
