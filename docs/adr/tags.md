@@ -230,6 +230,7 @@ reported, so the table lists only tags in use.
 | [0290](offline/0290-offline-osl-reads-a-texture-as-colour-in-its-files-space.md) | Offline: OSL reads a texture as colour in its file's space |
 | [0302](offline/0302-offline-smooth-dispersion-ends-the-secondary-wavelengths.md) | Offline: smooth dispersion ends the secondary wavelengths |
 | [0324](scene/0324-images-production-formats-through-openimageio-colour-apart.md) | Images: production formats through OpenImageIO, colour apart |
+| [0351](rendering/0351-colour-a-generated-shader-fills-the-tone-table.md) | Colour: a generated shader fills the tone table |
 
 ### compositing
 
@@ -474,6 +475,7 @@ reported, so the table lists only tags in use.
 | [0301](offline/0301-offline-mnee-finds-refracted-caustics-through-marked-casters.md) | Offline: MNEE finds refracted caustics through marked casters |
 | [0303](offline/0303-offline-a-guided-closure-mixes-the-field-with-its-own-lobe.md) | Offline: a guided closure mixes the field with its own lobe |
 | [0343](editor/0343-editor-a-figure-shows-its-own-colours-unless-lit.md) | Editor: a figure shows its own colours unless lit |
+| [0351](rendering/0351-colour-a-generated-shader-fills-the-tone-table.md) | Colour: a generated shader fills the tone table |
 
 ### lit
 
@@ -765,6 +767,7 @@ reported, so the table lists only tags in use.
 | [0288](offline/0288-offline-a-device-without-osl-gives-its-outputs-defaults.md) | Offline: a device without OSL gives its outputs' defaults |
 | [0289](offline/0289-offline-an-osl-group-is-never-folded.md) | Offline: an OSL group is never folded |
 | [0292](offline/0292-offline-emission-and-media-are-shaded-where-met.md) | Offline: emission and media are shaded where met |
+| [0351](rendering/0351-colour-a-generated-shader-fills-the-tone-table.md) | Colour: a generated shader fills the tone table |
 
 ### shell
 

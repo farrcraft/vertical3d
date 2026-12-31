@@ -30,10 +30,13 @@ The plan starts from these accepted records:
 * **Tone map**: the curve that brings a scene's light into the range a screen shows.
 * **Display transform**: the conversion moya writes an 8-bit picture through. It is the default view
   of the built-in OpenColorIO configuration, ACES 2.0 for a standard screen.
-* **Tone table**: that transform sampled into a 3D table, from linear Rec. 709 light to the values
-  a screen is sent.
+* **Tone shader**: that transform as GLSL, which OpenColorIO generates and
+  `api/render/shaders/tone/aces.glsl` holds. It stops at the light the screen gives off, before the
+  screen's clamp and encoding.
+* **Tone table**: the tone shader's results in a 3D table of linear half floats, 128 entries a side,
+  which the GPU fills. It maps a scene's linear Rec. 709 light to the screen's.
 * **Shaper**: the curve that maps light to a place in the tone table. It is logarithmic, so dark and
-  bright light each get a share of the table.
+  bright light each get a share of the table. `api/render/shaders/tone/shaper.glsl` holds it.
 * **Grade table**: the 16×16×16 table `renderer::Grade` looks a displayed colour up in.
 * **Float scene**: a lit scene whose target is `R16G16B16A16_SFLOAT`.
 
@@ -90,10 +93,13 @@ as 180 of 255. A float scene at an exposure of 0 stops will show the same.
 
 The owner approved these on 2026-12-28, from the draft of this plan. Step 1 records the first two:
 
-* **The tone map is moya's own display transform, sampled into a committed table.** A formula such
+* **The tone map is moya's own display transform, sampled into a table.** A formula such
   as AgX needs no table, and does not match moya.
-* **The tone table agrees with OpenColorIO within 2 of 255 in each channel**, for linear Rec. 709
-  colours from black to the top of the table.
+* **The tone table agrees with OpenColorIO within 4 of 255 in each channel**, for linear Rec. 709
+  colours from black to the top of the table, which is 128 times white.
+* **The table is filled on the GPU, by a committed shader that OpenColorIO writes.** It has 128
+  entries a side, and is made for an app's first float scene. The owner chose this on 2026-12-30,
+  after step 1's measurements, over a committed table and a tolerance of 2.
 * **Exposure, tone map and grade are one pass.** The grade's shader applies the three in that order,
   so a float scene needs no second full-size target.
 * **An exposure that follows the scene's brightness is part of this plan**, as
@@ -105,7 +111,7 @@ The owner approved these on 2026-12-28, from the draft of this plan. Step 1 reco
 
 | | What | Where | ADR | State |
 |---|---|---|---|---|
-| [1](#step-1--the-record-and-the-table) | The record and the tone table | `docs/adr`, `api/colour`, `api/render` | **0351** | open |
+| [1](#step-1--the-record-and-the-table) | The record and the tone shader | `docs/adr`, `api/colour`, `api/render` | **0351** | done 2026-12-30 |
 | [2](#step-2--the-tone-map-in-the-grade) | The tone map in the grade | `renderer`, `vulkan/memory`, `shaders` | 0351 | open |
 | [3](#step-3--the-floating-point-target) | The floating-point target | `lighting` | 0351, 0066 | open |
 | [4](#step-4--world-quads-and-particles-as-light) | World quads and particles as light | `renderer`, `vulkan/pipeline`, `shaders` | — | open |
@@ -152,35 +158,76 @@ The owner approved these on 2026-12-28, from the draft of this plan. Step 1 reco
 Write ADR-0351, which amends ADR-0066. Research first how established engines hold their tone map
 and how each keeps it in agreement with an offline renderer.
 
-* **A tool samples the display transform.** It links `v3dlib_colour`, goes from linear Rec. 709 to
-  ACEScg and through the default view of the default display, and writes the table. It is C++, since
-  it calls the library, and is built only where the library is.
-* **The table is committed**, and compiled into `v3dlib_render`. A build without OpenColorIO then
-  has it.
-* **The size is measured.** Try 32, 48 and 64 entries a side and several ranges for the shaper. Keep
-  the smallest table that meets the tolerance, and record the error of each in this plan.
-* **The shaper is written down once**, where the tool, the shader and the tests can each use it.
+* **A tool writes the tone shader.** It links `v3dlib_colour`, and has OpenColorIO generate GLSL
+  from linear Rec. 709 through the default view of the default display, as far as the light the
+  screen gives off. It writes the tables that shader samples as constant arrays, so the shader
+  binds nothing. It is C++, since it calls the library, and is built only where the library is.
+* **The shader is committed**, so a build without OpenColorIO has it.
+* **The shaper is written down once**, in a file each shader that fills or reads the table includes.
 
-**Done when** a case in the colour suite samples the transform again and finds the committed table
-equal to it, within rounding. A second case looks up colours that lie between the table's entries,
-as the shader will, and finds each within the tolerance of OpenColorIO's answer. The cases cover
-greys, saturated colours and the brightest light the table holds.
+**Done when** a case in the colour suite generates the shader again and finds the committed one
+equal to it, within rounding. A case on a device finds that the shader gives OpenColorIO's CPU
+answer. A second one fills a table with it, looks up colours that lie between the entries, and
+finds each within 4 of 255 of that answer. The cases cover greys, saturated colours and the
+brightest light the table holds.
+
+**State, 2026-12-30: done, and not committed.** `colour_displaylight`, in
+`api/colour/tools/displaylight`, writes `api/render/shaders/tone/aces.glsl`.
+`api/render/shaders/tone/shaper.glsl` holds the shaper, `log2(c / 0.02 + 1)` scaled to the top.
+The cases are in `DisplayLightTest.cxx` of the colour suite and `ToneTest.cpp` of the render
+device suite. `ToneTest.cpp` is built where the colour library is. Nothing in the renderer uses
+the two shader files until step 2.
+
+On one AMD GPU, 196,608 colours gave these worst errors, of 255. The table was read with weights of
+8 bits, worked out in the shader. A sampler's own filter is not checked until step 2.
+
+| Colours | The tone shader | Between the table's entries |
+|---|---|---|
+| Greys | under 0.02 | 0.1 |
+| Any colour | under 0.02 | 2.4 |
+| Saturated | under 0.02 | 2.4 |
+| Near pure blue | under 0.02 | 2.5 |
+| Up to white | under 0.02 | 0.8 |
+| With a channel at the top | under 0.02 | 0.1 |
+
+The sizes were compared on the CPU first, at millions of colours. The top is the brightest linear
+value the table holds.
+
+| Table | Top | Worst error, of 255 | Colours over 2 |
+|---|---|---|---|
+| 32, 10-bit display values | 16 | 13.8 to 19.5 | 1.2 to 2.2% |
+| 48, the same | 16 | 11.4 to 14.5 | 0.4 to 0.6% |
+| 64, the same | 16 | 8.6 to 9.5 | about 0.2% |
+| 64, the same | 128 | 12.6 to 13.6 | 0.2 to 0.3% |
+| 96, linear half floats, unclamped | 16 | 2.9 to 3.6 | under 0.1% |
+| 128, the same | 16 | 1.9 to 2.0 | almost none |
+| 128, the same | 32 | 2.2 to 2.3 | 0.001% |
+| 128, the same | 128 | 2.9 to 3.2 | 0.06 to 0.25% |
+
+The errors are in very saturated colours, worst near pure blue. Greys are within about 0.3 at 64.
+With a top of 16, grey stops at 249 of 255. It reaches 255 with a top of 128.
 
 ## Step 2 — The tone map in the grade
 
 * **`FullScreen` takes push constants**, declared in its spec and given with each draw. A pass that
   declares none is built as it is now.
-* **`TextureFactory` makes a 3D texture of 10 bits a channel**, in `A2B10G10R10_UNORM_PACK32`.
-  Vulkan requires every device to filter that format.
+* **The renderer fills the tone table**, a 3D image in `R16G16B16A16_SFLOAT`. Vulkan requires every
+  device to draw into that format and to filter it. A full-screen pass that includes
+  `tone/aces.glsl` and `tone/shaper.glsl` draws the entries. Vulkan's portability subset, which
+  macOS drivers may be limited to, lets a device refuse to draw into a slice of a 3D image. Drawing
+  every slice into one flat picture, and copying that into the 3D image, works on every device.
+  `api/render/tests/shaders/tone_fill.frag` draws such a picture.
+* **The tone table is filled for the first float source**, and not before. One table serves every
+  grade of a device.
 * **`Grade` reads a float scene.** Its shader gains a stage that applies the exposure, the shaper
-  and the tone table. The result is a display value, which the grade table then maps as it maps any
-  other. There is one variant for a `UNORM` output and one for an sRGB one.
-* **The tone table is uploaded for the first float source**, and not before.
+  and the tone table, then clamps the light and encodes it. The result is a display value, which the
+  grade table then maps as it maps any other. There is one variant for a `UNORM` output and one for
+  an sRGB one.
 * **Light that is not a number or is below 0** is given as black, so one bad pixel cannot spread
   once glow is added.
 
 **Done when** known linear colours, drawn through the pass on a device, match OpenColorIO's answer
-within the tolerance and one step of rounding, for both kinds of output. An inverting grade table
+within 4 of 255 and one step of rounding, for both kinds of output. An inverting grade table
 inverts the tone-mapped picture. The existing cases of `PostTest.cpp` pass unchanged.
 
 ## Step 3 — The floating-point target

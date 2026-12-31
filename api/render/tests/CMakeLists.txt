@@ -60,6 +60,7 @@ v3d_add_test(render_device
 	"device/renderer/FieldEffectTest.cpp"
 	"device/renderer/PostTest.cpp"
 	"device/renderer/TextBlendTest.cpp"
+	"device/renderer/ToneTest.cpp"
 	"device/renderer/WorldBlendTest.cpp"
 	"device/renderer/WorldClipTest.cpp"
 	"device/renderer/WorldDepthTest.cpp"
@@ -80,6 +81,17 @@ v3d_add_test(render_device
 	"device/vulkan/pipeline/PipelineBuilderTest.cpp"
 	"device/vulkan/pipeline/TextureArrayTest.cpp"
 	"device/vulkan/pipeline/TextureSamplerTest.cpp")
+
+# The tone table is checked against OpenColorIO's own answers, so its cases are built where the
+# colour library is. A selection of libraries without it lists the file and does not compile it.
+if("colour" IN_LIST V3D_API_BUILD)
+	v3d_add_shader(v3dtest_render_device "shaders/tone_fill.frag")
+	v3d_add_shader(v3dtest_render_device "shaders/tone_error.frag" OUTPUT "tone_direct.frag")
+	v3d_add_shader(v3dtest_render_device "shaders/tone_error.frag" OUTPUT "tone_lookup.frag" DEFINES TABLE)
+	target_link_libraries(v3dtest_render_device PRIVATE v3dlib_colour)
+else()
+	set_source_files_properties("device/renderer/ToneTest.cpp" PROPERTIES HEADER_FILE_ONLY TRUE)
+endif()
 
 # A committed reference image is opened relative to the working directory. v3d_add_test sets
 # that to the executable's directory, so the references are copied there.

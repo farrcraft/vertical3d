@@ -88,3 +88,33 @@ held as an OpenColorIO CPU processor at 32-bit floats.
 - **`apply(values, pixels, stride)`** converts the first three floats of each pixel of a run in
   place, and leaves the rest.
 - **A transform is safe to apply from any number of threads at once.**
+
+## The display transform as a shader
+
+The realtime renderer links no OpenColorIO, so the transform moya writes an 8-bit picture through is
+committed as GLSL, in
+[api/render/shaders/tone/aces.glsl](../../api/render/shaders/tone/aces.glsl). It is the shader
+OpenColorIO generates for the default view of the built-in configuration's default display, with
+its tables written as constant arrays. Nothing in the file is edited by hand.
+
+- **`displayLight(vec4)`** takes linear Rec. 709 light and gives the light the screen gives off,
+  also in linear Rec. 709. The result is neither clamped nor encoded. Clamp it to 0 to 1 and encode
+  it as sRGB to get the value the screen is sent.
+- **`colour_displaylight`**, in
+  [api/colour/tools/displaylight/](../../api/colour/tools/displaylight/), writes the file. The
+  colour suite fails when the committed file is not what the tool writes. Run it again after a new
+  OpenColorIO, or a change to the built-in configuration, and commit the file with that change:
+
+  ```
+  scripts\build.cmd colour_displaylight
+  out\build\x64-Debug\api\colour\tools\displaylight\colour_displaylight.exe api\render\shaders\tone\aces.glsl
+  ```
+
+**The shader is meant to fill a table, not to run on every pixel.**
+[tone/shaper.glsl](../../api/render/shaders/tone/shaper.glsl) says where the tone table's entries
+are: 128 a side, spaced by a logarithm, from black to light 128 times white. The entries hold what
+`displayLight()` gives as half floats, and a lookup is clamped and encoded after it is filtered.
+Such a lookup is within 4 of 255 of OpenColorIO's answer in each channel. The largest differences
+are in very saturated colours, near pure blue above all. Greys are within 1 of 255.
+
+Background: [ADR-0351](../adr/rendering/0351-colour-a-generated-shader-fills-the-tone-table.md)

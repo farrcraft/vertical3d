@@ -91,7 +91,7 @@ The next record is ADR-0360.
 | [0061](rendering/0061-resources-explicit-release-generational-handles.md) | Resources: explicit release, generational handles | accepted | resources |
 | [0064](rendering/0064-lighting-lit-passes-use-the-shared-recorder.md) | Lighting: lit passes use the shared recorder | amended by 0071 | lighting |
 | [0065](rendering/0065-meshes-shared-registry-keyed-by-path.md) | Meshes: shared registry keyed by path | amended by 0082 | meshes |
-| [0066](rendering/0066-lighting-light-in-linear-draw-to-srgb.md) | Lighting: light in linear, draw to sRGB | accepted | lighting |
+| [0066](rendering/0066-lighting-light-in-linear-draw-to-srgb.md) | Lighting: light in linear, draw to sRGB | amended by 0351 | lighting |
 | [0068](rendering/0068-rendering-order-passes-by-what-they-read.md) | Rendering: order passes by what they read | accepted | rendering |
 | [0071](rendering/0071-skinning-joint-matrices-in-one-storage-buffer.md) | Skinning: joint matrices in one storage buffer | amended by 0088 | skinning |
 | [0075](rendering/0075-2d-a-canvas-may-have-its-own-coordinate-space.md) | 2D: a canvas may have its own coordinate space | accepted | 2d |
@@ -107,6 +107,7 @@ The next record is ADR-0360.
 | [0312](rendering/0312-rendering-a-figure-sorts-as-one-group.md) | Rendering: a figure sorts as one group | accepted | rendering, 2d |
 | [0314](rendering/0314-rendering-the-canvases-blend-premultiplied-alpha.md) | Rendering: the canvases blend premultiplied alpha | accepted | rendering, 2d, textures |
 | [0315](rendering/0315-rendering-world-parts-are-clipped-on-the-cpu.md) | Rendering: world parts are clipped on the CPU | accepted | rendering, 2d |
+| [0351](rendering/0351-colour-a-generated-shader-fills-the-tone-table.md) | Colour: a generated shader fills the tone table | accepted | colour, lighting, shaders |
 
 ### Text
 
