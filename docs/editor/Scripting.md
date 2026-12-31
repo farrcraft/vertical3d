@@ -738,9 +738,10 @@ and the figure, slot and region left out are filled as above. Each is one step o
   or what its source is.
 - **`region::source`** links a linked mesh to another mesh, `source`, in `source_slot` or its own
   slot. `source_skin` names the skin that holds it.
-- **`region::bind`** binds a mesh to `joints` at the current frame, and gives each point to its
-  nearest. Left out, they are the joints it is bound to, or all of the figure's. A mesh that is
-  bound already takes the new pose and keeps its weights.
+- **`region::bind`** binds a mesh to `joints` at the current frame, and weighs each point by how far
+  the joints are from it inside the mesh. A point that no joint reaches goes to the nearest one, and
+  the message counts them. Left out, `joints` are those the mesh is bound to, or all of the
+  figure's. A mesh that is bound already takes the new pose and keeps its weights.
 - **`region::unbind`** lets the mesh follow its slot's joint again. It keeps its weights for the
   next bind.
 - **`region::weigh`** sets the `weight` of `points` for a `joint` the mesh is bound to. Each point's
@@ -806,9 +807,10 @@ that is called `clip`, `bounding box`, `point` or `path`.
 - **`region::path`** sets whether a path is `closed`, and its `constant_speed`.
 
 `region::bind`, `region::unbind` and `region::weigh` take a clip, a bounding box and a path as they
-take a mesh. `region::place` sets the `translation` and the `rotation` of a point, and nothing of
-the other three. `region::rename` and `region::remove` take every kind. `region::color` and
-`region::images` take none of these, since they show no image.
+take a mesh, but the bind gives each of their points to the nearest joint alone. `region::place`
+sets the `translation` and the `rotation` of a point, and nothing of the other three.
+`region::rename` and `region::remove` take every kind. `region::color` and `region::images` take
+none of these, since they show no image.
 
 ## Setting values by name
 
@@ -1009,7 +1011,8 @@ does the following:
 
 - **It traces the sleeve** into a mesh of 12 points round its paint.
 - **It draws three fixed edges** across it, one along the elbow and one to each side, and binds the
-  mesh to both joints of the arm. The points of the edges go over from one joint to the other.
+  mesh to both joints of the arm. The points of the edges go over from one joint to the other, and
+  those of the outline follow one joint alone.
 - **It adds a point** in the middle of the elbow, after the mesh is weighed.
 - **It adds the skin `winter`**, whose sleeve is linked to the first and shows another image.
 - **It keys the elbow** bending and straightening over a second, saves, and exports `sleeve.glb`.

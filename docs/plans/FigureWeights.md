@@ -214,7 +214,18 @@ copied.
 
 **Done when** a traced sleeve bound to two joints bends smoothly with no weight set by hand.
 
-**State: not started.**
+**State, 2026-12-31: done.** `mesh::weighByJoints()` in
+`command/figure/mesh/Automatic` weighs a mesh by the code a skin uses. `mesh::automatic()` weighs
+points again. `skin::bones()` takes 2D joints. `skin::loose()` finds the points a bind weighs, and
+`bone::nearest()` the joint for a point that none reaches. Weighing again gives such a point to the
+nearest joint too, where a skin leaves it as it was. The nearest is measured in the space of the
+points, so the pose shown does not count.
+
+`sleeve.ts` now weighs its outline by hand, so the three examples export the same bytes as before.
+
+`ExportedTest.cxx` and `DrawnTest.cxx` in `tests/scene/exchange/` compare a bound strip with a
+record from Blender, in which each point follows one joint. They set those weights by hand after the
+bind.
 
 ### Step 4 — The weight commands on a figure's mesh
 

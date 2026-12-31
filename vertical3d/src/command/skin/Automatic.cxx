@@ -91,7 +91,7 @@ std::expected<Weighed, v3d::type::Failure> weighByJoints(v3d::brep::BRep* geomet
             }
         }
     }
-    Weighed result{ .weighed = weighing.points.size() - done->unweighed.size(), .unreached = done->unweighed.size() };
+    Weighed result{ .weighed = weighing.points.size() - done->unweighed.size(), .unreached = done->unweighed };
     result.outside.reserve(done->outside.size());
     for (const Index group : done->outside) {
         result.outside.push_back(names.at(group));

@@ -138,8 +138,13 @@ struct Moved : v3d::editor::test::CutOut {
 
         run(change::makeMesh(subject("sleeve"), strip()));
         run(change::bindRegion(subject("sleeve"), { body, arm }));
+        // each point follows one joint, as in the file that Blender's record was made from
+        run(change::weighRegion(subject("sleeve"), { .points = { 0, 1 }, .joint = body }));
+        run(change::weighRegion(subject("sleeve"), { .points = { 2, 3, 4, 5, 6, 7, 8, 9 }, .joint = arm }));
         run(change::makeMesh(subject("glove"), strip()));
         run(change::bindRegion(subject("glove"), { arm, hand }));
+        run(change::weighRegion(subject("glove"), { .points = { 0, 1, 2, 3 }, .joint = arm }));
+        run(change::weighRegion(subject("glove"), { .points = { 4, 5, 6, 7, 8, 9 }, .joint = hand }));
         // the right half of the badge is inside, and the flag is where the arm takes it
         run(change::addClip({ .scene = shared(), .figure = figure, .slot = "mask" },
             { .points = { glm::vec2(0.0F, -1.0F), glm::vec2(1.25F, -1.0F), glm::vec2(1.25F, 1.0F), glm::vec2(0.0F, 1.0F) } }, { .slot = "flag" }, "clip"));

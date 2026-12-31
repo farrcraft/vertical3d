@@ -55,9 +55,13 @@ for (const x of FOLDS) {
     next += 2;
 }
 
-// Each point follows the joint whose bone is nearest. Those of the three edges then follow both,
-// and go over from the upper arm to the forearm from one edge to the next.
+// The bind weighs each point by how far the joints are from it inside the sleeve, which bends it
+// over most of its length. This sleeve is to stay straight on both sides of the elbow, so the
+// points of the outline follow one joint alone. Those of the three edges follow both, and go over
+// from the upper arm to the forearm from one edge to the next.
 region.bind({ slot: 'sleeve', joints: ['Upper', 'Forearm'] });
+region.weigh({ slot: 'sleeve', points: [0, 1, 10, 11], joint: 'Upper', weight: 1 });
+region.weigh({ slot: 'sleeve', points: [2, 3, 4, 5, 6, 7, 8, 9], joint: 'Forearm', weight: 1 });
 [0.2, 0.5, 0.8].forEach((weight, fold) => {
     for (const [joint, part] of Object.entries({ Upper: 1 - weight, Forearm: weight })) {
         region.weigh({ slot: 'sleeve', points: [12 + 2 * fold, 13 + 2 * fold], joint, weight: part, normalize: false });

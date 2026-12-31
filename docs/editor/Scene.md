@@ -1355,9 +1355,20 @@ An attachment can be a mesh that bends with the figure's joints. A `flat::Mesh` 
 - **A region becomes a mesh** with `makeMesh()`. With nothing given it is the region's rectangle in
   two triangles, and looks as the region did. Points given without UVs show what the region shows
   there, and UVs given without points lie where the region shows them.
-- **`bindRegion()` binds at the pose shown**, and no point moves. Each point that no bound group
-  weighs yet goes wholly to the joint whose bone is nearest it, from the joint to its tip. Bound
-  again, a mesh keeps its weights and takes the new pose.
+- **`bindRegion()` binds at the pose shown**, and no point moves. Each point of a mesh that no bound
+  group weighs yet is weighed by the joints, as below. Bound again, a mesh keeps its weights and
+  takes the new pose.
+- **The joints weigh a point by the mesh's shape.** `mesh::weighByJoints()` does it as a skin does,
+  with the distances, the bones and the locked groups that [Automatic weights](#automatic-weights)
+  describes. A flat mesh is one layer of cells. The joints are where they stood at the bind, so
+  neither the pose shown nor the place of the figure changes the weights.
+- **A point that no joint reaches goes to the nearest joint**, and the message counts such points. A
+  hat above the joint that moves it is a mesh of them. The nearest is measured in a straight line to
+  each joint's own bone, from the joint to its tip, in the space of the points. The joint takes what
+  the locked groups leave.
+- **`mesh::automatic()` weighs points again** in the same way, and replaces the weights they had. It
+  takes the resolution, the falloff and the locked groups. The message names the joints outside the
+  mesh too. It is refused for a linked mesh, and for one that is bound to no joint.
 - **`weighRegion()` sets the weight** of points for one joint. The other joints of each point share
   what is left, unless it is told not to normalize.
 - **A slot that moves to another joint in place** keeps its meshes where they are, whatever shear
@@ -1409,10 +1420,11 @@ all in the plane, and the face's loop is the order of the points. A path holds a
 **Bound to joints.** A clip, a box and a path are bound, weighed and unbound as
 [a mesh](#meshes-of-a-figure) is, by the same functions. A clip and a box hold their weights in
 their geometry. A path has a list of influences for each control, which is a left handle, a point or
-a right handle. A bind and a weight give a point and its two handles the same joints. A point
-attachment is not bound. What the rules above say of a mesh and a joint that goes holds for these
-too, and so do a move to another figure and a slot that moves in place. A slot does not go to
-another figure without the end slot of a clip it has.
+a right handle. A bind and a weight give a point and its two handles the same joints. A bind gives
+each point that has no weight yet wholly to the joint whose own bone is nearest it in the figure's
+plane. A point attachment is not bound. What the rules above say of a mesh and a joint that goes
+holds for these too, and so do a move to another figure and a slot that moves in place. A slot does
+not go to another figure without the end slot of a clip it has.
 
 **Making and changing them.** `command/figure/Outlines.h` holds the functions.
 

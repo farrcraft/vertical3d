@@ -6,16 +6,19 @@
 #include "Meshes.h"
 
 #include <api/brep/Assign.h>
-#include <api/brep/Attributes.h>
 #include <api/brep/BRep.h>
 #include <api/brep/Index.h>
+#include <api/brep/weight/Bones.h>
 #include <api/brep/weight/Edit.h>
 #include <api/brep/weight/Groups.h>
-#include <api/brep/weight/Influence.h>
 #include <api/curve/Bezier.h>
 #include <api/curve/BezierPoint.h>
 #include <api/type/Failure.h>
+#include <vertical3d/src/command/figure/bone/Nearest.h>
+#include <vertical3d/src/command/figure/mesh/Automatic.h>
 #include <vertical3d/src/command/figure/mesh/Built.h>
+#include <vertical3d/src/command/skin/Loose.h>
+#include <vertical3d/src/command/skin/Weighed.h>
 #include <vertical3d/src/scene/Figures.h>
 #include <vertical3d/src/scene/item/flat/Attachment.h>
 #include <vertical3d/src/scene/item/flat/Binds.h>
@@ -37,7 +40,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
-#include <limits>
 #include <optional>
 #include <set>
 #include <string>
@@ -57,7 +59,6 @@
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 #include <glm/common.hpp>
-#include <glm/geometric.hpp>
 #include <glm/mat3x3.hpp>
 #include <glm/matrix.hpp>
 #include <glm/trigonometric.hpp>
@@ -126,18 +127,6 @@ std::expected<const flat::Attachment*, v3d::type::Failure> sourceOf(flat::Setup*
 }
 
 /**
- * How far a point is from a joint's bone.
- * @param placed from the joint's space to the point's
- **/
-float distance(const glm::mat3& placed, float length, const glm::vec2& point) {
-    const glm::vec2 from = moved(placed, glm::vec2(0.0F));
-    const glm::vec2 along = moved(placed, glm::vec2(length, 0.0F)) - from;
-    const float squared = glm::dot(along, along);
-    const float at = squared > 0.0F ? glm::clamp(glm::dot(point - from, along) / squared, 0.0F, 1.0F) : 0.0F;
-    return glm::distance(point, from + (along * at));
-}
-
-/**
  * The joints something is to be bound to, each once, or a failure when one is not the figure's.
  **/
 std::expected<Joints, v3d::type::Failure> jointsOf(const Change::Subject& subject, const Joints& given) {
@@ -171,20 +160,16 @@ std::expected<std::vector<Standing>, v3d::type::Failure> standing(const scene::S
 }
 
 /**
- * Which joint's bone a point is nearest to.
- * @param point in the figure's plane
+ * The bone of each joint by its own length, in the figure's plane.
  * @param stands one for each joint, in their order
  **/
-std::size_t nearestTo(const glm::vec2& point, const Joints& joints, const std::vector<Standing>& stands) {
-    std::size_t nearest = 0;
-    float least = std::numeric_limits<float>::infinity();
+std::vector<brep::weight::Bones::Segment> bonesOf(const Joints& joints, const std::vector<Standing>& stands) {
+    std::vector<brep::weight::Bones::Segment> bones;
+    bones.reserve(joints.size());
     for (std::size_t each = 0; each < joints.size(); each++) {
-        if (const float far = distance(stands[each].placed, joints[each]->length(), point); far < least) {
-            nearest = each;
-            least = far;
-        }
+        bones.push_back(bone::along(joints[each]->length(), stands[each].placed));
     }
-    return nearest;
+    return bones;
 }
 
 /**
@@ -215,30 +200,18 @@ std::expected<std::vector<flat::Mesh::Bind>, v3d::type::Failure> grouped(brep::B
 }
 
 /**
- * Give each point that is in none of the binds' groups to the nearest joint.
+ * Give points wholly to the nearest joint.
  *
- * @param joints one for each bind, in their order
- * @param stands one for each joint, in their order
+ * @param groups the weight group of each joint, in their order
+ * @param bones one for each joint, in their order
  * @param own from the space of the points to the figure's plane, where they are measured
- * @return how many points there were
  **/
-std::expected<std::size_t, v3d::type::Failure> assign(brep::BRep* geometry, const std::vector<flat::Mesh::Bind>& binds, const Joints& joints,
-    const std::vector<Standing>& stands, const glm::mat3& own) {
-    std::vector<brep::Index> groups;
-    groups.reserve(binds.size());
-    for (const flat::Mesh::Bind& bind : binds) {
-        groups.push_back(*brep::weight::groupNamed(*geometry, bind.group));
-    }
-    std::vector<std::vector<brep::Index>> given(binds.size());
-    const auto* const weights = geometry->attributes().values<brep::weight::Influences>(brep::Attributes::WEIGHTS);
-    std::size_t count = 0;
-    for (brep::Index id = 0; id < geometry->vertexCount(); id++) {
-        const auto bound = [&groups](const brep::weight::Influence& each) { return std::ranges::find(groups, each.group) != groups.end(); };
-        if (weights != nullptr && std::ranges::any_of((*weights)[id], bound)) {
-            continue;
-        }
-        given[nearestTo(moved(own, glm::vec2(geometry->vertex(id)->point())), joints, stands)].push_back(id);
-        count++;
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the points, then who takes them
+Checked assign(brep::BRep* geometry, const std::vector<brep::Index>& points, const std::vector<brep::Index>& groups,
+    const std::vector<brep::weight::Bones::Segment>& bones, const glm::mat3& own) {
+    std::vector<std::vector<brep::Index>> given(groups.size());
+    for (const brep::Index id : points) {
+        given[bone::nearest(moved(own, glm::vec2(geometry->vertex(id)->point())), bones)].push_back(id);
     }
     for (std::size_t each = 0; each < given.size(); each++) {
         const brep::Assigned done = given[each].empty() ? brep::Assigned(false) : brep::weight::set(*geometry, given[each], groups[each], 1.0F, {})
@@ -247,7 +220,50 @@ std::expected<std::size_t, v3d::type::Failure> assign(brep::BRep* geometry, cons
             return std::unexpected(done.error());
         }
     }
-    return count;
+    return {};
+}
+
+/**
+ * Bind the geometry of a mesh, a clip or a box to joints, and weigh the points that are in none of
+ * their groups.
+ *
+ * @param held what it is bound to, which receives the new binds
+ * @param stands one for each joint, in their order
+ * @param own from the space of the points to the figure's plane
+ * @return what there is to say of the points, to follow what was done
+ **/
+std::expected<std::string, v3d::type::Failure> bindGeometry(const scene::Scene& scene, flat::Attachment* attachment, std::vector<flat::Mesh::Bind>* held,
+    const Joints& joints, const std::vector<Standing>& stands, const glm::mat3& own) {
+    const boost::shared_ptr<brep::BRep> was = attachment->geometry();
+    const boost::shared_ptr<brep::BRep> geometry = boost::make_shared<brep::BRep>(*was);
+    std::expected<std::vector<flat::Mesh::Bind>, v3d::type::Failure> binds = grouped(geometry.get(), *held, joints, stands);
+    if (!binds) {
+        return std::unexpected(binds.error());
+    }
+    std::vector<brep::Index> groups;
+    groups.reserve(binds->size());
+    for (const flat::Mesh::Bind& bind : *binds) {
+        groups.push_back(*brep::weight::groupNamed(*geometry, bind.group));
+    }
+    const std::vector<brep::Index> points = skin::loose(*geometry, groups);
+    std::string said;
+    Checked done;
+    if (!points.empty() && std::holds_alternative<flat::Mesh>(attachment->shape)) {
+        done = mesh::weighByJoints(geometry.get(), scene, *binds, { .points = points }).transform([&said](const skin::Weighed& weighed) {
+            said = mesh::strayed(weighed);
+        });
+    } else if (!points.empty()) {
+        done = assign(geometry.get(), points, groups, bonesOf(joints, stands), own);
+    }
+    if (!done) {
+        return std::unexpected(done.error());
+    }
+    *held = std::move(*binds);
+    // one that was bound as it is now keeps its geometry
+    if (!points.empty() || geometry->groups() != was->groups()) {
+        attachment->geometry(geometry);
+    }
+    return said;
 }
 
 /**
@@ -267,11 +283,12 @@ void bindPath(flat::outline::Path* path, const Joints& joints, const std::vector
     }
     const std::vector<v3d::curve::BezierPoint>& points = std::get<v3d::curve::Bezier>(path->curve.shape).points;
     path->influences.resize(points.size() * Path::CONTROLS);
+    const std::vector<brep::weight::Bones::Segment> bones = bonesOf(joints, stands);
     for (std::size_t control = 0; control < path->influences.size(); control++) {
         std::vector<Path::Influence>& influences = path->influences[control];
         const auto follows = [&bound](const Path::Influence& each) { return bound.contains(each.joint) && each.weight > 0.0F; };
         if (std::ranges::none_of(influences, follows)) {
-            const std::size_t nearest = nearestTo(moved(own, glm::vec2(points[control / Path::CONTROLS].position)), joints, stands);
+            const std::size_t nearest = bone::nearest(moved(own, glm::vec2(points[control / Path::CONTROLS].position)), bones);
             influences = { { .joint = joints[nearest]->documentId(), .weight = 1.0F } };
         }
     }
@@ -439,19 +456,7 @@ Change::Made bindRegion(const Change::Subject& subject, const Joints& joints) {
             bindPath(path, named, *stands, own);
             return {};
         }
-        const boost::shared_ptr<brep::BRep> was = attachment->geometry();
-        const boost::shared_ptr<brep::BRep> geometry = boost::make_shared<brep::BRep>(*was);
-        std::expected<std::vector<flat::Mesh::Bind>, v3d::type::Failure> binds = grouped(geometry.get(), **held, named, *stands);
-        if (!binds) {
-            return std::unexpected(binds.error());
-        }
-        return assign(geometry.get(), *binds, named, *stands, own).transform([&](std::size_t given) {
-            **held = std::move(*binds);
-            // one that was bound as it is now keeps its geometry
-            if (given > 0 || geometry->groups() != was->groups()) {
-                attachment->geometry(geometry);
-            }
-        });
+        return bindGeometry(*subject.scene, attachment, *held, named, *stands, own).transform([draft](const std::string& said) { draft->said += said; });
     });
 }
 

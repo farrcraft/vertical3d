@@ -12,6 +12,7 @@
 #include <api/brep/BRep.h>
 #include <api/brep/flat/Edit.h>
 #include <api/brep/Index.h>
+#include <api/brep/weight/Edit.h>
 #include <api/brep/weight/Influence.h>
 #include <api/image/Image.h>
 #include <api/log/Logger.h>
@@ -20,10 +21,12 @@
 #include <vertical3d/src/render/MoyaDelegate.h>
 #include <vertical3d/src/render/Shot.h>
 #include <vertical3d/src/scene/item/flat/Attachment.h>
+#include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/flat/LinkedMesh.h>
 #include <vertical3d/src/scene/item/flat/Mesh.h>
 #include <vertical3d/src/scene/item/flat/outline/Edges.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
+#include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/RenderSettings.h>
 #include <vertical3d/tests/support/figure/Sleeve.h>
 
@@ -121,6 +124,33 @@ BOOST_AUTO_TEST_CASE(two_sleeves_bend_alike) {
     const rig::Part bent = made.part();
     BOOST_CHECK_GT(glm::distance(bent.positions.at(5), straight.positions.at(5)), 0.5F);
     BOOST_CHECK_SMALL(glm::distance(bent.positions.at(0), straight.positions.at(0)), 1e-5F);
+}
+
+/**
+ * The traced sleeve bends smoothly by the weights of its bind alone. The forearm takes more of each
+ * edge across the elbow than of the one before. None of its triangles turns over.
+ **/
+BOOST_AUTO_TEST_CASE(a_bound_sleeve_bends_with_no_weight_set) {
+    const Sleeve made("region.weigh(");
+    const v3d::brep::BRep& mesh = *meshOf(made).geometry;
+    BOOST_REQUIRE_EQUAL(mesh.vertexCount(), POINTS);
+    BOOST_REQUIRE_EQUAL(mesh.groups().size(), 2U);
+    const auto forearm = [&mesh](Index point) { return v3d::brep::weight::weightOf(mesh, point, 1); };
+    for (const Index side : { 0U, 1U }) {
+        BOOST_CHECK_LT(forearm(side == 0 ? 0 : 11), 0.05F);
+        BOOST_CHECK_GT(forearm(12 + side), 0.05F);
+        BOOST_CHECK_LT(forearm(12 + side), 0.45F);
+        BOOST_CHECK_CLOSE(forearm(14 + side), 0.5F, 10.0F);
+        BOOST_CHECK_GT(forearm(16 + side), 0.55F);
+        BOOST_CHECK_LT(forearm(16 + side), 0.95F);
+        BOOST_CHECK_GT(forearm(side == 0 ? 5 : 6), 0.9F);
+    }
+    const boost::shared_ptr<flat::Joint> joint = v3d::editor::scene::item::as<flat::Joint>(made.document->scene()->named("Forearm"));
+    BOOST_REQUIRE(joint);
+    for (int turn = 0; turn <= 70; turn += 10) {
+        joint->pose({ .own = { .rotation = static_cast<float>(turn) }, .rest = joint->pose().rest });
+        BOOST_CHECK_MESSAGE(turnedOver(made.part()) == 0U, "at " << turn << " degrees");
+    }
 }
 
 /**

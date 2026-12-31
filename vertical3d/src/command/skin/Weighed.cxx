@@ -13,13 +13,20 @@ namespace v3d::editor::command::skin {
 
 /**
  **/
-std::string Weighed::trouble() const {
+std::string Weighed::missed() const {
     std::string said;
     for (const std::string& joint : outside) {
         said += (said.empty() ? ". Joints outside the mesh: " : ", ") + joint;
     }
-    if (unreached > 0) {
-        said += ". No joint reaches " + document::counted(unreached, "vertex", "vertices") + " through the mesh";
+    return said;
+}
+
+/**
+ **/
+std::string Weighed::trouble() const {
+    std::string said = missed();
+    if (!unreached.empty()) {
+        said += ". No joint reaches " + document::counted(unreached.size(), "vertex", "vertices") + " through the mesh";
     }
     return said;
 }

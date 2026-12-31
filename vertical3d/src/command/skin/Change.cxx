@@ -5,11 +5,9 @@
 
 #include "Change.h"
 
-#include <api/brep/Attributes.h>
 #include <api/brep/BRep.h>
 #include <api/brep/Index.h>
 #include <api/brep/weight/Groups.h>
-#include <api/brep/weight/Influence.h>
 #include <api/brep/weight/Spread.h>
 #include <api/type/Failure.h>
 #include <vertical3d/src/command/weight/Change.h>
@@ -33,6 +31,7 @@
 
 #include "Automatic.h"
 #include "Held.h"
+#include "Loose.h"
 #include "Weighed.h"
 
 #include <boost/shared_ptr.hpp>
@@ -44,8 +43,6 @@ namespace v3d::editor::command::skin {
 namespace {
 
 using scene::deform::Skinning;
-using v3d::brep::weight::Influence;
-using v3d::brep::weight::Influences;
 
 /**
  * What an edit of the weights did, in words, or why it was refused.
@@ -123,21 +120,6 @@ std::expected<std::vector<v3d::brep::Index>, v3d::type::Failure> grouped(v3d::br
         places.push_back(*added);
     }
     return places;
-}
-
-/**
- * The points of a geometry that are in none of some groups.
- **/
-std::vector<v3d::brep::Index> loose(const v3d::brep::BRep& geometry, const std::vector<v3d::brep::Index>& groups) {
-    const auto* const weights = geometry.attributes().values<Influences>(v3d::brep::Attributes::WEIGHTS);
-    const auto follows = [&groups](const Influence& each) { return std::ranges::find(groups, each.group) != groups.end(); };
-    std::vector<v3d::brep::Index> found;
-    for (v3d::brep::Index id = 0; id < geometry.vertexCount(); id++) {
-        if (weights == nullptr || std::ranges::none_of((*weights)[id], follows)) {
-            found.push_back(id);
-        }
-    }
-    return found;
 }
 
 };  // namespace

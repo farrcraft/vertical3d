@@ -3,6 +3,9 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/brep/Attributes.h>
+#include <api/brep/BRep.h>
+#include <api/brep/weight/Influence.h>
 #include <api/curve/Bezier.h>
 #include <api/curve/BezierPoint.h>
 #include <vertical3d/src/command/figure/Change.h>
@@ -268,6 +271,15 @@ BOOST_FIXTURE_TEST_CASE(each_kind_is_bound_as_a_mesh_is, Guided) {
             const figure::Change::Made bound = figure::bindRegion(subject(name), {});
             run(bound);
             sameLoop(drawn(), before);
+            // each point follows one joint alone
+            const flat::Attachment& given = *std::ranges::find(figure->setup().attachments, name, &flat::Attachment::name);
+            if (const auto* const path = std::get_if<flat::outline::Path>(&given.shape)) {
+                BOOST_CHECK(std::ranges::all_of(path->influences, [](const auto& each) { return each.size() == 1U && each.front().weight == 1.0F; }));
+            } else {
+                const auto* const weights = given.geometry()->attributes().values<v3d::brep::weight::Influences>(v3d::brep::Attributes::WEIGHTS);
+                BOOST_REQUIRE(weights);
+                BOOST_CHECK(std::ranges::all_of(*weights, [](const auto& each) { return each.size() == 1U && each.front().weight == 1.0F; }));
+            }
             run(figure::weighRegion(subject(name), { .points = { 0, 1, 2, 3 }, .joint = arm, .weight = 1.0F }));
             const glm::mat3 stood = stands(arm);
             arm->pose({ .own = { .translation = glm::vec2(0.0F, 1.0F), .rotation = 70.0F }, .rest = arm->pose().rest });
