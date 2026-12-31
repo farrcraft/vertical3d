@@ -81,7 +81,8 @@ shot.exposure = -2.0F;  // a quarter of the light, to see into a bright scene
 
 - **`Shot::exposure` is in stops**, and is 0 by default. 1 doubles the scene's light and -1 halves
   it. Lower it to separate the tones of a bright surface, and raise it to separate a dim one's. A
-  scene in an sRGB target ignores it.
+  scene in an sRGB target ignores it. An exposure can also
+  [follow the scene](#an-exposure-that-follows-the-scene).
 - **The scene is shown through moya's display transform**, before the grade's table, as
   [Grade](ColourAndPost.md#grade) describes. White paint in white light is shown darker than in an
   sRGB scene.
@@ -90,6 +91,39 @@ shot.exposure = -2.0F;  // a quarter of the light, to see into a bright scene
 - **World quads and particles are light too.** A `World` built against the scene's format
   [draws them](#world-quads-in-a-lit-scene). A colour above white is a spark or a glow brighter than
   the screen shows, and an exposure brings it down with the rest of the scene.
+
+### An exposure that follows the scene
+
+A scene that goes from a cave to daylight needs a different exposure in each. Give a shot a
+`follow`, and the exposure moves as an eye gets used to the light:
+
+```cpp
+shot.exposure = 0.5F;  // half a stop brighter than the scene asks for
+shot.follow = renderer::Meter::Follow{.elapsed = paused ? 0.0F : seconds, .cut = cameraCut,
+    .brighten = 1.0F, .darken = 3.0F, .lowest = -6.0F, .highest = 4.0F};
+```
+
+- **The exposure moves towards its goal**, which brings the scene's average brightness to middle
+  grey, 0.18 of white. The average is of the logarithm of every pixel's brightness, so a small
+  bright light moves it little. A pixel darker than a 1024th of white counts as that.
+- **`Shot::exposure` is added to the goal.** `lowest` and `highest` limit the sum, in stops.
+- **`elapsed` is the seconds since the frame before**, and has no default. At 0 the exposure holds
+  still, as it should while a game is paused.
+- **`brighten` and `darken` are rates**, per second. The exposure rises at the first when the scene
+  gets dimmer, and falls at the second when it gets brighter. At a rate of 1 it goes 63% of the way
+  in a second and 95% in three. The frame rate does not change how long it takes.
+- **The first frame starts at its goal.** Set `cut` in the first frame after the view was cut, and
+  the exposure starts at its goal there too. It also does in a frame after one the scene was not
+  drawn in, or was drawn in at a fixed exposure.
+- **`resize()` keeps the exposure.**
+- **The world quads drawn into the lit pass are measured with the scene.**
+- **A fixed exposure costs nothing.** The first shot with a `follow` makes the passes. A scene in an
+  sRGB target ignores it.
+- A time or a rate below 0, a number that is not finite, or a `lowest` above `highest` throws
+  `std::invalid_argument`.
+
+An app that composes its own passes uses `renderer::Meter`, which
+[ColourAndPost.md](ColourAndPost.md#meter) describes.
 
 The sections below describe the parts of a lit scene, for an app that composes the passes itself.
 

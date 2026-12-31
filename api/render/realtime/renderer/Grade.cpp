@@ -62,6 +62,14 @@ const uint32_t gradeFloatSceneLinearTargetShader[] =
 #include "shaders/grade_float_scene_linear_target.frag.inc"
 ;  // NOLINT(whitespace/semicolon)
 
+const uint32_t gradeFollowedSceneShader[] =
+#include "shaders/grade_followed_scene.frag.inc"
+;  // NOLINT(whitespace/semicolon)
+
+const uint32_t gradeFollowedSceneLinearTargetShader[] =
+#include "shaders/grade_followed_scene_linear_target.frag.inc"
+;  // NOLINT(whitespace/semicolon)
+
 };  // namespace
 
 /**
@@ -124,8 +132,7 @@ Grade::~Grade() {
     // throws only when out of memory. They then stay registered until the context is destroyed
     try {
         for (const std::pair<const resource::MaterialHandle, Source>& source : sources_) {
-            pass(source.second).release(source.second.current);
-            services_.textures->release(source.second.scene);
+            release(source.second);
         }
         sources_.clear();
         services_.textures->release(tableTexture_);
@@ -136,29 +143,73 @@ Grade::~Grade() {
 
 /**
  **/
-resource::MaterialHandle Grade::source(const frame::RenderTarget& scene, uint32_t slot) {
-    vulkan::pipeline::Texture texture = scene.texture(slot);
+resource::TextureHandle Grade::nearest(const frame::RenderTarget& target, uint32_t slot) const {
+    vulkan::pipeline::Texture texture = target.texture(slot);
     if (!texture.image) {
-        throw std::runtime_error("A grade's scene has no colour image to read");
+        throw std::runtime_error("A grade's scene or its exposure has no colour image to read");
     }
     texture.sampler = nearest_;
-    Source bound{.scene = services_.textures->unslotted(texture), .current = {}, .holds = holds(scene.format())};
+    return services_.textures->unslotted(texture);
+}
+
+/**
+ **/
+resource::MaterialHandle Grade::source(const frame::RenderTarget& scene, uint32_t slot) {
+    return add(Source{.scene = nearest(scene, slot), .exposure = {}, .current = {}, .holds = holds(scene.format())});
+}
+
+/**
+ **/
+resource::MaterialHandle Grade::source(const frame::RenderTarget& scene, const frame::RenderTarget& exposure, uint32_t slot) {
+    if (holds(scene.format()) != Holds::Light) {
+        throw std::runtime_error("A grade takes its exposure from a target only for a scene in R16G16B16A16_SFLOAT");
+    }
+    Source bound{.scene = nearest(scene, 0), .exposure = {}, .current = {}, .holds = Holds::Followed};
     try {
-        bound.current = bind(bound, tableTexture_);
-        sources_[bound.current] = bound;
+        bound.exposure = nearest(exposure, slot);
     } catch (...) {
-        if (bound.current.valid()) {
-            pass(bound).release(bound.current);
-        }
         services_.textures->release(bound.scene);
         throw;
     }
-    return bound.current;
+    return add(bound);
+}
+
+/**
+ **/
+resource::MaterialHandle Grade::add(Source source) {
+    try {
+        source.current = bind(source, tableTexture_);
+        sources_[source.current] = source;
+    } catch (...) {
+        release(source);
+        throw;
+    }
+    return source.current;
+}
+
+/**
+ **/
+void Grade::release(const Source& source) const {
+    // a source that was never bound may have no pass yet
+    if (source.current.valid()) {
+        pass(source).release(source.current);
+    }
+    services_.textures->release(source.scene);
+    if (source.exposure.valid()) {
+        services_.textures->release(source.exposure);
+    }
 }
 
 /**
  **/
 resource::MaterialHandle Grade::bind(const Source& source, const resource::TextureHandle& table) {
+    if (source.holds == Holds::Followed) {
+        if (!followed_) {
+            followed_ = build({.name = "grade-followed-scene", .fragment = vulkan::pipeline::encodesSrgb(colour_)
+                ? words(gradeFollowedSceneLinearTargetShader) : words(gradeFollowedSceneShader), .sources = 4});
+        }
+        return followed_->source({source.scene, table, services_.tone->texture(), source.exposure});
+    }
     if (source.holds != Holds::Light) {
         return pass(source).source({source.scene, table});
     }
@@ -177,8 +228,7 @@ bool Grade::release(const resource::MaterialHandle& source) {
     if (found == sources_.end()) {
         return false;
     }
-    pass(found->second).release(found->second.current);
-    services_.textures->release(found->second.scene);
+    release(found->second);
     sources_.erase(found);
     return true;
 }
@@ -248,6 +298,8 @@ renderer::FullScreen& Grade::pass(const Source& source) const {
             return *decoded_;
         case Holds::Light:
             return *toned_;
+        case Holds::Followed:
+            return *followed_;
         case Holds::Display:
             break;
     }

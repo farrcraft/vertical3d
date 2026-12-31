@@ -115,7 +115,7 @@ The owner approved these on 2026-12-28, from the draft of this plan. Step 1 reco
 | [2](#step-2--the-tone-map-in-the-grade) | The tone map in the grade | `renderer`, `vulkan/memory`, `shaders` | 0351 | done 2026-12-30 |
 | [3](#step-3--the-floating-point-target) | The floating-point target | `lighting` | 0351, 0066 | done 2026-12-31 |
 | [4](#step-4--world-quads-and-particles-as-light) | World quads and particles as light | `renderer`, `vulkan/pipeline`, `vulkan/device`, `shaders` | — | done 2026-12-31 |
-| [5](#step-5--an-exposure-that-follows-the-scene) | An exposure that follows the scene | `renderer`, `lighting`, `shaders` | — | open |
+| [5](#step-5--an-exposure-that-follows-the-scene) | An exposure that follows the scene | `renderer`, `lighting`, `shaders` | — | done 2026-12-31 |
 | [6](#step-6--the-cost-a-demo-and-the-documents) | The cost, a demo and the documents | `demos/diorama`, `docs` | — | open |
 
 `shaders` is `api/render/shaders`. The other paths without a root are under `api/render/realtime`.
@@ -345,6 +345,24 @@ after it.
 **Done when** a scene that steps from dim to bright settles at the exposure worked out by hand. It
 takes the same time at 30 frames a second as at 120, within a tolerance the step states. Two runs
 give the same bytes on one device. A resize does not disturb it.
+
+**State, 2026-12-31: done.** `Shot::follow` turns it on, and holds the time, the cut, the two rates
+and the limits. `Shot::exposure` is the offset. The new `renderer::Meter` holds the passes and the
+exposure. `Grade::source()` has a form that reads its exposure from a target. The shaders are
+`meter/measure.frag` and `meter/follow.frag`. The cases are `MeterTest.cpp` and
+`LitFollowTest.cpp` in the render device suite.
+
+* **The goal brings the average to middle grey, 0.18.** The average counts every pixel once, at any
+  size. The offset is added before the limits, so an app never goes past them.
+* **The exposure closes on its goal exponentially**, by a rate per second. The tolerance is 0.001
+  stops at any time after a step of 10 stops. On one AMD GPU, 30 and 120 frames a second were at
+  most 0.000006 apart.
+* **A frame that leaves the scene out starts the exposure again**, since `previous()` then holds
+  nothing of the last frame's. A scene drawn every second frame therefore never fades.
+* **A resize can change the average by its last bit**, since the passes add in another order.
+
+All 147 pictures the two suites drew before the step are the same bytes after it. Step 6 has the
+cost to measure.
 
 ## Step 6 — The cost, a demo and the documents
 

@@ -11,7 +11,8 @@
  *
  * A stage built with FLOAT_SCENE reads a floating-point scene, which holds light brighter than a
  * screen shows. It scales the light by the exposure and looks it up in the tone table, which
- * gives the light the screen gives off. That is encoded, and then graded like any other.
+ * gives the light the screen gives off. That is encoded, and then graded like any other. The
+ * exposure is pushed, or with FOLLOWED too it is read from a target of one texel.
  **/
 
 #include "srgb.glsl"
@@ -24,9 +25,13 @@ layout(set = 1, binding = 1) uniform sampler3D table;
 #ifdef FLOAT_SCENE
 layout(set = 1, binding = 2) uniform sampler3D tones;
 
+#ifdef FOLLOWED
+layout(set = 1, binding = 3) uniform sampler2D followed;  // the exposure, in stops
+#else
 layout(push_constant) uniform Exposure {
     float scale;  // what the scene's light is multiplied by
 } exposure;
+#endif
 #endif
 
 layout(location = 0) in vec2 uv;
@@ -54,7 +59,11 @@ vec3 toned(vec3 light) {
 void main() {
     vec3 shown = texture(scene, uv).rgb;
 #ifdef FLOAT_SCENE
+#ifdef FOLLOWED
+    shown = toned(shown * exp2(texelFetch(followed, ivec2(0), 0).r));
+#else
     shown = toned(shown * exposure.scale);
+#endif
 #endif
 #ifdef LINEAR_SCENE
     shown = display(shown);

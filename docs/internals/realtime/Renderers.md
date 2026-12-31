@@ -92,12 +92,13 @@ that holds display values and one for an `_SRGB` scene, which is read decoded. B
 the grade's target, so they decode the result before an `_SRGB` target stores it. A source belongs
 to the one that matches its scene's format. A third, for a float scene, is built by the first
 source in `R16G16B16A16_SFLOAT`. It also binds the tone table, and pushes the exposure as the
-factor the light is multiplied by. `renderer::Grade` keeps a map from the handle a caller
-holds to the current material; `replace()` creates a new table, rebinds every source to new
-materials, and retires the old table and materials through the ring. `replace()` uploads through
-`Uploader::submit`, which does not wait for the upload. `renderer::Grade`'s destructor releases its
-table and every source still in the map, before its `FullScreen` goes. `source()` releases the
-scene's registration if binding the material throws.
+factor the light is multiplied by. A fourth is built by the first source that takes its exposure
+from a target. It binds that target in place of the push constant. `renderer::Grade` keeps a map
+from the handle a caller holds to the current material; `replace()` creates a new table, rebinds
+every source to new materials, and retires the old table and materials through the ring.
+`replace()` uploads through `Uploader::submit`, which does not wait for the upload.
+`renderer::Grade`'s destructor releases its table and every source still in the map, before its
+`FullScreen` goes. `source()` releases the scene's registration if binding the material throws.
 
 **`grade.frag` compiled with `FLOAT_SCENE`** does the whole of a float scene's display in one
 pass, so the scene needs no second full-size target:
@@ -111,7 +112,27 @@ pass, so the scene needs no second full-size target:
 
 **`lighting::LitScene`** takes an `_SRGB` format or `R16G16B16A16_SFLOAT` for its target, and
 refuses any other when it is built. The lit shaders write linear light and clamp nothing, so they
-are the same for both. Only the grade differs, and `draw()` hands it the shot's exposure.
+are the same for both. Only the grade differs, and `draw()` hands it the shot's exposure. The first
+shot that follows the scene makes a `Meter` and a grade source for each slot of its exposure. A
+shot that does not follow it removes the meter's passes from the frame.
+
+**`renderer::Meter`** moves an exposure after a scene's brightness, all on the device:
+
+- `meter/measure.frag` makes each square of 4 by 4 texels into one, until one is left. The first
+  pass takes the logarithm of each pixel's brightness, and the rest are compiled without `SCENE` and
+  average. At 1920 by 1080 the targets are 480×270, 120×68, 30×17, 8×5, 2×2 and 1×1.
+- A texel holds a sum in red and the share of it that lies inside the scene in green. A square at
+  the edge can reach past it, so red over green is the exact average at any size. The targets are
+  `R32G32_SFLOAT`. That keeps the sum's precision, and every device can draw into it.
+- `meter/follow.frag` draws the exposure into the current slot of an `R32_SFLOAT` target of one
+  texel. It reads the last average, and `previous()` for the exposure of the frame before. It goes
+  `1 - exp(-rate * elapsed)` of the way to its goal, so two half steps go as far as one whole one.
+- A frame that was built and never submitted leaves its time and its cut to the next. `Meter` sees
+  that `Ring::recording()` has not moved. When it has moved by more than one, the previous slot does
+  not hold this scene's last exposure, and the exposure starts at its goal.
+- `resize()` builds new targets. The next `submit()` removes the old passes and asks for new ones,
+  because a pass keeps every target it was told it reads. The exposure's own target is kept.
+- `renderer/internal/MeterLayout.h` holds the 4, for the C++ and the shader.
 
 **`renderer::ToneTable`** is one 3D image of 128 half-float entries a side, shared by every grade of
 the context and kept as long as the context. The first `texture()` call fills it:

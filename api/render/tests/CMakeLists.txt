@@ -53,6 +53,7 @@ v3d_add_test(render_device
 	"device/lighting/CascadeTest.cpp"
 	"device/lighting/LitCrowdTest.cpp"
 	"device/lighting/LitFloatTest.cpp"
+	"device/lighting/LitFollowTest.cpp"
 	"device/lighting/LitPassTest.cpp"
 	"device/lighting/LitSceneTest.cpp"
 	"device/lighting/LitShadowTest.cpp"
@@ -62,6 +63,7 @@ v3d_add_test(render_device
 	"device/renderer/CurveTextTest.cpp"
 	"device/renderer/EffectsTest.cpp"
 	"device/renderer/FieldEffectTest.cpp"
+	"device/renderer/MeterTest.cpp"
 	"device/renderer/PostTest.cpp"
 	"device/renderer/TextBlendTest.cpp"
 	"device/renderer/ToneGradeTest.cpp"
@@ -120,6 +122,9 @@ v3d_add_shader(v3dtest_render_device "shaders/copy.frag")
 # a full-screen pass that copies by position and scales what it copies, so a case can read light
 # brighter than white
 v3d_add_shader(v3dtest_render_device "shaders/scaled.frag")
+
+# writes the bytes of one float, so a case can read a target of one texel exactly
+v3d_add_shader(v3dtest_render_device "shaders/bits.frag")
 
 # a full-screen pass that writes the colour it is pushed
 v3d_add_shader(v3dtest_render_device "shaders/pushed.frag")

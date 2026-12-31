@@ -7,6 +7,7 @@
 
 #include "Cascades.h"
 
+#include <api/log/Logger.h>
 #include <api/render/realtime/DeviceContext.h>
 #include <api/render/realtime/frame/Frame.h>
 #include <api/render/realtime/renderer/Grade.h>
@@ -17,13 +18,18 @@
 #include <api/render/realtime/entity/Meshes.h>
 #include <api/render/realtime/lighting/SceneUniforms.h>
 #include <api/render/realtime/renderer/Lit.h>
+#include <api/render/realtime/renderer/Meter.h>
+#include <api/render/realtime/renderer/Services.h>
+#include <api/render/realtime/vulkan/frame/Ring.h>
 #include <api/render/realtime/vulkan/pipeline/Formats.h>
 
 #include <cstdint>
 #include <exception>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <variant>
+#include <vector>
 
 #include <boost/make_shared.hpp>
 
@@ -70,22 +76,20 @@ renderer::Lit::Spec LitScene::litSpec(const LitScene::Spec& spec, const frame::R
 LitScene::LitScene(const DeviceContext& context, const Spec& spec) :
     name_(spec.name),
     clearColour_(spec.clearColour),
-    logger_(context.logger()),
-    textures_(context.textures()),
-    ring_(context.ring()),
+    services_(context.services()),
     scene_(sceneTarget(context, spec)),
     map_(shadowMap(context, spec)),
-    lit_(context.services(), litSpec(spec, *scene_, map_)),
-    grade_(context.services(), renderer::Grade::Spec{.colour = spec.output, .depth = spec.outputDepth, .strip = spec.grade}) {
+    lit_(services_, litSpec(spec, *scene_, map_)),
+    grade_(services_, renderer::Grade::Spec{.colour = spec.output, .depth = spec.outputDepth, .strip = spec.grade}) {
     if (map_) {
-        mapTexture_ = textures_->depthTexture(*map_);
+        mapTexture_ = services_.textures->depthTexture(*map_);
     }
     try {
         source_ = grade_.source(*scene_);
     } catch (...) {
         // no destructor runs for a constructor that throws
         if (mapTexture_.valid()) {
-            textures_->release(mapTexture_);
+            services_.textures->release(mapTexture_);
         }
         throw;
     }
@@ -99,10 +103,10 @@ LitScene::~LitScene() {
     try {
         grade_.release(source_);
         if (mapTexture_.valid()) {
-            textures_->release(mapTexture_);
+            services_.textures->release(mapTexture_);
         }
     } catch (const std::exception& error) {
-        logger_->get()->error("The lit scene {} could not release its grade source and shadow map: {}", name_, error.what());
+        services_.logger->get()->error("The lit scene {} could not release its grade source and shadow map: {}", name_, error.what());
     }
 }
 
@@ -115,6 +119,42 @@ void LitScene::resize(uint32_t width, uint32_t height) {
     const resource::MaterialHandle replaced = source_;
     source_ = grade_.source(*scene_);
     grade_.release(replaced);
+    if (meter_) {
+        meter_->resize();
+        const std::vector<resource::MaterialHandle> before = std::exchange(followed_, followed(*meter_));
+        for (const resource::MaterialHandle& source : before) {
+            grade_.release(source);
+        }
+    }
+}
+
+/**
+ **/
+std::vector<resource::MaterialHandle> LitScene::followed(const renderer::Meter& meter) {
+    const frame::RenderTarget& exposure = *meter.exposure();
+    std::vector<resource::MaterialHandle> sources;
+    try {
+        for (uint32_t slot = 0; slot < exposure.images(); slot++) {
+            sources.push_back(grade_.source(*scene_, exposure, slot));
+        }
+    } catch (...) {
+        for (const resource::MaterialHandle& source : sources) {
+            grade_.release(source);
+        }
+        throw;
+    }
+    return sources;
+}
+
+/**
+ **/
+void LitScene::follow() {
+    if (meter_) {
+        return;
+    }
+    const boost::shared_ptr<renderer::Meter> meter = boost::make_shared<renderer::Meter>(services_, scene_, name_);
+    followed_ = followed(*meter);
+    meter_ = meter;
 }
 
 /**
@@ -130,10 +170,18 @@ frame::Pass* LitScene::draw(frame::Frame* frame, frame::Pass* into, const entt::
         throw std::runtime_error("The lit scene " + name_ + " has a shadow map of " + std::to_string(map_->layers()) +
             " layers, and a frame named " + std::to_string(cascades->count) + " cascades");
     }
-    if (drawn_ == ring_->turns()) {
+    if (drawn_ == services_.ring->turns()) {
         throw std::runtime_error("The lit scene " + name_ + " was drawn into this frame already");
     }
-    drawn_ = ring_->turns();
+    // an _SRGB scene has no exposure to move
+    const bool follows = shot.follow && scene_->format() == VK_FORMAT_R16G16B16A16_SFLOAT;
+    if (follows) {
+        follow();
+        meter_->submit(frame, *shot.follow, shot.exposure);
+    } else if (meter_) {
+        meter_->remove(frame);
+    }
+    drawn_ = services_.ring->turns();
 
     // the scene is written first, because every draw below adds its object to it
     const float texel = map_ ? 1.0F / static_cast<float>(map_->extent().width) : 1.0F;
@@ -180,7 +228,12 @@ frame::Pass* LitScene::draw(frame::Frame* frame, frame::Pass* into, const entt::
     entity::meshes(registry, shot.alpha, meshes, &lit_, shot.settings.outline, drawn.get(), shot.poses);
 
     into->reads(scene_);
-    grade_.submit(source_, into, shot.exposure);
+    if (follows) {
+        into->reads(meter_->exposure());
+        grade_.submit(followed_[meter_->exposure()->current()], into);
+    } else {
+        grade_.submit(source_, into, shot.exposure);
+    }
     return drawn.get();
 }
 

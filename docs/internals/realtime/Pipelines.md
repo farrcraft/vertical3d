@@ -212,6 +212,9 @@ that wants to replace them.
 | `fullscreen.vert`, `grade.frag` | `FullScreen`, `renderer::Grade` |
 | `grade_linear_scene.frag`, `grade_linear_target.frag`, `grade_linear.frag` | `renderer::Grade`: `grade.frag` compiled with `LINEAR_SCENE` for an `_SRGB` scene, `LINEAR_TARGET` for an `_SRGB` target, or both |
 | `grade_float_scene.frag`, `grade_float_scene_linear_target.frag` | `renderer::Grade`: `grade.frag` compiled with `FLOAT_SCENE` for a float scene, and with `LINEAR_TARGET` too for an `_SRGB` target |
+| `grade_followed_scene.frag`, `grade_followed_scene_linear_target.frag` | `renderer::Grade`: the same two compiled with `FOLLOWED` too, for an exposure read from a target |
+| `meter_measure.frag`, `meter_average.frag` | `renderer::Meter`: `meter/measure.frag`, compiled with `SCENE` to read the scene and without it to read the pass before |
+| `meter_follow.frag` | `renderer::Meter`: `meter/follow.frag`, which moves the exposure |
 | `tone_fill.frag` | `renderer::ToneTable`: `tone/fill.frag`, which includes the generated `tone/aces.glsl` |
 | `lit/mesh.vert`, `lit/cel.frag`, `lit/outline.vert`, `lit/outline.frag`, `lit/shadow.vert` | `Lit` |
 | `skinned_mesh.vert`, `skinned_outline.vert`, `skinned_shadow.vert` | `Lit`, the three lit vertex stages compiled with `SKINNED` |

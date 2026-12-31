@@ -52,6 +52,11 @@ class FloatScene final {
     const boost::shared_ptr<render::realtime::frame::RenderTarget>& target() const noexcept;
 
     /**
+     * Add the pass that draws the scene into its target.
+     **/
+    void draw(render::realtime::frame::Frame* frame) const;
+
+    /**
      * What a grade shows the scene as, and the file its picture is written to.
      **/
     struct Shown final {

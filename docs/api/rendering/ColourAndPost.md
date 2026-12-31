@@ -69,6 +69,37 @@ grade.submit(source, colour.get());
 - `grade.release(source)` lets a source go. Destroying the grade releases its table and any
   source still held.
 
+### Meter
+
+`renderer::Meter` measures a float scene and moves an exposure towards the one it asks for. A lit
+scene has one of its own, and
+[An exposure that follows the scene](Lighting.md#an-exposure-that-follows-the-scene) says what the
+settings mean. An app that composes its own passes does this:
+
+```cpp
+renderer::Meter meter(context->services(), scene, "scene");               // once
+const auto exposure = meter.exposure();
+std::vector<resource::MaterialHandle> sources;                            // again after a resize
+for (uint32_t slot = 0; slot < exposure->images(); slot++) {
+    sources.push_back(grade.source(*scene, *exposure, slot));
+}
+
+meter.submit(frame.get(), {.elapsed = seconds});                          // each frame
+colour->reads(scene);
+colour->reads(exposure);
+grade.submit(sources[exposure->current()], colour.get());
+```
+
+- The exposure is a target of one texel, in stops, with an image for each frame in flight. It stays
+  on the GPU. A meter needs a context with two frames in flight or more, and throws for one.
+- The meter's passes are recorded after every pass that draws into the scene.
+- **Call `submit()` once in every frame.** After a frame without it, the exposure starts at its
+  goal.
+- After the scene is recreated, call `meter.resize()` and make the grade's sources again.
+- `meter.remove(frame)` takes the passes out of a frame that no longer follows the scene. Without it
+  they go on being recorded.
+- An exposure given to `grade.submit()` is ignored for a source that reads it from a target.
+
 ## Colour
 
 **By default, colour is display space.** The swapchain uses a `UNORM` format, so the value a

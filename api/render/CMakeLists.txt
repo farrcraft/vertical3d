@@ -83,12 +83,14 @@ v3d_add_api_library(render
 	"realtime/vulkan/memory/TextureFactory.h" "realtime/vulkan/memory/TextureFactory.cxx"
 	"realtime/renderer/Clip.h"
 	"realtime/renderer/internal/TextModes.h" "realtime/renderer/internal/ToneLayout.h"
+	"realtime/renderer/internal/MeterLayout.h"
 	"realtime/renderer/Quad.h" "realtime/renderer/Quad.cxx"
 	"realtime/renderer/Line.h" "realtime/renderer/Line.cxx"
 	"realtime/renderer/World.h" "realtime/renderer/World.cxx"
 	"realtime/renderer/Lit.h" "realtime/renderer/Lit.cxx"
 	"realtime/renderer/FullScreen.h" "realtime/renderer/FullScreen.cxx"
-	"realtime/renderer/ToneTable.h" "realtime/renderer/ToneTable.cxx")
+	"realtime/renderer/ToneTable.h" "realtime/renderer/ToneTable.cxx"
+	"realtime/renderer/Meter.h" "realtime/renderer/Meter.cpp")
 
 # The batched quad primitive. Every shader is compiled to SPIR-V and embedded, not loaded
 # from disk, by v3d_add_shader in cmake/v3dHelpers.cmake.
@@ -143,6 +145,14 @@ v3d_add_shader(v3dlib_render "shaders/grade.frag" OUTPUT "grade_linear.frag" DEF
 # FLOAT_SCENE reads a floating-point scene, and applies the exposure and the tone table first
 v3d_add_shader(v3dlib_render "shaders/grade.frag" OUTPUT "grade_float_scene.frag" DEFINES FLOAT_SCENE)
 v3d_add_shader(v3dlib_render "shaders/grade.frag" OUTPUT "grade_float_scene_linear_target.frag" DEFINES FLOAT_SCENE LINEAR_TARGET)
+# FOLLOWED reads that exposure from a target rather than from a push constant
+v3d_add_shader(v3dlib_render "shaders/grade.frag" OUTPUT "grade_followed_scene.frag" DEFINES FLOAT_SCENE FOLLOWED)
+v3d_add_shader(v3dlib_render "shaders/grade.frag" OUTPUT "grade_followed_scene_linear_target.frag" DEFINES FLOAT_SCENE FOLLOWED LINEAR_TARGET)
+# The passes that measure a scene and move its exposure. SCENE reads the scene itself, and the
+# stage without it reads the pass before
+v3d_add_shader(v3dlib_render "shaders/meter/measure.frag" OUTPUT "meter_measure.frag" DEFINES SCENE)
+v3d_add_shader(v3dlib_render "shaders/meter/measure.frag" OUTPUT "meter_average.frag")
+v3d_add_shader(v3dlib_render "shaders/meter/follow.frag" OUTPUT "meter_follow.frag")
 # The pass that fills the tone table
 v3d_add_shader(v3dlib_render "shaders/tone/fill.frag" OUTPUT "tone_fill.frag")
 

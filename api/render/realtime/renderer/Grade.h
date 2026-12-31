@@ -46,6 +46,9 @@ namespace v3d::render::realtime::renderer {
  * screen's range by the context's ToneTable. The value that is shown as is then graded. The tone
  * table and the pipeline that reads it are made for the first float source, and not before.
  *
+ * A float scene can take its exposure from a target instead, such as the one a Meter moves. The
+ * pass the grade is drawn in names that target in Pass::reads() too.
+ *
  * The scene is read nearest, a texel per pixel, so the pass draws into a target the scene's
  * size. The pass the grade is drawn in must name the scene target in Pass::reads().
  **/
@@ -96,6 +99,19 @@ class Grade final {
     resource::MaterialHandle source(const frame::RenderTarget& scene, uint32_t slot = 0);
 
     /**
+     * Bind a float scene as what is graded, at the exposure one slot of another target holds.
+     * What source() above says of a resize and of a release holds here too.
+     *
+     * @param scene the scene, in an R16G16B16A16_SFLOAT target of one image
+     * @param exposure a target whose first texel holds the exposure in red, in stops
+     * @param slot the exposure target's slot. A target of an image for each frame in flight needs
+     *        a source for each slot, and a frame submits the one of its current() slot
+     * @return the source submit() names
+     * @throw std::runtime_error if the scene is not a float scene, or for the reasons above
+     **/
+    resource::MaterialHandle source(const frame::RenderTarget& scene, const frame::RenderTarget& exposure, uint32_t slot);
+
+    /**
      * Release a source, and the scene's registration with it.
      *
      * @return whether there was anything to release
@@ -123,7 +139,8 @@ class Grade final {
      * @param source what source() gave for the scene
      * @param pass the pass the graded scene is drawn in
      * @param exposure how much a float scene's light is scaled by, in stops: 1 doubles it and -1
-     *        halves it. Any other scene ignores it
+     *        halves it. Any other scene ignores it, and so does a source that reads its exposure
+     *        from a target
      **/
     void submit(const resource::MaterialHandle& source, frame::Pass* pass, float exposure = 0.0F) const;
 
@@ -159,7 +176,8 @@ class Grade final {
     enum class Holds : uint8_t {
         Display,  /**< the values shown **/
         Encoded,  /**< the values shown, in an _SRGB target, which are read as linear light **/
-        Light     /**< linear light with no upper limit, in a float target **/
+        Light,    /**< linear light with no upper limit, in a float target **/
+        Followed  /**< the same light, shown at the exposure another target holds **/
     };
 
     /**
@@ -169,6 +187,7 @@ class Grade final {
      **/
     struct Source final {
         resource::TextureHandle scene;
+        resource::TextureHandle exposure;  /**< unset unless the scene is Holds::Followed **/
         resource::MaterialHandle current;
         Holds holds;
     };
@@ -184,8 +203,23 @@ class Grade final {
     renderer::FullScreen& pass(const Source& source) const;
 
     /**
+     * Register one image of a target, to be read a texel at a time.
+     **/
+    resource::TextureHandle nearest(const frame::RenderTarget& target, uint32_t slot) const;
+
+    /**
+     * Bind what a source reads and keep it. Its textures are released if that throws.
+     **/
+    resource::MaterialHandle add(Source source);
+
+    /**
+     * Release what a source reads.
+     **/
+    void release(const Source& source) const;
+
+    /**
      * Bind a scene and a grade table to the pass that reads the scene, with the tone table when
-     * that pass takes one. The pass for a float scene is built by the first that needs it.
+     * that pass takes one. Each pass for a float scene is built by the first that needs it.
      **/
     resource::MaterialHandle bind(const Source& source, const resource::TextureHandle& table);
 
@@ -207,6 +241,7 @@ class Grade final {
     boost::shared_ptr<renderer::FullScreen> shown_;     /**< for a scene that holds display values **/
     boost::shared_ptr<renderer::FullScreen> decoded_;   /**< for an _SRGB scene, read as linear **/
     boost::shared_ptr<renderer::FullScreen> toned_;     /**< for a float scene, or empty until the first **/
+    boost::shared_ptr<renderer::FullScreen> followed_;  /**< for one at a target's exposure, or empty until the first **/
     boost::shared_ptr<vulkan::pipeline::Sampler> nearest_;
     resource::TextureHandle tableTexture_;
     std::map<resource::MaterialHandle, Source> sources_;

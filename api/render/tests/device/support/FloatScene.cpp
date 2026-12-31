@@ -81,6 +81,14 @@ const boost::shared_ptr<RenderTarget>& FloatScene::target() const noexcept {
 
 /**
  **/
+void FloatScene::draw(Frame* frame) const {
+    const boost::shared_ptr<Pass> drawn = frame->pass("scene");
+    drawn->target(target_);
+    copy_.submit(source_, drawn.get());
+}
+
+/**
+ **/
 boost::shared_ptr<image::Image> FloatScene::graded(const Grade& grade,
     const MaterialHandle& source, const Shown& shown) {
     const boost::shared_ptr<RenderTarget> output = boost::make_shared<RenderTarget>(
@@ -88,9 +96,7 @@ boost::shared_ptr<image::Image> FloatScene::graded(const Grade& grade,
             .height = target_->extent().height, .colour = shown.format});
 
     Frame frame;
-    const boost::shared_ptr<Pass> drawn = frame.pass("scene");
-    drawn->target(target_);
-    copy_.submit(source_, drawn.get());
+    draw(&frame);
     const boost::shared_ptr<Pass> post = frame.pass("grade");
     post->target(output);
     post->reads(target_);

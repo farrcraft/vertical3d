@@ -69,6 +69,9 @@ that section to its version, and the section becomes the release's notes.
   white are kept. Screen blending no longer takes light away there. On a GPU without
   `dualSrcBlend`, a screened colour stops at white. `vulkan::pipeline::holdsLight()` and
   `Device::dualSourceBlend()` are new.
+- A lit scene in a floating-point target can have an exposure that follows its brightness.
+  `LitScene::Shot::follow` gives the rates, the limits and the time that passed. `renderer::Meter`
+  does the same for an app that composes its own passes. It is off by default.
 
 ### Changed
 
