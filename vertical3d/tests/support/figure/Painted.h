@@ -104,16 +104,25 @@ struct Painted {
      * @param tolerance how far a channel may be from the merged picture's, out of 255
      **/
     void held(const v3d::image::Image& picture, int tolerance) const {
-        BOOST_REQUIRE_EQUAL(picture.width(), SIZE);
-        BOOST_REQUIRE_EQUAL(picture.height(), SIZE);
+        alike(picture, *merged, tolerance);
+    }
+
+    /**
+     * Hold each pixel of a picture to that of another of its size.
+     *
+     * @param tolerance how far a channel may be from the other's, out of 255
+     **/
+    static void alike(const v3d::image::Image& picture, const v3d::image::Image& wanted, int tolerance) {
+        BOOST_REQUIRE_EQUAL(picture.width(), wanted.width());
+        BOOST_REQUIRE_EQUAL(picture.height(), wanted.height());
         int furthest = 0;
         std::string where;
-        for (int row = 0; row < SIDE; row++) {
-            for (int column = 0; column < SIDE; column++) {
-                const Color wanted = colorAt(*merged, row, column);
+        for (int row = 0; row < static_cast<int>(wanted.height()); row++) {
+            for (int column = 0; column < static_cast<int>(wanted.width()); column++) {
+                const Color expected = colorAt(wanted, row, column);
                 const Color given = colorAt(picture, row, column);
-                for (std::size_t channel = 0; channel < wanted.size(); channel++) {
-                    if (const int off = std::abs(wanted[channel] - given[channel]); off > furthest) {
+                for (std::size_t channel = 0; channel < expected.size(); channel++) {
+                    if (const int off = std::abs(expected[channel] - given[channel]); off > furthest) {
                         furthest = off;
                         where = std::to_string(column) + ", " + std::to_string(row);
                     }
@@ -141,7 +150,7 @@ struct Painted {
         std::map<Color, Area> areas;
         for (int row = 0; row < SIDE; row++) {
             for (int column = 0; column < SIDE; column++) {
-                if (alike(row, column)) {
+                if (plain(row, column)) {
                     const Color given = colorAt(picture, row, column);
                     Area& area = areas[colorAt(*merged, row, column)];
                     area.pixels++;
@@ -161,19 +170,14 @@ struct Painted {
         }
     }
 
-    boost::filesystem::path project;
-    boost::shared_ptr<v3d::editor::document::Document> document;
-    boost::shared_ptr<v3d::image::Image> merged;
-    std::vector<std::string> reports;   /**< what could not be drawn **/
-    boost::shared_ptr<v3d::editor::view::figure::Figures> figures;
-
- private:
     /**
      * The merged picture of a PSD, which ends the file with one channel after another. OpenImageIO
      * opens no file that has a layer without a size, as a group's is.
+     *
+     * @param side how many pixels the canvas has a side
      **/
-    static boost::shared_ptr<v3d::image::Image> mergedOf(const boost::filesystem::path& path) {
-        constexpr std::size_t pixels = static_cast<std::size_t>(SIZE) * SIZE;
+    static boost::shared_ptr<v3d::image::Image> mergedOf(const boost::filesystem::path& path, unsigned int side = SIZE) {
+        const std::size_t pixels = static_cast<std::size_t>(side) * side;
         constexpr std::size_t channels = 3;
         std::ifstream stream(path.string(), std::ios::binary);
         const std::vector<char> bytes{ std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>() };
@@ -181,7 +185,7 @@ struct Painted {
         const std::size_t start = bytes.size() - (pixels * channels);
         // the two bytes before it say that it is not compressed
         BOOST_REQUIRE(bytes[start - 2] == 0 && bytes[start - 1] == 0);
-        const boost::shared_ptr<v3d::image::Image> made = boost::make_shared<v3d::image::Image>(glm::uvec2(SIZE, SIZE), v3d::image::Image::Format::RGB,
+        const boost::shared_ptr<v3d::image::Image> made = boost::make_shared<v3d::image::Image>(glm::uvec2(side, side), v3d::image::Image::Format::RGB,
             v3d::image::Image::ChannelType::Integer8);
         for (std::size_t each = 0; each < pixels * channels; each++) {
             made->data()[((each % pixels) * channels) + (each / pixels)] = static_cast<std::uint8_t>(bytes[start + each]);
@@ -189,19 +193,26 @@ struct Painted {
         return made;
     }
 
+    boost::filesystem::path project;
+    boost::shared_ptr<v3d::editor::document::Document> document;
+    boost::shared_ptr<v3d::image::Image> merged;
+    std::vector<std::string> reports;   /**< what could not be drawn **/
+    boost::shared_ptr<v3d::editor::view::figure::Figures> figures;
+
+ private:
     static constexpr int SIDE = static_cast<int>(SIZE);
 
     /** The red, the green and the blue of a pixel. **/
     using Color = std::array<int, 3>;
 
     static Color colorAt(const v3d::image::Image& picture, int row, int column) {
-        const std::size_t place = (static_cast<std::size_t>(row) * SIZE) + static_cast<std::size_t>(column);
+        const std::size_t place = (static_cast<std::size_t>(row) * picture.width()) + static_cast<std::size_t>(column);
         const unsigned char* const pixel = picture.data() + (place * (picture.bpp() / 8U));
         return { pixel[0], pixel[1], pixel[2] };
     }
 
     /** Whether the pixels round one, and itself, are one colour in the merged picture. **/
-    bool alike(int row, int column) const {
+    bool plain(int row, int column) const {
         const Color own = colorAt(*merged, row, column);
         for (int up = std::max(row - 1, 0); up <= std::min(row + 1, SIDE - 1); up++) {
             for (int across = std::max(column - 1, 0); across <= std::min(column + 1, SIDE - 1); across++) {

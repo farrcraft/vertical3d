@@ -136,6 +136,7 @@ v3d_add_test(vertical3d
 	"document/PaintedFigureTest.cxx"
 	"document/ImportMaterialsTest.cxx"
 	"document/LamplighterFilesTest.cxx"
+	"document/RobinFilesTest.cxx"
 	"document/RobotFilesTest.cxx"
 	"document/TexturesTest.cxx"
 
@@ -358,6 +359,7 @@ v3d_add_test(vertical3d_device
 	"device/FigurePassTest.cxx"
 	"device/PaintedFigureTest.cxx"
 	"device/RenderedViewTest.cxx"
+	"device/RobinPictureTest.cxx"
 	"device/ShadedPassTest.cxx"
 	"support/CutOut.h"
 	"support/figure/Fan.h"
@@ -377,6 +379,11 @@ target_link_libraries(v3dtest_vertical3d_device PRIVATE
 	v3dlib_render
 	v3dlib_type)
 target_compile_definitions(v3dtest_vertical3d_device PRIVATE V3D_PAINTED_DATA="${V3D_PAINTED_DATA}")
+
+# the cases of the robin example run it with the headless program, on the files kept beside it
+add_dependencies(v3dtest_vertical3d_device vertical3d-headless)
+target_compile_definitions(v3dtest_vertical3d_device PRIVATE V3D_HEADLESS="$<TARGET_FILE:vertical3d-headless>"
+	V3D_EXAMPLES="${CMAKE_CURRENT_SOURCE_DIR}/../data/scripts/examples")
 set_tests_properties(vertical3d_device PROPERTIES SKIP_RETURN_CODE 77)
 
 # The panels' cases measure through the ui suite's monospaced fixture face.

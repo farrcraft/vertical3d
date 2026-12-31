@@ -76,6 +76,7 @@ joint is selected instead of the figure. One undo removes what was made.
 | Draw Joints | D | Turns on the tool that draws a chain of joints, one with each click |
 | 2D Joint | | Adds a joint of a cut-out figure, which stays in a plane, at the end of the selected joint, or at the origin when no one joint is selected |
 | Figure | | Adds a cut-out figure with one joint, at the origin |
+| Figure from PSD | | Asks for a PSD or PSB file, and makes a cut-out figure with a part for each of its layers |
 | Figure Images | | Asks for image files, and shows each on the selected joint of a figure |
 | Group | | Puts the selected items under a new group |
 
@@ -161,6 +162,7 @@ to the Vertex mask, and selects the points of the selected mesh that are in no w
 | Figure Skin > Add | | Adds an empty skin to the selected figure |
 | Figure Skin > Duplicate | | Copies the skin the figure wears |
 | Figure Skin > Remove | | Removes the skin the figure wears, and the parts no other skin has |
+| Figure Image > Read Painted File Again | | Reads the PSD or PSB file of the selected figure again, after it was painted over |
 | Figure Mesh > Make Mesh | | Makes the image of the selected 2D joint a mesh of the same rectangle, which can bend |
 | Figure Mesh > Bind to Joints | | Binds that mesh to the joints of its figure where they stand now. It works on a clip, a bounding box and a path too |
 | Figure Mesh > Unbind | | Lets the mesh follow the joint of its slot alone again |

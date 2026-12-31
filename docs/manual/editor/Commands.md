@@ -164,6 +164,7 @@ is the only one on the selected joint.
 | Command | What it does |
 |---|---|
 | `create.figure()` | Makes a figure of a `name` with one joint |
+| `create.figure_from_psd()` | Makes a figure of a `name` with a slot for each layer of the painted `file`, at `pixels` to a unit |
 | `figure.add_images()` | Gives each of the `files` a slot and a region on the `joint`, in front of the others |
 | `figure.lit()` | Lights the figure by the scene's lights in a render, or shows its images' own colours. Without `lit` it changes to the other state |
 | `figure.pixels_per_unit()` | Sets the `pixels` to a unit of an `image`, or of every image of the figure. New regions take their size from it |
@@ -220,6 +221,32 @@ skin.wear({ skin: "armor" });
 ```
 
 The commands of a region act on the one the figure shows. Add `skin` to name another skin's.
+
+These lines make a figure from a painted file, and read the file again after it was painted over:
+
+```
+create.figure_from_psd({ file: "images/bird.psd", name: "Bird", pixels: 50 });
+image.read_again({ image: "bird" });
+```
+
+[CutOutFigures.md](CutOutFigures.md#make-a-figure-from-a-painted-file) says what a read keeps. The
+scene has a record of each image file, which these commands change:
+
+| Command | What it does |
+|---|---|
+| `image.read_again()` | Reads the painted file of the `image` again |
+| `image.match_layer()` | Gives the `part` the layer that the part `from` has |
+| `image.split_layer()` | Makes the layer of the `part` a new part, and marks the `part` missing |
+| `image.rename()` | Gives the `image` a new `name` |
+| `image.path()` | Has the `image` read another `file` |
+| `image.pixels_per_unit()` | Sets the `pixels` to a unit of the `image` |
+| `image.remove()` | Takes the `image` out of the scene, when no figure shows it |
+| `image.add_part()` | Adds a part of a `name`, which is an `area` of the image: the left, the top, the width and the height in pixels |
+| `image.place_part()` | Gives the `part` another `area`, or the whole image |
+| `image.rename_part()`, `image.remove_part()` | Gives the `part` a new `name`, or takes it out when no figure shows it |
+
+The `image` can be left out when the scene has only one, and the `part` when the image has only one.
+`image.match_layer()` and `image.split_layer()` read the file again too.
 
 These lines show the part in the slot `face` only inside a square. The clip has a slot of its own,
 which is first in the draw order:
@@ -511,6 +538,7 @@ and copy from:
 | `robot.ts` | Models a hovering robot from cubes and a cylinder, with extrudes, insets and a split, gives its body hard, creased edges and its antenna a coloured tip, lays out its UVs, dresses it in a texture set and four materials of its own, keys it rising and falling, its head turning, its antenna bending by a lattice, its visor narrowing by a blend shape and its camera closing in, then saves and exports `robot.glb` and `robot.usda` |
 | `cat.ts` | Models a striped cat as one mesh, gives it joints and automatic weights, keys it stretching, sitting and lifting a paw, then saves and exports `cat.glb` and `cat.usda` |
 | `lamplighter.ts` | Makes a cut-out figure from the images beside it, with joints, slots that blend, a sleeve that bends, a second skin and keys, stands it in a 3D scene, saves, exports it as glTF, USD and RIB, and renders a frame |
+| `robin.ts` | Makes a cut-out figure from the layers of a painted file, gives it joints and keys, reads the file again after it was painted over, then saves and exports `robin.glb` |
 
 The console runs one line at a time. To run an example there, type its statements into the
 console's line. A statement such as a loop has to fit on one line.
@@ -521,7 +549,8 @@ small picture size render it quickly.
 
 `robot.ts` reads its texture set from a folder named `robot` in the project's directory. Copy the
 `robot` folder from beside the script into the project first. Without it the script stops where it
-reads the set. `lamplighter.ts` needs its folder of images, `lamplighter`, copied in the same way.
+reads the set. `lamplighter.ts` needs its folder of images, `lamplighter`, copied in the same way,
+and `robin.ts` its folder of painted files, `robin`.
 
 ## Run a script file when the editor starts
 

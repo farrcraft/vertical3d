@@ -47,8 +47,8 @@ The owner approved these on 2026-12-30.
 * **Steps 2 and 3 need step 1**, and not each other. Step 4 needs step 3.
 * **Step 5 needs 2 and 4.** Step 6 needs only 1.
 * **Step 7 needs 5 and 6**, and step 8 needs all of them.
-* **Step 5 reads `image::Part`, which step 3 of [ImagesIn](ImagesIn.md) changes.** That step lands
-  first, or the two agree on what a part gives.
+* **Step 5 reads `image::Part`, which step 3 of [ImagesIn](completed/ImagesIn.md) changes.** That
+  step lands first, or the two agree on what a part gives.
 
 Lane 2 can take steps 2 to 4, and lane 1 takes the rest.
 
@@ -205,6 +205,10 @@ check is run from start to finish, in a view and in moya, and by a headless test
 * A painted sleeve is traced, given an edge along its elbow, and bent with no gap at its outline.
 * A second sleeve is linked to it and bends the same way.
 * A point added to a weighted mesh leaves the weights of the others as they were.
+
+A mesh's outline does not grow when its layer is painted larger, so the new paint is cut off until
+the mesh is traced again. CutOutFigures.md says that such paint does not show, and has to say how to
+trace it again.
 
 **State: not started.**
 

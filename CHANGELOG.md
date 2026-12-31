@@ -33,6 +33,9 @@ that section to its version, and the section becomes the release's notes.
   again, with Modify > Figure Image > Read Painted File Again.
 - The properties editor shows which layer of a painted file a part is, and whether it is missing. A
   layer is matched by hand there, or with `image::match_layer` and `image::split_layer`.
+- The example script `robin.ts` makes a cut-out figure from a layered PSD, gives it joints and keys,
+  and reads the file again after it was painted over. The manual says how to make a figure from a
+  painted file.
 - The points and edges of a cut-out figure's mesh can be selected and moved in the views, with a
   click, a rectangle or the handles, on a posed figure too. A linked mesh shows those of its source.
   The mesh is cut again when a triangle would turn over, and `transform::poly::move` takes these

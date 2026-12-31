@@ -1,17 +1,17 @@
 # Images In — A Layered PSD Becomes a Figure
 
-Drafted 2026-12-30 against `c8827a6cd`. This plan takes up [CO2](../roadmap/cutout/co02-ImagesIn.md)
-of [Cut-Out Authoring](../roadmap/CutOutAuthoring.md), for release 0.5.0. When it closes, a figure
+Drafted 2026-12-30 against `c8827a6cd`. This plan takes up [CO2](../../roadmap/completed/co02-ImagesIn.md)
+of [Cut-Out Authoring](../../roadmap/CutOutAuthoring.md), for release 0.5.0. When it closes, a figure
 painted in layers reads into the editor with each layer in its own slot. The file can be painted
 over and read again, and the poses, the keys and the regions the artist moved are kept.
 
 The plan follows these records:
 
-* [ADR-0339](../adr/editor/0339-editor-one-record-for-each-image-file-holds-its-parts.md): one
+* [ADR-0339](../../adr/editor/0339-editor-one-record-for-each-image-file-holds-its-parts.md): one
   record for each image file holds its parts, and a part keeps its id when the file is read again.
-* [ADR-0338](../adr/editor/0338-editor-a-cut-out-figure-is-an-item-that-holds-its-rig.md): a figure
+* [ADR-0338](../../adr/editor/0338-editor-a-cut-out-figure-is-an-item-that-holds-its-rig.md): a figure
   is an item that holds its rig.
-* [ADR-0324](../adr/scene/0324-images-production-formats-through-openimageio-colour-apart.md):
+* [ADR-0324](../../adr/scene/0324-images-production-formats-through-openimageio-colour-apart.md):
   production formats are read through OpenImageIO. [Step 1](#step-1--the-records) amends it.
 
 ## What the survey found
@@ -26,7 +26,7 @@ The tree was read at `c8827a6cd`, and OpenImageIO's PSD reader at 3.2.1.2, the v
 * **A layer's bounds usually follow its paint**, so most repaints change them. ADR-0339 has a region
   keep its size, which would squeeze or move the art.
 * **An `image::Area` cannot be negative**, and a layer can start outside its canvas.
-* **No command changes an image file's record**, as [TODO.md](../TODO.md) lists.
+* **No command changes an image file's record**, as [TODO.md](../../TODO.md) lists.
 
 **What writes a layer's id.** The exporters' sources were read on 2026-12-30, and
 files saved by Krita 5.3.5, GIMP 3.2.8 and PhotoCraft 0.25.0 after them.
@@ -56,7 +56,7 @@ The owner approved these on 2026-12-30. Step 1 writes them as records.
   before. The console names the layer it matches. This allows for a renamed layer, for a program
   that numbers its layers again at each save, and for one that writes no ids. A command corrects a
   wrong match.
-  [ADR-0359](../adr/editor/0359-editor-an-id-alone-matches-one-leftover-layer.md) records this
+  [ADR-0359](../../adr/editor/0359-editor-an-id-alone-matches-one-leftover-layer.md) records this
   rule, which amends ADR-0356.
 * **A layer's frame grows and never shrinks.** When it grows, the regions that show it and the UVs
   of its meshes are changed so that the art stays where it was.
@@ -72,7 +72,7 @@ Lane 2 takes step 2, and lane 1 takes the rest.
 ## How every step is verified
 
 * `ctest`, the changed objects in the `verify` tree and the review gates pass, as
-  [Testing.md](../contributing/Testing.md) and [Linting.md](../contributing/Linting.md) describe.
+  [Testing.md](../../contributing/Testing.md) and [Linting.md](../../contributing/Linting.md) describe.
 * Each new case fails without its change.
 * A command has a case for its undo, and one that runs it from a script.
 
@@ -88,10 +88,10 @@ Photoshop's files from the PhotoCraft Corpus. Confirm what the survey found of t
 that goes against the matching rule goes to the owner.
 
 **State, 2026-12-30: the records are accepted.** They are
-[ADR-0354](../adr/scene/0354-images-layered-psds-through-a-reader-of-our-own.md),
-[ADR-0355](../adr/editor/0355-editor-each-layer-is-kept-as-a-png-of-the-project.md),
-[ADR-0356](../adr/editor/0356-editor-layers-match-by-id-name-then-pixels.md) and
-[ADR-0357](../adr/editor/0357-editor-a-layers-frame-only-grows.md), which amends ADR-0339. The
+[ADR-0354](../../adr/scene/0354-images-layered-psds-through-a-reader-of-our-own.md),
+[ADR-0355](../../adr/editor/0355-editor-each-layer-is-kept-as-a-png-of-the-project.md),
+[ADR-0356](../../adr/editor/0356-editor-layers-match-by-id-name-then-pixels.md) and
+[ADR-0357](../../adr/editor/0357-editor-a-layers-frame-only-grows.md), which amends ADR-0339. The
 samples from Krita, GIMP and PhotoCraft were read later that day. They changed how a layer is
 matched, which ADR-0359 records.
 
@@ -113,7 +113,7 @@ pixels.
   the whole file, and `abdd` was in no file read, so neither marks a group.
 * **The samples from Krita, GIMP and PhotoCraft are read rightly.** Step 5 made figures from them.
 * **The reader** is in `api/image/production/layer/`. `layer::read()` and `layer::decode()` give a
-  `Painting`, which [ProductionImages.md](../api/ProductionImages.md#the-layers-of-a-psd) describes.
+  `Painting`, which [ProductionImages.md](../../api/ProductionImages.md#the-layers-of-a-psd) describes.
 * **The manifest names zlib**, in the `moya` feature, for the ZIP channels. CI's package build has
   to run before its other workflows pass.
 * **The layers' cases** are in `tests/layer/ReadTest.cxx`, and `psd_layers.ts` writes their files.
@@ -149,7 +149,7 @@ pixels.
 ### Step 4 — Commands for an image's record
 
 Commands set a record's name, its path, its pixels to a unit and its parts, and remove a record that
-nothing shows. Each has an undo. This closes the entry in [TODO.md](../TODO.md).
+nothing shows. Each has an undo. This closes the entry in [TODO.md](../../TODO.md).
 
 **State, 2026-12-30: done.** Step 7 needs step 5 as well.
 
@@ -176,7 +176,7 @@ its order. It is one undo.
   the step sets. The fixture uses blend modes the engine has.
 
 **State, 2026-12-30: done.** The command is `create::figure_from_psd`, with a `file`, a `name` and
-the `pixels` to a unit. [Scene.md](../editor/Scene.md#a-figure-from-a-painted-file) has its rules.
+the `pixels` to a unit. [Scene.md](../../editor/Scene.md#a-figure-from-a-painted-file) has its rules.
 
 * **The code.** `src/scene/exchange/painted/` turns a `Painting` into layers, then into an
   `exchange::Import`. `Document::createFigureFrom()`, in `src/document/Painting.cxx`, joins the
@@ -205,7 +205,7 @@ the `pixels` to a unit. [Scene.md](../editor/Scene.md#a-figure-from-a-painted-fi
 after [Spine's import](https://esotericsoftware.com/spine-import-psd). A tag on a group applies to
 the layers in it.
 
-**State, 2026-12-30: done.** [Scene.md](../editor/Scene.md#tags-in-a-layers-name) has the rules.
+**State, 2026-12-30: done.** [Scene.md](../../editor/Scene.md#tags-in-a-layers-name) has the rules.
 
 * **The code** is in `src/scene/exchange/painted/`. `Tags` reads a name, `layersOf()` applies the
   tags of the groups, `Arrangement` chooses the slots and the skins, and `traced()` makes a mesh's
@@ -230,11 +230,11 @@ A command reads the file again as one undo. The console says when a PSD has chan
 * A layer that is gone is marked missing, and its attachments are kept.
 * A figure is posed, keyed and has regions moved. Its file is then painted over, given a new layer
   and a renamed one, and read again. The poses, the keys and the moves are kept.
-* [Scene.md](../editor/Scene.md#figures) states how a layer is matched.
+* [Scene.md](../../editor/Scene.md#figures) states how a layer is matched.
 * The samples from Krita, GIMP and PhotoCraft are in `out/tools/psd-samples/`, which git ignores.
 
 **State, 2026-12-30: done.** The command is `image::read_again`, with an `image`.
-[Scene.md](../editor/Scene.md#reading-a-painted-file-again) has its rules.
+[Scene.md](../../editor/Scene.md#reading-a-painted-file-again) has its rules.
 
 * **The code** is in `src/scene/exchange/painted/again/`, and changes no scene. `Match` finds the
   part of each layer, and `framed()` puts a layer in its frame. `follow()` keeps the paint in place
@@ -262,7 +262,7 @@ A command reads the file again as one undo. The console says when a PSD has chan
 The menu makes a figure from a PSD and reads one again. The properties editor shows a part's layer
 and whether it is missing, and matches a layer by hand. Every command runs headless.
 
-**State, 2026-12-30: done.** [Scene.md](../editor/Scene.md#reading-a-painted-file-again) has the
+**State, 2026-12-30: done.** [Scene.md](../../editor/Scene.md#reading-a-painted-file-again) has the
 rules for a layer matched by hand.
 
 * **The menus** have Create > Figure from PSD and Modify > Figure Image > Read Painted File Again.
@@ -285,7 +285,20 @@ rules for a layer matched by hand.
 An example script, the manual's page on figures, the reference documents and the changelog. The
 roadmap's check for CO2 is run from start to finish.
 
-**State: not started.**
+**State, 2026-12-31: done.**
+
+* **The example** is `data/scripts/examples/robin.ts`, which reads the folder `robin` beside it.
+  `tests/fixtures/make_robin_files.ts` writes that folder with `psd_layers.ts`. A second PSD stands
+  for the first after an artist worked on it.
+* **The roadmap's check for CO2** is that example and its cases. `tests/document/RobinFilesTest.cxx`
+  runs the script with and without the second read. The poses, the keys, the part ids and the
+  unchanged parts are alike. `tests/device/RobinPictureTest.cxx` holds a view to each file's merged
+  picture within 2 of 255, before and after the read. The check found no defect.
+* **A traced mesh does not follow paint that reaches past its outline.** The script traces it again
+  with `region::trace`. The manual says that such paint does not show. The entry for the trace
+  belongs to step 8 of [MeshesFromImages](../MeshesFromImages.md).
+* **The manual** has the painted file in CutOutFigures.md, and the menu items and the `image`
+  commands in their lists. The rest of the changes are in Scripting.md and ProductionImages.md.
 
 ## What this plan leaves out
 
@@ -293,3 +306,20 @@ roadmap's check for CO2 is run from start to finish.
 * **Drawing clipping groups, adjustment layers and layer effects.** They are reported, and a file
   that uses them does not match its picture.
 * **CMYK, Lab and indexed files.** They are refused with a reason.
+
+## Outcome
+
+Closed on 2026-12-31, with every step done. The editor makes a cut-out figure from a layered PSD or
+PSB file, with each layer in its own slot, at its place and in its order. Tags in the layers' names
+choose slots and skins, make meshes and leave layers out. The file is read again after it is
+painted, and the poses, the keys and the regions the artist moved are kept.
+
+* **How it was held.** The example `robin.ts` makes a figure, keys it, and reads its file again
+  after it was painted over, given a new layer and a renamed one. A view is within 2 of 255 of the
+  file's merged picture before and after.
+* **What turned out differently.** Files saved by Krita, GIMP and PhotoCraft showed that an id alone
+  does not name a layer. ADR-0359 amends the rule that ADR-0356 had set for matching.
+* **What was left open.** These are in [TODO.md](../../TODO.md): a PSD with a group cannot be read
+  as a whole image, and a canvas that grew to the left or at the top moves every layer.
+* **What it did not take up.** Clipping groups, adjustment layers and layer effects are named when
+  a file is read, and are not drawn.

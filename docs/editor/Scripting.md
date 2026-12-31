@@ -992,6 +992,18 @@ lifts a lantern on a misty night. The script does the following:
 - **It saves**, exports `lamplighter.glb`, `lamplighter.usda` and `lamplighter.rib`, and renders the
   frame where the lantern is highest.
 
+`robin.ts` makes a cut-out figure from the painted file `robin.psd` in the folder `robin` beside it.
+The script does the following:
+
+- **It makes the figure from twelve layers.** The tags in their names leave out the paper, make the
+  wing a mesh and put both eyes in one slot.
+- **It adds four joints**, puts slots on them where they are painted, moves the breast, and keys
+  four poses over a second. The first is the pose the robin is painted in.
+- **It reads the painting again** from `robin_repainted.psd`, which stands for the same file after
+  an artist worked on it. The wing is longer, the tail has another name, the leaf is gone and a
+  berry is new. The script then traces the wing again and takes out the leaf's slot.
+- **It saves**, and exports `robin.glb`.
+
 The examples ship with the editor. CI checks each against `editor.d.ts`. The editor suite runs each
 headless, in its own process. The project it runs on holds a cube, a timeline of three frames
 and renders of 32 by 24 pixels at one sample, and every file and folder beside the examples is
@@ -1007,6 +1019,14 @@ exports.
 It checks the slots, skins, weights and keys of the lamplighter, its exports and its one picture.
 The engine's rig loader then has to load its glTF export. On each frame checked and in both skins, a
 game has the same parts as the views, in the same order and at the same points.
+
+It runs the robin's script with and without the second read. The poses, the keys, the ids and what
+each unchanged slot shows have to be alike. A game has to load its glTF export. The editor's device
+suite draws the figure before the read and after it, on the frame of the painted pose. Each view has
+to be within 2 of 255 of the painting's merged picture at every pixel.
+
+**The robin's painted files** are written by `tests/fixtures/make_robin_files.ts`, whose header says
+how to run it.
 
 **The lamplighter's images** are drawn by `tests/fixtures/make_lamplighter_images.ts`, whose header
 says how to run it.

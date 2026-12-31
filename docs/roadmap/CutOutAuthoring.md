@@ -31,6 +31,8 @@ decisions that gate it and a check that says when it is done.
   it through the engine, and its joints are posed and keyed there. The outliner, the properties
   editor and a draw order view show it and change it. moya renders it beside the scene's 3D items.
   [editor/Scene.md](../editor/Scene.md#figures) describes it.
+- **A painted PSD becomes a figure**, and is read again after it is painted over.
+  [editor/Scene.md](../editor/Scene.md#a-figure-from-a-painted-file) describes both.
 - **glTF carries a rig** with the engine's `V3D_rig` extension, as
   [Models.md](../api/Models.md#cut-out-rigs-in-gltf) states. The editor imports a rig as
   a figure and exports a figure as a rig.
@@ -52,7 +54,7 @@ The numbers begin with CO, because M and a number names a milestone of
 | # | Milestone | What it builds | Gated by | Needs |
 |---|---|---|---|---|
 | CO1 | [Rigs in the editor's scene](completed/co01-RigsInTheScene.md), done by [CutOutRigs](../plans/completed/CutOutRigs.md) | 2D joints, slots, attachments, skins and a draw order in the scene, the views, the panels, glTF, and moya's renders | Nothing | [M7](completed/m07-JointsAndSkins.md)'s joints and weights |
-| CO2 | [Images in](cutout/co02-ImagesIn.md), started by [ImagesIn](../plans/ImagesIn.md) | A layered image read into a figure's parts, and read again after it is painted | Which layered formats | CO1 |
+| CO2 | [Images in](completed/co02-ImagesIn.md), done by [ImagesIn](../plans/completed/ImagesIn.md) | A layered image read into a figure's parts, and read again after it is painted | Nothing | CO1 |
 | CO3 | [Meshes from images](cutout/co03-MeshesFromImages.md), started by [MeshesFromImages](../plans/MeshesFromImages.md) | Outlines traced from an image, triangles inside them, and meshes edited in the views | Nothing | CO1 |
 | CO4 | [Weights](cutout/co04-Weights.md) | Automatic weights and the weight brush on a figure's mesh, and meshes welded where they meet | Nothing | CO3, and M7's weight painting |
 | CO5 | [Keys a rig needs](cutout/co05-KeysARigNeeds.md) | Keys for attachments, colours, the draw order, deforms, sequences and events, a dopesheet, and onion skin | How a curve holds a value that is not a number | CO1, and CO3 for deforms |
@@ -62,7 +64,7 @@ The numbers begin with CO, because M and a number names a milestone of
 
 ## The order
 
-CO1 is done. CO2, CO3 and the first keys of CO5 can start at once. CO6 and CO7 also wait
+CO1 and CO2 are done. CO3 and the first keys of CO5 can start at once. CO6 and CO7 also wait
 for M8 of the production roadmap.
 
 ```
@@ -79,7 +81,6 @@ Each is an ADR, written before the milestone it gates starts.
 
 | Decision | Gates |
 |---|---|
-| Which layered formats are read, and by what | CO2 |
 | How the editor's curves hold a value that is not a number. It amends or replaces part of [ADR-0105](../adr/editor/0105-editor-animation-is-scalar-curves-on-item-properties.md) | CO5 |
 
 ## Done when

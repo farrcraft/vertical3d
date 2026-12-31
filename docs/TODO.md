@@ -327,6 +327,10 @@ the menu has a handler. Each group below is a piece of work of its own, in any o
 [MoyaRebuild](roadmap/MoyaRebuild.md#9-interactive-rendering) holds taking an edit into a render
 that is running.
 
+[] **A painted file whose canvas grew to the left or at the top moves every layer when it is read
+again.** Places are measured from the canvas's top left corner. The console says that the size
+changed, and nothing corrects it.
+
 [] **Moving a mirrored item flattens it.** `manipulator::Target::move()` holds each scale at 0.01 or
 above, on every move and turn. An item with a scale of -1 on an axis therefore gets 0.01 there when
 it is moved. Found by reading the code, and no test shows it yet.

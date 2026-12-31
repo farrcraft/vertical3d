@@ -174,4 +174,5 @@ each depth is in `tests/data/`. The layered files are in `tests/data/layers/`, w
 `psd_layers.ts` beside it. The suite compares each depth and compression of layer with what
 OpenImageIO reads. `painted.psd`, `repainted.psd`, which is the same file after an artist worked on
 it, and `tagged.psd` are written by `psd_painted.ts`. They hold their merged pictures as well, and
-the editor's suites compare a figure made from each with its picture.
+the editor's suites compare a figure made from each with its picture. The painted files of the
+editor's robin example are written with `psd_layers.ts` too.

@@ -84,6 +84,72 @@ The views draw the parts as a game does. When you save an image again in another
 show the new picture. If its size in pixels changed, click **Take Image Size** under Region. A part
 whose image is missing is a plain rectangle, and the console names the file.
 
+To make every part at once from one painting, see
+[Make a figure from a painted file](#make-a-figure-from-a-painted-file).
+
+## Make a figure from a painted file
+
+Paint the whole figure in one PSD or PSB file, with a layer for each part that moves on its own.
+Photoshop, Krita and GIMP save one. The file has to be RGB or grey.
+
+1. Copy the file into the project's directory.
+2. Choose **Create > Figure from PSD**, and choose the file.
+
+The figure has one joint, `root`, in the middle of the painting. Each layer has a slot on it, at the
+place it is painted and in the painting's order. The figure keeps the opacity, the masks and the
+blend mode of each layer. A hidden layer has a slot that shows nothing. The console lists what the
+figure cannot show, such as layer effects and adjustment layers.
+
+Now add the other joints as in [Make the joints](#make-the-joints), and in the outliner
+[drag each slot onto its joint](#work-with-slots-in-the-outliner). The parts stay where they are
+painted.
+
+### Tag the layers
+
+A word in square brackets in the name of a layer says what to make of it. A tag on a group is for
+every layer in it.
+
+| Tag | What it does | Example |
+|---|---|---|
+| `[slot:name]` | Puts the layers in one slot, which shows one of them at a time | A group `[slot:eye]` that holds an open eye and a closed one |
+| `[skin:name]` | Puts the layers in that [outfit](#give-the-figure-an-outfit) | A group `[skin:winter]` that holds another coat |
+| `[mesh]` | Makes each layer a mesh, which can bend | A layer `sleeve [mesh]` |
+| `[ignore]` | Leaves the layers out | A sketch, or the paper |
+
+With `[slot]` or `[skin]` alone, the slot or the outfit has the name of the layer or the group. A
+layer replaces another in an outfit when both have the same name.
+
+### Paint over the file
+
+You can paint on after the figure is posed and keyed. Save the file under the same name, and the
+console says that it changed. Then choose
+**Modify > Figure Image > Read Painted File Again**. One undo takes back all it did.
+
+- **A layer you painted over** shows its new paint. Its slot, its place, the poses and the keys
+  stay.
+- **A layer you renamed** is found by its number in the file or by its paint.
+- **A new layer** gets a slot in front of the layer it is painted over, on the same joint.
+- **A layer you deleted** is marked missing. Its part keeps the picture it had, until you delete the
+  slot.
+- **A mesh keeps its points.** Paint outside its outline does not show.
+- **The opacity, the blend mode, the tags and the order** of a layer the figure has are not read
+  again. Change them in the editor.
+
+Keep the painting's top left corner where it is. A canvas that is made larger to the left or at the
+top moves every part.
+
+### Correct a wrong match
+
+The console names each layer that was found by its paint or its number alone. When one is wrong,
+click the part. **Layer**, under **Images** in the properties editor, shows the layer it is, or
+**Missing**.
+
+- **To give the part another layer**, pick it from the list.
+- **To make its layer a new part**, pick **Not This Part**. The part is then missing. If it should
+  keep the picture from before the read, undo the read first.
+
+**Read Again**, under it, reads the file again too.
+
 ## Change the draw order
 
 The slot at the front of the draw order hides what is behind it. To change the order, show the draw
@@ -223,6 +289,8 @@ of its **Item** tab, and what the slot shows under it.
 - **Images** lists the images of the part. Click one to show it. **Choose Images** asks for others,
   and shows them in the order of their names. **Take Image Size** makes a region as large as its
   image at the **Pixels per Unit** under the list.
+- **Layer** is there for a part of a [painted file](#make-a-figure-from-a-painted-file). It holds
+  the layer the part is, and changes it.
 
 To show another part of the slot here, click that part in the outliner.
 
@@ -266,3 +334,6 @@ The script `lamplighter.ts` makes the figure in the picture with every part it h
 lift of the lantern over two seconds. It then stands the figure in a scene and renders it. Copy the
 folder `lamplighter` into the project's directory first, then run the script as
 [Commands.md](Commands.md#run-a-script-file-when-the-editor-starts) says.
+
+The script `robin.ts` makes a bird from a painted file, keys it, and reads the file again after it
+was painted over. It needs the folder `robin` in the same way.
