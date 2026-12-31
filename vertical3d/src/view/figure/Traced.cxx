@@ -23,7 +23,6 @@
 #include <vertical3d/src/scene/item/flat/outline/Point.h>
 #include <vertical3d/src/scene/item/flat/outline/Polygon.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
-#include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/view/ViewPort.h>
 #include <vertical3d/src/view/WireframeVisitor.h>
 
@@ -36,9 +35,9 @@
 #include <variant>
 #include <vector>
 
+#include "Meshed.h"
 #include "Posed.h"
 
-#include <boost/shared_ptr.hpp>
 #include <glm/common.hpp>
 #include <glm/mat4x4.hpp>
 #include <glm/vec2.hpp>
@@ -64,14 +63,6 @@ constexpr float CROSS = 0.3F;
  * How large a box at a point is, against the larger side of what the point is of.
  **/
 constexpr float MARKER = 0.015F;
-
-/**
- * Whether the points of what a slot shows can be picked, and it is drawn as selected.
- **/
-bool open(const Posed& posed, const Traced& each) {
-    const boost::shared_ptr<scene::item::Item> joint = posed.jointOf(each.slot);
-    return posed.figure->selected() || (joint && joint->selected());
-}
 
 const scene::item::flat::Attachment& attachmentOf(const Posed& posed, const Traced& each) {
     return posed.figure->setup().attachments[each.attachment];
@@ -225,11 +216,16 @@ std::vector<Traced> traced(const rig::Rig& rig, const rig::Pose& pose, std::size
 
 /**
  **/
-std::vector<std::pair<v3d::brep::Index, glm::vec3>> partsOf(const Posed& posed, Component kind) {
+std::vector<std::pair<v3d::brep::Index, glm::vec3>> partsOf(const Posed& posed, Component kind, const ViewPort::Visible& visible) {
+    const bool points = kind == Component::Vertex && visible.controls;
+    const bool handles = kind == Component::Handle && visible.handles;
     std::vector<std::pair<v3d::brep::Index, glm::vec3>> parts;
+    if (points && showsWires(visible)) {
+        parts = meshPoints(posed);
+    }
     for (const Traced& each : posed.traced) {
-        if (open(posed, each) && (kind == Component::Vertex || kind == Component::Handle)) {
-            const std::vector<std::pair<v3d::brep::Index, glm::vec3>> own = kind == Component::Vertex ? pointsOf(posed, each) : handlesOf(posed, each);
+        if (visible.outlines && (points || handles) && posed.open(each.slot)) {
+            const std::vector<std::pair<v3d::brep::Index, glm::vec3>> own = points ? pointsOf(posed, each) : handlesOf(posed, each);
             parts.insert(parts.end(), own.begin(), own.end());
         }
     }
@@ -240,14 +236,12 @@ std::vector<std::pair<v3d::brep::Index, glm::vec3>> partsOf(const Posed& posed, 
  **/
 void trace(const std::vector<Posed>& figures, const glm::mat4& toward, const ViewPort::Visible& visible, const scene::item::Components& components,
     v3d::render::realtime::canvas::Line* canvas) {
-    if (!visible.outlines) {
-        return;
-    }
     for (const Posed& posed : figures) {
         canvas->push();
         canvas->transform(toward * posed.world);
-        for (const Traced& each : posed.traced) {
-            const bool selected = open(posed, each);
+        drawMeshes(posed, visible, components, canvas);
+        for (const Traced& each : visible.outlines ? posed.traced : std::vector<Traced>()) {
+            const bool selected = posed.open(each.slot);
             draw(posed, each, selected ? WireframeVisitor::selection : OUTLINE, canvas);
             if (selected && visible.controls) {
                 marks(posed, each, visible.handles, components, canvas);

@@ -10,6 +10,7 @@
 #include <vertical3d/src/manipulator/Target.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
+#include <vertical3d/src/scene/Scene.h>
 
 #include <string>
 #include <vector>
@@ -25,7 +26,8 @@ namespace v3d::editor::command {
  * One gesture of a manipulator on components. It stores where the vertices it moved were, and the
  * normals of the faces around them, when the handle was grabbed and when it was let go. It also
  * stores the curves whose control points or handles it moved, the setup of each figure whose
- * points or handles it moved, and the offsets of each lattice whose points it moved.
+ * points or handles it moved, and the offsets of each lattice whose points it moved. A mesh of a
+ * figure that the gesture cut again has its own triangles in each setup.
  *
  * Undo and redo write the stored positions and normals back rather than applying the
  * inverse of the motion, so they restore both exactly. A curve is stored whole, so the types a
@@ -99,6 +101,7 @@ class Vertex final : public Command {
      * One figure's setup, before the change and after it.
      **/
     struct FigureChange {
+        boost::shared_ptr<scene::Scene> scene;
         boost::shared_ptr<scene::item::flat::Figure> figure;
         scene::item::flat::Setup before;
         scene::item::flat::Setup after;

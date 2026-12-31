@@ -4,6 +4,8 @@
  */
 
 #include <api/animation/rig/Part.h>
+#include <api/brep/BRep.h>
+#include <api/brep/flat/Edit.h>
 #include <api/curve/Curves.h>
 #include <api/render/realtime/canvas/Line.h>
 #include <api/type/camera/Camera.h>
@@ -14,11 +16,15 @@
 #include <vertical3d/src/command/figure/Regions.h>
 #include <vertical3d/src/command/figure/Skins.h>
 #include <vertical3d/src/command/figure/Slots.h>
+#include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
+#include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/Scene.h>
+#include <vertical3d/src/selection/SelectMask.h>
 #include <vertical3d/src/view/figure/Depth.h>
 #include <vertical3d/src/view/figure/Facing.h>
 #include <vertical3d/src/view/figure/Hit.h>
+#include <vertical3d/src/view/figure/Meshed.h>
 #include <vertical3d/src/view/figure/Outline.h>
 #include <vertical3d/src/view/figure/Posed.h>
 #include <vertical3d/src/view/figure/Traced.h>
@@ -252,7 +258,7 @@ BOOST_FIXTURE_TEST_CASE(what_is_selected_is_outlined, Dressed) {
     scene.deselect();
     const auto ends = [this]() {
         v3d::render::realtime::canvas::Line lines;
-        figure::outline(figures->of(scene), glm::mat4(1.0F), glm::vec4(1.0F), &lines);
+        figure::outline(figures->of(scene), glm::mat4(1.0F), {}, glm::vec4(1.0F), &lines);
         return lines.vertices().size();
     };
     BOOST_CHECK_EQUAL(ends(), 0U);
@@ -327,6 +333,71 @@ BOOST_FIXTURE_TEST_CASE(what_has_no_image_is_traced, Dressed) {
             arm->shown({});
         }
     }
+}
+
+/**
+ * The mesh of a selected joint shows its edges under the Vertex and Edge masks, with a box at each
+ * point under the first, where the joints bend it to. A fixed edge and a selected part each have a
+ * colour of their own. The outline round the mesh is then left out, and is there under any other
+ * mask.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_mesh_shows_its_points_and_edges, Dressed) {
+    using v3d::editor::scene::item::Component;
+    using v3d::editor::selection::SelectMask;
+    using v3d::editor::view::WireframeVisitor;
+    namespace command = v3d::editor::command::figure;
+    // the case's scene, which outlives the commands
+    const boost::shared_ptr<v3d::editor::scene::Scene> held(boost::shared_ptr<void>(), &scene);
+    const command::Change::Made made = command::makeMesh({ .scene = held, .figure = figure, .slot = "arm", .region = "arm" }, {});
+    BOOST_REQUIRE(made.has_value());
+    (*made)->redo();
+    scene.deselect();
+    const boost::shared_ptr<ViewPort> view = wide();
+    const auto drawn = [this, &view](SelectMask mask) {
+        v3d::render::realtime::canvas::Line lines;
+        figure::trace(figures->of(scene), glm::mat4(1.0F), view->visible(mask), scene.components(), &lines);
+        return lines.vertices();
+    };
+    const auto ends = [this, &view](SelectMask mask) {
+        v3d::render::realtime::canvas::Line lines;
+        figure::outline(figures->of(scene), glm::mat4(1.0F), view->visible(mask), glm::vec4(1.0F), &lines);
+        return lines.vertices().size();
+    };
+    const auto coloured = [](const auto& vertices, const glm::vec4& colour) {
+        return std::ranges::count_if(vertices, [&colour](const auto& each) { return each.colour == colour; });
+    };
+    BOOST_CHECK(drawn(SelectMask::Vertex).empty());
+
+    arm->selected(true);
+    v3d::render::realtime::canvas::Line box;
+    box.box(glm::vec3(0.0F), glm::vec3(1.0F), glm::vec4(1.0F));
+    constexpr std::size_t SIDES = 5;
+    const auto edges = drawn(SelectMask::Edge);
+    BOOST_CHECK_EQUAL(edges.size(), SIDES * 2);
+    BOOST_CHECK_EQUAL(coloured(edges, figure::OUTLINE), 10);
+    BOOST_CHECK(std::ranges::any_of(edges, [](const auto& each) { return glm::distance(each.position, glm::vec3(1.5F, 0.5F, 0.0F)) < 1e-4F; }));
+    BOOST_CHECK_EQUAL(drawn(SelectMask::Vertex).size(), (SIDES * 2) + (4 * box.vertices().size()));
+    BOOST_CHECK(drawn(SelectMask::Object).empty());
+    BOOST_CHECK(drawn(SelectMask::Face).empty());
+    BOOST_CHECK(drawn(SelectMask::Handle).empty());
+    BOOST_CHECK_EQUAL(ends(SelectMask::Object), 8U);
+    BOOST_CHECK_EQUAL(ends(SelectMask::Handle), 8U);
+    BOOST_CHECK_EQUAL(ends(SelectMask::Edge), 0U);
+    BOOST_CHECK_EQUAL(ends(SelectMask::Vertex), 0U);
+
+    flat::Setup setup = figure->setup();
+    const boost::shared_ptr<v3d::brep::BRep> fixed = boost::make_shared<v3d::brep::BRep>(*setup.attachments[1].geometry());
+    BOOST_REQUIRE(v3d::brep::flat::fixEdges(*fixed, { { 0, 1 } }).has_value());
+    setup.attachments[1].geometry(fixed);
+    BOOST_REQUIRE(figure->setup(setup).has_value());
+    BOOST_CHECK_EQUAL(coloured(drawn(SelectMask::Edge), figure::FIXED_EDGE), 2);
+    scene.components().select(figure->id(), Component::Edge, 0, true);
+    BOOST_CHECK_EQUAL(coloured(drawn(SelectMask::Edge), WireframeVisitor::selection), 2);
+    scene.components().clear();
+    scene.components().select(figure->id(), Component::Vertex, 2, true);
+    BOOST_CHECK_EQUAL(static_cast<std::size_t>(coloured(drawn(SelectMask::Vertex), WireframeVisitor::selection)), box.vertices().size());
+    view->show(ViewPort::SHOW_FIGURE, false);
+    BOOST_CHECK(drawn(SelectMask::Edge).empty());
 }
 
 /**

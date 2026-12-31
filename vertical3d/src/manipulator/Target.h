@@ -130,9 +130,9 @@ class Target final {
     /**
      * The target the selection makes under a select mask. For a mask that selects whole items it is
      * the selected items of the kinds the mask takes. Otherwise it is the selected components of
-     * the selected meshes, curves, lattices and figures. The points of a figure are taken while it
-     * or the joint they stand on is selected. An item beneath another item the mask takes is left
-     * out, because it moves with that item already.
+     * the selected meshes, curves, lattices and figures. The points and the edges of a figure are
+     * taken while it or the joint they stand on is selected. An item beneath another item the mask
+     * takes is left out, because it moves with that item already.
      **/
     static Target selected(const scene::Scene& scene, selection::SelectMask mask);
 

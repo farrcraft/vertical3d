@@ -148,7 +148,21 @@ undo, runs headless, and says what it could not keep.
 The points and edges of a figure's mesh are numbered, drawn, picked, taken by a band and moved by
 the manipulator, on a posed figure as well. On a linked mesh they are those of its source.
 
-**State: not started.**
+**State, 2026-12-30: done.**
+[PickingAndManipulators.md](../editor/PickingAndManipulators.md#component-selection) describes it,
+and `tests/tool/FigureMeshTest.cxx` checks it with the tests beside each source. For the steps that
+use it:
+
+* A figure's points are numbered by `flat/outline/Parts.h`, meshes included, and its edges by
+  `flat/outline/Edges.h`. `outline::pointAt()` and `outline::edgesAt()` give the mesh and its own
+  vertices, which `flat::Edit.h` takes.
+* An edge has one number, as `HalfEdge::fullEdge()` names it, so an edge less `firstEdge()` is what
+  `releaseEdges()` takes.
+* `command::figure::give()` clears the selected parts when the number of points changes. A command
+  that adds or removes points selects what it leaves selected after that.
+* A drag, and `transform::poly::move`, move points through `movePoints()`, and the image follows
+  them. The switch for an image that stays belongs to step 5's command and step 7's tool.
+* A fixed edge is drawn in a colour of its own, `view::figure::FIXED_EDGE`.
 
 ### Step 7 — A mesh edited in the views
 

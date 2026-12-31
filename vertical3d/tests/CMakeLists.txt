@@ -45,6 +45,7 @@ v3d_add_test(vertical3d
 	"scene/figure/RigsTest.cxx"
 	"scene/figure/SurfacesTest.cxx"
 	"scene/figure/TranslationTest.cxx"
+	"scene/item/flat/EdgesTest.cxx"
 	"scene/item/flat/FigureTest.cxx"
 	"scene/item/flat/JointTest.cxx"
 	"scene/item/JointTest.cxx"
@@ -174,6 +175,7 @@ v3d_add_test(vertical3d
 	"app/rig/SlotEditsTest.cxx"
 	"app/rig/ImageCommandsTest.cxx"
 	"app/rig/JointCommandsTest.cxx"
+	"app/rig/MeshPartsTest.cxx"
 	"app/rig/WeightCommandsTest.cxx"
 	"app/project/FileChoiceTest.cxx"
 	"app/project/FilesTest.cxx"
@@ -231,6 +233,7 @@ v3d_add_test(vertical3d
 
 	"tool/CameraControlTest.cxx"
 	"tool/CameraLockTest.cxx"
+	"tool/FigureMeshTest.cxx"
 	"tool/FigurePickTest.cxx"
 	"tool/JointDrawTest.cxx"
 	"tool/PickerTest.cxx"

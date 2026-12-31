@@ -29,7 +29,8 @@ struct Held final {
 
 /**
  * Give a figure of the scene the slots, attachments and skins a command kept for it. The figure's
- * selected points are let go when their numbers name others in the setup it is given.
+ * selected points and edges are let go when the numbers of its points name others in the setup it
+ * is given. Otherwise its selected edges stay selected by the numbers they have there.
  *
  * @throws std::logic_error when the scene refuses them, since the command worked them out for the
  *         scene as it now stands

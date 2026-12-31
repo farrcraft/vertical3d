@@ -8,6 +8,7 @@
 #include <api/log/Logger.h>
 #include <vertical3d/src/command/chain/Joints.h>
 #include <vertical3d/src/command/chain/Stay.h>
+#include <vertical3d/src/command/figure/Held.h>
 #include <vertical3d/src/command/Keyed.h>
 #include <vertical3d/src/command/lattice/Held.h>
 #include <vertical3d/src/command/Placement.h>
@@ -33,7 +34,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <span>
-#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -281,8 +281,11 @@ void Transform::commitParts(const manipulator::Target& target, const Before& bef
     }
     for (std::size_t index = 0; index < target.figures().size() && index < before.setups.size(); index++) {
         const boost::shared_ptr<scene::item::flat::Figure>& figure = target.figures()[index].figure;
-        made.figures.push_back({ .figure = figure, .before = before.setups[index], .after = figure->setup() });
+        made.figures.push_back({ .scene = scene_, .figure = figure, .before = before.setups[index], .after = figure->setup() });
         moved = moved || made.figures.back().moved();
+        if (logger_ && !target.figures()[index].refused.empty()) {
+            logger_->get()->warn("{}: {}", transformModeName(mode_), target.figures()[index].refused);
+        }
     }
     made.lattices = before.lattices;
     std::vector<command::Keyed::Change> keyed;
@@ -296,7 +299,7 @@ void Transform::commitParts(const manipulator::Target& target, const Before& bef
     }
     // a drag that measured nothing still copied the geometry of what it held
     for (const command::Vertex::FigureChange& change : made.figures) {
-        std::ignore = change.figure->setup(change.before);
+        command::figure::give(scene_.get(), *change.figure, change.before);
     }
 }
 
@@ -408,6 +411,9 @@ void Transform::motion(const glm::vec2& position) {
         moveAlone(*current, position);
     } else if (dragging_ && current && !dragged_.empty() && view_) {
         current->apply(&dragged_, screen(), last_, position);
+        for (const manipulator::FigurePart& part : dragged_.figures()) {
+            part.reselect(&scene_->components());
+        }
     } else {
         hover(position);
     }

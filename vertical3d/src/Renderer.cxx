@@ -661,11 +661,9 @@ void Renderer::drawViews(v3d::render::realtime::frame::Frame* frame, const std::
         const scene::evaluation::Evaluation* const shown = gameShapes(scene, *view);
         view->draw(scene, &canvases->scenes[index], mask, &canvases->handles[index], shown);
         markWeights(scene, *view, &canvases->scenes[index], shown);
-        if (figures_ && view->visible(mask).figures) {
-            view::figure::outline(figures_->of(scene), view::figure::toward(*view->camera(), view::figure::OVER_PARTS),
-                view::WireframeVisitor::selection, &canvases->scenes[index]);
-        }
         if (figures_) {
+            view::figure::outline(figures_->of(scene), view::figure::toward(*view->camera(), view::figure::OVER_PARTS), view->visible(mask),
+                view::WireframeVisitor::selection, &canvases->scenes[index]);
             view::figure::trace(figures_->of(scene), view::figure::toward(*view->camera(), view::figure::OVER_PARTS), view->visible(mask), scene.components(),
                 &canvases->scenes[index]);
         }

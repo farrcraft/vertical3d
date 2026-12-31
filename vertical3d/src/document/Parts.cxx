@@ -59,7 +59,7 @@ Outcome Document::moveParts(scene::item::Component kind, const glm::vec3& offset
         moved.curves.push_back({ .part = part, .before = command::Vertex::Outline::of(part), .after = {} });
     }
     for (const manipulator::FigurePart& part : target.figures()) {
-        moved.figures.push_back({ .figure = part.figure, .before = part.figure->setup(), .after = {} });
+        moved.figures.push_back({ .scene = scene_, .figure = part.figure, .before = part.figure->setup(), .after = {} });
     }
     for (const manipulator::LatticePart& part : target.lattices()) {
         moved.lattices.push_back(command::lattice::Held::of(part));
@@ -73,6 +73,13 @@ Outcome Document::moveParts(scene::item::Component kind, const glm::vec3& offset
     }
     for (command::Vertex::FigureChange& change : moved.figures) {
         change.after = change.figure->setup();
+    }
+    for (const manipulator::FigurePart& part : target.figures()) {
+        if (!part.refused.empty()) {
+            command::Vertex(moved, "move").undo();
+            return v3d::type::fail("move: " + part.refused);
+        }
+        part.reselect(&scene_->components());
     }
     std::vector<command::Keyed::Change> keyed;
     for (command::lattice::Held& held : moved.lattices) {

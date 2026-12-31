@@ -40,6 +40,13 @@ struct Posed final {
     boost::shared_ptr<scene::item::Item> jointOf(std::size_t slot) const;
 
     /**
+     * @param slot an index into the rig's slots
+     * @return whether what the slot shows is drawn as selected, and its points and edges can be
+     *         picked. That is while the joint it stands on is selected, or the figure
+     **/
+    bool open(std::size_t slot) const;
+
+    /**
      * @return the joint that a part's slot stands on, or null for one that is not in the scene
      **/
     boost::shared_ptr<scene::item::Item> jointOf(const v3d::animation::rig::Part& part) const;

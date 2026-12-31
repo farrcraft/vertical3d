@@ -26,6 +26,10 @@ that section to its version, and the section becomes the release's notes.
   masks and blend mode. It is one undo, and the console names what the figure does not show.
 - A figure made from a PSD follows tags in the names of its layers and groups: `[slot:name]`,
   `[skin:name]`, `[mesh]` and `[ignore]`.
+- The points and edges of a cut-out figure's mesh can be selected and moved in the views, with a
+  click, a rectangle or the handles, on a posed figure too. A linked mesh shows those of its source.
+  The mesh is cut again when a triangle would turn over, and `transform::poly::move` takes these
+  parts by number.
 - `image::outline::trace()` traces the painted parts of an image into simplified outlines, with a
   threshold, a tolerance, a padding and a smallest island. Holes are filled, no outline touches
   another, and with a padding of 0 or more no painted pixel is left outside.

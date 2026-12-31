@@ -1254,6 +1254,9 @@ An attachment can be a mesh that bends with the figure's joints. A `flat::Mesh` 
   mesh of the figure, its source. It has images and a colour of its own. A change to the source
   shows in it at once. One whose source has no binds starts where the source rests and moves with
   its own slot. The source is a mesh and never a linked one.
+- **Its points and edges** are parts of the figure, which the views show, pick and move, as
+  [Component selection](PickingAndManipulators.md#component-selection) describes. A linked mesh has
+  none of its own and shows its source's.
 - **A mesh is refused** without geometry, faces, UVs or an image, with a point outside the plane or
   with more than 65536 points, which is all the engine's indices reach. A bind has to name a group
   the geometry has and a joint of the figure, each once.

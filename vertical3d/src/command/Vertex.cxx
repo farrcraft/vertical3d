@@ -13,6 +13,7 @@
 #include <api/curve/BezierPoint.h>
 #include <api/curve/Curve.h>
 #include <api/curve/Curves.h>
+#include <vertical3d/src/command/figure/Held.h>
 #include <vertical3d/src/command/lattice/Held.h>
 #include <vertical3d/src/manipulator/Target.h>
 #include <vertical3d/src/scene/item/CurveParts.h>
@@ -177,8 +178,7 @@ void Vertex::undo() {
         change.before.applyTo(change.part);
     }
     for (const FigureChange& change : moved_.figures) {
-        // the figure held both setups once, so neither is refused
-        std::ignore = change.figure->setup(change.before);
+        figure::give(change.scene.get(), *change.figure, change.before);
     }
     for (const lattice::Held& change : moved_.lattices) {
         change.lattice->cage(change.before);
@@ -195,7 +195,7 @@ void Vertex::redo() {
         change.after.applyTo(change.part);
     }
     for (const FigureChange& change : moved_.figures) {
-        std::ignore = change.figure->setup(change.after);
+        figure::give(change.scene.get(), *change.figure, change.after);
     }
     for (const lattice::Held& change : moved_.lattices) {
         change.lattice->cage(change.after);

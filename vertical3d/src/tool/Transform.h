@@ -181,7 +181,8 @@ class Transform final : public Tool {
 
     /**
      * Record a gesture on the parts of meshes, curves, figures and lattices, whose points are keyed
-     * while auto key is on. If it moved none, each figure is given back what it held.
+     * while auto key is on. If it moved none, each figure is given back what it held. A mesh of a
+     * figure that could not follow the gesture to its end is named in the log.
      **/
     void commitParts(const manipulator::Target& target, const Before& before) const;
 

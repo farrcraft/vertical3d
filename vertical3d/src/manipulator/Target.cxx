@@ -246,9 +246,8 @@ Target Target::selected(const scene::Scene& scene, selection::SelectMask mask) {
         return objects(scene.uppermost(taken), evaluation);
     }
     Target target = components(scene.selection(), mask, scene.components(), evaluation);
-    if (mask == selection::SelectMask::Vertex || mask == selection::SelectMask::Handle) {
-        const scene::item::Component kind = mask == selection::SelectMask::Vertex ? scene::item::Component::Vertex : scene::item::Component::Handle;
-        target.figures_ = FigurePart::selected(scene, kind, evaluation);
+    if (const std::optional<scene::item::Component> kind = componentOf(mask)) {
+        target.figures_ = FigurePart::selected(scene, *kind, evaluation);
         for (const FigurePart& part : target.figures_) {
             target.items_.push_back(part.figure);
         }
@@ -503,7 +502,7 @@ void Target::reshape(const std::function<glm::vec3(const glm::mat4& world, const
     for (LatticePart& part : lattices_) {
         part.reshape(moved);
     }
-    for (const FigurePart& part : figures_) {
+    for (FigurePart& part : figures_) {
         part.reshape(moved);
     }
 }

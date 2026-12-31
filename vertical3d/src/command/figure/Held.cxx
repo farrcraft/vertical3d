@@ -5,10 +5,13 @@
 
 #include "Held.h"
 
+#include <api/brep/Index.h>
+#include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/flat/Attachment.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/LinkedMesh.h>
 #include <vertical3d/src/scene/item/flat/outline/Clipping.h>
+#include <vertical3d/src/scene/item/flat/outline/Edges.h>
 #include <vertical3d/src/scene/item/flat/outline/Parts.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -16,14 +19,18 @@
 #include <stdexcept>
 #include <string>
 #include <variant>
+#include <vector>
 
 namespace v3d::editor::command::figure {
 
 /**
  **/
 void give(scene::Scene* scene, const scene::item::flat::Figure& figure, const scene::item::flat::Setup& setup) {
+    scene::item::Components& chosen = scene->components();
     if (!scene::item::flat::outline::sameNumbers(figure.setup(), setup)) {
-        scene->components().clear(figure.id());
+        chosen.clear(figure.id());
+    } else if (const std::vector<v3d::brep::Index> edges = chosen.of(figure.id(), scene::item::Component::Edge); !edges.empty()) {
+        chosen.replace(figure.id(), scene::item::Component::Edge, scene::item::flat::outline::carried(figure.setup(), setup, edges));
     }
     if (const auto given = scene->setup(figure.id(), setup); !given) {
         throw std::logic_error("a figure's kept records are refused: " + given.error().reason);
