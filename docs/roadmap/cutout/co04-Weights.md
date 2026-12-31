@@ -4,6 +4,7 @@ Milestone 4 of the [cut-out authoring roadmap](../CutOutAuthoring.md). A figure'
 joints by weights that are made automatically and then painted, with the tools of
 [M7](../completed/m07-JointsAndSkins.md).
 
+- **Plan**: [FigureWeights](../../plans/FigureWeights.md).
 - **Gated by**: nothing.
 - **Needs**: [CO3](../completed/co03-MeshesFromImages.md), and M7's automatic weights and weight
   brush, which are done.
@@ -38,7 +39,9 @@ joints by weights that are made automatically and then painted, with the tools o
 
 ## Decisions
 
-None beyond [M7](../completed/m07-JointsAndSkins.md)'s.
+[ADR-0360](../../adr/editor/0360-editor-a-weld-is-a-record-on-the-mesh-that-follows.md) decides how
+a weld is held: a record on one mesh names the other as its source, and is applied again after each
+change to either. The rest follows [M7](../completed/m07-JointsAndSkins.md)'s decisions.
 
 ## Done when
 

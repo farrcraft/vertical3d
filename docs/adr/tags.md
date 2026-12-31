@@ -342,6 +342,7 @@ reported, so the table lists only tags in use.
 | [0357](editor/0357-editor-a-layers-frame-only-grows.md) | Editor: a layer's frame only grows |
 | [0358](editor/0358-editor-cdt-triangulates-a-figures-mesh.md) | Editor: CDT triangulates a figure's mesh |
 | [0359](editor/0359-editor-an-id-alone-matches-one-leftover-layer.md) | Editor: an id alone matches one leftover layer |
+| [0360](editor/0360-editor-a-weld-is-a-record-on-the-mesh-that-follows.md) | Editor: a weld is a record on the mesh that follows |
 
 ### files
 
@@ -361,6 +362,7 @@ reported, so the table lists only tags in use.
 | [0340](editor/0340-editor-a-figures-mesh-is-a-geometry-as-a-mesh-items-is.md) | Editor: a figure's mesh is a geometry, as a mesh item's is |
 | [0354](scene/0354-images-layered-psds-through-a-reader-of-our-own.md) | Images: layered PSDs through a reader of our own |
 | [0355](editor/0355-editor-each-layer-is-kept-as-a-png-of-the-project.md) | Editor: each layer is kept as a PNG of the project |
+| [0360](editor/0360-editor-a-weld-is-a-record-on-the-mesh-that-follows.md) | Editor: a weld is a record on the mesh that follows |
 
 ### frames
 
@@ -792,6 +794,7 @@ reported, so the table lists only tags in use.
 | [0337](editor/0337-editor-automatic-weights-measure-distance-inside-the-mesh.md) | Editor: automatic weights measure distance inside the mesh |
 | [0340](editor/0340-editor-a-figures-mesh-is-a-geometry-as-a-mesh-items-is.md) | Editor: a figure's mesh is a geometry, as a mesh item's is |
 | [0352](editor/0352-editor-a-shape-after-the-skin-is-exported-beneath-it.md) | Editor: a shape after the skin is exported beneath it |
+| [0360](editor/0360-editor-a-weld-is-a-record-on-the-mesh-that-follows.md) | Editor: a weld is a record on the mesh that follows |
 
 ### swapchain
 
