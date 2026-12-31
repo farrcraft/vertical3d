@@ -10,13 +10,14 @@ name: codeql
 
 # push is filtered to the default branch and pull_request is not, for the reason portable.yml
 # gives. The weekly run reads unchanged code with the queries CodeQL has added since.
-# A change to documents alone does not run it: no build or test reads docs/ or a Markdown file.
+# A push of documents alone does not run it: no build or test reads docs/ or a Markdown file. A
+# pull request of documents alone runs only the job changes and the one that reports the check a
+# merge requires.
 on:
   push:
     branches: [main]
     paths-ignore: ['docs/**', '**/*.md']
   pull_request:
-    paths-ignore: ['docs/**', '**/*.md']
   schedule:
     - cron: '17 4 * * 1'
 
@@ -25,7 +26,17 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Whether the pull request changes more than documents. Any other event skips it and runs every
+  # job, and so does a pull request on which it fails.
+  changes:
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/changes.yml
+
   analyze:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 60
 
@@ -54,3 +65,28 @@ jobs:
         uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
         with:
           category: /language:${{ matrix.language }}
+
+  # The check a merge into main requires of this workflow. It is reported on every pull
+  # request. It fails unless every language was read, or was left out because the pull request
+  # changes documents alone.
+  passed:
+    name: codeql passed
+    needs: [changes, analyze]
+    if: ${{ always() }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions: {}
+
+    steps:
+      - name: Check each job's result
+        env:
+          CODE: ${{ needs.changes.outputs.code }}
+          RESULTS: ${{ needs.analyze.result }}
+        run: |
+          echo "changes more than documents: ${CODE:-not asked}"
+          for result in $RESULTS; do
+            echo "$result"
+            if [ "$result" != success ] && ! { [ "$result" = skipped ] && [ "$CODE" = false ]; }; then
+              exit 1
+            fi
+          done

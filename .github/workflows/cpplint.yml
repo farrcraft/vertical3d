@@ -3,13 +3,13 @@ name: cpplint
 # fires both events, so an unfiltered "on: [push, pull_request]" runs every job twice for the
 # whole life of a pull request. A branch with no pull request open gets no run - open one to
 # get CI.
-# A change to documents alone does not run it: no build or test reads docs/ or a Markdown file.
+# A push of documents alone does not run it, since it reads neither docs/ nor a Markdown file. Every
+# pull request runs it, because a merge into main requires its check.
 on:
   push:
     branches: [main]
     paths-ignore: ['docs/**', '**/*.md']
   pull_request:
-    paths-ignore: ['docs/**', '**/*.md']
 permissions:
   contents: read
 jobs:

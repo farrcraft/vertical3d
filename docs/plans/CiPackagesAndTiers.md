@@ -85,7 +85,7 @@ ADR-0308 on the same day from the options step 2 weighed.
 | [6](#step-6--the-long-checks-on-a-label) | The long checks on a label | `.github/workflows` | 0307 | done |
 | [7](#step-7--the-actions-cache-within-its-size) | The Actions cache within its size | `.github/workflows` | — | done; 7.06 GB on 2026-12-30, and a second Flatpak entry would take it over its size |
 | [8](#step-8--the-scheduled-run-on-main) | The scheduled run on main | `.github/workflows/scheduled.yml` | 0307 | a full run passed on 2026-12-28; a fuzz crash that opens its issue is not verified yet |
-| [9](#step-9--required-checks) | Required checks | the repository's settings | 0307 | open |
+| [9](#step-9--required-checks) | Required checks | `.github/workflows`, the repository's settings | 0307 | in part; the ruleset moves to the new names with the next pull request |
 | [10](#step-10--the-documents) | The documents | `docs` | — | in part; Build.md's steps are not checked again yet |
 
 ## What blocks what
@@ -469,13 +469,28 @@ is left to verify.
 
 * **Branch protection on main names the core checks** that must pass before a merge.
 
-**State, 2026-12-30.** Open. Main is protected, but its list of required checks is empty. The
-list is a setting of the repository, which the owner changes.
+**State, 2026-12-30.** In part. The owner created a ruleset for main, which requires 16 checks by
+the names pull request 42 reported. The workflows then changed so that the list can be shorter.
 
-* **Recommended:** every core check but portable's `macos` job. GitHub often has no macOS runner
-  free and cancels the job, and a required check that was cancelled blocks the merge.
+* **What was wrong.** cpplint, CodeQL, ctest and portable ignored pull requests of documents alone,
+  so their checks were never reported and such a pull request could not merge. The names of ctest's
+  and portable's matrix jobs held each job's time limit, so a new limit renamed a required check.
+* **The workflows are changed, and have not run in CI.** ctest, portable and codeql each report one
+  check, `ctest passed`, `portable passed` and `codeql passed`, on every pull request.
+  `changes.yml` finds a pull request of documents alone, whose builds and tests are left out.
+  cpplint runs on every pull request. The matrix jobs' names hold no time limit.
+* **Checked locally.** actionlint and zizmor pass. The two scripts gave the right answer for
+  changes to documents, to code and to both, and for each result a job can have.
+* **portable's `macos` job is not required.** GitHub often has no macOS runner free and cancels the
+  job, and a required check that was cancelled blocks the merge.
+* **Left to do:** the owner changes the ruleset to the seven checks
+  [CI.md](../contributing/CI.md#the-required-checks) lists, when the pull request with this change
+  is opened. Its run does not report eight of the old names, so it cannot merge before that. A pull
+  request opened earlier has to be rebased once this is on main.
+* **Left to verify:** that a pull request with a failing core check cannot merge, and that one of
+  documents alone can.
 
-**Tests:** a pull request with a failing core check cannot merge.
+**Tests:** a pull request with a failing core check cannot merge, and one of documents alone can.
 
 ### Step 10 — The documents
 

@@ -6,6 +6,7 @@ checked. The checks a job runs are described in the document for their subject, 
 section links to.
 
 - [What runs when](#what-runs-when)
+- [The required checks](#the-required-checks)
 - [The jobs](#the-jobs)
 - [macOS](#macos)
 - [The caches](#the-caches)
@@ -20,9 +21,10 @@ the label `long-checks`.** A push to `main` runs both, and so does Monday's sche
 - **The core checks** are the review gates, cpplint, the documentation, CodeQL, ctest's Windows
   Debug and Release builds with their suites, and portable's Clang stages under the sanitizers,
   with brief fuzzing. portable runs moya's stage on an arm64 runner too, and the libraries stage
-  on macOS with Apple's Clang. A push of a pull request without the label takes 16 jobs, which
-  fit the 20 that run at once. packages.yml adds eleven when the push changes what a package is
-  built from.
+  on macOS with Apple's Clang. A push of a pull request without the label takes 17 jobs that
+  check, which fit the 20 that run at once, and six short ones that [the required
+  checks](#the-required-checks) need. packages.yml adds eleven when the push changes what a
+  package is built from.
 - **The long checks** are the GPU back ends, the Blender add-on, OSL, the Flatpak and the
   whole-tree builds on Linux and macOS. [long.yml](../../.github/workflows/long.yml) runs them,
   by calling hip.yml, cuda.yml, osl.yml, blender.yml, flatpak.yml and whole.yml, which run on no
@@ -50,8 +52,10 @@ the label `long-checks`.** A push to `main` runs both, and so does Monday's sche
 | [scheduled.yml](../../.github/workflows/scheduled.yml) | | | | Monday and Thursday | yes |
 | [cache.yml](../../.github/workflows/cache.yml) | when it closes | | | | |
 
-- **A change to documents alone runs only the review gates and the documentation build.** Every
-  other workflow ignores `docs/` and Markdown files, since no build or test reads them.
+- **A change to documents alone builds and tests nothing**, since no build or test reads `docs/` or
+  a Markdown file. A push of one to `main` runs the review gates and the documentation build. A pull
+  request of one runs cpplint too, and the short jobs that report
+  [the required checks](#the-required-checks).
 - **A push to a branch with no pull request runs nothing.** A branch in this repository fires
   both a push and a pull request, so each workflow filters pushes to `main`. Open a pull request
   to run CI on a branch.
@@ -62,6 +66,29 @@ the label `long-checks`.** A push to `main` runs both, and so does Monday's sche
   scheduled run and a run of packages.yml are never cancelled.
 - **A tag publishes a release**, as [Releasing.md](Releasing.md#what-the-workflow-does)
   describes. release.yml calls ctest.yml and flatpak.yml, and publishes once both pass.
+
+## The required checks
+
+**A pull request merges into `main` once its core checks pass.** The repository's ruleset for
+`main` requires these checks, each from GitHub Actions:
+
+- `gates` and `workflows`, from review-gates.yml;
+- `build`, from docs.yml;
+- `cpplint`;
+- `ctest passed`, `portable passed` and `codeql passed`.
+
+The last three are each their workflow's job `passed`, which fails unless the jobs it needs passed.
+
+- **A required check is reported on every pull request.** One that is never reported blocks the
+  merge, so none of these workflows filters its pull requests by path. ctest, portable and codeql
+  call [changes.yml](../../.github/workflows/changes.yml) instead, and leave out their jobs when a
+  pull request changes documents alone. `passed` then passes.
+- **A required check's name holds no detail that changes**, such as a time limit. A new job in
+  ctest, portable or codeql is added to what `passed` needs, and the ruleset stays as it is. A
+  check that is renamed is renamed in the ruleset too.
+- **portable's `macos` job is not required.** GitHub cancels it when no macOS runner is free, which
+  would block the merge. Read its result before merging.
+- **The long checks are not required**, since a pull request runs them only with the label.
 
 ## The jobs
 
@@ -102,6 +129,7 @@ hosted job may run.
 | long `osl / windows` | Windows | moya with OSL in Release, and the suites it builds, OSL's among them | 29 min | 120 |
 | long `flatpak / build` | Ubuntu | The Flatpak, as Flathub builds it | 59 min, or 151 with no module cached | 240 |
 | codeql `analyze` | Ubuntu | CodeQL over the C++, the TypeScript and the workflows | 9 min | 60 |
+| `changes`, `passed` | Ubuntu | Whether a pull request changes more than documents, and the check a merge requires, in ctest, portable and codeql | — | 10, 5 |
 | cpplint, review gates, docs | Ubuntu | cpplint, the gates and the workflows' audit, the documentation site | 1 min each | |
 
 - **The suites are documented in [Testing.md](Testing.md)**, the sanitizers in

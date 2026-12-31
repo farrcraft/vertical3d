@@ -10,13 +10,14 @@ name: ctest
 # fires both events, so an unfiltered "on: [push, pull_request]" runs every job twice for the
 # whole life of a pull request. The cost of that is a second Vulkan SDK install and a second
 # boost build per push. A branch with no pull request open gets no run - open one to get CI.
-# A change to documents alone does not run it: no build or test reads docs/ or a Markdown file.
+# A push of documents alone does not run it: no build or test reads docs/ or a Markdown file. A
+# pull request of documents alone runs only the job changes and the one that reports the check a
+# merge requires.
 on:
   push:
     branches: [main]
     paths-ignore: ['docs/**', '**/*.md']
   pull_request:
-    paths-ignore: ['docs/**', '**/*.md']
   # release.yml and scheduled.yml call it with nothing restored from the cache
   workflow_call:
     inputs:
@@ -52,6 +53,12 @@ env:
   ROCM_INDEX: https://stable.repo.amd.com/rocm/whl-next/
 
 jobs:
+  # Whether the pull request changes more than documents. Any other event skips it and runs every
+  # job, and so does a pull request on which it fails.
+  changes:
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/changes.yml
+
   # A cold run's Release build ships moya with OSL, which brings LLVM, and with its HIP back end,
   # which brings HIP RT and OIDN's HIP device. LLVM and OpenUSD built cold take most of a hosted
   # job's limit, so this job builds the Release build's packages alone. It hands their archives to
@@ -156,9 +163,10 @@ jobs:
 
   test:
     # A cold run waits for the Release build's packages. Any other run skips that job, and a
-    # skipped job holds nothing up.
-    needs: release-packages
-    if: ${{ !cancelled() && needs.release-packages.result != 'failure' }}
+    # skipped job holds nothing up. A pull request of documents alone runs none of it.
+    name: test (${{ matrix.preset }}, ${{ matrix.part }})
+    needs: [changes, release-packages]
+    if: ${{ !cancelled() && needs.release-packages.result != 'failure' && needs.changes.outputs.code != 'false' }}
     runs-on: windows-2025-vs2026
     # A cold run restores nothing and builds every package from source, so it has the longest a
     # hosted job may run
@@ -879,3 +887,28 @@ jobs:
         run: |
           node scripts/failsfirst.ts --build "$env:BUILD_DIR" --scratch "$env:RUNNER_TEMP\failsfirst" --base "origin/$env:BASE_REF"
           if ($LASTEXITCODE -ne 0) { throw "the fails-first harness exited $LASTEXITCODE" }
+
+  # The check a merge into main requires of this workflow. It is reported on every pull
+  # request, and its name holds no detail of a job. It fails unless every job passed, or was left
+  # out because the pull request changes documents alone.
+  passed:
+    name: ctest passed
+    needs: [changes, test]
+    if: ${{ always() }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions: {}
+
+    steps:
+      - name: Check each job's result
+        env:
+          CODE: ${{ needs.changes.outputs.code }}
+          RESULTS: ${{ needs.test.result }}
+        run: |
+          echo "changes more than documents: ${CODE:-not asked}"
+          for result in $RESULTS; do
+            echo "$result"
+            if [ "$result" != success ] && ! { [ "$result" = skipped ] && [ "$CODE" = false ]; }; then
+              exit 1
+            fi
+          done
