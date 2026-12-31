@@ -1373,7 +1373,9 @@ the [commands](Scripting.md#meshes-of-a-figure) call it.
   keeps its binds and takes its weights and blend shapes from the nearest places on the old one. It
   loses its fixed edges. The message says so, and says when specks of paint are left out.
 - **The edits** are those of `flat/Edit.h`. A point that stays keeps its weights and blend shapes.
-  `mesh::movePoints()` takes the image along with the points, or moves them under it.
+  `mesh::movePoints()` takes the image along with the points, or moves them over it.
+  `mesh::drawEdge()` adds a point and fixes an edge to it in one change.
+  [A tool](PickingAndManipulators.md#editing-a-figures-mesh) makes these edits in the views.
 - **A linked mesh is refused**, and the message names its source. It follows every edit of the
   source.
 - **The points an edit adds are selected** after it. After a trace or a removal nothing is. An undo
@@ -2833,7 +2835,8 @@ shows of a [cut-out figure](#figures).
   | Kind | What is set |
   |---|---|
   | Region | Its translation, angle, scale, size, colour and images |
-  | Mesh, linked mesh | Its colour and images. The points of a mesh are counted, and the source of a linked mesh is named |
+  | Mesh | Its colour and images, and whether its image stays under the points a drag moves. Its points are counted. Link Mesh To adds a mesh linked to it in the slot picked from the list |
+  | Linked mesh | Its colour and images. Its source is named |
   | Clip | The slot it ends at, and whether it keeps what is inside it or outside |
   | Point | Its translation and angle |
   | Path | Whether it is closed, and whether its speed is constant |
@@ -2849,6 +2852,10 @@ shows of a [cut-out figure](#figures).
 - **The buttons** are under the images. Choose Images runs `region::choose_images`, which asks for
   files. Take Image Size, for a region, reads the images again and gives the region the
   size of the one it shows.
+- **Trace** is there for a region and a mesh. It has the threshold, the tolerance, the padding and
+  the smallest island of paint to keep, as [`region::trace`](Scripting.md#meshes-of-a-figure)
+  describes them. Points Inside turns on the spacing of points inside. None of these is a change of
+  the scene, and the menus' Trace uses them too. Trace Image traces the image shown at rest.
 - With several slots of one joint chosen, the editor says how many and shows none of them.
 - **Each change is the one a script's command makes**, with the same name in the history. A number,
   a colour or an alpha is written as it is dragged, and is one change when the drag ends.

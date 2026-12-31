@@ -37,6 +37,8 @@
 #include <utility>
 #include <vector>
 
+#include "MeshSettings.h"
+
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 
@@ -101,6 +103,12 @@ void Transform::alone(bool alone) noexcept {
  **/
 void Transform::commands(const boost::shared_ptr<command::Stack>& commands) {
     commands_ = commands;
+}
+
+/**
+ **/
+void Transform::meshes(const boost::shared_ptr<const MeshSettings>& settings) {
+    meshes_ = settings;
 }
 
 /**
@@ -459,6 +467,7 @@ void Transform::button(unsigned int button, bool pressed, const glm::vec2& posit
     current->active(true);
     dragging_ = true;
     dragged_ = target;
+    dragged_.imageStays(meshes_ && meshes_->imageStays);
     before_.clear();
     shown_.clear();
     parts_ = {};

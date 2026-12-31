@@ -244,6 +244,7 @@ v3d_add_test(vertical3d
 	"tool/FigureMeshTest.cxx"
 	"tool/FigurePickTest.cxx"
 	"tool/JointDrawTest.cxx"
+	"tool/MeshEditTest.cxx"
 	"tool/PickerTest.cxx"
 	"tool/LatticeTest.cxx"
 	"tool/SelectTest.cxx"

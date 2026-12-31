@@ -408,6 +408,39 @@ choosing any of them turns it off. While it is on, every press in a view is its 
 
 `command::chain::extend()` makes each joint. The status bar says what the next one goes beneath.
 
+## Editing a figure's mesh
+
+`tool::MeshEdit` edits the [meshes of a figure](Scene.md#meshes-of-a-figure). `mesh::draw` turns it
+on to add points and edges, and `mesh::erase` to take them away, through `Tools::editMesh()`. That
+chooses the Vertex mask, so the points are shown, and puts the brush, the other tools, the
+manipulators and a latched camera move away. Choosing any of them turns it off, and so does a mask
+other than Vertex and Edge. While it is on, every press in a view is its own.
+
+- **Which mesh.** One whose points can be picked: it stands on a selected joint, or its figure is
+  selected. With none, a press is refused and the status bar says to select one. An edit of a linked
+  mesh is made to its source.
+- **Drawing.** A click inside a mesh adds a point, and so does one on an outline or a fixed edge,
+  which then runs through it. The point goes where the button is let go. A click on a point selects
+  it.
+- **Drawing an edge.** A drag from a point to another fixes the edge between them. A drag to
+  anywhere else on the mesh adds a point there with a fixed edge to it, as one change.
+- **Erasing.** A press on a point removes it, and one on a fixed edge releases it.
+- **What is under the cursor.** `view::figure::aimedAt()` finds it. A point within 7 pixels comes
+  first, then an outline or a fixed edge within 7 pixels, and then the mesh in front. Any other edge
+  counts as inside, since a cut can move it. The place is found on the mesh as the joints bend it,
+  and is given in the space of the mesh's own points.
+- **The mark.** The views draw a box at the point or the place a press would act on, and a line to
+  it from the point a drag began on.
+- **Escape** drops the press that is held, or else turns the tool off.
+
+Each edit is one change, made by a function of `command/figure/mesh/Edit.h` as a scripted one is.
+`tool::Previews` holds the tools that show their next press, and draws what they show.
+
+**Whether the image stays.** `mesh::image_stays` says whether the image of a mesh stays where it is
+under the points a manipulator drags, or follows them, which it does at first. It applies from the
+next drag on. `tool::MeshSettings` holds the choice with the settings of a trace. The menus, the
+properties editor and the tools share one, which belongs to the session. No document holds it.
+
 ## Moving joints alone
 
 While `joint::move_alone` is on, a drag of a manipulator on joints moves their rests. The meshes
@@ -429,7 +462,8 @@ mesh, and shows the result as it goes.
   it by. With a mesh to paint, a press anywhere in the view is the brush's, so a stroke may begin
   beside the mesh and a miss does not clear the selection. With no mesh selected, or several, the
   press goes on to the tools behind it, and a click selects. The router offers a press to the
-  camera, the brush, the tool that draws joints, the manipulator and the select tool, in that order.
+  camera, the brush, the tool that draws joints, the one that edits a figure's meshes, the
+  manipulator and the select tool, in that order.
 - **Where a stroke goes.** `tool::Surface` holds the triangles of the mesh as it was shown at the
   press, in the world. The brush casts a ray at them every 8 pixels along the drag. Where the ray
   misses, `Stroke::lift()` ends the line, so a drag that leaves the mesh and comes back paints

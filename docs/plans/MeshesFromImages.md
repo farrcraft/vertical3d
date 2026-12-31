@@ -186,7 +186,16 @@ use it:
 A tool adds points, draws edges and removes both, with a switch for whether the image stays or
 follows. The menus and the properties editor have the trace with its settings, and Link Mesh.
 
-**State: not started.**
+**State: done.** `tool::MeshEdit` adds points, draws edges and removes both, and
+`view::figure::aimedAt()` finds what its cursor is on. `mesh::draw` and `mesh::erase` turn it on.
+`region::draw_edge` makes from a script what a drag of the tool does. The commands that take
+points or edges fill them in from the selection. `tool::MeshSettings` holds the trace's settings and
+whether the image stays, which the menus, the properties editor and the tools share. The properties
+editor has Trace, Image Stays and Link Mesh To.
+
+- An edit of a linked mesh in the views goes to its source, as a drag of its points does.
+- `region::move_points` takes `image_stays` as its own argument, and not from the shared setting.
+- The manual's pages on menus and figures do not have the new entries yet. Step 8 writes them.
 
 ### Step 8 — The documents
 

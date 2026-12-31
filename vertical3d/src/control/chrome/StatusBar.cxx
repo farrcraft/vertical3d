@@ -24,6 +24,7 @@
 #include <vertical3d/src/selection/SelectMask.h>
 #include <vertical3d/src/tool/CameraControl.h>
 #include <vertical3d/src/tool/JointDraw.h>
+#include <vertical3d/src/tool/MeshEdit.h>
 #include <vertical3d/src/tool/Select.h>
 #include <vertical3d/src/tool/Transform.h>
 #include <vertical3d/src/tool/WeightBrush.h>
@@ -47,7 +48,7 @@ namespace v3d::editor::control::chrome {
 /**
  **/
 std::vector<Status::Button> StatusBar::buttons(const tool::CameraControl& camera, const tool::Transform& transform, const tool::Select& select,
-    bool perspective, const tool::WeightBrush* brush, const tool::JointDraw* joints) {
+    bool perspective, const tool::WeightBrush* brush, const tool::JointDraw* joints, const tool::MeshEdit* mesh) {
     std::vector<Status::Button> made;
     const auto left = [&made](const std::string& action, const std::string& modifier) {
         made.push_back({ .name = "Left", .action = action, .icon = std::string(LEFT_ICON), .modifier = modifier });
@@ -60,6 +61,10 @@ std::vector<Status::Button> StatusBar::buttons(const tool::CameraControl& camera
         left("Truck", "Ctrl");
     } else if (joints != nullptr && joints->on()) {
         left(drawing(*joints), std::string());
+        left("Dolly", "Alt");
+        left("Truck", "Ctrl");
+    } else if (mesh != nullptr && mesh->mode() != tool::MeshEdit::Mode::None) {
+        left(editing(*mesh), std::string());
         left("Dolly", "Alt");
         left("Truck", "Ctrl");
     } else {
@@ -197,6 +202,15 @@ std::optional<std::string> StatusBar::cameraMove(tool::CameraControl::CameraMode
 std::string StatusBar::drawing(const tool::JointDraw& joints) {
     const boost::shared_ptr<scene::item::Item> above = joints.above();
     return above ? "Draw a joint beneath " + above->name() : "Draw the first joint of a chain";
+}
+
+/**
+ **/
+std::string StatusBar::editing(const tool::MeshEdit& mesh) {
+    if (!mesh.open()) {
+        return "Select a figure or a joint with a mesh first";
+    }
+    return mesh.mode() == tool::MeshEdit::Mode::Draw ? "Add a point, or drag from one to draw an edge" : "Remove a point or a fixed edge";
 }
 
 /**

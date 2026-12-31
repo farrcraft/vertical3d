@@ -10,6 +10,7 @@
 #include <vertical3d/src/document/Outcome.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/selection/ChosenSlots.h>
+#include <vertical3d/src/tool/MeshSettings.h>
 
 #include <cstddef>
 #include <functional>
@@ -52,6 +53,11 @@ class Sections final {
      * Give what runs a command by its name, which the button that asks for images needs.
      **/
     void commands(const Run& run);
+
+    /**
+     * Share how a mesh is traced and edited. Without it the editor has settings of its own.
+     **/
+    void meshes(const boost::shared_ptr<tool::MeshSettings>& settings);
 
     /**
      * Start and end the drawing of an editor, whether or not it shows anything of a figure.

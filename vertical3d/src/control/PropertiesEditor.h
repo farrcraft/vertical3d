@@ -24,6 +24,7 @@
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Units.h>
 #include <vertical3d/src/selection/ChosenSlots.h>
+#include <vertical3d/src/tool/MeshSettings.h>
 #include <vertical3d/src/tool/WeightBrush.h>
 #include <vertical3d/src/view/weight/Shown.h>
 
@@ -126,6 +127,12 @@ class PropertiesEditor final : public Panel {
      * paints them. Without them the editor has a choice of its own, and shows no brush and no lock.
      **/
     void weights(const boost::shared_ptr<view::weight::Shown>& shown, const boost::shared_ptr<tool::WeightBrush>& brush);
+
+    /**
+     * Share how a figure's meshes are traced and edited. Without it the editor has settings of its
+     * own.
+     **/
+    void meshes(const boost::shared_ptr<tool::MeshSettings>& settings);
 
     /**
      * Resolve the icons of the deformers' rows and the locks of the weight groups through this.

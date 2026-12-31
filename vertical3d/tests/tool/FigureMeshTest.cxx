@@ -3,6 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/brep/Attributes.h>
 #include <api/brep/BRep.h>
 #include <api/brep/flat/Edit.h>
 #include <api/brep/Index.h>
@@ -18,6 +19,7 @@
 #include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/selection/SelectMask.h>
+#include <vertical3d/src/tool/MeshSettings.h>
 #include <vertical3d/src/tool/Picker.h>
 #include <vertical3d/src/tool/Select.h>
 #include <vertical3d/src/tool/Transform.h>
@@ -258,6 +260,34 @@ BOOST_FIXTURE_TEST_CASE(a_linked_mesh_has_the_points_of_its_source, Sheet) {
     arm->selected(true);
     take(glm::vec2(-0.6F, 0.1F), SelectMask::Vertex);
     BOOST_CHECK_SMALL(glm::distance(dragger.target().pivot(), glm::vec3(-1.4F, 0.1F, 0.0F)), 1e-4F);
+}
+
+/**
+ * A point that is dragged takes the image with it, or slides over it while the image stays. The
+ * choice made during a drag is for the next one.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_dragged_point_takes_the_image_or_slides_over_it, Sheet) {
+    const boost::shared_ptr<v3d::editor::tool::MeshSettings> settings = boost::make_shared<v3d::editor::tool::MeshSettings>();
+    dragger.meshes(settings);
+    const auto uv = [this]() {
+        const std::vector<glm::vec2>& uvs = *mesh().attributes().values<glm::vec2>(v3d::brep::Attributes::UV);
+        v3d::brep::Index half = 0;
+        while (mesh().edge(half)->vertex() != RIGHT) {
+            half++;
+        }
+        return uvs[half];
+    };
+    const glm::vec2 was = uv();
+    take(glm::vec2(0.2F, 0.0F), SelectMask::Vertex);
+    drag({ 0.1F });
+    BOOST_CHECK(uv() == was);
+    settings->imageStays = true;
+    take(glm::vec2(0.3F, 0.0F), SelectMask::Vertex);
+    drag({ -0.1F, -0.2F });
+    beside(point(RIGHT), glm::vec2(0.1F, 0.0F));
+    BOOST_CHECK_GT(glm::distance(uv(), was), 0.1F);
+    BOOST_REQUIRE(history->undo());
+    BOOST_CHECK(uv() == was);
 }
 
 /**

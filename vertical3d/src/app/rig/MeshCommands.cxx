@@ -13,32 +13,46 @@
 #include <vertical3d/src/app/rig/FigureParts.h>
 #include <vertical3d/src/command/figure/mesh/Edit.h>
 #include <vertical3d/src/command/figure/mesh/Outlining.h>
-#include <vertical3d/src/command/figure/mesh/Trace.h>
 #include <vertical3d/src/command/figure/Meshes.h>
 #include <vertical3d/src/command/figure/Tracing.h>
 #include <vertical3d/src/command/figure/Weighing.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/document/Outcome.h>
-#include <vertical3d/src/scene/figure/Pixels.h>
+#include <vertical3d/src/manipulator/FigurePart.h>
+#include <vertical3d/src/scene/item/Components.h>
+#include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
+#include <vertical3d/src/scene/item/flat/Mesh.h>
+#include <vertical3d/src/scene/item/flat/outline/Edges.h>
+#include <vertical3d/src/scene/item/flat/outline/Parts.h>
+#include <vertical3d/src/scene/item/flat/outline/Spot.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/script/Arguments.h>
 #include <vertical3d/src/script/Parameter.h>
-#include <vertical3d/src/store/Paths.h>
-#include <vertical3d/src/store/Project.h>
+#include <vertical3d/src/tool/MeshEdit.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <optional>
 #include <string>
+#include <tuple>
+#include <utility>
+#include <variant>
 #include <vector>
 
 #include <boost/shared_ptr.hpp>
 #include <glm/vec2.hpp>
 
 namespace v3d::editor::app::rig {
+
+namespace {
+
+namespace flat = scene::item::flat;
+
+};  // namespace
 
 /**
  **/
@@ -50,14 +64,25 @@ MeshCommands::MeshCommands(const Parts& parts) :
  **/
 void MeshCommands::registerCommands(CommandTable* table) const {
     using script::Type;
-    const Register region = [this, table](const std::string& name, std::vector<script::Parameter> taken, const std::string& what, const Made& made) {
+    const auto add = [this, table](const std::string& name, std::vector<script::Parameter> taken, const std::string& what, const Made& made,
+        const std::optional<script::Parameter>& list) {
         taken.insert(taken.begin(), { { "figure", Type::Item }, { "slot", Type::Text }, { "region", Type::Text } });
         taken.push_back({ "skin", Type::Text });
-        table->script(name, taken, [this, what, made](script::Arguments* arguments) {
-            return parts_.reporter.report(regionNamed(*parts_.document, *parts_.slots, arguments, what).and_then([&](const Subject& subject) { return made(subject, arguments); }));
+        table->script(name, taken, [this, what, made, list](script::Arguments* arguments) {
+            const std::expected<void, v3d::type::Failure> filled =
+                list ? fillChosen(arguments, *list, what) : std::expected<void, v3d::type::Failure>();
+            return parts_.reporter.report(filled.and_then([&]() { return regionNamed(*parts_.document, *parts_.tools.slots, arguments, what); })
+                .and_then([&](const Subject& subject) { return made(subject, arguments); }));
         });
     };
-    registerEdits(region);
+    const Register region = [add](const std::string& name, const std::vector<script::Parameter>& taken, const std::string& what, const Made& made) {
+        add(name, taken, what, made, std::nullopt);
+    };
+    const Register chosen = [add](const std::string& name, const std::vector<script::Parameter>& taken, const std::string& what, const Made& made) {
+        add(name, taken, what, made, taken.front());
+    };
+    registerTool(table);
+    registerEdits({ .region = region, .chosen = chosen });
     region("region::mesh", { { "points", Type::Pairs }, { "uvs", Type::Pairs }, { "triangles", Type::Integers } }, "make mesh",
         [this](const Subject& subject, const script::Arguments* arguments) { return make(subject, *arguments); });
     region("region::link", { { "to", Type::Text }, { "to_skin", Type::Text }, { "name", Type::Text }, { "files", Type::Texts } }, "link mesh",
@@ -75,15 +100,34 @@ void MeshCommands::registerCommands(CommandTable* table) const {
 
 /**
  **/
-void MeshCommands::registerEdits(const Register& region) const {
+void MeshCommands::registerTool(CommandTable* table) const {
+    const auto turn = [this, table](const std::string& name, tool::MeshEdit::Mode mode) {
+        table->script(name, [this, mode]() -> Ran {
+            parts_.tools.editMesh(mode);
+            return {};
+        });
+        table->check(name, [this, mode]() { return parts_.tools.mesh->mode() == mode; });
+    };
+    turn("mesh::draw", tool::MeshEdit::Mode::Draw);
+    turn("mesh::erase", tool::MeshEdit::Mode::Erase);
+    table->press("mesh::image_stays", [this]() { parts_.tools.meshSettings->imageStays = !parts_.tools.meshSettings->imageStays; });
+    table->check("mesh::image_stays", [this]() { return parts_.tools.meshSettings->imageStays; });
+}
+
+/**
+ **/
+void MeshCommands::registerEdits(const Registers& registers) const {
     using script::Type;
     namespace mesh = command::figure::mesh;
+    const auto& [region, chosen] = registers;
     region("region::trace", { { "threshold", Type::Number }, { "tolerance", Type::Number }, { "padding", Type::Integer }, { "speck", Type::Integer },
         { "spacing", Type::Number } }, "trace", [this](const Subject& subject, script::Arguments* arguments) { return trace(subject, arguments); });
     region("region::add_points", { { "points", Type::Pairs } }, "add points", [this](const Subject& subject, const script::Arguments* arguments) {
         return parts_.document->figure(mesh::addPoints(subject, arguments->pairs("points")));
     });
-    region("region::add_point_on_edge", { { "edge", Type::Integers }, { "share", Type::Number } }, "add point on edge",
+    region("region::draw_edge", { { "from", Type::Integer }, { "to", Type::Pair }, { "edge", Type::Integers }, { "share", Type::Number } }, "draw edge",
+        [this](const Subject& subject, script::Arguments* arguments) { return drawEdge(subject, arguments); });
+    chosen("region::add_point_on_edge", { { "edge", Type::Integers }, { "share", Type::Number } }, "add point on edge",
         [this](const Subject& subject, script::Arguments* arguments) {
             return edgesOf(arguments->integers("edge"), "add point on edge").and_then([&](const std::vector<Ends>& edge) -> document::Outcome {
                 if (edge.size() != 1) {
@@ -95,17 +139,17 @@ void MeshCommands::registerEdits(const Register& region) const {
         });
     region("region::move_points", { { "points", Type::Integers }, { "to", Type::Pairs }, { "image_stays", Type::Boolean } }, "move points",
         [this](const Subject& subject, script::Arguments* arguments) { return movePoints(subject, arguments); });
-    region("region::remove_points", { { "points", Type::Integers } }, "remove points", [this](const Subject& subject, const script::Arguments* arguments) {
+    chosen("region::remove_points", { { "points", Type::Integers } }, "remove points", [this](const Subject& subject, const script::Arguments* arguments) {
         return pointsOf(arguments->integers("points"), "remove points").and_then([&](const std::vector<v3d::brep::Index>& points) {
             return parts_.document->figure(mesh::removePoints(subject, points));
         });
     });
-    region("region::fix_edges", { { "edges", Type::Integers } }, "fix edges", [this](const Subject& subject, const script::Arguments* arguments) {
+    chosen("region::fix_edges", { { "edges", Type::Integers } }, "fix edges", [this](const Subject& subject, const script::Arguments* arguments) {
         return edgesOf(arguments->integers("edges"), "fix edges").and_then([&](const std::vector<Ends>& edges) {
             return parts_.document->figure(mesh::fixEdges(subject, edges));
         });
     });
-    region("region::release_edges", { { "edges", Type::Integers } }, "release edges", [this](const Subject& subject, const script::Arguments* arguments) {
+    chosen("region::release_edges", { { "edges", Type::Integers } }, "release edges", [this](const Subject& subject, const script::Arguments* arguments) {
         return edgesOf(arguments->integers("edges"), "release edges").and_then([&](const std::vector<Ends>& edges) {
             return parts_.document->figure(mesh::releaseEdges(subject, edges));
         });
@@ -142,8 +186,92 @@ std::expected<std::vector<MeshCommands::Ends>, v3d::type::Failure> MeshCommands:
 
 /**
  **/
+void MeshCommands::gather(std::vector<Chosen>* found, const Chosen& part) {
+    if (!std::holds_alternative<flat::Mesh>(part.figure->setup().attachments[part.attachment].shape)) {
+        return;
+    }
+    if (found->empty() || found->back().figure != part.figure || found->back().attachment != part.attachment) {
+        found->push_back({ .figure = part.figure, .attachment = part.attachment });
+    }
+    std::vector<int>& numbers = found->back().numbers;
+    numbers.insert(numbers.end(), part.numbers.begin(), part.numbers.end());
+}
+
+/**
+ **/
+std::vector<MeshCommands::Chosen> MeshCommands::chosenPoints() const {
+    const scene::Scene& scene = *parts_.document->scene();
+    std::vector<Chosen> found;
+    for (const manipulator::FigurePart& part : manipulator::FigurePart::selected(scene, scene::item::Component::Vertex, scene.evaluate())) {
+        for (const v3d::brep::Index point : part.points) {
+            if (const std::optional<flat::outline::Spot> at = flat::outline::pointAt(part.figure->setup(), point)) {
+                gather(&found, { .figure = part.figure, .attachment = at->attachment, .numbers = { static_cast<int>(at->point) } });
+            }
+        }
+    }
+    return found;
+}
+
+/**
+ **/
+std::vector<MeshCommands::Chosen> MeshCommands::chosenEdges() const {
+    const scene::Scene& scene = *parts_.document->scene();
+    std::vector<Chosen> found;
+    for (const manipulator::FigurePart& part : manipulator::FigurePart::selected(scene, scene::item::Component::Edge, scene.evaluate())) {
+        for (const flat::outline::Edge& edge : flat::outline::edgesAt(part.figure->setup(), part.edges)) {
+            if (part.controls.contains(edge.attachment)) {
+                gather(&found, { .figure = part.figure, .attachment = edge.attachment,
+                    .numbers = { static_cast<int>(edge.ends[0]), static_cast<int>(edge.ends[1]) } });
+            }
+        }
+    }
+    if (!found.empty()) {
+        return found;
+    }
+    found = chosenPoints();
+    if (found.size() == 1 && found.front().numbers.size() != 2) {
+        found.clear();
+    }
+    return found;
+}
+
+/**
+ **/
+std::expected<void, v3d::type::Failure> MeshCommands::fillChosen(script::Arguments* arguments, const script::Parameter& list, const std::string& what) const {
+    if (arguments->has(list.name)) {
+        return {};
+    }
+    const std::vector<Chosen> found = list.name == "points" ? chosenPoints() : chosenEdges();
+    if (found.empty()) {
+        return {};
+    }
+    if (found.size() > 1) {
+        return v3d::type::fail(what + ": parts of several meshes are selected, so select those of one");
+    }
+    const Chosen& chosen = found.front();
+    const Subject subject = command::figure::mesh::subjectOf(parts_.document->scene(), chosen.figure, chosen.figure->setup().attachments[chosen.attachment]);
+    const std::vector<std::pair<std::string, std::string>> names{ { "figure", chosen.figure->name() }, { "slot", subject.slot }, { "region", subject.region },
+        { "skin", subject.skin } };
+    const auto other = [arguments](const std::pair<std::string, std::string>& each) {
+        return arguments->has(each.first) && textOf(arguments, each.first) != each.second;
+    };
+    if (std::ranges::any_of(names, other)) {
+        return {};
+    }
+    for (const std::pair<std::string, std::string>& each : names) {
+        if (!each.second.empty()) {
+            std::ignore = arguments->text(each.first, [&each]() { return each.second; });
+        }
+    }
+    std::ignore = arguments->integers(list.name, [&chosen]() { return chosen.numbers; });
+    return {};
+}
+
+/**
+ **/
 document::Outcome MeshCommands::trace(const Subject& subject, script::Arguments* arguments) const {
-    const v3d::image::outline::Settings usual;
+    const command::figure::mesh::Outlining& held = parts_.tools.meshSettings->tracing;
+    const v3d::image::outline::Settings& usual = held.outline;
     const int speck = arguments->integer("speck", [&usual]() { return static_cast<int>(usual.speck); });
     if (speck < 0) {
         return v3d::type::fail("trace: a speck is of 0 pixels or more");
@@ -152,12 +280,33 @@ document::Outcome MeshCommands::trace(const Subject& subject, script::Arguments*
         .outline = { .threshold = static_cast<float>(arguments->number("threshold", [&usual]() { return script::decimal(usual.threshold); })),
             .tolerance = static_cast<float>(arguments->number("tolerance", [&usual]() { return script::decimal(usual.tolerance); })),
             .padding = arguments->integer("padding", [&usual]() { return usual.padding; }), .speck = static_cast<unsigned int>(speck) },
-        .spacing = arguments->has("spacing") ? std::optional(static_cast<float>(arguments->number("spacing", []() { return 0.0; }))) : std::nullopt };
-    const auto pixels = [&](std::int64_t part) {
-        return scene::figure::pixelsOf(*subject.scene, part,
-            [this](const std::string& path) { return store::fileOf(path, parts_.document->project()->directory()).string(); });
-    };
-    return parts_.document->figure(command::figure::mesh::trace(subject, pixels, outlining));
+        .spacing = held.spacing || arguments->has("spacing")
+            ? std::optional(static_cast<float>(arguments->number("spacing", [&held]() { return script::decimal(*held.spacing); }))) : std::nullopt };
+    return parts_.document->traceMesh(subject, outlining);
+}
+
+/**
+ **/
+document::Outcome MeshCommands::drawEdge(const Subject& subject, script::Arguments* arguments) const {
+    const std::string what = "draw edge";
+    const std::optional<glm::vec2> to = pairOf(*arguments, "to");
+    const bool edge = arguments->has("edge");
+    if (!arguments->has("from") || to.has_value() == edge) {
+        return v3d::type::fail(what + ": the point it starts from is given, with a place inside the mesh or an edge to end on");
+    }
+    return pointsOf({ arguments->integer("from", []() { return 0; }) }, what).and_then([&](const std::vector<v3d::brep::Index>& from) {
+        return edgesOf(arguments->integers("edge"), what).and_then([&](const std::vector<Ends>& edges) -> document::Outcome {
+            if (edge && edges.size() != 1) {
+                return v3d::type::fail(what + ": an edge is given as the two points it joins");
+            }
+            command::figure::mesh::EdgeEnd end{ .inside = to.value_or(glm::vec2(0.0F)) };
+            if (edge) {
+                end.edge = edges.front();
+                end.share = static_cast<float>(arguments->number("share", []() { return MIDDLE; }));
+            }
+            return parts_.document->figure(command::figure::mesh::drawEdge(subject, from.front(), end));
+        });
+    });
 }
 
 /**

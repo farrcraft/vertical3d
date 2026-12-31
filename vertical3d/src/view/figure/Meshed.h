@@ -13,6 +13,8 @@
 #include <utility>
 #include <vector>
 
+#include "Bent.h"
+
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
@@ -46,6 +48,11 @@ constexpr glm::vec4 FIXED_EDGE{ 0.90F, 0.30F, 0.82F, 1.0F };
  * shows figures.
  **/
 bool showsWires(const ViewPort::Visible& visible) noexcept;
+
+/**
+ * The meshes a figure shows whose points can be picked, the back one first.
+ **/
+std::vector<Bent> meshesOf(const Posed& posed);
 
 /**
  * The points of the meshes that can be picked, each with its number, the back mesh first.

@@ -14,14 +14,19 @@
 #include <vertical3d/src/command/figure/Change.h>
 #include <vertical3d/src/document/Counted.h>
 #include <vertical3d/src/scene/item/flat/Attachment.h>
+#include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/LinkedMesh.h>
 #include <vertical3d/src/scene/item/flat/Mesh.h>
 #include <vertical3d/src/scene/item/flat/outline/Edges.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
+#include <vertical3d/src/scene/item/flat/Skin.h>
 #include <vertical3d/src/scene/item/flat/Slot.h>
+#include <vertical3d/src/scene/Scene.h>
+#include <vertical3d/src/scene/Slots.h>
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <functional>
 #include <string>
@@ -101,6 +106,22 @@ std::string recut(const brep::flat::Recut& made) {
 
 /**
  **/
+Change::Subject subjectOf(const boost::shared_ptr<scene::Scene>& scene, const boost::shared_ptr<flat::Figure>& figure, const flat::Attachment& attachment) {
+    flat::Setup setup = figure->setup();
+    Change::Subject subject{ .scene = scene, .figure = figure, .slot = setup.slot(attachment.slot)->name, .region = attachment.name };
+    const auto named = [&](std::int64_t skin) {
+        const flat::Attachment* const found = scene::attachmentNamed(&setup, attachment.slot, attachment.name, skin);
+        return found != nullptr && found->id == attachment.id;
+    };
+    if (!named(0)) {
+        const auto holding = std::ranges::find_if(setup.skins, [&named](const flat::Skin& skin) { return named(skin.id); });
+        subject.skin = holding == setup.skins.end() ? std::string() : holding->name;
+    }
+    return subject;
+}
+
+/**
+ **/
 Change::Made addPoints(const Change::Subject& subject, const std::vector<glm::vec2>& places) {
     return edited(subject, "add points", [&](Change::Draft* draft, brep::BRep* geometry, const std::string& mesh) -> Checked {
         if (places.empty()) {
@@ -162,6 +183,20 @@ Change::Made fixEdges(const Change::Subject& subject, const std::vector<Ends>& e
         }
         return brep::flat::fixEdges(*geometry, edges).transform([&](const brep::flat::Recut& made) {
             draft->said = "gave " + mesh + " " + countedEdges(edges.size()) + recut(made);
+        });
+    });
+}
+
+/**
+ **/
+Change::Made drawEdge(const Change::Subject& subject, brep::Index from, const EdgeEnd& to) {
+    return edited(subject, "draw edge", [&](Change::Draft* draft, brep::BRep* geometry, const std::string& mesh) {
+        const auto added = to.edge ? brep::flat::addPointOnEdge(*geometry, *to.edge, to.share) : brep::flat::addPoints(*geometry, { to.inside });
+        return added.and_then([&](const brep::flat::Recut& made) {
+            draft->chosen = Change::Draft::Chosen{ .points = made.added };
+            return brep::flat::fixEdges(*geometry, { Ends{ from, made.added.front() } });
+        }).transform([&](const brep::flat::Recut& /*made*/) {
+            draft->said = "added a point to " + mesh + " with a fixed edge from point " + std::to_string(from);
         });
     });
 }

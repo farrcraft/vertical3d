@@ -40,6 +40,11 @@ that section to its version, and the section becomes the release's notes.
 - The editor's scripts can trace a cut-out figure's region or mesh around what is painted on its
   image, with `region::trace`. They can add, move and remove a mesh's points, and fix and release
   its edges. The image follows the points or stays where it is. Each is one undo.
+- The editor edits a cut-out figure's mesh in the views. Draw Mesh adds points and draws fixed
+  edges, and Erase Mesh removes them. The Figure menu and the properties editor have the trace with
+  its settings, Link Mesh, and whether the image stays under the points a drag moves.
+- `region::draw_edge` draws an edge from a script. The commands that remove points, and those that
+  fix, release or split edges, take the selected ones when none are given.
 - `v3d::brep::flat::Chart` takes a place on a flat mesh to its UV and back. `flat::slidePoints()`
   moves points under an image that stays, and `flat::replaceOutlines()` gives a mesh other outlines.
 - `image::outline::trace()` traces the painted parts of an image into simplified outlines, with a

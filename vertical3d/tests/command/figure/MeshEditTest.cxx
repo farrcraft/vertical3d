@@ -14,6 +14,7 @@
 #include <vertical3d/src/command/figure/Meshes.h>
 #include <vertical3d/src/command/figure/Tracing.h>
 #include <vertical3d/src/scene/figure/Rigs.h>
+#include <vertical3d/src/scene/item/flat/Attachment.h>
 #include <vertical3d/src/scene/item/flat/outline/Edges.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/tests/support/figure/MeshBench.h>
@@ -201,6 +202,41 @@ BOOST_FIXTURE_TEST_CASE(edges_are_fixed_and_released, Bench) {
     BOOST_CHECK(fixed() == (std::set<Ends>{ { 3, 4 } }));
     BOOST_CHECK_EQUAL(geometry("wave").faceCount(), faces);
     BOOST_CHECK_EQUAL(refused(mesh::releaseEdges(wave(), { { 3, 4 }, { 1, 4 } })), "release edges: no fixed edge joins points 1 and 4");
+}
+
+/**
+ * An edge drawn from a point ends at a point it adds, inside the mesh or on an edge, in one change.
+ * One that another fixed edge is in the way of adds nothing.
+ **/
+BOOST_FIXTURE_TEST_CASE(an_edge_is_drawn_to_a_new_point, Bench) {
+    BOOST_CHECK_EQUAL(run(mesh::drawEdge(wave(), 4, { .inside = { 0.5F, 0.25F } })), "added a point to the mesh wave with a fixed edge from point 4");
+    BOOST_CHECK(selected() == std::vector<Index>{ 10 });
+    BOOST_CHECK(fixed() == (std::set<Ends>{ { 4, 5 } }));
+    run(mesh::drawEdge(wave(), 5, { .edge = Ends{ 0, 1 }, .share = 0.25F }));
+    BOOST_CHECK(place("wave", 6) == glm::vec2(0.25F, 0.0F));
+    BOOST_CHECK(fixed() == (std::set<Ends>{ { 4, 5 }, { 5, 6 } }));
+    BOOST_CHECK(refused(mesh::drawEdge(wave(), 0, { .inside = { 0.75F, 0.2F } })).starts_with("draw edge: "));
+    BOOST_CHECK_EQUAL(geometry("wave").vertexCount(), 7U);
+    BOOST_CHECK(refused(mesh::drawEdge(wave(), 0, { .inside = { 5.0F, 5.0F } })).ends_with("is outside it"));
+}
+
+/**
+ * A mesh is named by its slot and its name, and by a skin when another of its slot has the name.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_mesh_is_named_for_a_change, Bench) {
+    const figure::Change::Subject found = mesh::subjectOf(scene, this->figure, attachment("wave"));
+    BOOST_CHECK_EQUAL(found.slot, "arm");
+    BOOST_CHECK_EQUAL(found.region, "wave");
+    BOOST_CHECK(found.skin.empty());
+    v3d::editor::scene::item::flat::Setup setup = this->figure->setup();
+    v3d::editor::scene::item::flat::Attachment other = attachment("wave");
+    other.id = scene->nextDocumentId();
+    setup.attachments.push_back(other);
+    setup.skins.push_back({ .id = other.id + 1, .name = "winter", .attachments = { other.id } });
+    scene->nextDocumentId(other.id + 2);
+    BOOST_REQUIRE(scene->setup(this->figure->id(), setup).has_value());
+    BOOST_CHECK_EQUAL(mesh::subjectOf(scene, this->figure, other).skin, "winter");
+    BOOST_CHECK(mesh::subjectOf(scene, this->figure, attachment("wave")).skin.empty());
 }
 
 /**

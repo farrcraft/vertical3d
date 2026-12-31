@@ -173,6 +173,12 @@ class Target final {
     const std::vector<FigurePart>& figures() const noexcept;
 
     /**
+     * Say whether the image of a figure's mesh stays where it is under the points that move, or
+     * else follows them, as it does until this says otherwise.
+     **/
+    void imageStays(bool stays) noexcept;
+
+    /**
      * @return the pivot in world space. The origin for an empty target
      **/
     glm::vec3 pivot() const;

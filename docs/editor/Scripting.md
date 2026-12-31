@@ -103,6 +103,8 @@ whole event, such as a held camera move or an area's command, is not one, nor is
 | `create::joint` | `parent`, `translation` | [Scene.md](Scene.md#joints) |
 | `create::joint_2d` | `parent`, `translation` | [Scene.md](Scene.md#2d-joints) |
 | `joint::draw` | | [Drawing joints](PickingAndManipulators.md#drawing-joints) |
+| `mesh::draw` | | [Editing a mesh](PickingAndManipulators.md#editing-a-figures-mesh) |
+| `mesh::erase` | | [Editing a mesh](PickingAndManipulators.md#editing-a-figures-mesh) |
 | `joint::insert` | `item`, `at` | [Chains](Scene.md#chains-of-joints) |
 | `joint::remove` | `items` | [Chains](Scene.md#chains-of-joints) |
 | `joint::connect` | `item`, `to`, `to_tip` | [Chains](Scene.md#chains-of-joints) |
@@ -165,6 +167,7 @@ whole event, such as a held camera move or an area's command, is not one, nor is
 | `region::weigh` | `figure`, `slot`, `region`, `points`, `joint`, `weight`, `normalize`, `skin` | [Meshes](#meshes-of-a-figure) |
 | `region::trace` | `figure`, `slot`, `region`, `threshold`, `tolerance`, `padding`, `speck`, `spacing`, `skin` | [Meshes](#meshes-of-a-figure) |
 | `region::add_points` | `figure`, `slot`, `region`, `points`, `skin` | [Meshes](#meshes-of-a-figure) |
+| `region::draw_edge` | `figure`, `slot`, `region`, `from`, `to`, `edge`, `share`, `skin` | [Meshes](#meshes-of-a-figure) |
 | `region::add_point_on_edge` | `figure`, `slot`, `region`, `edge`, `share`, `skin` | [Meshes](#meshes-of-a-figure) |
 | `region::move_points` | `figure`, `slot`, `region`, `points`, `to`, `image_stays`, `skin` | [Meshes](#meshes-of-a-figure) |
 | `region::remove_points` | `figure`, `slot`, `region`, `points`, `skin` | [Meshes](#meshes-of-a-figure) |
@@ -752,12 +755,15 @@ it, which follows its source.
   is painted when its alpha is above `threshold`. `tolerance` is how far an outline may stand off
   from the paint, and `padding` how far the paint is grown first. An island of fewer pixels than
   `speck` is left out. These four are in pixels of the image, but for `threshold`, which is from 0
-  to 1. Left out, they have the values [outlines](../api/Images.md#outlines) have. `spacing` adds
-  points inside, that far apart. A mesh traced again takes its weights and blend shapes from the
+  to 1. `spacing` adds points inside, that far apart. Each one left out is as the properties editor
+  has it, which starts with the values [outlines](../api/Images.md#outlines) have and no points
+  inside. A mesh traced again takes its weights and blend shapes from the
   nearest places on the old one, and loses its fixed edges.
 - **`region::add_points`** adds a point inside the mesh at each of `points`, and selects them.
 - **`region::add_point_on_edge`** adds a point on the `edge` between two points, and selects it.
   `share` is how far along the edge it is, from the first point, and is 0.5 when left out.
+- **`region::draw_edge`** adds a point, selects it, and fixes an edge to it from the point `from`.
+  The new point is at the place `to` inside the mesh, or `share` of the way along the `edge`.
 - **`region::move_points`** moves each of `points` to the place in the same position in `to`. The
   image follows the points. With `image_stays` true it stays where it is, and the points move over
   it.
@@ -765,6 +771,11 @@ it, which follows its source.
 - **`region::fix_edges`** fixes edges, so that no triangle crosses them. `edges` has two points for
   each edge, one edge after another.
 - **`region::release_edges`** releases fixed edges, given the same way. The triangles stay.
+
+`region::remove_points`, `region::fix_edges`, `region::release_edges` and
+`region::add_point_on_edge` take the selected points or edges when `points`, `edges` or `edge` is
+left out, and the mesh they are of. With no edge selected, two selected points stand for the edge
+between them. They are refused when the parts of several meshes are selected.
 
 A point that stays keeps its weights and its blend shapes. The points change their numbers when
 others are removed, and new ones are numbered after them.

@@ -41,6 +41,7 @@
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Units.h>
 #include <vertical3d/src/selection/ChosenSlots.h>
+#include <vertical3d/src/tool/MeshSettings.h>
 #include <vertical3d/src/tool/WeightBrush.h>
 #include <vertical3d/src/view/OverlayLook.h>
 #include <vertical3d/src/view/weight/Shown.h>
@@ -144,6 +145,12 @@ void PropertiesEditor::weights(const boost::shared_ptr<view::weight::Shown>& sho
     shared.brush = brush;
     rig_.share(shared);
     stack_.brush(brush);
+}
+
+/**
+ **/
+void PropertiesEditor::meshes(const boost::shared_ptr<tool::MeshSettings>& settings) {
+    sections_.meshes(settings);
 }
 
 /**

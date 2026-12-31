@@ -302,16 +302,19 @@ std::optional<glm::mat3> ownPlace(const scene::Scene& scene, const scene::FlatJo
 
 /**
  * Put points of a mesh where a gesture has them, from the geometry it had when the gesture began.
+ * @param imageStays whether the points slide over the image, or else take it along
  * @return nothing, or why it cannot have them, which leaves it as it is
  **/
-std::expected<void, v3d::type::Failure> bend(const v3d::brep::BRep& was, const std::map<v3d::brep::Index, glm::vec2>& wanted, flat::Attachment* mesh) {
+std::expected<void, v3d::type::Failure> bend(const v3d::brep::BRep& was, const std::map<v3d::brep::Index, glm::vec2>& wanted, bool imageStays,
+    flat::Attachment* mesh) {
     std::vector<v3d::brep::flat::Move> moves;
     moves.reserve(wanted.size());
     for (const auto& [point, to] : wanted) {
         moves.push_back({ .point = point, .to = to });
     }
     const boost::shared_ptr<v3d::brep::BRep> made = boost::make_shared<v3d::brep::BRep>(was);
-    return v3d::brep::flat::movePoints(*made, moves).transform([&](const v3d::brep::flat::Recut& /*recut*/) { mesh->geometry(made); });
+    return (imageStays ? v3d::brep::flat::slidePoints(*made, moves) : v3d::brep::flat::movePoints(*made, moves))
+        .transform([&](const v3d::brep::flat::Recut& /*recut*/) { mesh->geometry(made); });
 }
 
 /**
@@ -437,7 +440,7 @@ void FigurePart::reshape(const std::function<glm::vec3(const glm::mat4& world, c
                 at = to;
             }
         }
-        if (const auto bent = bend(*before.geometry(), there, &moving); !bent) {
+        if (const auto bent = bend(*before.geometry(), there, imageStays, &moving); !bent) {
             refused = moving.name + " cannot take that shape. " + bent.error().reason;
         }
     }

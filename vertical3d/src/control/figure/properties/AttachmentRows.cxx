@@ -8,6 +8,7 @@
 #include <api/brep/BRep.h>
 #include <api/ui/Immediate.h>
 #include <vertical3d/src/command/figure/Change.h>
+#include <vertical3d/src/command/figure/mesh/Outlining.h>
 #include <vertical3d/src/command/figure/Outlines.h>
 #include <vertical3d/src/command/figure/Regions.h>
 #include <vertical3d/src/command/image/Change.h>
@@ -94,6 +95,9 @@ void AttachmentRows::draw(v3d::ui::Immediate* ui, const boost::shared_ptr<flat::
     if (!attachment.images().empty()) {
         images(ui, widgets, subject, attachment);
     }
+    if (std::holds_alternative<flat::Region>(attachment.shape) || std::holds_alternative<flat::Mesh>(attachment.shape)) {
+        trace(ui, widgets, subject);
+    }
 }
 
 /**
@@ -116,8 +120,19 @@ void AttachmentRows::shape(const Widgets& widgets, const Subject& subject, const
 
 /**
  **/
-void AttachmentRows::shape(const Widgets& widgets, const Subject& /*subject*/, const flat::Mesh& mesh) {
+void AttachmentRows::shape(const Widgets& widgets, const Subject& subject, const flat::Mesh& mesh) const {
     widgets.says("Points " + std::to_string(mesh.geometry->vertexCount()));
+    if (const std::optional<bool> stays = widgets.flag("Image Stays", parts_.meshes->imageStays)) {
+        parts_.meshes->imageStays = *stays;
+    }
+    // the first of the list is what to do, and each of the others a slot to do it in
+    std::vector<std::string> names{ "Choose a Slot" };
+    for (const flat::Slot& slot : subject.figure->setup().slots) {
+        names.push_back(slot.name);
+    }
+    if (const std::optional<std::size_t> picked = widgets.choice("Link Mesh To", 0, names)) {
+        parts_.report(parts_.document->linkMesh(subject, { .slot = names[*picked] }, {}));
+    }
 }
 
 /**
@@ -248,6 +263,35 @@ void AttachmentRows::images(v3d::ui::Immediate* ui, const Widgets& widgets, cons
     if (std::holds_alternative<flat::Region>(attachment.shape) && ui->button("Take Image Size")) {
         parts_.live->finish();
         parts_.report(parts_.document->showImages(subject, { .resize = true }));
+    }
+    ui->popId();
+}
+
+/**
+ **/
+void AttachmentRows::trace(v3d::ui::Immediate* ui, const Widgets& widgets, const Subject& subject) const {
+    command::figure::mesh::Outlining& tracing = parts_.meshes->tracing;
+    ui->text("Trace");
+    ui->pushId("trace");
+    if (float threshold = tracing.outline.threshold; ui->sliderFloat("Threshold", &threshold, 0.0F, 1.0F)) {
+        tracing.outline.threshold = threshold;
+    }
+    if (float tolerance = tracing.outline.tolerance; ui->dragFloat("Tolerance", &tolerance, Widgets::Look::FINE)) {
+        tracing.outline.tolerance = std::max(tolerance, 0.0F);
+    }
+    ui->dragInt("Padding", &tracing.outline.padding, -MOST_PADDING, MOST_PADDING);
+    if (int speck = static_cast<int>(tracing.outline.speck); ui->dragInt("Speck", &speck, 0, MOST_SPECK)) {
+        tracing.outline.speck = static_cast<unsigned int>(speck);
+    }
+    if (const std::optional<bool> inside = widgets.flag("Points Inside", tracing.spacing.has_value())) {
+        tracing.spacing = *inside ? std::optional(SPACING) : std::nullopt;
+    }
+    if (float spacing = tracing.spacing.value_or(SPACING); tracing.spacing && ui->dragFloat("Spacing", &spacing, Widgets::Look::FINE)) {
+        tracing.spacing = std::max(spacing, Widgets::Look::FINE);
+    }
+    if (ui->button("Trace Image")) {
+        parts_.live->finish();
+        parts_.report(parts_.document->traceMesh(subject, tracing));
     }
     ui->popId();
 }

@@ -67,6 +67,7 @@ void PanelSet::build(const Parts& parts, const v3d::log::Logger& logger) {
     properties->commands(parts.run);
     properties->icons(parts.icons);
     properties->weights(parts.weights, parts.brush);
+    properties->meshes(parts.meshes);
     panels_.add(control::PropertiesEditor::KIND, properties);
     panels_.add(control::figure::order::OrderPanel::KIND, boost::make_shared<control::figure::order::OrderPanel>(control::figure::order::OrderPanel::Parts{
         .document = parts.document, .order = boost::make_shared<control::figure::order::SetupOrder>(parts.document), .slots = parts.slots,

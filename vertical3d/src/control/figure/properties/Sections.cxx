@@ -19,6 +19,7 @@
 #include <vertical3d/src/scene/item/flat/Slot.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/selection/ChosenSlots.h>
+#include <vertical3d/src/tool/MeshSettings.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -60,7 +61,7 @@ std::int64_t drawn(const flat::Setup& setup, const flat::Slot& slot, std::int64_
 /**
  **/
 Sections::Sections(const boost::shared_ptr<document::Document>& document, const Report& report) :
-    parts_(document, report, boost::make_shared<LiveChange>(document, report)),
+    parts_(document, report, boost::make_shared<LiveChange>(document, report), Run(), boost::make_shared<tool::MeshSettings>()),
     items_(parts_),
     slot_(parts_),
     attachment_(parts_) {
@@ -76,6 +77,13 @@ void Sections::slots(const boost::shared_ptr<selection::ChosenSlots>& slots) {
  **/
 void Sections::commands(const Run& run) {
     parts_.run = run;
+    attachment_ = AttachmentRows(parts_);
+}
+
+/**
+ **/
+void Sections::meshes(const boost::shared_ptr<tool::MeshSettings>& settings) {
+    parts_.meshes = settings;
     attachment_ = AttachmentRows(parts_);
 }
 

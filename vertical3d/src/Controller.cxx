@@ -318,7 +318,7 @@ std::expected<void, v3d::type::Failure> Controller::buildRenderer() {
     renderer_->scene(document_->scene());
     renderer_->transformTool(toolset_.transform);
     renderer_->selectTool(toolset_.select);
-    renderer_->previews(toolset_.brush, toolset_.joints);
+    renderer_->previews(toolset_.previews());
     renderer_->figures(toolset_.figures);
     renderer_->weights(toolset_.weights);
     reporter_.notices = boost::make_shared<control::chrome::Notices>();
@@ -367,7 +367,7 @@ std::expected<void, v3d::type::Failure> Controller::buildUi() {
  **/
 void Controller::buildPanels() {
     panels_.build({ .document = document_, .playback = playback_, .keys = keys_, .curveKey = curveKey_, .slots = toolset_.slots,
-        .figures = toolset_.figures, .weights = toolset_.weights, .brush = toolset_.brush,
+        .figures = toolset_.figures, .weights = toolset_.weights, .brush = toolset_.brush, .meshes = toolset_.meshSettings,
         .run = [this](const std::string& command) { commands().invoke(v3d::event::Event(command)); }, .renderView = renderView_,
         .journal = table_.journal(),
         .report = [this](const document::Outcome& outcome) { std::ignore = reporter_.report(outcome); },
@@ -698,7 +698,7 @@ control::chrome::Status Controller::status() const {
     const boost::shared_ptr<view::ViewPort> view = places_.activeView();
     const bool perspective = view && view->camera() && !view->camera()->orthographic();
     made.buttons = control::chrome::StatusBar::buttons(*toolset_.camera, *toolset_.transform, *toolset_.select, perspective,
-        toolset_.brush.get(), toolset_.joints.get());
+        toolset_.brush.get(), toolset_.joints.get(), toolset_.mesh.get());
     made.selection = control::chrome::StatusBar::selection(*document_->scene(), toolset_.select->mask());
     made.frame = control::chrome::StatusBar::frame(document_->scene()->timeline());
     made.rate = control::chrome::StatusBar::rate(statistics().mean());
@@ -714,7 +714,7 @@ bool Controller::quitRequested() {
         syncPointerShape();
         return false;
     }
-    // and while a stroke or a joint is drawn drops it, or ends the chain of joints
+    // and while a tool draws drops what is drawn, or ends the chain of joints, or turns it off
     if (toolset_.escape()) {
         return false;
     }

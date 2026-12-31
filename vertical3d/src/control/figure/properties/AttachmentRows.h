@@ -41,8 +41,9 @@ class AttachmentRows final {
      * Draw an attachment's name, then what its kind has.
      *
      * A region and a point have a place, and a region a size. What shows an image has a colour, and
-     * lists its images. A clip has its end slot and its side, and a path whether it is closed and
-     * how it is measured.
+     * lists its images. A region and a mesh can be traced. A mesh says whether its image stays
+     * under its points, and can be linked to in another slot. A clip has its end slot and its side,
+     * and a path whether it is closed and how it is measured.
      *
      * @param attachment what the skin worn gives its slot under its name
      **/
@@ -55,7 +56,7 @@ class AttachmentRows final {
      * Draw what one kind has beside a colour and images.
      **/
     void shape(const Widgets& widgets, const Subject& subject, const scene::item::flat::Region& region) const;
-    static void shape(const Widgets& widgets, const Subject& subject, const scene::item::flat::Mesh& mesh);
+    void shape(const Widgets& widgets, const Subject& subject, const scene::item::flat::Mesh& mesh) const;
     static void shape(const Widgets& widgets, const Subject& subject, const scene::item::flat::LinkedMesh& linked);
     void shape(const Widgets& widgets, const Subject& subject, const scene::item::flat::outline::Clipping& clip) const;
     static void shape(const Widgets& widgets, const Subject& subject, const scene::item::flat::outline::BoundingBox& box);
@@ -86,6 +87,23 @@ class AttachmentRows final {
      * one that asks for other images, and for a region one that takes the size of its image.
      **/
     void images(v3d::ui::Immediate* ui, const Widgets& widgets, const Subject& subject, const scene::item::flat::Attachment& attachment) const;
+
+    /**
+     * Draw the settings of a trace, which are no change of the document, and the button that traces
+     * the image shown at rest.
+     **/
+    void trace(v3d::ui::Immediate* ui, const Widgets& widgets, const Subject& subject) const;
+
+    /**
+     * The most that a drag sets the padding and the smallest island to, in pixels.
+     **/
+    static constexpr int MOST_PADDING = 64;
+    static constexpr int MOST_SPECK = 4096;
+
+    /**
+     * How far apart the points added inside are, in the scene's units, when they are turned on.
+     **/
+    static constexpr float SPACING = 0.1F;
 
     Parts parts_;
     Edits edits_;

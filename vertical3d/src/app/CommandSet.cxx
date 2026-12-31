@@ -46,7 +46,7 @@ views_({ .reporter = parts.reporter, .places = parts.places, .profiles = parts.p
 areas_(parts.places),
 choice_({ .reporter = parts.reporter, .dialog = parts.dialog, .prompt = parts.prompt }),
 figures_({ .reporter = parts.reporter, .document = parts.document, .slots = parts.tools.slots, .choice = choice_ }),
-meshes_({ .reporter = parts.reporter, .document = parts.document, .slots = parts.tools.slots }),
+meshes_({ .reporter = parts.reporter, .document = parts.document, .tools = parts.tools }),
 outlines_({ .reporter = parts.reporter, .document = parts.document, .slots = parts.tools.slots }),
 figureSkins_({ .reporter = parts.reporter, .document = parts.document, .slots = parts.tools.slots }),
 orders_({ .reporter = parts.reporter, .document = parts.document, .slots = parts.tools.slots }),

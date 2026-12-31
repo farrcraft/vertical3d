@@ -75,6 +75,11 @@ class Arguments final {
     std::vector<glm::vec3> vectors(std::string_view name) const;
 
     /**
+     * The whole numbers given for a parameter that takes a list of them, or those fill makes.
+     **/
+    std::vector<int> integers(std::string_view name, const std::function<std::vector<int>()>& fill);
+
+    /**
      * The strings given for a parameter of texts, items, parts or keys, or those fill makes.
      **/
     std::vector<std::string> names(std::string_view name, const std::function<std::vector<std::string>()>& fill);

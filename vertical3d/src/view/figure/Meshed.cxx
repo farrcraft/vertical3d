@@ -63,29 +63,6 @@ std::optional<std::size_t> sourceOf(const flat::Setup& setup, std::size_t attach
 }
 
 /**
- * The meshes a figure shows whose points can be picked, the back one first.
- **/
-std::vector<Bent> bentOf(const Posed& posed) {
-    const flat::Setup& setup = posed.figure->setup();
-    std::vector<Bent> meshes;
-    for (const v3d::animation::rig::Part& part : posed.parts) {
-        const std::optional<std::size_t> source =
-            part.kind == v3d::animation::rig::Part::Kind::Mesh && posed.open(part.slot) ? sourceOf(setup, part.attachment) : std::nullopt;
-        if (!source) {
-            continue;
-        }
-        const v3d::brep::BRep& geometry = *setup.attachments[*source].geometry();
-        Bent& bent = meshes.emplace_back(Bent{ .source = *source, .geometry = &geometry, .points = {} });
-        bent.points.resize(geometry.vertexCount());
-        const std::vector<v3d::brep::Index> vertices = scene::figure::vertexOfEach(geometry);
-        for (std::size_t point = 0; point < vertices.size() && point < part.positions.size(); point++) {
-            bent.points[vertices[point]] = glm::vec3(part.positions[point], 0.0F);
-        }
-    }
-    return meshes;
-}
-
-/**
  * The points of a mesh, each with its number among the figure's.
  **/
 std::vector<std::pair<v3d::brep::Index, glm::vec3>> pointsOf(const Posed& posed, const Bent& mesh) {
@@ -143,6 +120,28 @@ void mark(const std::vector<std::pair<v3d::brep::Index, glm::vec3>>& points, uns
 
 /**
  **/
+std::vector<Bent> meshesOf(const Posed& posed) {
+    const flat::Setup& setup = posed.figure->setup();
+    std::vector<Bent> meshes;
+    for (const v3d::animation::rig::Part& part : posed.parts) {
+        const std::optional<std::size_t> source =
+            part.kind == v3d::animation::rig::Part::Kind::Mesh && posed.open(part.slot) ? sourceOf(setup, part.attachment) : std::nullopt;
+        if (!source) {
+            continue;
+        }
+        const v3d::brep::BRep& geometry = *setup.attachments[*source].geometry();
+        Bent& bent = meshes.emplace_back(Bent{ .source = *source, .geometry = &geometry, .points = {} });
+        bent.points.resize(geometry.vertexCount());
+        const std::vector<v3d::brep::Index> vertices = scene::figure::vertexOfEach(geometry);
+        for (std::size_t point = 0; point < vertices.size() && point < part.positions.size(); point++) {
+            bent.points[vertices[point]] = glm::vec3(part.positions[point], 0.0F);
+        }
+    }
+    return meshes;
+}
+
+/**
+ **/
 bool showsWires(const ViewPort::Visible& visible) noexcept {
     // a view shows control points under the Handle mask too, which takes none of a mesh
     return visible.figures && visible.parts && (visible.controls || visible.marked);
@@ -152,7 +151,7 @@ bool showsWires(const ViewPort::Visible& visible) noexcept {
  **/
 std::vector<std::pair<v3d::brep::Index, glm::vec3>> meshPoints(const Posed& posed) {
     std::vector<std::pair<v3d::brep::Index, glm::vec3>> points;
-    for (const Bent& mesh : bentOf(posed)) {
+    for (const Bent& mesh : meshesOf(posed)) {
         const std::vector<std::pair<v3d::brep::Index, glm::vec3>> own = pointsOf(posed, mesh);
         points.insert(points.end(), own.begin(), own.end());
     }
@@ -163,7 +162,7 @@ std::vector<std::pair<v3d::brep::Index, glm::vec3>> meshPoints(const Posed& pose
  **/
 std::vector<Wire> meshEdges(const Posed& posed) {
     std::vector<Wire> wires;
-    for (const Bent& mesh : bentOf(posed)) {
+    for (const Bent& mesh : meshesOf(posed)) {
         const std::vector<Wire> own = wiresOf(posed, mesh);
         wires.insert(wires.end(), own.begin(), own.end());
     }
@@ -177,7 +176,7 @@ void drawMeshes(const Posed& posed, const ViewPort::Visible& visible, const scen
         return;
     }
     const unsigned int id = posed.figure->id();
-    for (const Bent& mesh : bentOf(posed)) {
+    for (const Bent& mesh : meshesOf(posed)) {
         for (const Wire& wire : wiresOf(posed, mesh)) {
             const glm::vec4& colour = wire.fixed ? FIXED_EDGE : OUTLINE;
             canvas->line(wire.from, wire.to, components.selected(id, Component::Edge, wire.part) ? WireframeVisitor::selection : colour);

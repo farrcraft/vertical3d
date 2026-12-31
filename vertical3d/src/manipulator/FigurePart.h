@@ -36,7 +36,8 @@ namespace v3d::editor::manipulator {
  *
  * A mesh is cut again when its triangles cannot take a move, as brep::flat::movePoints() has it. It
  * is cut from what it was before the first move, so a gesture that comes back leaves the triangles
- * it began with. A mesh that a move cannot be made of keeps the last shape it could take.
+ * it began with. A mesh that a move cannot be made of keeps the last shape it could take. Its image
+ * follows the points, or stays where it is as brep::flat::slidePoints() leaves it.
  **/
 struct FigurePart final {
     boost::shared_ptr<scene::item::flat::Figure> figure{};
@@ -50,6 +51,8 @@ struct FigurePart final {
      * attachment. It holds the attachments the points and handles are of.
      **/
     std::map<std::size_t, std::vector<glm::mat4>> controls{};
+
+    bool imageStays = false;    /**< whether a mesh's point slides over the image, or else takes it along **/
 
     std::optional<scene::item::flat::Setup> was{};      /**< the figure's setup before the first move **/
 

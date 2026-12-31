@@ -16,6 +16,8 @@
 #include <vertical3d/src/command/figure/Change.h>
 #include <vertical3d/src/command/figure/light/Lit.h>
 #include <vertical3d/src/command/figure/Linking.h>
+#include <vertical3d/src/command/figure/mesh/Outlining.h>
+#include <vertical3d/src/command/figure/mesh/Trace.h>
 #include <vertical3d/src/command/figure/Meshes.h>
 #include <vertical3d/src/command/figure/order/Order.h>
 #include <vertical3d/src/command/figure/Picture.h>
@@ -27,6 +29,7 @@
 #include <vertical3d/src/command/Insert.h>
 #include <vertical3d/src/command/Remove.h>
 #include <vertical3d/src/command/Together.h>
+#include <vertical3d/src/scene/figure/Pixels.h>
 #include <vertical3d/src/scene/Figures.h>
 #include <vertical3d/src/scene/image/File.h>
 #include <vertical3d/src/scene/image/Part.h>
@@ -185,6 +188,13 @@ Outcome Document::addRegion(const command::figure::Change::Subject& subject, con
         return v3d::type::fail("add region: " + read.error().reason);
     }
     return figure(command::figure::addRegion(subject, project_, *read, name));
+}
+
+Outcome Document::traceMesh(const command::figure::Change::Subject& subject, const command::figure::mesh::Outlining& outlining) {
+    const auto pixels = [this](std::int64_t part) {
+        return scene::figure::pixelsOf(*scene_, part, [this](const std::string& path) { return store::fileOf(path, project_->directory()).string(); });
+    };
+    return figure(command::figure::mesh::trace(subject, pixels, outlining));
 }
 
 Outcome Document::linkMesh(const command::figure::Change::Subject& subject, const command::figure::Linking& linking, const std::vector<std::string>& files) {

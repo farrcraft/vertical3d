@@ -153,6 +153,11 @@ declare namespace material {
     function set_texture(args?: { material?: string; input?: string; file?: string; space?: string; uvs?: string; wrap_u?: string; wrap_v?: string; filter?: string; offset?: [number, number]; rotation?: number; uv_scale?: [number, number]; channel?: string; scale?: [number, number] | [number, number, number] | [number, number, number, number]; bias?: [number, number] | [number, number, number] | [number, number, number, number]; normal_scale?: number; green?: string; node?: string; terminal?: string }): void;
 }
 
+declare namespace mesh {
+    function draw(): void;
+    function erase(): void;
+}
+
 declare namespace project {
     function export_scene(args?: { file?: string }): void;
     function import_scene(args?: { file?: string; clip?: string }): void;
@@ -167,6 +172,7 @@ declare namespace region {
     function clip(args?: { figure?: string; slot?: string; region?: string; end?: string; outside?: boolean; skin?: string }): void;
     function color(args?: { figure?: string; slot?: string; region?: string; color?: [number, number] | [number, number, number] | [number, number, number, number]; skin?: string }): void;
     function draw(args?: { figure?: string; slot?: string; region?: string; points?: [number, number][]; handles?: [number, number][]; skin?: string }): void;
+    function draw_edge(args?: { figure?: string; slot?: string; region?: string; from?: number; to?: [number, number]; edge?: number[]; share?: number; skin?: string }): void;
     function fix_edges(args?: { figure?: string; slot?: string; region?: string; edges?: number[]; skin?: string }): void;
     function images(args?: { figure?: string; slot?: string; region?: string; files?: string[]; shown?: number; resize?: boolean; skin?: string }): void;
     function link(args?: { figure?: string; slot?: string; region?: string; to?: string; to_skin?: string; name?: string; files?: string[]; skin?: string }): void;

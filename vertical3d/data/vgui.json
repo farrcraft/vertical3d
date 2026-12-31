@@ -281,7 +281,19 @@
                   "items": [
                     { "label": "Make Mesh", "type": "action", "context": "region", "command": "mesh" },
                     { "label": "Bind to Joints", "type": "action", "context": "region", "command": "bind" },
-                    { "label": "Unbind", "type": "action", "context": "region", "command": "unbind" }
+                    { "label": "Unbind", "type": "action", "context": "region", "command": "unbind" },
+                    { "type": "separator" },
+                    { "label": "Trace", "type": "action", "context": "region", "command": "trace" },
+                    { "label": "Link Mesh", "type": "action", "context": "region", "command": "link" },
+                    { "type": "separator" },
+                    { "label": "Draw", "type": "check", "context": "mesh", "command": "draw" },
+                    { "label": "Erase", "type": "check", "context": "mesh", "command": "erase" },
+                    { "label": "Image Stays", "type": "check", "context": "mesh", "command": "image_stays" },
+                    { "type": "separator" },
+                    { "label": "Remove Points", "type": "action", "context": "region", "command": "remove_points" },
+                    { "label": "Add Point on Edge", "type": "action", "context": "region", "command": "add_point_on_edge" },
+                    { "label": "Fix Edges", "type": "action", "context": "region", "command": "fix_edges" },
+                    { "label": "Release Edges", "type": "action", "context": "region", "command": "release_edges" }
                   ]
                 }
               ]
@@ -440,6 +452,8 @@
             { "label": "Scale", "tooltip": "Scale", "icon": "icon:scale", "toggle": true, "context": "transform", "command": "scale" },
             { "label": "Draw Joints", "tooltip": "Draw Joints", "icon": "icon:draw-joints", "toggle": true, "context": "joint", "command": "draw" },
             { "label": "Paint Weights", "tooltip": "Paint Weights", "icon": "icon:brush", "toggle": true, "context": "brush", "command": "on" },
+            { "label": "Draw Mesh", "tooltip": "Draw Mesh", "icon": "icon:draw-mesh", "toggle": true, "context": "mesh", "command": "draw" },
+            { "label": "Erase Mesh", "tooltip": "Erase Mesh", "icon": "icon:erase-mesh", "toggle": true, "context": "mesh", "command": "erase" },
             { "type": "separator" },
             { "label": "Extrude Face", "tooltip": "Extrude Face", "icon": "icon:extrude", "context": "transform", "command": "poly::extrude_face" },
             { "label": "Inset Face", "tooltip": "Inset Face", "icon": "icon:inset", "context": "transform", "command": "poly::inset_face" },

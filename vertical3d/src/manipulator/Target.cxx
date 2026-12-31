@@ -299,6 +299,14 @@ const std::vector<FigurePart>& Target::figures() const noexcept {
 
 /**
  **/
+void Target::imageStays(bool stays) noexcept {
+    for (FigurePart& part : figures_) {
+        part.imageStays = stays;
+    }
+}
+
+/**
+ **/
 glm::vec3 Target::pivot() const {
     glm::vec3 sum(0.0F, 0.0F, 0.0F);
     std::size_t count = 0;

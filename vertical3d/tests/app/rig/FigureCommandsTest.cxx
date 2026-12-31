@@ -17,6 +17,7 @@
 #include <vertical3d/src/app/rig/MeshCommands.h>
 #include <vertical3d/src/app/rig/OutlineCommands.h>
 #include <vertical3d/src/app/Scripting.h>
+#include <vertical3d/src/app/Tools.h>
 #include <vertical3d/src/command/Command.h>
 #include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/document/Document.h>
@@ -77,7 +78,7 @@ struct Desk {
         choice({ .reporter = reporter, .dialog = dialog, .prompt = prompt }),
         joints({ .reporter = reporter, .document = document }),
         figures({ .reporter = reporter, .document = document, .slots = slots, .choice = choice }),
-        meshes({ .reporter = reporter, .document = document, .slots = slots }),
+        meshes({ .reporter = reporter, .document = document, .tools = tools }),
         outlines({ .reporter = reporter, .document = document, .slots = slots }),
         skins({ .reporter = reporter, .document = document, .slots = slots }) {
         boost::filesystem::remove_all(project);
@@ -148,7 +149,8 @@ struct Desk {
     boost::shared_ptr<v3d::ui::shell::FileDialog> dialog;
     boost::shared_ptr<v3d::ui::shell::Prompt> prompt;
     boost::shared_ptr<v3d::editor::document::Document> document;
-    boost::shared_ptr<v3d::editor::selection::ChosenSlots> slots = boost::make_shared<v3d::editor::selection::ChosenSlots>();
+    v3d::editor::app::Tools tools;
+    const boost::shared_ptr<v3d::editor::selection::ChosenSlots>& slots = tools.slots;
     v3d::editor::app::project::FileChoice choice;
     v3d::editor::app::rig::JointCommands joints;
     v3d::editor::app::rig::FigureCommands figures;

@@ -25,6 +25,7 @@
 #include <span>
 #include <vector>
 
+#include "MeshSettings.h"
 #include "Tool.h"
 
 #include <boost/shared_ptr.hpp>
@@ -90,6 +91,12 @@ class Transform final : public Tool {
      **/
     bool alone() const noexcept;
     void alone(bool alone) noexcept;
+
+    /**
+     * Share how a figure's meshes are edited, which says whether their image stays under the points
+     * a drag moves. It applies from the next drag on. Without it the image follows them.
+     **/
+    void meshes(const boost::shared_ptr<const MeshSettings>& settings);
 
     /**
      * The view a drag is measured in, set as the cursor moves between viewports.
@@ -218,6 +225,7 @@ class Transform final : public Tool {
     boost::shared_ptr<scene::Scene> scene_;
     boost::shared_ptr<v3d::log::Logger> logger_;
     boost::shared_ptr<command::Stack> commands_;
+    boost::shared_ptr<const MeshSettings> meshes_;
     boost::shared_ptr<view::ViewPort> view_;
     boost::shared_ptr<manipulator::Manipulator> translate_;
     boost::shared_ptr<manipulator::Manipulator> rotate_;

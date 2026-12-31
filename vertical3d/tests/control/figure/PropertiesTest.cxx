@@ -21,6 +21,8 @@
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Inherit.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
+#include <vertical3d/src/scene/item/flat/LinkedMesh.h>
+#include <vertical3d/src/scene/item/flat/Mesh.h>
 #include <vertical3d/src/scene/item/flat/outline/Clipping.h>
 #include <vertical3d/src/scene/item/flat/outline/Path.h>
 #include <vertical3d/src/scene/item/flat/outline/Point.h>
@@ -31,6 +33,7 @@
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/selection/ChosenSlots.h>
+#include <vertical3d/src/tool/MeshSettings.h>
 #include <vertical3d/tests/support/Look.h>
 #include <vertical3d/tests/support/Pictures.h>
 
@@ -486,6 +489,64 @@ BOOST_FIXTURE_TEST_CASE(a_mesh_is_changed, Bench) {
     BOOST_CHECK(wrote("Shape of arm"));
     BOOST_CHECK(wrote("torso.png"));
     one("color region", [this]() { drag(at("Alpha", "Linked mesh"), { 40.0F }); });
+}
+
+/**
+ * A region is traced with the settings of its row, and so is a mesh. The settings are not changes,
+ * and are those the menus and the tools have.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_region_and_a_mesh_are_traced, Bench) {
+    const boost::shared_ptr<v3d::editor::tool::MeshSettings> settings = boost::make_shared<v3d::editor::tool::MeshSettings>();
+    editor->meshes(settings);
+    const auto& tracing = settings->tracing;
+    choose({ .slot = "torso" });
+    const std::size_t depth = document->history()->undoDepth();
+    drag(at("Threshold", "Trace"), { 4.0F, 60.0F });
+    BOOST_CHECK_GT(tracing.outline.threshold, 0.0F);
+    settings->tracing.outline.threshold = 0.0F;
+    drag(at("Tolerance", "Trace"), { 4.0F, 60.0F });
+    BOOST_CHECK_GT(tracing.outline.tolerance, 2.3F);
+    drag(at("Padding", "Trace"), { 4.0F, 60.0F });
+    BOOST_CHECK_GT(tracing.outline.padding, 1);
+    drag(at("Speck", "Trace"), { 4.0F, 60.0F });
+    BOOST_CHECK_GT(tracing.outline.speck, 16U);
+    BOOST_CHECK(!wrote("Spacing"));
+    click(at("Points Inside", "Trace"));
+    BOOST_REQUIRE(tracing.spacing.has_value());
+    const float before = *tracing.spacing;
+    drag(at("Spacing", "Trace"), { 4.0F, 60.0F });
+    BOOST_CHECK_GT(*tracing.spacing, before);
+    BOOST_CHECK_EQUAL(document->history()->undoDepth(), depth);
+
+    settings->tracing = {};
+    frame({});
+    one("trace", [this]() { click(at("Trace Image")); });
+    const std::size_t outline = shape<flat::Mesh>("torso").geometry->vertexCount();
+    BOOST_CHECK(wrote("Mesh"));
+    settings->tracing.spacing = 0.25F;
+    frame({});
+    one("trace", [this]() { click(at("Trace Image")); });
+    BOOST_CHECK_GT(shape<flat::Mesh>("torso").geometry->vertexCount(), outline);
+}
+
+/**
+ * A mesh says whether its image stays, for the drags that follow, and is linked to in the slot that
+ * is chosen.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_mesh_is_linked_from_its_rows, Bench) {
+    namespace command = v3d::editor::command::figure;
+    const boost::shared_ptr<v3d::editor::tool::MeshSettings> settings = boost::make_shared<v3d::editor::tool::MeshSettings>();
+    editor->meshes(settings);
+    done(command::makeMesh(subject("arm", "arm"), {}));
+    choose({ .slot = "arm" });
+    click(at("Image Stays"));
+    BOOST_CHECK(settings->imageStays);
+    click(at("Image Stays"));
+    BOOST_CHECK(!settings->imageStays);
+    one("link mesh", [this]() { pick({ .list = "Link Mesh To", .name = "torso" }); });
+    const flat::Attachment& linked = figure->setup().attachments.back();
+    BOOST_CHECK_EQUAL(linked.slot, slot("torso").id);
+    BOOST_CHECK(std::holds_alternative<flat::LinkedMesh>(linked.shape));
 }
 
 /**

@@ -10,6 +10,7 @@
 #include <api/log/Logger.h>
 #include <api/ui/paint/Type.h>
 #include <api/ui/tests/support/Typeset.h>
+#include <vertical3d/src/command/figure/Meshes.h>
 #include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/control/chrome/Status.h>
 #include <vertical3d/src/control/chrome/StatusBar.h>
@@ -23,10 +24,12 @@
 #include <vertical3d/src/selection/SelectMask.h>
 #include <vertical3d/src/tool/CameraControl.h>
 #include <vertical3d/src/tool/JointDraw.h>
+#include <vertical3d/src/tool/MeshEdit.h>
 #include <vertical3d/src/tool/Select.h>
 #include <vertical3d/src/tool/Transform.h>
 #include <vertical3d/src/tool/WeightBrush.h>
 #include <vertical3d/src/view/weight/Shown.h>
+#include <vertical3d/tests/support/CutOut.h>
 
 #include <string>
 #include <string_view>
@@ -182,6 +185,30 @@ BOOST_FIXTURE_TEST_CASE(the_left_button_draws_joints_with_their_tool_on, Tools) 
     BOOST_CHECK_EQUAL(shown().front().action, "Draw a joint beneath hip");
     camera.latch(v3d::editor::tool::CameraControl::CAMERA_MODE_DOLLY);
     BOOST_CHECK_EQUAL(shown().front().action, "Dolly");
+}
+
+/**
+ * While a mesh is edited, the left button says what it does to one, or to open one first.
+ **/
+BOOST_FIXTURE_TEST_CASE(the_left_button_edits_a_mesh_with_its_tool_on, Tools) {
+    v3d::editor::test::CutOut cut("status_mesh");
+    cut.slot("sheet", *cut.root, "sheet.png", {});
+    // the case's scene, which outlives the tool
+    const boost::shared_ptr<v3d::editor::scene::Scene> held(boost::shared_ptr<void>(), &cut.scene);
+    const auto made = v3d::editor::command::figure::makeMesh({ .scene = held, .figure = cut.figure, .slot = "sheet", .region = "sheet" }, {});
+    BOOST_REQUIRE(made.has_value());
+    (*made)->redo();
+    held->deselect();
+    v3d::editor::tool::MeshEdit mesh({ .scene = held, .figures = cut.figures, .change = {}, .refuse = {} });
+    const auto shown = [&]() { return StatusBar::buttons(camera, handles, select, false, nullptr, nullptr, &mesh); };
+    BOOST_CHECK_EQUAL(shown().front().action, "Select");
+    mesh.mode(v3d::editor::tool::MeshEdit::Mode::Draw);
+    BOOST_REQUIRE_EQUAL(shown().size(), 3U);
+    BOOST_CHECK_EQUAL(shown().front().action, "Select a figure or a joint with a mesh first");
+    cut.root->selected(true);
+    BOOST_CHECK_EQUAL(shown().front().action, "Add a point, or drag from one to draw an edge");
+    mesh.mode(v3d::editor::tool::MeshEdit::Mode::Erase);
+    BOOST_CHECK_EQUAL(shown().front().action, "Remove a point or a fixed edge");
 }
 
 /**

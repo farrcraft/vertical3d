@@ -16,6 +16,7 @@
 #include <vertical3d/src/command/blend/Change.h>
 #include <vertical3d/src/command/Deform.h>
 #include <vertical3d/src/command/figure/Change.h>
+#include <vertical3d/src/command/figure/mesh/Outlining.h>
 #include <vertical3d/src/command/figure/Meshes.h>
 #include <vertical3d/src/command/figure/order/Order.h>
 #include <vertical3d/src/command/figure/Picture.h>
@@ -278,6 +279,11 @@ class Document final {
      * Set the images a region shows, which of them is shown at rest, or its size from it.
      **/
     Outcome showImages(const command::figure::Change::Subject& subject, const Shown& shown);
+
+    /**
+     * Trace what a region or a mesh shows, from its image file as it is now.
+     **/
+    Outcome traceMesh(const command::figure::Change::Subject& subject, const command::figure::mesh::Outlining& outlining);
 
     /**
      * Add a mesh linked to one of a figure.

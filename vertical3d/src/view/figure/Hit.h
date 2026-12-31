@@ -7,6 +7,7 @@
 
 #include <api/animation/rig/Part.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -16,6 +17,7 @@
 #include "Posed.h"
 
 #include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
 
 namespace v3d::editor::view::figure {
 
@@ -24,6 +26,11 @@ namespace v3d::editor::view::figure {
  * clear, and the click passes to what is behind.
  **/
 constexpr float CLEAR = 0.05F;
+
+/**
+ * How much of each corner of a triangle a point is made of, or nothing for a point outside it.
+ **/
+std::optional<glm::vec3> within(const std::array<glm::vec2, 3>& corners, const glm::vec2& point);
 
 /**
  * The corners of a part's triangles, three for each, as indices into its positions.

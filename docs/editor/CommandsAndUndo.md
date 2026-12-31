@@ -281,7 +281,7 @@ what several classes read from a script's arguments: the items, the parts, the k
 | `rig::WeightCommands` | The other `weight::*`, `select::weight_group` and `select::unweighted` |
 | `rig::BrushCommands` | `weight::paint`, `brush::*` and `view::weights` |
 | `rig::FigureCommands` | `create::figure`, `create::figure_from_psd`, `create::figure_images`, `create::painted_figure`, `figure::*`, `select::figure`, the other `slot::*`, `region::choose_images` and the `region::*` that any region takes |
-| `rig::MeshCommands` | `region::mesh`, `region::trace`, `region::link`, `region::source`, `region::bind`, `region::unbind`, `region::weigh` and those that [edit a mesh](Scripting.md#meshes-of-a-figure): `region::add_points`, `region::add_point_on_edge`, `region::move_points`, `region::remove_points`, `region::fix_edges` and `region::release_edges` |
+| `rig::MeshCommands` | `region::mesh`, `region::trace`, `region::link`, `region::source`, `region::bind`, `region::unbind`, `region::weigh`, `mesh::draw`, `mesh::erase`, `mesh::image_stays` and those that [edit a mesh](Scripting.md#meshes-of-a-figure): `region::add_points`, `region::draw_edge`, `region::add_point_on_edge`, `region::move_points`, `region::remove_points`, `region::fix_edges` and `region::release_edges` |
 | `rig::OutlineCommands` | `slot::add_clip`, `slot::add_box`, `slot::add_point`, `slot::add_path`, `region::draw`, `region::clip` and `region::path` |
 | `rig::FigureSkinCommands` | `skin::*` |
 | `rig::ImageCommands` | `image::*` |
@@ -408,8 +408,9 @@ keyboard is in. An area's command found there acts on that area.
 `v3d::editor::tool::Tool` is the interface for something that holds a gesture of the mouse open
 across events: `view(view)`, `takes(position)`, `dragging()`, `motion(position)` and `button(button,
 pressed, position)`. `tool::CameraControl`, `tool::Select` and `tool::Transform` implement it, and
-so do `tool::JointDraw` and `tool::WeightBrush`. What a drag does is each tool's own typed mode,
-which the commands set: the camera move held or latched, the select mask, and the transform mode.
+so do `tool::JointDraw`, `tool::MeshEdit` and `tool::WeightBrush`. What a drag does is each tool's
+own typed mode, which the commands set: the camera move held or latched, the select mask, and the
+transform mode.
 `tool::transformModes()` names each transform mode, as `selection::selectMasks()` names each mask,
 and `ToolCommands` registers a command for each. `Tool` lives in the editor because no other app
 holds a gesture open across events.
@@ -417,9 +418,9 @@ holds a gesture open across events.
 **`tool::Router` gives the primary button to one tool at a time.** A press is offered to each tool
 in the order they were added, and the first whose `takes()` says yes has the gesture. The release
 goes to that tool alone. Every tool hears every motion and every change of view. The editor adds the
-camera tool, the brush, the tool that draws joints, the transform tool and then the select tool, so
-a new tool has a slot in that order. [PickingAndManipulators.md](PickingAndManipulators.md#picking)
-says what each one takes.
+camera tool, the brush, the tool that draws joints and the one that edits a figure's meshes. The
+transform tool and then the select tool come after them, so a new tool has a slot in that order.
+[PickingAndManipulators.md](PickingAndManipulators.md#picking) says what each one takes.
 
 `command::Stack` and `Tool` are in the editor rather than the api. No other app has a document
 to undo.
