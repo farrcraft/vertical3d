@@ -114,13 +114,13 @@ Change::Made paint(const Change::Subject& subject, const Painting& painting, con
     return Change::make(subject, "paint weights", [&](brep::BRep* mesh) -> std::expected<std::string, v3d::type::Failure> {
         brush::Keeping keeping{ .limit = painting.limit, .whole = painting.whole };
         for (const std::string& group : painting.locked) {
-            const std::expected<brep::Index, v3d::type::Failure> place = Change::placeOf(*subject.mesh, group);
+            const std::expected<brep::Index, v3d::type::Failure> place = subject.placeOf(*mesh, group);
             if (!place) {
                 return std::unexpected(place.error());
             }
             keeping.locked.push_back(*place);
         }
-        const std::expected<brep::Index, v3d::type::Failure> place = Change::placeOf(*subject.mesh, painting.group);
+        const std::expected<brep::Index, v3d::type::Failure> place = subject.placeOf(*mesh, painting.group);
         if (!place) {
             return std::unexpected(place.error());
         }
@@ -135,7 +135,7 @@ Change::Made paint(const Change::Subject& subject, const Painting& painting, con
             for (std::size_t point = 0; point < shares.size(); point++) {
                 reached += std::ranges::any_of(coats, [point](const brush::Coat& coat) { return coat.shares[point] > 0.0F; }) ? 1 : 0;
             }
-            const std::string said = "painted " + document::counted(reached, "vertex", "vertices") + " of " + subject.mesh->name() + " in " + painting.group;
+            const std::string said = "painted " + document::counted(reached, "vertex", "vertices") + " of " + subject.name() + " in " + painting.group;
             return coats.size() > 1 ? said + " and " + mesh->groups()[coats.back().group] : said;
         });
     });

@@ -136,7 +136,8 @@ A change to a mesh's weight groups or weights records one `command::weight::Chan
 of `command/weight/Groups.h`, `Points.h` and `Paint.h`, and `automatic()` of
 `command/skin/Automatic.h`, each make one and leave the scene as it is. They refuse and report no
 change as those of `command::Material` do. The command holds the geometry's groups and attributes
-from before the change and from after it. `Document::weigh()` does the change and records it.
+from before the change and from after it. One to a figure's mesh holds a `command::figure::Change`
+instead, which puts the figure's whole setup back. `Document::weigh()` does either and records it.
 [Scene.md](Scene.md#changing-weights-in-the-editor) says what a change does.
 
 A change to a figure's slots, attachments or skins records one `command::figure::Change`. The

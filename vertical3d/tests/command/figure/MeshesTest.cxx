@@ -447,7 +447,7 @@ BOOST_FIXTURE_TEST_CASE(what_cannot_be_weighed_by_its_shape_is_refused, Meshing)
     const auto weigh = [this](const std::string& region, const std::vector<Index>& points) {
         return refused(figure::mesh::automatic(subject("body", region), { .points = points }));
     };
-    BOOST_CHECK_EQUAL(weigh("torso", { 0 }), "weigh by joints: torso is a region, and only a mesh is weighed by its shape");
+    BOOST_CHECK_EQUAL(weigh("torso", { 0 }), "weigh by joints: torso is a region and not a mesh");
     run(figure::makeMesh(subject("body", "torso"), {}));
     BOOST_CHECK_EQUAL(weigh("torso", { 0 }), "weigh by joints: torso is bound to no joint");
     run(figure::bindRegion(subject("body", "torso"), {}));

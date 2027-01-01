@@ -134,6 +134,12 @@ class Change final : public Command {
     [[nodiscard]] static Made ofRegion(const Subject& subject, const boost::shared_ptr<const store::Project>& project, const std::string& name,
         const RegionEdit& edit);
 
+    /**
+     * The region a subject names in a setup of its figure, as ofRegion() finds it.
+     * @return the region, which a change to the setup ends, or why there is none
+     **/
+    [[nodiscard]] static std::expected<scene::item::flat::Attachment*, v3d::type::Failure> regionOf(scene::item::flat::Setup* setup, const Subject& subject);
+
     void undo() override;
     void redo() override;
     std::string name() const override;

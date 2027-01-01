@@ -166,6 +166,8 @@
                     { "label": "Add Group", "type": "action", "context": "weight", "command": "add_group" },
                     { "label": "Normalize", "type": "action", "context": "weight", "command": "normalize" },
                     { "label": "Smooth", "type": "action", "context": "weight", "command": "smooth" },
+                    { "label": "Limit to 4 Groups", "type": "action", "context": "weight", "command": "limit" },
+                    { "label": "Prune", "type": "action", "context": "weight", "command": "prune" },
                     { "label": "Automatic", "type": "action", "context": "weight", "command": "automatic" }
                   ]
                 },

@@ -10,14 +10,18 @@
 #include <api/brep/Index.h>
 #include <api/type/Failure.h>
 #include <vertical3d/src/command/Command.h>
+#include <vertical3d/src/command/figure/Change.h>
 #include <vertical3d/src/command/skin/Held.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 
 #include <expected>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
+
+#include "Target.h"
 
 #include <boost/shared_ptr.hpp>
 
@@ -27,13 +31,18 @@
 namespace v3d::editor::command::weight {
 
 /**
- * A change to the weight groups of a mesh item's geometry, or to the weights of its points.
+ * A change to the weight groups of a mesh's geometry, or to the weights of its points. The mesh is
+ * an item, or one of a figure.
  *
- * The groups belong to the geometry, so every item that shows it sees the change. The command holds
- * the names of the groups and the attributes, which hold the weights, from before the change and
- * from after it. Undo and redo put either back whole. No part is renumbered, so the component
- * selection is kept. A skin names the groups it follows, so a change that renames or removes a
- * group also changes every skin of those items that names it.
+ * An item's groups belong to the geometry, so every item that shows it sees the change. The
+ * command holds the names of the groups and the attributes, which hold the weights, from before the
+ * change and from after it. Undo and redo put either back whole. A figure's mesh is given a changed
+ * copy of its geometry, by a figure::Change that this command holds. The meshes linked to it see
+ * the change.
+ *
+ * No part is renumbered, so the component selection is kept. A skin names the groups it follows,
+ * and so do the binds of a figure's mesh. A change that renames or removes a group therefore
+ * changes those that name it too.
  *
  * The functions of Groups.h and Points.h, and skin::automatic(), make one. Each leaves the scene as
  * it is, and redo() makes the change.
@@ -46,12 +55,9 @@ class Change final : public Command {
     using Made = std::expected<boost::shared_ptr<Change>, v3d::type::Failure>;
 
     /**
-     * The mesh item whose geometry a change is to, and the scene it is in.
+     * The mesh a change is to, and the scene it is in.
      **/
-    struct Subject final {
-        boost::shared_ptr<scene::Scene> scene;
-        boost::shared_ptr<scene::item::Mesh> mesh;
-    };
+    using Subject = Target;
 
     /**
      * A geometry's weight groups, and its attributes, which hold the weights.
@@ -70,14 +76,27 @@ class Change final : public Command {
     using Edit = std::function<std::expected<std::string, v3d::type::Failure>(v3d::brep::BRep* mesh)>;
 
     /**
+     * What a joint that follows a group follows once the change is made.
+     * @return the name of its group then, or nothing when it follows none
+     **/
+    using Follow = std::function<std::optional<std::string>(const std::string& group)>;
+
+    /**
      * Make a change, by what an edit does to a copy of the geometry. The edit changes no part of
      * it.
      *
      * @param name what the change is called, which begins a refusal
-     * @param skins what the change does to each skin of each item that shows the geometry, once the
-     *        edit is done. Empty when it leaves them as they are
+     * @param follow what becomes of the joints that follow the groups, asked once the edit is done.
+     *        They are bound to the figure's mesh, or by a skin of an item that shows the geometry.
+     *        Empty when the change leaves them as they are
      **/
-    [[nodiscard]] static Made make(const Subject& subject, const std::string& name, const Edit& edit, const skin::Edit& skins = {});
+    [[nodiscard]] static Made make(const Subject& subject, const std::string& name, const Edit& edit, const Follow& follow = {});
+
+    /**
+     * @return a change of a figure that changes the weights of one of its meshes, as a change of
+     *         weights, or why there is none
+     **/
+    [[nodiscard]] static Made of(const figure::Change::Made& made);
 
     /**
      * @return the place of a group in an item's geometry, by its name, or why there is none
@@ -105,6 +124,12 @@ class Change final : public Command {
 
  private:
     Change(const Subject& subject, const std::string& name);
+    explicit Change(const boost::shared_ptr<figure::Change>& part);
+
+    /**
+     * Make a change to a figure's mesh.
+     **/
+    static Made ofPart(const figure::Change::Subject& subject, const std::string& name, const Edit& edit, const Follow& follow);
 
     /**
      * Give the geometry some weights.
@@ -118,6 +143,7 @@ class Change final : public Command {
     Weights before_;
     Weights after_;
     std::vector<skin::Held> skins_;
+    boost::shared_ptr<figure::Change> part_;        // the whole change, when it is to a figure's mesh
 };
 
 };  // namespace v3d::editor::command::weight

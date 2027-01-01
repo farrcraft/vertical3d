@@ -179,6 +179,7 @@ v3d_add_test(vertical3d
 	"app/rig/ChainCommandsTest.cxx"
 	"app/rig/FigureCommandsTest.cxx"
 	"app/rig/FigureViewTest.cxx"
+	"app/rig/FigureWeightCommandsTest.cxx"
 	"app/rig/OrderCommandsTest.cxx"
 	"app/rig/SlotEditsTest.cxx"
 	"app/rig/ImageCommandsTest.cxx"
@@ -230,6 +231,7 @@ v3d_add_test(vertical3d
 	"command/blend/BlendTest.cxx"
 	"command/skin/AutomaticTest.cxx"
 	"command/skin/SkinTest.cxx"
+	"command/weight/FigureWeightsTest.cxx"
 	"command/weight/PaintTest.cxx"
 	"command/weight/WeightsTest.cxx"
 

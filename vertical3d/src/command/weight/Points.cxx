@@ -12,10 +12,6 @@
 #include <api/brep/weight/Groups.h>
 #include <api/brep/weight/Transfer.h>
 #include <api/type/Failure.h>
-#include <vertical3d/src/scene/evaluation/Evaluation.h>
-#include <vertical3d/src/scene/evaluation/Placed.h>
-#include <vertical3d/src/scene/item/Mesh.h>
-#include <vertical3d/src/scene/Scene.h>
 
 #include <algorithm>
 #include <cmath>
@@ -28,6 +24,7 @@
 
 #include "Change.h"
 #include "Mirroring.h"
+#include "Target.h"
 
 #include <boost/shared_ptr.hpp>
 #include <glm/mat3x3.hpp>
@@ -55,10 +52,10 @@ using WeighGroup = std::function<brep::Assigned(brep::BRep* mesh, brep::Index gr
 /**
  * The places of the groups that are locked, or why one is not a group.
  **/
-Places places(const scene::item::Mesh& item, const std::vector<std::string>& groups) {
+Places places(const Change::Subject& subject, const brep::BRep& mesh, const std::vector<std::string>& groups) {
     std::vector<brep::Index> found;
     for (const std::string& group : groups) {
-        const std::expected<brep::Index, v3d::type::Failure> place = Change::placeOf(item, group);
+        const std::expected<brep::Index, v3d::type::Failure> place = subject.placeOf(mesh, group);
         if (!place) {
             return std::unexpected(place.error());
         }
@@ -92,9 +89,9 @@ brep::Assigned complete(brep::BRep* mesh, const Points& points, const std::vecto
  **/
 Change::Made weigh(const Change::Subject& subject, const std::string& name, const Points& points, const std::string& said, const Weigh& edit) {
     return Change::make(subject, name, [&](brep::BRep* mesh) -> Said {
-        return places(*subject.mesh, points.locked).and_then([&](const std::vector<brep::Index>& locked) {
+        return places(subject, *mesh, points.locked).and_then([&](const std::vector<brep::Index>& locked) {
             return edit(mesh, locked).and_then([&](bool /*changed*/) { return complete(mesh, points, locked, std::nullopt); });
-        }).transform([&said, &subject](bool /*changed*/) { return said + " of " + subject.mesh->name(); });
+        }).transform([&said, &subject](bool /*changed*/) { return said + " of " + subject.name(); });
     });
 }
 
@@ -104,13 +101,13 @@ Change::Made weigh(const Change::Subject& subject, const std::string& name, cons
 Change::Made weighGroup(const Change::Subject& subject, const std::string& name, const Points& points, const std::string& group,
     const WeighGroup& edit) {
     return Change::make(subject, name, [&](brep::BRep* mesh) -> Said {
-        const std::expected<brep::Index, v3d::type::Failure> place = Change::placeOf(*subject.mesh, group);
+        const std::expected<brep::Index, v3d::type::Failure> place = subject.placeOf(*mesh, group);
         if (!place) {
             return std::unexpected(place.error());
         }
-        return places(*subject.mesh, points.locked).and_then([&](const std::vector<brep::Index>& locked) {
+        return places(subject, *mesh, points.locked).and_then([&](const std::vector<brep::Index>& locked) {
             return edit(mesh, *place, locked).and_then([&](bool /*changed*/) { return complete(mesh, points, locked, *place); });
-        }).transform([&](bool /*changed*/) { return "changed the weights of " + subject.mesh->name() + " in " + group; });
+        }).transform([&](bool /*changed*/) { return "changed the weights of " + subject.name() + " in " + group; });
     });
 }
 
@@ -181,7 +178,7 @@ Change::Made smooth(const Change::Subject& subject, const Points& points, const 
  **/
 Change::Made mirror(const Change::Subject& subject, const Points& points, const Mirroring& mirroring) {
     return Change::make(subject, "mirror weights", [&](brep::BRep* mesh) -> Said {
-        const std::expected<brep::Index, v3d::type::Failure> from = Change::placeOf(*subject.mesh, mirroring.from);
+        const std::expected<brep::Index, v3d::type::Failure> from = subject.placeOf(*mesh, mirroring.from);
         if (!from) {
             return std::unexpected(from.error());
         }
@@ -189,7 +186,7 @@ Change::Made mirror(const Change::Subject& subject, const Points& points, const 
         if (to.empty()) {
             return v3d::type::fail("a group to mirror into is given when the name of the first, " + mirroring.from + ", has no left or right side");
         }
-        const Places locked = places(*subject.mesh, points.locked);
+        const Places locked = places(subject, *mesh, points.locked);
         if (!locked) {
             return std::unexpected(locked.error());
         }
@@ -203,28 +200,31 @@ Change::Made mirror(const Change::Subject& subject, const Points& points, const 
         }
         return brep::weight::mirror(*mesh, points.points, *from, *into, mirroring.plane, *locked)
             .and_then([&](bool /*changed*/) { return complete(mesh, points, *locked, into); })
-            .transform([&](bool /*changed*/) { return "mirrored the weights of " + subject.mesh->name() + " from " + mirroring.from + " into " + to; });
+            .transform([&](bool /*changed*/) { return "mirrored the weights of " + subject.name() + " from " + mirroring.from + " into " + to; });
     });
 }
 
 /**
  **/
-Change::Made copyFrom(const Change::Subject& subject, const Points& points, const boost::shared_ptr<scene::item::Mesh>& from) {
-    if (!from || from == subject.mesh) {
+Change::Made copyFrom(const Change::Subject& subject, const Points& points, const Change::Subject& from) {
+    const std::expected<boost::shared_ptr<const brep::BRep>, v3d::type::Failure> source = from.geometry();
+    if (!source) {
+        return v3d::type::fail("copy weights: " + source.error().reason);
+    }
+    if (same(subject, from)) {
         return v3d::type::fail("copy weights: another mesh to copy from is given");
     }
-    return weigh(subject, "copy weights", points, "copied the weights of " + from->name() + " to the points",
+    return weigh(subject, "copy weights", points, "copied the weights of " + from.name() + " to the points",
         [&](brep::BRep* mesh, const std::vector<brep::Index>& locked) -> brep::Assigned {
-            if (from->geometry()->groups().empty()) {
-                return v3d::type::fail(from->name() + " has no weight groups");
+            if ((*source)->groups().empty()) {
+                return v3d::type::fail(from.name() + " has no weight groups");
             }
-            const scene::evaluation::Evaluation shown = subject.scene->evaluate();
-            const glm::mat4 source = shown.placed(from->id()).world;
-            const float volume = glm::determinant(glm::mat3(source));
+            const glm::mat4 world = from.world();
+            const float volume = glm::determinant(glm::mat3(world));
             if (!std::isfinite(volume) || volume == 0.0F) {
-                return v3d::type::fail(from->name() + " is scaled to nothing on an axis");
+                return v3d::type::fail(from.name() + " is scaled to nothing on an axis");
             }
-            return brep::weight::transfer(*mesh, points.points, *from->geometry(), glm::inverse(source) * shown.placed(subject.mesh->id()).world, locked);
+            return brep::weight::transfer(*mesh, points.points, **source, glm::inverse(world) * subject.world(), locked);
         });
 }
 

@@ -126,6 +126,8 @@ to the Vertex mask, and selects the points of the selected mesh that are in no w
 | Weights > Add Group | | Adds an empty weight group to the selected mesh |
 | Weights > Normalize | | Scales the weights of each point to sum to one |
 | Weights > Smooth | | Moves the weights of each point toward those of its neighbours |
+| Weights > Limit to 4 Groups | | Leaves each point the four groups it has most weight in |
+| Weights > Prune | | Takes each point out of the groups its weight is below 0.01 in |
 | Weights > Automatic | | Weighs each point again by the joints near it, for a mesh that is bound to joints |
 | Paint Weights > Brush | B | Turns on the brush that [paints weights](Characters.md#paint-weights) |
 | Paint Weights > Add, Remove, Replace, Smooth | | Turns on the brush, and chooses what it does |

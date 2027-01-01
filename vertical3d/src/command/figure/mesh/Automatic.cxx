@@ -23,10 +23,8 @@
 #include <vertical3d/src/scene/item/flat/Attachment.h>
 #include <vertical3d/src/scene/item/flat/Binds.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
-#include <vertical3d/src/scene/item/flat/LinkedMesh.h>
 #include <vertical3d/src/scene/item/flat/Mesh.h>
 #include <vertical3d/src/scene/item/flat/Placement.h>
-#include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/item/flat/Slot.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -35,8 +33,9 @@
 #include <cstddef>
 #include <expected>
 #include <string>
-#include <variant>
 #include <vector>
+
+#include "Weighable.h"
 
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
@@ -103,24 +102,6 @@ Checked giveToNearest(brep::BRep* geometry, const std::vector<brep::Index>& poin
     return {};
 }
 
-/**
- * The binds of a mesh that can be weighed, or why it cannot be.
- **/
-std::expected<std::vector<flat::Mesh::Bind>, v3d::type::Failure> weighable(const flat::Setup& setup, const flat::Attachment& attachment) {
-    if (const auto* const linked = std::get_if<flat::LinkedMesh>(&attachment.shape)) {
-        const flat::Attachment& source = *setup.attachment(linked->source);
-        return v3d::type::fail(attachment.name + " is linked to " + source.name + " of the slot " + setup.slot(source.slot)->name + ", which is weighed instead");
-    }
-    const auto* const mesh = std::get_if<flat::Mesh>(&attachment.shape);
-    if (mesh == nullptr) {
-        return v3d::type::fail(attachment.name + " is a " + std::string(attachment.kind()) + ", and only a mesh is weighed by its shape");
-    }
-    if (mesh->binds.empty()) {
-        return v3d::type::fail(attachment.name + " is bound to no joint");
-    }
-    return mesh->binds;
-}
-
 };  // namespace
 
 /**
@@ -157,15 +138,19 @@ std::string strayed(const skin::Weighed& weighed) {
  **/
 Change::Made automatic(const Change::Subject& subject, const skin::Weighing& weighing) {
     return Change::ofRegion(subject, {}, "weigh by joints", [&](Change::Draft* draft, const flat::Slot* /*slot*/, flat::Attachment* attachment) -> Checked {
-        const auto binds = weighable(draft->setup, *attachment);
-        if (!binds) {
-            return std::unexpected(binds.error());
+        const auto held = weighable(draft->setup, *attachment);
+        if (!held) {
+            return std::unexpected(held.error());
+        }
+        const std::vector<flat::Mesh::Bind>& binds = (*held)->binds;
+        if (binds.empty()) {
+            return v3d::type::fail(attachment->name + " is bound to no joint");
         }
         if (weighing.points.empty()) {
             return v3d::type::fail("there are no points to weigh");
         }
         const boost::shared_ptr<brep::BRep> geometry = boost::make_shared<brep::BRep>(*attachment->geometry());
-        return weighByJoints(geometry.get(), *subject.scene, *binds, weighing).transform([&](const skin::Weighed& done) {
+        return weighByJoints(geometry.get(), *subject.scene, binds, weighing).transform([&](const skin::Weighed& done) {
             if (geometry->attributes() != attachment->geometry()->attributes()) {
                 attachment->geometry(geometry);
             }

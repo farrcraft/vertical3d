@@ -435,8 +435,10 @@ every other group. A render gives a shader no value for weights.
 #### Changing weights in the editor
 
 Each function above that changes a mesh is a command, which
-[Scripting.md](Scripting.md#weights) lists. Modify > Weights has four that need no number: Add
-Group, Normalize, Smooth and Automatic. Select > Unweighted Points selects the points in no group.
+[Scripting.md](Scripting.md#weights) lists. Modify > Weights has six that need no number: Add Group,
+Normalize, Smooth, Limit to 4 Groups, Prune and Automatic. Select > Unweighted Points selects the
+points in no group. Each takes [a mesh of a figure](#meshes-of-a-figure) too, which is the chosen
+slot's when none is named.
 
 - **A group belongs to the geometry.** Every item that shows the geometry sees a change to its
   groups or weights. Make Unique gives an item groups and weights of its own.

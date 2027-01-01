@@ -117,26 +117,26 @@ whole event, such as a held camera move or an area's command, is not one, nor is
 | `joint::inherit` | `items`, `inherit`, `keep_place` | [Scene.md](Scene.md#2d-joints) |
 | `joint::length` | `items`, `length` | [Scene.md](Scene.md#2d-joints) |
 | `joint::rig_name` | `item`, `name` | [Scene.md](Scene.md#2d-joints) |
-| `weight::add_group` | `item`, `name` | [Weights](#weights) |
-| `weight::rename_group` | `item`, `group`, `name` | [Weights](#weights) |
-| `weight::reorder_group` | `item`, `group`, `place` | [Weights](#weights) |
-| `weight::remove_group` | `item`, `group` | [Weights](#weights) |
-| `weight::set` | `item`, `parts`, `group`, `weight`, `normalize`, `locked` | [Weights](#weights) |
-| `weight::add` | `item`, `parts`, `group`, `amount`, `normalize`, `locked` | [Weights](#weights) |
-| `weight::scale` | `item`, `parts`, `group`, `factor`, `normalize`, `locked` | [Weights](#weights) |
-| `weight::normalize` | `item`, `parts`, `locked` | [Weights](#weights) |
-| `weight::limit` | `item`, `parts`, `count`, `normalize`, `locked` | [Weights](#weights) |
-| `weight::prune` | `item`, `parts`, `below`, `normalize`, `locked` | [Weights](#weights) |
-| `weight::smooth` | `item`, `parts`, `group`, `strength`, `normalize`, `locked` | [Weights](#weights) |
-| `weight::mirror` | `item`, `parts`, `from`, `to`, `axis`, `offset`, `normalize`, `locked` | [Weights](#weights) |
-| `weight::copy` | `item`, `parts`, `from`, `normalize`, `locked` | [Weights](#weights) |
+| `weight::add_group` | `item`, `figure`, `slot`, `region`, `name`, `skin` | [Weights](#weights) |
+| `weight::rename_group` | `item`, `figure`, `slot`, `region`, `group`, `name`, `skin` | [Weights](#weights) |
+| `weight::reorder_group` | `item`, `figure`, `slot`, `region`, `group`, `place`, `skin` | [Weights](#weights) |
+| `weight::remove_group` | `item`, `figure`, `slot`, `region`, `group`, `skin` | [Weights](#weights) |
+| `weight::set` | `item`, `figure`, `slot`, `region`, `parts`, `points`, `group`, `weight`, `normalize`, `locked`, `skin` | [Weights](#weights) |
+| `weight::add` | `item`, `figure`, `slot`, `region`, `parts`, `points`, `group`, `amount`, `normalize`, `locked`, `skin` | [Weights](#weights) |
+| `weight::scale` | `item`, `figure`, `slot`, `region`, `parts`, `points`, `group`, `factor`, `normalize`, `locked`, `skin` | [Weights](#weights) |
+| `weight::normalize` | `item`, `figure`, `slot`, `region`, `parts`, `points`, `locked`, `skin` | [Weights](#weights) |
+| `weight::limit` | `item`, `figure`, `slot`, `region`, `parts`, `points`, `count`, `normalize`, `locked`, `skin` | [Weights](#weights) |
+| `weight::prune` | `item`, `figure`, `slot`, `region`, `parts`, `points`, `below`, `normalize`, `locked`, `skin` | [Weights](#weights) |
+| `weight::smooth` | `item`, `figure`, `slot`, `region`, `parts`, `points`, `group`, `strength`, `normalize`, `locked`, `skin` | [Weights](#weights) |
+| `weight::mirror` | `item`, `figure`, `slot`, `region`, `parts`, `points`, `from`, `to`, `axis`, `offset`, `normalize`, `locked`, `skin` | [Weights](#weights) |
+| `weight::copy` | `item`, `figure`, `slot`, `region`, `parts`, `points`, `from`, `from_slot`, `from_region`, `from_skin`, `normalize`, `locked`, `skin` | [Weights](#weights) |
 | `weight::paint` | `item`, `group`, `stroke`, `brush`, `radius`, `strength`, `falloff`, `weight`, `eye`, `toward`, `through`, `mirror`, `offset`, `locked`, `limit`, `normalize` | [Weights](#weights) |
 | `brush::set` | `brush`, `radius`, `strength`, `falloff`, `weight`, `through`, `mirror`, `offset`, `locked`, `limit`, `normalize` | [Weights](#weights) |
 | `brush::on`, `brush::add`, `brush::remove`, `brush::replace`, `brush::smooth` | | [Weights](#weights) |
 | `view::weights` | `group`, `limit` | [Weights](#weights) |
-| `weight::automatic` | `item`, `parts`, `deformer`, `groups`, `resolution`, `falloff`, `locked` | [Weights](#weights) |
-| `select::weight_group` | `item`, `group` | [Weights](#weights) |
-| `select::unweighted` | `item` | [Weights](#weights) |
+| `weight::automatic` | `item`, `figure`, `slot`, `region`, `parts`, `points`, `deformer`, `groups`, `resolution`, `falloff`, `locked`, `skin` | [Weights](#weights) |
+| `select::weight_group` | `item`, `figure`, `slot`, `region`, `group`, `skin` | [Weights](#weights) |
+| `select::unweighted` | `item`, `figure`, `slot`, `region`, `skin` | [Weights](#weights) |
 | `create::figure` | `name` | [Figures](#figures) |
 | `create::figure_from_psd` | `file`, `name`, `pixels` | [Figures](#figures) |
 | `figure::add_images` | `files`, `joint` | [Figures](#figures) |
@@ -514,13 +514,21 @@ wrap.bind({ item: "Coat", surface: "Body" });
 ## Weights
 
 Each `weight::*` command changes the weight groups of one mesh's geometry, or the weights of its
-points, as one change. [Scene.md](Scene.md#weights) says what a group and a weight are. A group is
-named by its name. The `group` left out is the mesh's only one, but where a command says otherwise.
+points, as one change. The mesh is a mesh item or [a mesh of a figure](#meshes-of-a-figure).
+[Scene.md](Scene.md#weights) says what a group and a weight are. A group is named by its name. The
+`group` left out is the mesh's only one, but where a command says otherwise.
 
-**What a command acts on.** The `item` left out is the one the `parts` are of, or the one selected
-mesh. `parts` are vertices, half edges or faces of that mesh, of any kinds together, and the command
-changes their points. With `parts` left out it takes the selected parts, or every point when none is
-selected. Each value found this way fills its parameter. Naming parts does not select them.
+**Which mesh.** The `item` names a mesh item. The `figure`, `slot`, `region` and `skin` name a mesh
+of a figure, and those left out are filled as for a [region](#meshes-of-a-figure). A command given
+some of both is refused. With neither named, it takes the mesh of the chosen slot, or the one
+selected mesh item. With both of those selected, one has to be named. A linked mesh is refused, and
+the message names its source, whose weights it has.
+
+**Which points.** For a mesh item, `parts` are vertices, half edges or faces of it, of any kinds
+together, and the command changes their points. They name the item too when `item` is left out. For
+a figure's mesh, `points` are the numbers of its points, from 0. With neither given, the command
+takes the points of the selected parts, or every point when none is selected. Each value found this
+way fills its parameter. Naming parts or points does not select them.
 
 **What stays.** `locked` lists groups whose weights the command leaves as they are. Each point's
 weights are scaled to sum to one after the change, as
@@ -530,15 +538,19 @@ the command leaves them. A script that sets every weight of a mesh, one group af
 
 - **`weight::add_group`** adds a group with no point in it. It is called `name`, or `Group` with
   none given. A name that is taken is given the lowest free number after a dot.
-- **`weight::rename_group`** gives one a `name`, made unique the same way.
+- **`weight::rename_group`** gives one a `name`, made unique the same way. The joints that follow it
+  go on doing so.
 - **`weight::reorder_group`** moves one to a `place` in the list, 0 for the first.
-- **`weight::remove_group`** takes one out. It is not called `delete`, which is a reserved word.
+- **`weight::remove_group`** takes one out, and no joint follows it any more. It is not called
+  `delete`, which is a reserved word.
 - **`weight::set`** gives the points a `weight` in the group, from 0 to 1. 0 takes them out of it.
   **`weight::add`** adds an `amount`, which may be negative, and **`weight::scale`** multiplies by a
   `factor`.
 - **`weight::normalize`** scales each point's weights to sum to one.
-- **`weight::limit`** keeps the `count` influences of each point with the most weight.
-- **`weight::prune`** takes each point out of the groups its weight is `below` a number in.
+- **`weight::limit`** keeps the `count` influences of each point with the most weight. It is 4 when
+  left out, which is all an exported file keeps.
+- **`weight::prune`** takes each point out of the groups its weight is `below` a number in. It is
+  0.01 when left out.
 - **`weight::smooth`** moves each point's weights towards the average of its neighbours', by a
   `strength` from 0 to 1. It is 0.5 when left out. With no `group` it smooths every group that is
   not locked.
@@ -547,16 +559,30 @@ the command leaves them. A script that sets every weight of a mesh, one group af
   the mesh does not have it. The plane is square to the mesh's own `axis`, `x`, `y` or `z`, at an
   `offset` along it. They are `x` and 0 when left out.
 - **`weight::copy`** gives the points the weights that the surface of the mesh `from` has nearest to
-  each, with both where the current frame shows them. No deformer is applied. Groups are matched by
-  name, and those the mesh does not have are added.
-
+  each, with both where the current frame shows them. No deformer is applied, and a figure's mesh is
+  not bent by its joints. Groups are matched by name, and those the mesh does not have are added. No
+  joint follows a group that was added. `from` names a mesh item, or a figure. The figure's mesh is
+  in the slot `from_slot`, called `from_region`, in the skin `from_skin`. Each left out is found as
+  for a region, but the chosen slot is not counted, since that is the one copied to.
 - **`weight::automatic`** weighs the points by the joints the mesh's skin follows, as
   [Scene.md](Scene.md#automatic-weights) describes. The `deformer` left out is the item's only skin.
   `groups` names the groups to weigh, and left out it is each that the skin binds and that is not
   locked. The `resolution` is how many cells the grid has along the mesh's longest side, from 1 to
   256, and is 128 when left out. Twice as many take about ten times as long. The `falloff` is how
   fast a joint's weight falls with distance, above 0, and is 4 when left out. A smaller one blends
-  joints over a wider part of the mesh.
+  joints over a wider part of the mesh. A figure's mesh is weighed by the joints it is bound to, and
+  takes no `deformer`. A point that no joint reaches through the mesh goes to the nearest joint
+  there, and the message counts such points. A mesh item's point that no joint reaches keeps the
+  weights it had.
+
+Modify > Weights has Add Group, Normalize, Smooth, Limit to 4 Groups, Prune and Automatic, each with
+nothing named. This smooths, prunes and limits a sleeve's weights:
+
+```
+weight.smooth({ figure: "Doll", slot: "sleeve", strength: 0.5 });
+weight.prune({ figure: "Doll", slot: "sleeve", below: 0.05 });
+weight.limit({ figure: "Doll", slot: "sleeve", count: 4 });
+```
 
 **Painting.** `weight::paint` paints one stroke of a brush, as one change.
 [Scene.md](Scene.md#weights) describes the brush.
@@ -587,8 +613,9 @@ for it. What is left out stays as it was. It is not a step of the history.
 [Scene.md](Scene.md#shaded-views) describes the colours.
 
 **Selecting by group.** `select::weight_group` selects the points in a `group`, and
-`select::unweighted` those in none. Each chooses the vertex mask, and selects the mesh and those
-points and nothing else. Neither is a step of the history.
+`select::unweighted` those in none. In a figure's mesh, a point is also unweighted when no joint
+follows any of its groups. Each chooses the vertex mask, and selects the mesh and those points and
+nothing else. For a figure's mesh it chooses the slot. Neither is a step of the history.
 
 ## Figures
 

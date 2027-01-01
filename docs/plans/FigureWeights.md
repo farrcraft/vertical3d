@@ -265,7 +265,19 @@ The `weight::*` commands take a figure's mesh: `set`, `add`, `scale`,
 **Done when** a script smooths, prunes and limits a sleeve's weights, and Modify > Weights does the
 same for the chosen slot.
 
-**State: not started.**
+**State: done, 2026-12-31.** `weight::Target` is what a change is made to: a mesh item, or a mesh
+of a figure. A change to a figure's mesh is a `figure::Change` that a `weight::Change` holds, so
+`Document::weigh()`, the panel and the brush take either.
+
+* The commands take a `skin` too, as those of a region do. `weight::copy` takes `from_slot`,
+  `from_region` and `from_skin` for a mesh to copy from.
+* `weight::limit` keeps 4 groups when `count` is left out, and `weight::prune` takes 0.01 for
+  `below`, so that the menu can run both. A case held that `below` had to be given.
+* `Target::unweighted()` gives the points no bound group has, for step 5's marks.
+  `Target::selected()` gives the selected points of the mesh, for step 7's panel.
+* `weight::paint()` takes a figure's mesh already. `weight::stroked()` does not, which is step 6's.
+* The first case holds for points that a joint reaches. Any other goes to the nearest joint in a
+  figure's mesh, and is left as it was in a mesh item's skin.
 
 ### Step 5 — Weights shown over the image
 

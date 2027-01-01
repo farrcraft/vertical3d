@@ -424,13 +424,21 @@ weight.set({ parts: ["Body.v[0:1]"], group: "Joint", weight: 0.5 });
 weight.limit({ item: "Body", count: 4 });
 ```
 
+They take a mesh of a cut-out figure too. Name its `figure`, `slot` and `region` in place of the
+`item`, and give `points` by number in place of `parts`. With nothing named, a command takes the
+mesh of the slot you chose:
+
+```
+weight.smooth({ figure: "Doll", slot: "sleeve", strength: 0.5 });
+```
+
 | Command | What it does |
 |---|---|
 | `weight.set()` | Gives the points a `weight` in the `group`, from 0 to 1 |
 | `weight.add()`, `weight.scale()` | Adds an `amount` to the weights of the `group`, or multiplies them by a `factor` |
 | `weight.normalize()` | Scales the weights of each point to sum to one |
-| `weight.limit()` | Leaves each point the `count` groups it has most weight in |
-| `weight.prune()` | Takes each point out of the groups its weight is `below` a number in |
+| `weight.limit()` | Leaves each point the `count` groups it has most weight in, or 4 with no `count` |
+| `weight.prune()` | Takes each point out of the groups its weight is `below` a number in, or below 0.01 with none given |
 | `weight.smooth()` | Moves the weights toward those of the points around, by a `strength` from 0 to 1 |
 | `weight.mirror()` | Gives the points the weights of the group `from` across the mesh, in the group `to` or the one of the opposite name |
 | `weight.copy()` | Gives the points the weights of the mesh `from`, at the nearest place on it |
