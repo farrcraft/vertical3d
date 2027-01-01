@@ -67,6 +67,24 @@ inline float modf(float x, float * whole) {
 
 };  // namespace std
 
+// NanoVDB calls these with no namespace
+using metal::abs;
+using metal::ceil;
+using metal::fabs;
+using metal::floor;
+using metal::fma;
+using metal::fmax;
+using metal::fmin;
+using metal::sqrt;
+
+inline float ceilf(float x) { return metal::ceil(x); }
+inline float fabsf(float x) { return metal::fabs(x); }
+inline float floorf(float x) { return metal::floor(x); }
+inline float fmaf(float x, float y, float z) { return metal::fma(x, y, z); }
+inline float fmaxf(float x, float y) { return metal::fmax(x, y); }
+inline float fminf(float x, float y) { return metal::fmin(x, y); }
+inline float sqrtf(float x) { return metal::sqrt(x); }
+
 #else
 
 namespace std {

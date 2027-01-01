@@ -24,6 +24,10 @@ using ptrdiff_t = __PTRDIFF_TYPE__;
 
 #endif
 
+#ifndef UINT64_C
+#define UINT64_C(value) value##UL
+#endif
+
 namespace std {
 
 using ::int8_t;

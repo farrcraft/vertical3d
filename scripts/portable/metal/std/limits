@@ -7,13 +7,27 @@
 
 #include <cstdint>
 
-// std::numeric_limits, for a compiler with no standard library. Metal has its own.
+// std::numeric_limits, for a compiler with no standard library. Metal has its own, and the values
+// here are Metal's. It says that a float does not follow IEC 559, which glm asserts of one before it
+// takes a dot product, so that answer is this file's.
 
 #ifdef __METAL_VERSION__
 
 namespace std {
 
-using metal::numeric_limits;
+template <typename T>
+struct numeric_limits {
+    static constexpr bool is_iec559 = __is_floating_point(T);
+    static constexpr bool is_integer = metal::numeric_limits<T>::is_integer;
+    static constexpr bool is_signed = metal::numeric_limits<T>::is_signed;
+    static constexpr int digits = metal::numeric_limits<T>::digits;
+    static constexpr T epsilon() { return metal::numeric_limits<T>::epsilon(); }
+    static constexpr T infinity() { return metal::numeric_limits<T>::infinity(); }
+    static constexpr T lowest() { return metal::numeric_limits<T>::lowest(); }
+    static constexpr T max() { return metal::numeric_limits<T>::max(); }
+    static constexpr T min() { return metal::numeric_limits<T>::min(); }
+    static constexpr T quiet_NaN() { return metal::numeric_limits<T>::quiet_NaN(); }
+};
 
 };  // namespace std
 

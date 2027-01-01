@@ -56,11 +56,11 @@ static Hit miss() {
 
 /** A ray's nearer distance to a sphere, or a negative one where it passes by. **/
 static float sphereAt(float3 origin, float3 direction, float4 sphere) {
-    const float a = dot(direction, direction);
+    const float a = metal::dot(direction, direction);
     const float3 from = origin - sphere.xyz;
-    const float b = dot(from, direction);
+    const float b = metal::dot(from, direction);
     const float3 nearest = from - (direction * (b / a));
-    const float left = (sphere.w * sphere.w) - dot(nearest, nearest);
+    const float left = (sphere.w * sphere.w) - metal::dot(nearest, nearest);
     return left < 0.0f ? -1.0f : (-b / a) - metal::sqrt(left / a);
 }
 

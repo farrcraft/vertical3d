@@ -358,7 +358,8 @@ has a `macos` job, which runs on macOS, outside the image.
   builds only the sources in `scripts/portable/metal`, and opens no window. It takes glm and
   NanoVDB from a build of the tree or from Homebrew, and fetches them where there is neither. It
   names each tool it lacks and goes on without it. The findings are in
-  `out/mac/metal/findings.txt`, beside every compiler's full output.
+  `out/mac/metal/findings.txt`, beside every compiler's full output. The run before is kept in
+  `out/mac/metal-previous`.
 - **The tree is built for macOS 26 or later.** The root CMakeLists.txt sets
   `CMAKE_OSX_DEPLOYMENT_TARGET` to the version the macOS triplets build for, and the three change
   together.

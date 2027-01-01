@@ -9,7 +9,7 @@
 # it says what to install, and goes on with what it can. A part that fails does not stop the next.
 #
 # It prints findings short enough to paste. out/mac/metal holds them in findings.txt, beside every
-# text it compiled and each compiler's full output.
+# text it compiled and each compiler's full output. The run before is kept in out/mac/metal-previous.
 
 set -uo pipefail
 
@@ -22,7 +22,8 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 TRIAL="$ROOT/scripts/portable/metal"
 WORK="$ROOT/out/mac/metal"
 BIN="$WORK/bin"
-rm -rf "$WORK"
+rm -rf "$WORK-previous"
+[ ! -d "$WORK" ] || mv "$WORK" "$WORK-previous"
 mkdir -p "$BIN"
 
 # Runs a command, and stops it after a number of seconds. macOS has no timeout of its own.
@@ -94,10 +95,11 @@ find_headers() {
     done
 }
 
-# Prints the compiler, and sets OFFLINE where the command-line one works and LANGUAGES to the
-# versions it takes, the newest first. NEWEST holds two of them, for the parts that take long.
+# Prints the compiler, and sets OFFLINE where the command-line one works, DEVICE to the versions
+# the device's own takes, and LANGUAGES to what either takes, the newest first. NEWEST holds two of
+# them, for the parts that take long.
 part_compiler() {
-    local version language taken="" refused=""
+    local version language taken="" refused="" ahead="" reasons=""
     part "the compiler"
     echo "macOS $(sw_vers -productVersion), $(sysctl -n machdep.cpu.brand_string), $("$HOSTCXX" --version | head -n 1)"
     echo "SDK $(xcrun --show-sdk-version 2>/dev/null || echo unknown), developer directory $(xcode-select -p 2>/dev/null || echo none)"
@@ -107,22 +109,31 @@ part_compiler() {
         echo "metal: $(printf '%s\n' "$version" | head -n 1)"
     else
         echo "metal: no command-line compiler. With Xcode 26 or later: xcodebuild -downloadComponent MetalToolchain"
-        echo "metal: with the Command Line Tools alone, install Xcode first. The device's own compiler is used here instead."
+        echo "metal: with the Command Line Tools alone, install Xcode first. It is asked only for versions that the device's own compiler refuses."
     fi
     build compile "$TRIAL/host/Compile.mm" "$TRIAL/host/Device.mm"
     build describe "$TRIAL/host/Describe.mm" "$TRIAL/host/Device.mm"
     show device describe
     printf '#include <metal_stdlib>\nkernel void nothing() {}\n' > "$WORK/nothing.metal"
     for language in 4.1 4.0 3.2 3.1; do
-        if compile "$WORK/nothing.metal" "$language" precise; then
+        if compile_here "$WORK/nothing.metal" "$language" precise; then
+            DEVICE="$DEVICE $language"
             taken="$taken $language"
-        else
-            refused="$refused $language"
+            continue
+        fi
+        refused="$refused $language"
+        reasons="$reasons    $language: $(grep -m 1 . "$WORK/nothing.metal.$language.log" | cut -c 1-250)
+"
+        if [ -n "$OFFLINE" ] && compile_ahead "$WORK/nothing.metal" "$language" precise; then
+            ahead="$ahead $language"
+            taken="$taken $language"
         fi
     done
     LANGUAGES="$taken"
     NEWEST="$(echo "$taken" | awk '{ print $1, $2 }')"
-    echo "language versions taken:${taken:- none}; refused:${refused:- none}"
+    echo "language versions the device's compiler takes:${DEVICE:- none}; refuses:${refused:- none}"
+    printf '%s' "$reasons"
+    [ -z "$OFFLINE" ] || echo "of those it refuses, the command-line compiler takes:${ahead:- none}"
 }
 
 # Asks each question of the language in every version. The first error follows a refusal.
@@ -141,7 +152,7 @@ part_language() {
                 line="$line $language yes"
             else
                 line="$line $language NO"
-                [ -n "$first" ] || first="$(grep -m 1 'error: ' "$file.$language.log" | sed 's/^.*error: //' | cut -c 1-140)"
+                [ -n "$first" ] || first="$(grep -m 1 'error: ' "$file.$language.log" | sed 's/^.*error: //' | cut -c 1-200)"
             fi
         done
         echo "$question:$line"
@@ -171,9 +182,10 @@ part_maths() {
     done
 }
 
-# Compiles each header of glm that the kernel includes, as it is and rewritten.
+# Compiles each header of glm that the kernel includes, as it is and rewritten. The errors printed
+# are the last rung's, since each rung mends what the one below it reports.
 part_glm() {
-    local header name rung language total=0 line
+    local header name rung language total=0 line good log
     part "glm"
     [ -d "$INCLUDES/glm" ] || { echo "not run, since glm was not found"; return; }
     mkdir -p "$WORK/glm"
@@ -187,22 +199,22 @@ part_glm() {
     for language in $NEWEST; do
         line=""
         for rung in 0 1 2 3 4 5; do
-            local good=0
-            : > "$WORK/glm/errors.$language.$rung.log"
+            good=0
+            log="$WORK/glm/errors.$language.$rung.log"
+            : > "$log"
             for name in "$WORK"/glm/*.gathered; do
                 rewrite "$rung" "$name" "$name.$rung.metal"
                 if compile "$name.$rung.metal" "$language" precise; then
                     good=$((good + 1))
                 else
-                    cat "$name.$rung.metal.$language.log" >> "$WORK/glm/errors.$language.$rung.log"
+                    cat "$name.$rung.metal.$language.log" >> "$log"
                 fi
             done
-            line="$line; $(rung_name "$rung") $good"
-            [ "$rung" -ne 0 ] || kinds_of_error "$WORK/glm/errors.$language.0.log" 5 > "$WORK/glm/kinds.$language"
+            line="$line; $(rung_name "$rung") $good, $(count_errors "$log") errors"
             [ "$good" -lt "$total" ] || break
         done
         echo "$language: of $total headers, compiled ${line#; }"
-        cat "$WORK/glm/kinds.$language"
+        [ "$good" -eq "$total" ] || kinds_of_error "$log" 6
     done
 }
 
@@ -236,6 +248,9 @@ part_shade() {
         # the climb leaves the precise library in LIBRARY
         show "$language precise" shade "$LIBRARY" "$language" precise
         compile "$TEXT" "$language" fast && show "$language fast" shade "$LIBRARY" "$language" fast
+        # a library made ahead of time is what a release would carry
+        case "${OFFLINE:+ $DEVICE }" in *" $language "*) ;; *) continue ;; esac
+        compile_ahead "$TEXT" "$language" precise && show "$language precise, compiled ahead" shade "$LIBRARY" "$language" precise
     done
 }
 
@@ -257,15 +272,17 @@ part_whole() {
             log="$text.$language.log"
             echo "$language $(rung_name "$rung"): $(count_errors "$log") errors, $(grep 'error: ' "$log" | grep -c '/moya/') in moya," \
                 "$(grep 'error: ' "$log" | grep -c '/glm/') in glm, $(grep 'error: ' "$log" | grep -c '/nanovdb/') in NanoVDB"
-            grep 'error: ' "$log" | grep '/moya/' > "$log.moya"
-            kinds_of_error "$log.moya" 8
+            kinds_of_error "$log" 12 /moya/
+            [ "$rung" -ne 5 ] || kinds_of_error "$log" 4 '/(glm|nanovdb)/'
         done
     done
 }
 
-# Takes the same evaluation through Clang and SPIR-V to Metal's language.
+# Takes the same evaluation through Clang and SPIR-V to Metal's language. Precise maths still lets
+# Metal contract a product and a sum, and the text says nothing of it, so the text also runs with
+# the pragma that the kernel's own source has.
 part_translated() {
-    local tools="" name missing="" language number text
+    local tools="" name missing="" language number text maths
     part "a translated kernel: the same evaluation through Clang and SPIR-V"
     for name in /opt/homebrew/opt/llvm/bin /usr/local/opt/llvm/bin; do
         [ -x "$name/llc" ] && { tools="$name"; break; }
@@ -301,12 +318,16 @@ part_translated() {
             echo "$language: spirv-cross fails: $(head -n 1 "$text.log")"
             continue
         fi
-        if compile "$text" "$language" precise; then
-            show "$language precise" shade "$LIBRARY" "$language" precise
-        else
+        if ! compile "$text" "$language" precise; then
             echo "$language: $(count_errors "$text.$language.log") errors:"
             kinds_of_error "$text.$language.log" 4
+            continue
         fi
+        show "$language precise, contraction allowed" shade "$LIBRARY" "$language" precise
+        { printf '#include <metal_stdlib>\n#pragma METAL fp contract(off)\n'; cat "$text"; } > "$text.off.metal"
+        for maths in precise fast; do
+            compile "$text.off.metal" "$language" "$maths" && show "$language $maths" shade "$LIBRARY" "$language" "$maths"
+        done
     done
 }
 
@@ -316,7 +337,8 @@ part_edges() {
     part "the edges: the triangle's edge function in pairs of floats"
     build edge "$TRIAL/edge/Edge.mm" "$TRIAL/edge/Crossings.cxx" "$TRIAL/host/Device.mm"
     gather "$TRIAL/edge/Edge.metal" "$WORK/edge" || { echo "not gathered:"; grep -m 3 'error' "$WORK/edge.log"; return; }
-    for language in $LANGUAGES; do
+    # a library for a version that the device refuses may not load on this macOS
+    for language in ${DEVICE:-$LANGUAGES}; do
         climb "$WORK/edge" "$language" || continue
         show "precise" edge "$LIBRARY" "$language" precise
         compile "$TEXT" "$language" fast && show "fast" edge "$LIBRARY" "$language" fast
@@ -370,6 +392,7 @@ run() {
     # prepare.sh reads this
     # shellcheck disable=SC2034
     OFFLINE=""
+    DEVICE=""
     LANGUAGES=""
     NEWEST=""
     LIBRARY=""

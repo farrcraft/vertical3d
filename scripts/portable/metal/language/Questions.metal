@@ -46,13 +46,26 @@ float use(constant float * x) { S s; s.x = x; return s.x[1]; }
 struct S { const device float * x; };
 float use(device float * x) { S s; s.x = x; return s.x[1]; }
 
-// ask a template that deduces a device reference
+// ask a template that deduces a pointer to device values
 template <typename T> float first(T thread & x) { return x[0]; }
 float use(device float * x) { return first(x); }
 
 // ask a template whose parameter is a plain reference, to a device value
 template <typename T> float value(const T & x) { return x; }
 float use(device float * x) { return value(x[0]); }
+
+// ask a template that deduces a reference's address space, from a device value
+template <typename T> float value(T && x) { return x; }
+float use(device float * x) { return value(x[0]); }
+
+// ask a function overloaded by the address space of a reference
+float value(const thread float & x) { return x; }
+float value(const device float & x) { return x; }
+float use(device float * x) { float y = 1.0f; return value(x[0]) + value(y); }
+
+// ask a member function marked device, of a device object
+struct S { float x; float get() const device { return x; } };
+float use(device S * s) { return s->get(); }
 
 // ask a derived structure
 struct A { float x; };
@@ -115,8 +128,20 @@ float use(long long x) { return float(x); }
 // ask double
 float use() { double x = 1.0; return float(x); }
 
+// ask an integer literal that ends in ULL
+ulong use() { return 1ULL; }
+
+// ask vertex as a variable's name
+float use(float x) { float vertex = x; return vertex; }
+
+// ask whether the limits of float say that it follows IEC 559
+static_assert(numeric_limits<float>::is_iec559, "no");
+
 // ask reinterpreting a float's bits through as_type
 uint use(float x) { return as_type<uint>(x); }
 
 // ask an atomic addition to 64 bits
 void use(device atomic_ulong * x) { atomic_fetch_add_explicit(x, 1ul, memory_order_relaxed); }
+
+// ask an atomic maximum of 64 bits
+void use(device atomic_ulong * x) { atomic_max_explicit(x, 1ul, memory_order_relaxed); }

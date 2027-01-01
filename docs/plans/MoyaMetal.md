@@ -57,13 +57,13 @@ Shading Language Specification 4.1, dated 2026-06-04, and its Metal Feature Set 
   edge.
 * **Pointers name an address space**, such as `device`, `constant` or `thread`. The specification
   calls a pointer or reference without one a compile error. The feature tables list a generic
-  address space from the Apple7 family, which is the M1's. The specification's text does not
-  describe it. Which holds in the compiler is the trial's first question, because the kernel passes
-  nearly everything by reference.
+  address space from the Apple7 family, which is the M1's. On macOS 26.6 the compiler refuses a
+  reference without one in every version it takes, 4.0 among them. The kernel passes nearly
+  everything by reference.
 * **A table at program scope is `constant`.** The kernel marks each of its tables with
   `MOYA_KERNEL_DATA` already.
-* **Derived classes are listed as not available**, though a later section forbids them only as
-  arguments of an entry. The kernel has one, `integrate::Paths`.
+* **Derived classes are not available.** The compiler refuses any, not only as arguments of an
+  entry. The kernel has one, `integrate::Paths`.
 * **Lambdas are allowed** from Metal 3.2, and so is recursion in a compute kernel from Metal 2.4.
 * **Contraction can be turned off**, by `-ffp-contract=off`, and fast maths by `-fno-fast-math`.
 * **glm and NanoVDB are the open question.** Both include the standard library. glm has no build
@@ -128,7 +128,7 @@ as a number with no record, as the ADR index requires.
 
 | | What | Where | ADR | State |
 |---|---|---|---|---|
-| [1](#step-1--the-trial-a-kernel-stage-on-an-apple-gpu) | The trial: a kernel stage on an Apple GPU | `scripts/portable` | — | script written, not run on a Mac |
+| [1](#step-1--the-trial-a-kernel-stage-on-an-apple-gpu) | The trial: a kernel stage on an Apple GPU | `scripts/portable` | — | run once on an M1 Pro, a second run open |
 | [2](#step-2--the-record-how-kernel-code-reaches-metal) | The record: how kernel code reaches Metal | `docs/adr` | **0345** | open |
 | [3](#step-3--the-record-the-build-and-the-library) | The record: the build and the library | `docs/adr` | **0346** | open |
 | [4](#step-4--the-record-the-scene-and-its-traversal) | The record: the scene and its traversal | `docs/adr` | **0347**, **0348** | open |
@@ -216,12 +216,19 @@ builds nothing of the tree but its own test sources.
 **Recorded** here, as findings the records cite. If no way compiles the BSDF, this step says so and
 the plan stops for the owner.
 
-**State, 2026-12-31: the script is written, and nothing has run on Metal.** What is left is the
-run on the M1 Pro, the findings written here after it, and then the question of a run on CI's Mac.
+**State, 2026-12-31: the script has run once, on the owner's M1 Pro.** Most of its questions are
+answered below. Three parts failed through mistakes of the script's own, which are mended and not
+yet run on a Mac. What is left is a second run, its findings written here, and then the question of
+a run on CI's Mac. Nothing here chooses a route.
 
-*The run.* `bash scripts/portable/metal.sh`, with nothing after it. The translated kernel also
-needs `brew install llvm spirv-cross spirv-tools`. Without them that part says so, and the rest
-runs. What the script prints is also in `out/mac/metal/findings.txt`.
+*The second run.* `bash scripts/portable/metal.sh`, with nothing after it. What it prints is also
+in `out/mac/metal/findings.txt`. It moves the run before to `out/mac/metal-previous`, and a third
+run deletes that.
+
+* **`xcodebuild -downloadComponent MetalToolchain` first** installs the command-line compiler. It
+  is optional, and is the only way this Mac may be asked about Metal 4.1.
+* **The translated kernel** needs `brew install llvm spirv-cross spirv-tools`, which the M1 Pro
+  has.
 
 *The files.* `scripts/portable/metal.sh` holds the parts. `scripts/portable/metal/prepare.sh`
 turns a C++ source into one text of Metal's language. The directories beside it hold the stand-ins
@@ -234,35 +241,117 @@ compiled as it is and then with one more kind of change at a time, until it comp
 are names that are Metal's own words, constants at program scope, glm's pointers to functions,
 concepts, and address spaces. The script prints the errors of each. The BSDF is the conductor's.
 
-*What was read.* Apple's Metal Shading Language Specification 4.1 and its Metal Feature Set Tables.
-Apple's article "Writing reusable GPU functions with generic pointers". The metal-cpp headers for
-macOS 27. The documents of LLVM's SPIR-V back end and of SPIRV-Cross.
+#### What the first run measured
 
-*What the documents add to the survey*, for the trial to confirm:
+The machine is an M1 Pro, of family Apple7, on macOS 26.6.2 with the SDK of 27.2, at commit
+`315f9f2f5`. Each line here was printed by the run. The values hold for Metal 4.0, 3.2 and 3.1
+alike unless a line says otherwise.
 
-* **Metal 4.1 takes a pointer or reference with no address space.** It then stands for `thread`,
-  `device` or `threadgroup`, and not for `constant`. That version needs macOS 27. In 4.0, which is
-  macOS 26's, each needs a space. The tree's floor is macOS 26, so step 2's record has to choose.
-* **An intersection query takes no motion.** Only an intersector traces moving instances or moving
-  vertices, which bears on 0348.
-* **`expm1` and `log1p` are not in the specification's list**, and `nextafter` is.
-* **`kernel`, `half` and `constant` are Metal's own words.** The first is moya's namespace.
+* **The compiler.** There is no command-line compiler, so the device's own compiled everything. It
+  takes 4.0, 3.2 and 3.1, and refuses 4.1. It has function pointers, ray tracing, motion of
+  vertices, and 32 KB of threadgroup memory.
+* **Address spaces.** A reference or a pointer with none is refused, in a function, a structure and
+  a template. One marked `thread` or `device` is taken. A member function with no mark works on a
+  `thread` object, and not on a `device` or a `constant` one.
+* **Refused by the language:** a derived structure, a concept, `double`, `long long`, and a
+  `constexpr` value at namespace scope or a static member that is not marked `constant`. A 64-bit
+  atomic addition is refused too: no form of `atomic_fetch_add_explicit` takes an `atomic_ulong`.
+* **Taken by the language:** a designated initializer, `if constexpr`, a table marked `constant`,
+  an enumeration of eight bits, a pointer to a function as a parameter, and `as_type`. Lambdas are
+  taken by 4.0 and 3.2, and refused by 3.1.
+* **The maths library** lacks `cbrt`, `erf`, `expm1`, `hypot` and `log1p`. It has the other
+  functions asked for, `nextafter` among them.
+* **glm.** None of the 13 headers compiled at any rung. The 22,533 errors printed are those of glm
+  as it is, before any change. The script printed no others.
+* **The BSDF from the kernel's source** did not compile. Address spaces brought its errors from
+  1,769 to 12 in 4.0 and 3.2, and from 1,838 to 152 in 3.1.
+* **The BSDF through Clang and SPIR-V** compiled and ran. 56.73% of its values have the CPU's bits,
+  98.41% are within 4 units in the last place, and the furthest is 16 away. It gives about 850
+  million evaluations a second.
+* **The edge function in pairs of floats** has `double`'s sign for all 786,432 rays at ordinary
+  scales, with precise and with fast maths. In plain floats the sign is wrong for 65% of the rays
+  within a rounding of an edge, and for 21% of those a few roundings away. No ray at those scales
+  passed between the two triangles by any way. At coordinates near 1e-17 every sign is wrong by
+  every way, and 28 of 262,144 rays pass between.
+* **The trace.** None of the ten cases compiled, so nothing is known of a trace on Metal.
+* **The whole kernel** has 793 errors in 4.0 after every change, 146 of them in moya's own headers,
+  and 775 in 3.2, with 128 in moya's.
 
-*What was checked here*, on Windows and in a Linux container. None of it is Metal's compiler:
+#### Why three parts failed
 
+The run printed its errors with their names left out. These causes are therefore inferred. The
+first three were found by compiling the script's own texts here with Clang, whose address spaces
+were given Metal's names. It gives the Mac's errors, in the Mac's numbers, for the trace and for
+the last rung of the BSDF. The last two come from Apple's documents.
+
+* **The trace called `dot` with no namespace.** The function that meets a sphere calls it three
+  times, and every case holds that function. Metal keeps its library in the namespace `metal`. The
+  run printed no error of another kind.
+* **glm met derived structures of the script's own.** Its stand-in for `<type_traits>` derived six,
+  and every glm header includes it. Six for each of 13 headers is the 78 that the run counted.
+* **The BSDF met the same six, and six more.** Four are glm's assertions that a float follows IEC
+  559, in `dot`, `cross` and two forms of `normalize`. The four fail in Clang when its
+  `numeric_limits` says that it does not, so Metal's appears to say so. One is a reference to an
+  array in glm's `countof`, and one is the pointer in the kernel's `Array.h`. The rewriting missed
+  both forms.
+* **`vertex` is Metal's own word**, and the kernel names variables with it. That accounts for some
+  of the errors left in the whole kernel.
+* **Flushed small numbers explain the signs at 1e-17.** Apple's feature tables give 32-bit denormal
+  numbers to the family Apple11 alone.
+
+#### What the second run answers
+
+* **Whether the source route compiles**, for glm and for the BSDF, and how its values and its speed
+  compare with the translated route's. Both are compared with the same values from the CPU.
+* **What contraction does to the translated route.** Precise maths lets Metal contract a product
+  and a sum, and the first run did not turn that off. The CPU's build does not contract. The second
+  run times the text both ways, and with fast maths, which the first left out with no reason given.
+* **The ten cases of the trace**, their hits against the CPU's, and their speed.
+* **Every error in full**, with its place and its line, for the commonest kinds of each failure.
+  4.0 reports 14 errors of a missing token in moya's headers that 3.2 does not, and nothing here
+  explains them.
+* **More of the language:** a template that deduces an address space, overloads by address space, a
+  member function marked `device`, `vertex` as a name, a 64-bit atomic maximum, and what
+  `numeric_limits` says of a float.
+
+#### What stays unknown
+
+* **Metal 4.1.** Apple's article says that a pointer or reference with no address space works
+  there. It stands for `thread`, `device` or `threadgroup`, and not for `constant`. The device
+  refused the version, and Apple ties it to macOS 27. The tree's floor is macOS 26, so step 2's
+  record has to choose. Nothing has compiled a line of 4.1. With the command-line compiler the
+  texts can be compiled, but a library of 4.1 may not load on macOS 26.
+* **Compiling ahead of time.** Nothing shows that the command-line compiler takes what the device's
+  does, how long it takes, or that its library gives the same values. The second run tries the BSDF
+  where that compiler is installed.
+* **Whether fast maths changed anything.** The edge function gave the same counts with it as
+  without.
+* **64-bit atomics on a newer GPU.** The feature tables give the family Apple9 the full set. The
+  specification of 4.1 lists only a maximum and a minimum for `atomic_ulong`.
+* **The whole kernel's true count.** The script turns each test for a member into a branch always
+  taken. Some of the errors of a missing member are then the script's own.
+
+#### What was read and checked without a Mac
+
+*Read.* Apple's Metal Shading Language Specification 4.1 and its Metal Feature Set Tables. Apple's
+article "Writing reusable GPU functions with generic pointers". The metal-cpp headers. The
+documents of LLVM's SPIR-V back end and of SPIRV-Cross. They add one thing the trial has not
+tested: **an intersection query takes no motion.** Only an intersector traces moving instances or
+moving vertices, which bears on 0348.
+
+*Checked*, on Windows and in a Linux container. None of it is Metal's compiler:
+
+* **The mended texts compile** with Clang under Metal's names for the address spaces: the 13 glm
+  headers, the BSDF and, against declarations written by hand, the ten cases of the trace.
 * **The BSDF's rewritten text gives the CPU's bits** on all 131,072 questions when Clang compiles
-  it as C++. Clang's OpenCL C++, whose address spaces are close to Metal's, accepts it with the
-  changes up to concepts, and `Trace.metal` too. It says nothing useful of Metal 4.0.
-* **The translated route works as far as Metal's text.** Clang 22 and its SPIR-V back end give a
-  module that `spirv-val` accepts. SPIRV-Cross turns it into Metal's language, and that text gives
-  the CPU's bits too when compiled as C++. SPIRV-Cross refuses the OpenCL kind of SPIR-V, so the
-  entry is a Vulkan one, written in `shade/Translated.ll`.
-* **The edge function in pairs of floats gives `double`'s sign** on the CPU for all rays at
-  ordinary scales. At coordinates near 1e-17 it is wrong for 1.3% of them, because the products'
-  losses underflow. A GPU that flushes small numbers to zero may do worse.
-* **The Objective-C++ parses** against declarations written by hand, whose selectors are in
-  metal-cpp. The script ran from end to end in bash 3.2 with stand-ins for Apple's tools, with and
-  without a command-line compiler.
+  it as C++.
+* **The translated text gives the CPU's bits** too when compiled as C++. SPIRV-Cross refuses the
+  OpenCL kind of SPIR-V, so the entry is a Vulkan one, written in `shade/Translated.ll`.
+* **The edge function in pairs of floats** is wrong on the CPU for 1.3% of the rays near 1e-17,
+  because the products' losses underflow.
+* **The script runs from end to end** in bash 3.2 with stand-ins for Apple's tools, with and
+  without a command-line compiler. The Objective-C++ that builds Metal's structures built on the
+  Mac without an error, and has never run.
 
 ### Step 2 — The record: how kernel code reaches Metal
 
