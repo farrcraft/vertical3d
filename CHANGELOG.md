@@ -102,6 +102,9 @@ that section to its version, and the section becomes the release's notes.
 
 ### Fixed
 
+- A PSD or PSB file with a layer group reads as an image. `v3d::image::production::read()` and
+  imagetool refused the files Krita, GIMP and PhotoCraft save with a group. A fault in a layer no
+  longer stops the merged picture from being read.
 - A `resource::MeshRegistry` may be destroyed while its meshes are still being uploaded or drawn. It
   destroyed their buffers at once, which could crash a program that closed soon after loading a
   model.

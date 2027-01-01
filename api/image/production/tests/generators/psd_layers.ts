@@ -11,7 +11,8 @@
  *
  * A mask holds the values of the channel 0 of its own seed.
  *
- * A layer or a mask that is painted has the values its paint gives instead.
+ * A layer or a mask that is painted has the values its paint gives instead. A merged picture has
+ * the bytes its paint gives, each made a sample as above.
  */
 
 import { deflateSync } from 'node:zlib';
@@ -64,8 +65,10 @@ export interface FileSettings {
     grey?: boolean;
     wide?: boolean;
     size?: [number, number];
-    /** The merged picture, in 8 bits. It is black when left out. */
+    /** The merged picture. It is black when left out. */
     merged?: Paint;
+    /** Whether the merged picture has an alpha, its last channel. */
+    alpha?: boolean;
     layers: LayerSettings[];
 }
 
@@ -249,16 +252,18 @@ function record(file: FileSettings, layer: LayerSettings, held: Array<[number, B
 }
 
 /** The merged picture, channel after channel. */
-function merged(file: FileSettings, colours: number): Buffer {
+function merged(file: FileSettings, planes: number): Buffer {
     const [width, height] = file.size ?? [8, 6];
     const { merged: paint } = file;
     if (paint === undefined) {
-        return Buffer.alloc((width * height * colours * (file.bits ?? 8)) / 8);
+        return Buffer.alloc((width * height * planes * (file.bits ?? 8)) / 8);
     }
-    return Buffer.from(
-        Array.from({ length: width * height * colours }, (_byte, at) =>
-            paint(Math.floor(at / (width * height)), at % width, Math.floor(at / width) % height),
-        ),
+    return Buffer.concat(
+        Array.from({ length: width * height * planes }, (_sample, at) => {
+            const plane = Math.floor(at / (width * height));
+            const channel = file.alpha === true && plane === planes - 1 ? 3 : plane;
+            return sample(file.bits ?? 8, channel, paint(channel, at % width, Math.floor(at / width) % height));
+        }),
     );
 }
 
@@ -267,10 +272,10 @@ export function psd(file: FileSettings): Buffer {
     const bits = file.bits ?? 8;
     const wide = file.wide === true;
     const [width, height] = file.size ?? [8, 6];
-    const colours = file.grey === true ? 1 : 3;
+    const planes = (file.grey === true ? 1 : 3) + (file.alpha === true ? 1 : 0);
     const held = file.layers.map((layer) => channels(file, layer));
     const body = Buffer.concat([
-        u16(file.layers.length),
+        u16(file.alpha === true ? -file.layers.length : file.layers.length),
         ...file.layers.map((layer, index) => record(file, layer, held[index] ?? [])),
         ...held.flat().map(([, data]) => data),
     ]);
@@ -282,14 +287,14 @@ export function psd(file: FileSettings): Buffer {
         : Buffer.concat([length(padded.length, wide), padded, u32(0)]);
     return Buffer.concat([
         Buffer.from('8BPS'),
-        u16(wide ? 2 : 1, 0, 0, 0, colours),
+        u16(wide ? 2 : 1, 0, 0, 0, planes),
         u32(height, width),
         u16(bits, file.grey === true ? 1 : 3),
         u32(0, 0),
         length(section.length, wide),
         section,
         u16(0),
-        merged(file, colours),
+        merged(file, planes),
     ]);
 }
 
@@ -405,6 +410,21 @@ function stored(): LayerSettings[] {
     }));
 }
 
+/** A merged picture whose left half is opaque, and whose right half is clear and black. */
+function picture(opaque: number): Paint {
+    return (channel, x, y) => (x < 4 ? (channel === 3 ? opaque : 20 + 40 * x + 10 * y + 5 * channel) : 0);
+}
+
+const PICTURE = picture(255);
+
+/** A group, whose records have no size, above a layer. */
+const GROUPED: LayerSettings[] = [
+    { name: 'Paint', id: 1, bounds: [0, 0, 6, 8], seed: 10 },
+    GROUP_END,
+    { name: 'Arm', id: 2, bounds: [-1, -2, 3, 3], seed: 60 },
+    groupStart({ name: 'Body', id: 3 }, 'pass'),
+];
+
 /** One layer of a size its data cannot hold. */
 function huge(data: Buffer, side = 300000): Buffer {
     return psd({ wide: true, layers: [{ name: 'huge', bounds: [0, 0, side, side], data }] });
@@ -429,6 +449,13 @@ export function layeredFiles(): Record<string, Buffer> {
         'layers/rgb16.psb': psd({ bits: 16, wide: true, layers: stored() }),
         'layers/grey8.psd': psd({ grey: true, layers: stored() }),
         'layers/grey16.psd': psd({ bits: 16, grey: true, layers: stored() }),
+        'layers/merged8.psd': psd({ layers: GROUPED, merged: PICTURE }),
+        'layers/merged16.psb': psd({ bits: 16, wide: true, layers: GROUPED, merged: PICTURE }),
+        'layers/merged_alpha8.psb': psd({ wide: true, alpha: true, layers: GROUPED, merged: PICTURE }),
+        'layers/merged_alpha16.psd': psd({ bits: 16, alpha: true, layers: GROUPED, merged: PICTURE }),
+        'layers/merged_alpha32.psb': psd({ bits: 32, wide: true, alpha: true, layers: GROUPED, merged: picture(128) }),
+        'layers/merged_grey_alpha8.psd': psd({ grey: true, alpha: true, layers: GROUPED, merged: PICTURE }),
+        'layers/merged_grey16.psd': psd({ bits: 16, grey: true, layers: GROUPED, merged: PICTURE }),
         'layers/huge_raw.psb': huge(Buffer.concat([u16(0), Buffer.alloc(16)])),
         'layers/huge_runs.psb': huge(Buffer.concat([u16(1), Buffer.alloc(16)])),
         'layers/huge_zip.psb': huge(Buffer.concat([u16(2), deflateSync(Buffer.alloc(4096))])),

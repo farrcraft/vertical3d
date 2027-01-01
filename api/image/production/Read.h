@@ -40,7 +40,8 @@ bool reads(std::string_view kind);
  * - Integer channels of 8 bits or fewer read as Integer8, and wider ones up to 16 bits as
  *   Integer16. Halves read as Half, and every other type as Float.
  * - The channels read are the red, green and blue, or the grey, and the alpha. A file of layers
- *   or of several images gives its first image and the channels in no layer.
+ *   or of several images gives its first image and the channels in no layer. A PSD or a PSB gives
+ *   its merged picture, and a fault in one of its layers does not stop it.
  * - The colour stands to the alpha as the file stores it, and the image's alpha mark says how.
  *
  * @param filename the file, as UTF-8

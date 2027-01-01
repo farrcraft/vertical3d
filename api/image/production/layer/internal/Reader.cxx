@@ -193,7 +193,6 @@ Reader::Status Reader::header(Cursor * cursor) {
 }
 
 std::expected<std::span<const std::uint8_t>, v3d::type::Failure> Reader::records(Cursor * cursor) const {
-    constexpr std::size_t padding = 4;
     // the colour table and the resources
     cursor->take(cursor->u32());
     cursor->take(cursor->u32());
@@ -214,11 +213,11 @@ std::expected<std::span<const std::uint8_t>, v3d::type::Failure> Reader::records
     // the settings of the mask that every layer has in common
     section.take(section.u32());
     while (section.left() >= TAG_BYTES) {
-        const std::expected<Tag, v3d::type::Failure> tag = readTag(&section, wide_, padding);
+        const std::expected<Tag, v3d::type::Failure> tag = readTag(&section, wide_, TAG_PADDING);
         if (!tag) {
             return std::unexpected(tag.error());
         }
-        if ((tag->key == "Lr16" || tag->key == "Lr32" || tag->key == "Layr") && !tag->data.empty()) {
+        if (holdsLayers(tag->key) && !tag->data.empty()) {
             return tag->data;
         }
     }

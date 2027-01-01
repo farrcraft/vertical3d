@@ -98,7 +98,8 @@ No read or write converts a colour.
   whose alpha is associated reads as premultiplied. A fourth channel the file does not call an alpha
   is left out.
 - **`psd`.** The image is the merged one. A file saved without it holds none.
-  [The layers](#the-layers-of-a-psd) are read apart.
+  [The layers](#the-layers-of-a-psd) are read apart, so a fault in a layer does not stop the merged
+  picture from being read.
 - **`dds`.** The first surface and its first level are read. A block compressed image is
   decompressed. DXT2 and DXT4, which are premultiplied, are divided by their alpha.
 - **`png`.** A gamma of 1/2.2 reads as sRGB, since tools write that gamma for sRGB images. A
@@ -166,13 +167,30 @@ The mask of a smart object's filters is not given either.
 **A CMYK, Lab, indexed, bitmap, duotone or multichannel file is refused**, and so is a damaged one.
 A layer is refused before its pixels are allocated when its data is too short to unpack to its size.
 
+### The merged picture beside the layers
+
+OpenImageIO reads the record of every layer when it opens a PSD, and refuses the file for one it
+cannot read. A group's record is one, since it has no size. `read()` and `readHeader()` therefore
+give OpenImageIO the file without its layers:
+
+- `layer::locate()` in `api/image/production/layer/Locate.h` finds the section that holds the
+  layers. It reads a few bytes of it and no layer's record.
+- `internal::MergedFile` is what OpenImageIO reads from. It replaces that section with an empty one,
+  and gives every other byte as the file has it.
+- Only the section says that the merged picture has an alpha, by a negative count of layers. For
+  such a file the replacement holds one layer of one pixel, since a count of none cannot be
+  negative.
+- A file whose section is not found, such as one cut short, is given to OpenImageIO as it is, which
+  says what is wrong with it.
+
 ## The fixtures
 
 The suite's fixtures are written by hand by
 `api/image/production/tests/generators/make_image_fixtures.ts`, not through OpenImageIO, and one of
 each depth is in `tests/data/`. The layered files are in `tests/data/layers/`, written by
 `psd_layers.ts` beside it. The suite compares each depth and compression of layer with what
-OpenImageIO reads. `painted.psd`, `repainted.psd`, which is the same file after an artist worked on
-it, and `tagged.psd` are written by `psd_painted.ts`. They hold their merged pictures as well, and
-the editor's suites compare a figure made from each with its picture. The painted files of the
+OpenImageIO reads. The files named `merged` have a group and a merged picture of known values, with
+and without an alpha. `painted.psd`, `repainted.psd`, which is the same file after an artist worked
+on it, and `tagged.psd` are written by `psd_painted.ts`. They hold their merged pictures as well,
+and the editor's suites compare a figure made from each with its picture. The painted files of the
 editor's robin example are written with `psd_layers.ts` too.

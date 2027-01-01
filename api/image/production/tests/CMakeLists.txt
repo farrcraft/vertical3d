@@ -4,6 +4,7 @@ v3d_add_test(image_production
 	"TestMain.cxx"
 	"EncodeTest.cxx"
 	"ReadTest.cxx"
+	"layer/LocateTest.cxx"
 	"layer/ReadTest.cxx")
 
 # OpenImageIO, because the layers' cases compare their pixels with what it reads.

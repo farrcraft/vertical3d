@@ -8,6 +8,7 @@
 #include <api/image/production/layer/internal/Cursor.h>
 #include <api/image/production/layer/internal/Record.h>
 #include <api/image/production/layer/internal/Tag.h>
+#include <api/image/production/layer/internal/TagHead.h>
 #include <api/image/production/layer/internal/Text.h>
 #include <api/type/Failure.h>
 
@@ -30,6 +31,11 @@ constexpr std::string_view WIDE_SIGNATURE = "8B64";
 constexpr std::string_view WIDE_TAGS[] = {
     "LMsk", "Lr16", "Lr32", "Layr", "Mt16", "Mt32", "Mtrn", "Alph", "FMsk", "lnk2", "FEid", "FXid", "PxSD", "cinf", "lnkE", "pths",
 };
+
+/** The blocks that hold a file's layers: those of 16 bits, of 32 bits and of 8. **/
+constexpr std::string_view LAYER_TAGS[] = { "Lr16", "Lr32", "Layr" };
+
+constexpr const char* TAG_CUT_SHORT = "a block of layer information is cut short";
 
 /** The block each kind of adjustment layer has. **/
 constexpr std::string_view ADJUSTMENTS[] = {
@@ -165,17 +171,33 @@ std::expected<Record, v3d::type::Failure> readRecord(Cursor * cursor, bool wide)
     return out;
 }
 
-std::expected<Tag, v3d::type::Failure> readTag(Cursor * cursor, bool wide, std::size_t padding) {
+std::expected<TagHead, v3d::type::Failure> readTagHead(Cursor * cursor, bool wide) {
     const std::string_view signature = cursor->key();
-    Tag out;
+    TagHead out;
     out.key = cursor->key();
     if (signature != SIGNATURE && signature != WIDE_SIGNATURE) {
         return v3d::type::fail("a block of layer information has no signature");
     }
     const bool longer = wide && (signature == WIDE_SIGNATURE || std::ranges::contains(WIDE_TAGS, out.key));
-    out.data = cursor->take(longer ? cursor->u64() : cursor->u32());
+    out.length = longer ? cursor->u64() : cursor->u32();
     if (!cursor->good()) {
-        return v3d::type::fail("a block of layer information is cut short");
+        return v3d::type::fail(TAG_CUT_SHORT);
+    }
+    return out;
+}
+
+bool holdsLayers(std::string_view key) {
+    return std::ranges::contains(LAYER_TAGS, key);
+}
+
+std::expected<Tag, v3d::type::Failure> readTag(Cursor * cursor, bool wide, std::size_t padding) {
+    const std::expected<TagHead, v3d::type::Failure> head = readTagHead(cursor, wide);
+    if (!head) {
+        return std::unexpected(head.error());
+    }
+    const Tag out { .key = head->key, .data = cursor->take(head->length) };
+    if (!cursor->good()) {
+        return v3d::type::fail(TAG_CUT_SHORT);
     }
     const std::size_t past = (padding - (out.data.size() % padding)) % padding;
     cursor->take(std::min(past, cursor->left()));

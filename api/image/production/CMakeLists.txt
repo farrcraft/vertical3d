@@ -4,6 +4,7 @@ v3d_add_api_library(image_production
 	"Picture.h"
 	"Read.h" "Read.cxx"
 	"internal/Formats.h"
+	"internal/MergedFile.h" "internal/MergedFile.cxx"
 	"internal/Range.h"
 	"internal/Selection.h"
 	"internal/Source.h"
@@ -11,10 +12,12 @@ v3d_add_api_library(image_production
 	"layer/Attributes.h"
 	"layer/BlendMode.h"
 	"layer/Layer.h"
+	"layer/Locate.h" "layer/Locate.cxx"
 	"layer/Mask.h"
 	"layer/Omission.h"
 	"layer/Painting.h"
 	"layer/Read.h" "layer/Read.cxx"
+	"layer/Section.h"
 	"layer/internal/Blend.h"
 	"layer/internal/Bounds.h"
 	"layer/internal/Cursor.h" "layer/internal/Cursor.cxx"
@@ -25,6 +28,7 @@ v3d_add_api_library(image_production
 	"layer/internal/Records.h" "layer/internal/Records.cxx"
 	"layer/internal/Softening.h"
 	"layer/internal/Tag.h"
+	"layer/internal/TagHead.h"
 	"layer/internal/Text.h" "layer/internal/Text.cxx"
 	"layer/internal/Unpack.h" "layer/internal/Unpack.cxx")
 
