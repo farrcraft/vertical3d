@@ -133,6 +133,9 @@ BOOST_AUTO_TEST_CASE(a_rig_is_made_again_when_the_structure_changes) {
 /**
  * A rig made again takes the meshes that are as they were from the one before. It is the rig that
  * is made from nothing, after a change to one mesh's weights or points and after one to a joint.
+ *
+ * Passes before the change: a mesh can be out of date only where `Rigs` keeps it from the rig
+ * before, and that reuse is part of the same change.
  **/
 BOOST_AUTO_TEST_CASE(a_rig_made_again_is_the_one_made_from_nothing) {
     namespace figure = v3d::editor::command::figure;
