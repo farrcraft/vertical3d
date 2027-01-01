@@ -128,7 +128,7 @@ as a number with no record, as the ADR index requires.
 
 | | What | Where | ADR | State |
 |---|---|---|---|---|
-| [1](#step-1--the-trial-a-kernel-stage-on-an-apple-gpu) | The trial: a kernel stage on an Apple GPU | `scripts/portable` | — | open |
+| [1](#step-1--the-trial-a-kernel-stage-on-an-apple-gpu) | The trial: a kernel stage on an Apple GPU | `scripts/portable` | — | script written, not run on a Mac |
 | [2](#step-2--the-record-how-kernel-code-reaches-metal) | The record: how kernel code reaches Metal | `docs/adr` | **0345** | open |
 | [3](#step-3--the-record-the-build-and-the-library) | The record: the build and the library | `docs/adr` | **0346** | open |
 | [4](#step-4--the-record-the-scene-and-its-traversal) | The record: the scene and its traversal | `docs/adr` | **0347**, **0348** | open |
@@ -215,6 +215,54 @@ builds nothing of the tree but its own test sources.
 
 **Recorded** here, as findings the records cite. If no way compiles the BSDF, this step says so and
 the plan stops for the owner.
+
+**State, 2026-12-31: the script is written, and nothing has run on Metal.** What is left is the
+run on the M1 Pro, the findings written here after it, and then the question of a run on CI's Mac.
+
+*The run.* `bash scripts/portable/metal.sh`, with nothing after it. The translated kernel also
+needs `brew install llvm spirv-cross spirv-tools`. Without them that part says so, and the rest
+runs. What the script prints is also in `out/mac/metal/findings.txt`.
+
+*The files.* `scripts/portable/metal.sh` holds the parts. `scripts/portable/metal/prepare.sh`
+turns a C++ source into one text of Metal's language. The directories beside it hold the stand-ins
+for the standard headers (`std`), the questions of the language (`language`), the BSDF (`shade`),
+the edge function (`edge`), the trace (`trace`) and what the programs share (`host`). Build.md
+lists the script.
+
+*How a stage is compiled.* The source and its headers are preprocessed into one text, which is
+compiled as it is and then with one more kind of change at a time, until it compiles. The kinds
+are names that are Metal's own words, constants at program scope, glm's pointers to functions,
+concepts, and address spaces. The script prints the errors of each. The BSDF is the conductor's.
+
+*What was read.* Apple's Metal Shading Language Specification 4.1 and its Metal Feature Set Tables.
+Apple's article "Writing reusable GPU functions with generic pointers". The metal-cpp headers for
+macOS 27. The documents of LLVM's SPIR-V back end and of SPIRV-Cross.
+
+*What the documents add to the survey*, for the trial to confirm:
+
+* **Metal 4.1 takes a pointer or reference with no address space.** It then stands for `thread`,
+  `device` or `threadgroup`, and not for `constant`. That version needs macOS 27. In 4.0, which is
+  macOS 26's, each needs a space. The tree's floor is macOS 26, so step 2's record has to choose.
+* **An intersection query takes no motion.** Only an intersector traces moving instances or moving
+  vertices, which bears on 0348.
+* **`expm1` and `log1p` are not in the specification's list**, and `nextafter` is.
+* **`kernel`, `half` and `constant` are Metal's own words.** The first is moya's namespace.
+
+*What was checked here*, on Windows and in a Linux container. None of it is Metal's compiler:
+
+* **The BSDF's rewritten text gives the CPU's bits** on all 131,072 questions when Clang compiles
+  it as C++. Clang's OpenCL C++, whose address spaces are close to Metal's, accepts it with the
+  changes up to concepts, and `Trace.metal` too. It says nothing useful of Metal 4.0.
+* **The translated route works as far as Metal's text.** Clang 22 and its SPIR-V back end give a
+  module that `spirv-val` accepts. SPIRV-Cross turns it into Metal's language, and that text gives
+  the CPU's bits too when compiled as C++. SPIRV-Cross refuses the OpenCL kind of SPIR-V, so the
+  entry is a Vulkan one, written in `shade/Translated.ll`.
+* **The edge function in pairs of floats gives `double`'s sign** on the CPU for all rays at
+  ordinary scales. At coordinates near 1e-17 it is wrong for 1.3% of them, because the products'
+  losses underflow. A GPU that flushes small numbers to zero may do worse.
+* **The Objective-C++ parses** against declarations written by hand, whose selectors are in
+  metal-cpp. The script ran from end to end in bash 3.2 with stand-ins for Apple's tools, with and
+  without a command-line compiler.
 
 ### Step 2 — The record: how kernel code reaches Metal
 

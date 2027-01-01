@@ -1,0 +1,21 @@
+/*
+ * Vertical3D
+ * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
+ */
+
+#pragma once
+
+// The functions of <cstring> that NanoVDB names, for a compiler with no standard library.
+
+#include <cstddef>
+
+namespace std {
+
+inline void * memcpy(void * to, const void * from, size_t bytes) {
+    for (size_t at = 0; at < bytes; ++at) {
+        static_cast<char *>(to)[at] = static_cast<const char *>(from)[at];
+    }
+    return to;
+}
+
+};  // namespace std

@@ -1,0 +1,116 @@
+/*
+ * Vertical3D
+ * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
+ */
+
+#pragma once
+
+// The functions of <cmath> that glm and the BSDF headers name, for a compiler with no standard
+// library. Metal's compiler reads this file, and so does the Clang that writes SPIR-V. Metal's
+// specification lists no expm1 and no log1p, so neither is here.
+
+#ifdef __METAL_VERSION__
+
+namespace std {
+
+using metal::abs;
+using metal::acos;
+using metal::acosh;
+using metal::asin;
+using metal::asinh;
+using metal::atan;
+using metal::atan2;
+using metal::atanh;
+using metal::ceil;
+using metal::copysign;
+using metal::cos;
+using metal::cosh;
+using metal::exp;
+using metal::exp2;
+using metal::fabs;
+using metal::floor;
+using metal::fma;
+using metal::fmax;
+using metal::fmin;
+using metal::fmod;
+using metal::isfinite;
+using metal::isinf;
+using metal::isnan;
+using metal::log;
+using metal::log2;
+using metal::nextafter;
+using metal::pow;
+using metal::round;
+using metal::sin;
+using metal::sinh;
+using metal::sqrt;
+using metal::tan;
+using metal::tanh;
+using metal::trunc;
+
+// Metal's own give the second result through a reference
+inline float frexp(float x, int * exponent) {
+    int second = 0;
+    const float first = metal::frexp(x, second);
+    *exponent = second;
+    return first;
+}
+
+inline float ldexp(float x, int exponent) {
+    return metal::ldexp(x, exponent);
+}
+
+inline float modf(float x, float * whole) {
+    *whole = metal::trunc(x);
+    return x - *whole;
+}
+
+};  // namespace std
+
+#else
+
+namespace std {
+
+inline float abs(float x) { return __builtin_fabsf(x); }
+inline int abs(int x) { return x < 0 ? -x : x; }
+inline float acos(float x) { return __builtin_elementwise_acos(x); }
+inline float asin(float x) { return __builtin_elementwise_asin(x); }
+inline float atan(float x) { return __builtin_elementwise_atan(x); }
+inline float atan2(float y, float x) { return __builtin_elementwise_atan2(y, x); }
+inline float atanh(float x) { return 0.5F * __builtin_logf((1.0F + x) / (1.0F - x)); }
+inline float ceil(float x) { return __builtin_ceilf(x); }
+inline float copysign(float x, float y) { return __builtin_copysignf(x, y); }
+inline float cos(float x) { return __builtin_cosf(x); }
+inline float cosh(float x) { return __builtin_elementwise_cosh(x); }
+inline float exp(float x) { return __builtin_expf(x); }
+inline float exp2(float x) { return __builtin_exp2f(x); }
+inline float fabs(float x) { return __builtin_fabsf(x); }
+inline float floor(float x) { return __builtin_floorf(x); }
+inline float fma(float x, float y, float z) { return __builtin_fmaf(x, y, z); }
+inline float fmax(float x, float y) { return __builtin_fmaxf(x, y); }
+inline float fmin(float x, float y) { return __builtin_fminf(x, y); }
+inline float fmod(float x, float y) { return x - (y * __builtin_truncf(x / y)); }
+inline bool isfinite(float x) { return __builtin_isfinite(x); }
+inline bool isinf(float x) { return __builtin_isinf(x); }
+inline bool isnan(float x) { return __builtin_isnan(x); }
+inline float log(float x) { return __builtin_logf(x); }
+inline float log2(float x) { return __builtin_log2f(x); }
+inline float pow(float x, float y) { return __builtin_powf(x, y); }
+inline float round(float x) { return __builtin_roundf(x); }
+inline float sin(float x) { return __builtin_sinf(x); }
+inline float sinh(float x) { return __builtin_elementwise_sinh(x); }
+inline float sqrt(float x) { return __builtin_sqrtf(x); }
+inline float tan(float x) { return __builtin_elementwise_tan(x); }
+inline float tanh(float x) { return __builtin_elementwise_tanh(x); }
+inline float trunc(float x) { return __builtin_truncf(x); }
+
+inline float frexp(float x, int * exponent) { return __builtin_frexpf(x, exponent); }
+inline float ldexp(float x, int exponent) { return __builtin_ldexpf(x, exponent); }
+inline float modf(float x, float * whole) {
+    *whole = trunc(x);
+    return x - *whole;
+}
+
+};  // namespace std
+
+#endif

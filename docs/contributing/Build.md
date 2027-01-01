@@ -352,6 +352,13 @@ has a `macos` job, which runs on macOS, outside the image.
   in `out/mac/bundles-pictures`, and the full output in `out/mac/bundles.log`. `check` as an
   argument checks the last build again. `V3D_BUNDLES_LAVAPIPE=1` draws with lavapipe, on a machine
   whose GPU KosmicKrisp does not run on.
+- **`scripts/portable/metal.sh` tries moya's kernel on an Apple GPU**:
+  `bash scripts/portable/metal.sh`. It asks what Metal's compiler takes of the kernel's C++, runs
+  one BSDF on the GPU against the CPU's values, and traces through Metal's own structures. It
+  builds only the sources in `scripts/portable/metal`, and opens no window. It takes glm and
+  NanoVDB from a build of the tree or from Homebrew, and fetches them where there is neither. It
+  names each tool it lacks and goes on without it. The findings are in
+  `out/mac/metal/findings.txt`, beside every compiler's full output.
 - **The tree is built for macOS 26 or later.** The root CMakeLists.txt sets
   `CMAKE_OSX_DEPLOYMENT_TARGET` to the version the macOS triplets build for, and the three change
   together.

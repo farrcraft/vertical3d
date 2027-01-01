@@ -1,0 +1,63 @@
+/*
+ * Vertical3D
+ * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
+ */
+
+#pragma once
+
+#include <cstdint>
+
+// std::numeric_limits, for a compiler with no standard library. Metal has its own.
+
+#ifdef __METAL_VERSION__
+
+namespace std {
+
+using metal::numeric_limits;
+
+};  // namespace std
+
+#else
+
+namespace std {
+
+template <typename T>
+struct numeric_limits;
+
+template <>
+struct numeric_limits<float> {
+    static constexpr bool is_iec559 = true;
+    static constexpr bool is_integer = false;
+    static constexpr bool is_signed = true;
+    static constexpr int digits = 24;
+    static constexpr float epsilon() { return __FLT_EPSILON__; }
+    static constexpr float infinity() { return __builtin_inff(); }
+    static constexpr float lowest() { return -__FLT_MAX__; }
+    static constexpr float max() { return __FLT_MAX__; }
+    static constexpr float min() { return __FLT_MIN__; }
+    static constexpr float quiet_NaN() { return __builtin_nanf(""); }
+};
+
+template <>
+struct numeric_limits<int> {
+    static constexpr bool is_iec559 = false;
+    static constexpr bool is_integer = true;
+    static constexpr bool is_signed = true;
+    static constexpr int digits = 31;
+    static constexpr int max() { return 2147483647; }
+    static constexpr int min() { return -2147483647 - 1; }
+};
+
+template <>
+struct numeric_limits<unsigned int> {
+    static constexpr bool is_iec559 = false;
+    static constexpr bool is_integer = true;
+    static constexpr bool is_signed = false;
+    static constexpr int digits = 32;
+    static constexpr unsigned int max() { return 4294967295U; }
+    static constexpr unsigned int min() { return 0U; }
+};
+
+};  // namespace std
+
+#endif

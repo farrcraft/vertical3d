@@ -1,0 +1,8 @@
+/*
+ * Vertical3D
+ * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
+ */
+
+#pragma once
+
+// A GPU has no files and no text to print, so this file declares nothing. NanoVDB includes it.

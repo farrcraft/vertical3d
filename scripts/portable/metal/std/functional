@@ -1,0 +1,33 @@
+/*
+ * Vertical3D
+ * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
+ */
+
+#pragma once
+
+// The function objects glm names, for a compiler with no standard library.
+
+namespace std {
+
+template <typename T>
+struct plus {
+    constexpr T operator()(T left, T right) const { return left + right; }
+};
+template <typename T>
+struct minus {
+    constexpr T operator()(T left, T right) const { return left - right; }
+};
+template <typename T>
+struct multiplies {
+    constexpr T operator()(T left, T right) const { return left * right; }
+};
+template <typename T>
+struct divides {
+    constexpr T operator()(T left, T right) const { return left / right; }
+};
+template <typename T>
+struct modulus {
+    constexpr T operator()(T left, T right) const { return left % right; }
+};
+
+};  // namespace std
