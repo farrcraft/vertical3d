@@ -138,7 +138,7 @@ the options before the record is drafted. Projects worth reading:
 | [11](#step-11--the-apps-from-a-bundle) | The apps from a bundle | `cmake/v3dInstall.cmake`, `api/engine`, `vertical3d` | 0309 | done |
 | [12](#step-12--the-macos-release-in-the-workflow) | The macOS release in the workflow | `.github/workflows/release.yml` | 0304 | written, not run on a Mac |
 | [13](#step-13--signing-ad-hoc) | Signing ad hoc | `scripts/portable`, `Releasing.md` | 0309 | written, not run on a Mac |
-| [14](#step-14--the-homebrew-package) | The Homebrew package | the tap | 0309 | open |
+| [14](#step-14--the-homebrew-package) | The Homebrew package | `homebrew`, `scripts`, `release.yml`, the tap | 0309 | written, not run on a Mac |
 | [15](#step-15--the-documents) | The documents | `docs` | — | open |
 
 ## What blocks what
@@ -693,10 +693,8 @@ installed it, since Homebrew may rewrite and re-sign a library it installs.
   steps.
 * **Left.** That run.
 * **For step 14.** Check that each app still runs, and that its bundle still passes
-  `codesign --verify --deep --strict`, once the formula has installed it. No release has a macOS
-  file yet, so nothing here could. If Homebrew re-signs a library inside a bundle, the bundle's own
-  signature no longer matches it. The formula then has to keep Homebrew from changing the library,
-  or sign the bundle again.
+  `codesign --verify --deep --strict`, once the formula has installed it. Step 14's `formula.sh`
+  does both.
 * **Files.** `bundles.sh`, `release.sh`, a comment in `macos.yml`, Releasing.md, CI.md and Build.md.
 
 ### Step 14 — The Homebrew package
@@ -707,6 +705,44 @@ macOS runner, and its test runs an app with `--version`. A release pushes the fo
 tap with its version and checksum, with a deploy key of this repository's own, after rebasing on
 the tap's main as the tap's README says. The tap's README lists the formula. The step installs
 the first release with `brew install farrcraft/tap/vertical3d` on a runner and records it.
+
+**State, 2027-01-01: written, and not run on GitHub or on a Mac.**
+
+* **The formula** is `homebrew/vertical3d.rb.in`. `scripts/formula.ts` fills in the URL and the
+  checksum, and `scripts/tap.ts` pushes it. Releasing.md's "The Homebrew formula" describes all
+  three. A candidate is not pushed, and an earlier version never replaces a later one.
+* **The workflow.** `release.yml` has two new jobs after the release. `formula` writes the formula
+  from the published archive and pushes it to the tap. `installed` runs
+  `brew install farrcraft/tap/vertical3d` on a macOS runner and checks it.
+* **The check step 13 left** is `scripts/portable/formula.sh`. It needs no release: `macos.yml` ends
+  with it, on the archive it packed, so it also runs each Monday. It compares every installed file
+  with the archive's, has `codesign` verify each bundle, and runs every command.
+* **Homebrew does rename libraries**, by its source, which was read on 2027-01-01. It gives each
+  library a new name unless the formula sets `preserve_rpath` and the name begins with `@rpath/`. It
+  then re-signs that library alone, and the bundle's signature no longer holds. The formula sets it,
+  and `bundles.sh` now renames a library that is named otherwise before it signs. Whether LunarG's
+  KosmicKrisp is one is not known here. Homebrew also drops a run path that names the same
+  directory as another in the file, which the comparison would show.
+* **Checked on Windows.** In Homebrew 7.0.25's Linux image, the formula passes `brew style` and
+  `brew audit --strict`. `formula.sh` ran whole there on stand-in bundles, with a stand-in
+  `codesign` and the formula's two requirements taken out. Both modes passed. It failed for a
+  wrong version, a file changed by the install and a signature that does not verify. It also
+  failed for an app that fails and one that writes into its bundle. Each time it took away what it
+  had installed. Homebrew's renaming runs on macOS alone, so none of this shows it. `bundles.sh`'s
+  renaming ran under bash 3.2 with stand-in tools. `scripts/tests/formula.test.ts` covers
+  `formula.ts`, and `tap.ts` against repositories on the machine.
+* **To run on the Mac**, after step 12's `release.sh`: `bash scripts/portable/formula.sh`. An
+  archive packed before this step may hold a library Homebrew renames, so run `release.sh check`
+  and `release.sh archive` again first.
+* **Left for the owner, before the first release with a macOS file.** The tap's deploy key and the
+  environment `homebrew-tap`, as Releasing.md's "Setting up the tap's key" says. In the tap: its
+  README's table and list name `vertical3d`, and its check workflow runs `brew trust farrcraft/tap`
+  before the audit. Homebrew 7 refuses to audit a formula of a tap that is not trusted.
+* **Left.** A run of `formula.sh` that passes on a Mac or in `macos.yml`, the first release's jobs
+  `formula` and `installed`, and a record here of that install.
+* **Files.** `homebrew/`, `scripts/formula.ts`, `tap.ts`, `precommit.ts`, `README.md`,
+  `tests/formula.test.ts`, `portable/formula.sh`, `portable/bundles.sh`, `release.yml`, `macos.yml`,
+  Releasing.md and CI.md.
 
 ### Step 15 — The documents
 

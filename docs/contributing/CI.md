@@ -67,7 +67,8 @@ the label `long-checks`.** A push to `main` runs both, and so does Monday's sche
   scheduled run and a run of packages.yml are never cancelled.
 - **A tag publishes a release**, as [Releasing.md](Releasing.md#what-the-workflow-does)
   describes. release.yml calls ctest.yml, flatpak.yml and macos.yml, and publishes once all
-  three pass.
+  three pass. Then it pushes the release's Homebrew formula to the tap and installs it from there,
+  unless the tag is a candidate's.
 
 ## The required checks
 
@@ -130,7 +131,9 @@ hosted job may run.
 | long `cuda / linux` | Ubuntu | The same with Clang under both sanitizers, through build.sh's `cuda` stage | 17 min | 90 |
 | long `osl / windows` | Windows | moya with OSL in Release, and the suites it builds, OSL's among them | 29 min | 120 |
 | long `flatpak / build` | Ubuntu | The Flatpak, as Flathub builds it | 59 min, or 151 with no module cached | 240 |
-| macos `release` | macOS | The macOS release: every package from source, the Release build with OSL, every suite, the bundles and their archive | not run yet | 360 |
+| macos `release` | macOS | The macOS release: every package from source, the Release build with OSL, every suite, the bundles and their archive, and Homebrew's install of the archive | not run yet | 360 |
+| release `formula` | Ubuntu | Writes the Homebrew formula of a release and pushes it to the tap | not run yet | 15 |
+| release `installed` | macOS | Installs the published release from the tap with Homebrew, and runs its apps | not run yet | 30 |
 | codeql `analyze` | Ubuntu | CodeQL over the C++, the TypeScript and the workflows | 9 min | 60 |
 | `changes`, `passed` | Ubuntu | Whether a pull request changes more than documents, and the check a merge requires, in ctest, portable and codeql | — | 10, 5 |
 | cpplint, review gates, docs | Ubuntu | cpplint, the gates and the workflows' audit, the documentation site | 1 min each | |
@@ -218,6 +221,9 @@ packages.yml builds the macOS packages, portable's `macos` job is the core check
   its suites about one and a half. One job also has one compiler for both. Its stages are
   [release.sh](../../scripts/portable/release.sh)'s, and [Releasing.md](Releasing.md#the-macos-archive)
   describes them. No other run builds moya with OSL on macOS, or the tree in Release there.
+- **macos.yml ends by installing the archive with Homebrew**, through
+  [formula.sh](../../scripts/portable/formula.sh), so a formula that fails stops the release before
+  it is published. [Releasing.md](Releasing.md#how-the-formula-is-checked) describes the check.
 
 Background: [ADR-0310](../adr/project/0310-ci-macos-builds-on-the-standard-runner-renders-on-lavapipe.md)
 
@@ -359,6 +365,10 @@ publish.
 
 **A checkout leaves no token on disk**, since every one sets `persist-credentials: false`, and
 **an expression reaches a script through `env:`**, never expanded into the script's text.
+
+**A secret is kept in an environment, never in the repository's own secrets**, and the environment
+names the branches or tags whose runs may use it. The one secret is the
+[tap's key](Releasing.md#setting-up-the-taps-key), which only a run on a `v*` tag reads.
 
 **zizmor and actionlint check every workflow**, before each commit through
 [.pre-commit-config.yaml](../../.pre-commit-config.yaml) and in review-gates.yml's job

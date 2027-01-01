@@ -1,0 +1,50 @@
+# The release workflow of https://github.com/farrcraft/vertical3d writes this file from its
+# homebrew/vertical3d.rb.in, and the next release replaces it. Change the template there.
+class Vertical3d < Formula
+  desc "3D editor, production renderer, image tool and five demo games"
+  homepage "https://github.com/farrcraft/vertical3d"
+  url "@URL@"
+  sha256 "@SHA256@"
+  license "MIT"
+
+  depends_on arch: :arm64
+  depends_on macos: :tahoe
+
+  # Homebrew rewrites the name of each library it installs, which breaks the signature of the app
+  # bundle around it. With this it leaves a name that begins with @rpath as it is.
+  preserve_rpath
+
+  # The commands each app bundle holds
+  def commands
+    {
+      "Vertical3D Editor" => %w[vertical3d vertical3d-headless moya imagetool],
+      "Diorama"           => %w[diorama],
+      "Odyssey"           => %w[odyssey],
+      "Pong"              => %w[pong],
+      "Tetris"            => %w[tetris],
+      "Voxel"             => %w[voxel],
+    }
+  end
+
+  def install
+    libexec.install Dir["*.app"]
+    commands.each do |app, names|
+      names.each { |name| bin.install_symlink libexec/"#{app}.app/Contents/MacOS/#{name}" }
+    end
+  end
+
+  def caveats
+    <<~EOS
+      Start the editor with vertical3d, and the demos with diorama, odyssey, pong, tetris and voxel.
+      To open the apps from Finder, look in:
+        #{opt_libexec}
+    EOS
+  end
+
+  test do
+    commands.each do |app, names|
+      names.each { |name| assert_match version.to_s, shell_output("#{bin}/#{name} --version") }
+      system "/usr/bin/codesign", "--verify", "--deep", "--strict", libexec/"#{app}.app"
+    end
+  end
+end

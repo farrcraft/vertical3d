@@ -11,9 +11,10 @@
  *
  * The scripts left out need a build, the network or a pull request, or a workflow runs them on
  * its cache or its feed: failsfirst.ts, notices.ts, install.ts, flatpak.ts, commentsonly.ts,
- * docs.ts, pictures.ts, prunecache.ts and prunefeed.ts. lock.ts runs a command under the build
- * lock, icns.ts writes the icon of a macOS app bundle, watchagent.ts waits for an agent to fall
- * silent, and none of them checks anything.
+ * docs.ts, pictures.ts, prunecache.ts and prunefeed.ts. Five more check nothing. lock.ts runs a
+ * command under the build lock, and icns.ts writes the icon of a macOS app bundle. formula.ts
+ * writes the Homebrew formula, and tap.ts pushes it. watchagent.ts waits for an agent to fall
+ * silent.
  *
  * Usage: node scripts/precommit.ts
  *
@@ -58,13 +59,15 @@ export const COMMIT_GATES = [
 /**
  * The files in scripts/ a commit does not run: this runner, and those that need a build, the
  * network or a pull request. A workflow runs some on its cache or its feed, lock.ts holds the
- * build lock, the build runs icns.ts, and an orchestrator session runs watchagent.ts.
+ * build lock, the build runs icns.ts, a release runs formula.ts and tap.ts, and an orchestrator
+ * session runs watchagent.ts.
  */
 export const NOT_COMMIT_GATES = [
     'commentsonly.ts',
     'docs.ts',
     'failsfirst.ts',
     'flatpak.ts',
+    'formula.ts',
     'icns.ts',
     'install.ts',
     'lock.ts',
@@ -73,6 +76,7 @@ export const NOT_COMMIT_GATES = [
     'precommit.ts',
     'prunecache.ts',
     'prunefeed.ts',
+    'tap.ts',
     'watchagent.ts',
 ];
 

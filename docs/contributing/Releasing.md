@@ -11,6 +11,7 @@ to reach one. It says what a release is, how its version and notes are kept, and
 - [What the workflow does](#what-the-workflow-does)
 - [The check of the install](#the-check-of-the-install)
 - [The macOS archive](#the-macos-archive)
+- [The Homebrew formula](#the-homebrew-formula)
 - [Signing](#signing)
 - [The Flatpak](#the-flatpak)
 
@@ -35,8 +36,8 @@ built from one commit, and ship together.
   its checksum, and links each app's command into Homebrew's path. Homebrew does not quarantine
   what a formula downloads, so the apps open without a Gatekeeper prompt. An archive downloaded
   directly is quarantined, and the user allows each app once in System Settings. The release
-  workflow generates the formula and pushes it to the tap with each release. No release has a
-  macOS file yet.
+  workflow generates [the formula](#the-homebrew-formula) and pushes it to the tap with each
+  release. No release has a macOS file yet.
 - **The api is not shipped as a binary.** A release's tag gives a project that uses the api a
   named commit to pin, as [UsingTheApi.md](../api/UsingTheApi.md#keeping-up-with-the-tree)
   says.
@@ -131,10 +132,13 @@ archive](#the-macos-archive). For a release they do this:
 4. flatpak.yml builds the Flatpak with the same release options, as
    `vertical3d-<version>-linux-x86_64.flatpak`.
 5. macos.yml builds the app bundles with the same release options, runs every suite and every app,
-   and packs the bundles as `vertical3d-<version>-macos-arm64.tar.gz`.
+   and packs the bundles as `vertical3d-<version>-macos-arm64.tar.gz`. Then Homebrew installs that
+   archive through [the formula](#the-homebrew-formula).
 6. Once every job has passed, the release job attests the four files, and publishes a GitHub
    release from the tag. Its notes are the changelog's section, and a candidate is marked as a
    pre-release.
+7. For a release that is not a candidate, the job `formula` pushes the Homebrew formula to the tap,
+   and the job `installed` installs the release from there.
 
 **A release restores nothing from the cache, and saves nothing to it.** Every package is built
 from source and every tool fetched from its release, so a release takes hours. The scheduled run
@@ -204,14 +208,77 @@ not who made it.
   programs inside are signed first, and the bundle last. Nothing may change a file in a bundle after
   that, and a step that has to change one goes before the signing in
   [bundles.sh](../../scripts/portable/bundles.sh).
-- **`codesign --verify --deep --strict` passes three times**: once the bundle is signed, after every
-  program has run from it, and on the bundle unpacked from the archive. A failure of any of them
-  fails the job, and the release publishes nothing.
+- **`codesign --verify --deep --strict` passes four times**: once the bundle is signed, after every
+  program has run from it, on the bundle unpacked from the archive, and on the one Homebrew
+  installed. A failure of any of them fails the job, and the release publishes nothing.
 - **An app never writes into its own bundle**, since that breaks the signature. The user's files go
   elsewhere.
 - **A bundle keeps only code in `MacOS/` and `Frameworks/`.** `codesign` keeps the signature of any
   other file there in an extended attribute, which the archive leaves out. The bundle then verifies
   where it was signed, and fails once it is unpacked.
+- **Each library's own name begins with `@rpath/`.** Homebrew gives any other library it installs a
+  new name, which changes the file. bundles.sh renames a library that is named otherwise, before the
+  signing.
+
+## The Homebrew formula
+
+[homebrew/vertical3d.rb.in](../../homebrew/vertical3d.rb.in) is the template of the formula
+`vertical3d`. [scripts/formula.ts](../../scripts/formula.ts) fills in the URL and the checksum of a
+release's archive, and [scripts/tap.ts](../../scripts/tap.ts) pushes the result to the tap. Change
+the formula in the template, since each release replaces the tap's copy.
+
+- **The bundles are installed in the formula's `libexec`**, as they are in the archive. Each app has
+  a link in Homebrew's `bin`, `vertical3d-headless` among them. `oslc` and `oslinfo` have none, as
+  in the Flatpak, and run from the editor's bundle.
+- **No file of a bundle may change on the way**, or the bundle's signature does not hold. The
+  formula sets `preserve_rpath`, so that Homebrew leaves [the libraries'
+  names](#the-macos-signature) as they are.
+- **It asks for Apple Silicon and macOS 26.** When a release's oldest macOS rises, the template's
+  `depends_on macos:` moves with the triplets' deployment target.
+- **Its test** runs every command with `--version`, and has `codesign` verify each bundle.
+
+### How the formula is checked
+
+[scripts/portable/formula.sh](../../scripts/portable/formula.sh) installs the release with Homebrew
+on a Mac. It compares every installed file with the archive's, runs the formula's test, renders with
+moya, and has each windowed app write a picture of its window. Then it compares the files again.
+
+- **Before a release is published**, macos.yml runs it on the archive release.sh packed. It writes
+  the formula into a tap of its own on the machine, and runs `brew style` and
+  `brew audit --strict` on it too. A failure stops the release. Monday's scheduled run does the same
+  with a development build.
+- **After it is published**, release.yml runs `formula.sh published`, which installs
+  `farrcraft/tap/vertical3d` as a user does.
+- **On a Mac**, run `bash scripts/portable/formula.sh` after release.sh. It takes away what it
+  installed. `formula.sh published` leaves the release installed. Each refuses to run where Homebrew
+  has a `vertical3d` already.
+
+### How it reaches the tap
+
+- **The checksum is of the archive the release published**, which the job downloads.
+- **A candidate is not pushed**, since `brew upgrade` would move every user to it.
+- **A formula never replaces one of a later version.** A fix to an earlier release can be published
+  after a later release, and the tap then keeps the later one.
+- **The commit changes `Formula/vertical3d.rb` alone**, on a new clone of the tap. Other projects
+  push to the same tap, so a push that fails is tried again on another clone, twice.
+- **A failure comes after the release is published.** Run the failed job again once its cause is
+  fixed. It reads only the published release, so it can be run again for as long as GitHub allows,
+  which is 30 days.
+
+### Setting up the tap's key
+
+The job pushes with a deploy key of this repository's own. It is set up once:
+
+1. Make a key pair with no passphrase:
+   `ssh-keygen -t ed25519 -N "" -C vertical3d-release -f tap-key`.
+2. In the tap's settings on GitHub, under **Deploy keys**, add `tap-key.pub` and allow write access.
+3. In this repository's settings, under **Environments**, make the environment `homebrew-tap`. Under
+   its deployment branches and tags, choose the selected ones, and add a rule for tags with the
+   pattern `v*`. No run on a branch or a pull request can then read the key.
+4. In that environment, add the content of `tap-key` as the secret `HOMEBREW_TAP_KEY`.
+5. Delete both files.
+
+Background: [ADR-0309](../adr/project/0309-releases-an-unnotarized-macos-release-installed-by-a-homebrew-formula.md)
 
 ## Signing
 

@@ -1,7 +1,8 @@
 # A pushed tag vX.Y.Z, or vX.Y.Z-rc.N for a release candidate, publishes a GitHub release,
 # once every build and test has passed. The release holds the Release build's install tree and its
 # installer, the Flatpak, and the macOS app bundles. It builds and tests through ctest.yml,
-# flatpak.yml and macos.yml.
+# flatpak.yml and macos.yml. Then the Homebrew formula of a release is pushed to the tap, and
+# installed from it.
 #
 # A release restores nothing from the cache and saves nothing to it. Any run on main can write
 # the cache, so a release that restored it would ship whatever that run wrote. Each job that
@@ -96,3 +97,83 @@ jobs:
           prerelease=()
           case "$TAG" in *-rc.*) prerelease=(--prerelease) ;; esac
           gh release create "$TAG" dist/* --verify-tag --title "Vertical|3D ${TAG#v}" --notes-file notes.md "${prerelease[@]}"
+
+  # The formula installs the archive the release published, so its checksum is that file's. A
+  # candidate is not pushed: brew upgrade would move every user to it.
+  #
+  # The key is a deploy key of the tap's with write access. It is the secret HOMEBREW_TAP_KEY of the
+  # environment homebrew-tap. Only a run on a v* tag can use that environment.
+  formula:
+    needs: release
+    if: ${{ !contains(github.ref_name, '-') }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    cache-mode: none
+    environment: homebrew-tap
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Write the formula
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          archive="vertical3d-${TAG#v}-macos-arm64.tar.gz"
+          gh release download "$TAG" --pattern "$archive" --dir dist
+          node scripts/formula.ts "dist/$archive" dist/vertical3d.rb
+
+      # The host key is the one GitHub publishes, so the push goes to GitHub or fails
+      - name: Push the formula to the tap
+        env:
+          KEY: ${{ secrets.HOMEBREW_TAP_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::error::The environment homebrew-tap has no secret HOMEBREW_TAP_KEY. docs/contributing/Releasing.md says how it is set up. Run this job again once it is."
+            exit 1
+          fi
+          ssh="$RUNNER_TEMP/tap"
+          mkdir -m 700 "$ssh"
+          trap 'rm -rf "$ssh"' EXIT
+          (umask 077 && printf '%s\n' "$KEY" > "$ssh/key")
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > "$ssh/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i $ssh/key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$ssh/known_hosts"
+          node scripts/tap.ts dist/vertical3d.rb git@github.com:farrcraft/homebrew-tap.git
+
+  # What a user runs, on the release as it was published. The tap may hold a later release, and then
+  # that one is installed.
+  installed:
+    needs: formula
+    runs-on: macos-26
+    timeout-minutes: 30
+    cache-mode: none
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The runner's GPU has no device for the driver in the bundles, so the apps draw with lavapipe
+      - name: Install lavapipe
+        run: brew install mesa
+
+      - name: Homebrew installs the release
+        env:
+          V3D_BUNDLES_LAVAPIPE: "1"
+        run: bash scripts/portable/formula.sh published
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: data-out-homebrew
+          path: out/mac/formula-pictures/
+          if-no-files-found: ignore

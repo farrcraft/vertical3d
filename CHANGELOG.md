@@ -94,6 +94,9 @@ that section to its version, and the section becomes the release's notes.
 - The properties editor shows the weights of a figure's mesh: its weight groups with the joint each
   follows, the weights of the selected points, and the weight brush. Make Weights weighs the points
   again by the joints.
+- The macOS release installs with Homebrew: `brew install farrcraft/tap/vertical3d`. It gives the
+  commands `vertical3d`, `vertical3d-headless`, `moya`, `imagetool`, `diorama`, `odyssey`, `pong`,
+  `tetris` and `voxel`.
 
 ### Changed
 

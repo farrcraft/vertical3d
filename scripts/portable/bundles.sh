@@ -5,7 +5,7 @@
 #   bash scripts/portable/bundles.sh check    check what whole.sh built last
 #
 # The check installs the bundles into bundles/ in the work directory. It checks that each holds
-# what it should, signs it ad hoc, and has codesign verify it. Then it runs every program through a
+# what it should, names its libraries from @rpath, signs it ad hoc, and has codesign verify it. Then it runs every program through a
 # link outside the bundle, as Homebrew's commands do, from another directory. Each app that opens a
 # window writes a picture of it, and is started once more as Finder starts it. moya renders and
 # denoises a RIB file and a USD file, and the headless editor renders a batch. The check fails when
@@ -185,7 +185,7 @@ through_link() {
 
 # The files a bundle holds, its Info.plist, and its signature
 check_files() {
-    local bundle="$1" contents="$bundles/$1/Contents" missing="" file version code=0 icon
+    local bundle="$1" contents="$bundles/$1/Contents" missing="" file name version code=0 icon
     icon=$(plutil -extract CFBundleIconFile raw "$contents/Info.plist" || true)
     for file in Info.plist Frameworks/libvulkan.1.dylib Frameworks/libvulkan_kosmickrisp.dylib \
         Resources/vulkan/icd.d/libkosmickrisp_icd.json "Resources/$icon.icns" Resources/data/fonts; do
@@ -223,7 +223,20 @@ check_files() {
         result "$bundle's Info.plist holds version $version" 1
     fi
 
+    # Homebrew renames a library it installs unless its name for itself begins with @rpath, and the
+    # bundle's signature would not hold after that. The driver's build may name it otherwise.
+    while IFS= read -r file; do
+        # otool prints the file's path and then the name, and no name for what is not a library
+        name=$(otool -D "$file" | sed -n 2p)
+        case "$name" in
+            "" | @rpath/*) ;;
+            *) install_name_tool -id "@rpath/$(basename "$name")" "$file" >> "$log" 2>&1 || code=$? ;;
+        esac
+    done < <(find "$contents/Frameworks" "$contents/MacOS" -type f -name '*.dylib')
+    result "$bundle's libraries are named from @rpath" "$code" "$(tail -n 1 "$log")"
+
     # The code inside is signed first, and the bundle's own program with the bundle
+    code=0
     {
         find "$contents/Frameworks" "$contents/MacOS" -type f -exec codesign --force --sign - {} \; \
             && codesign --force --sign - "$bundles/$bundle" \

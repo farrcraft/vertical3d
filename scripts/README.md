@@ -4,9 +4,9 @@ The tree's own tooling.
 
 - `build.cmd` and `test.cmd` enter the MSVC developer environment and run ninja or ctest on
   `out/build/x64-Debug`. [docs/contributing/Build.md](../docs/contributing/Build.md) covers them.
-- Each `.ts` file at this level but `docs.ts`, `pictures.ts`, `icns.ts`, `lock.ts` and
-  `watchagent.ts` is a review gate, run as `node scripts/<gate>.ts`. `lib/` holds what the gates
-  share, and `tests/` holds their tests.
+- Each `.ts` file at this level but `docs.ts`, `pictures.ts`, `icns.ts`, `formula.ts`, `tap.ts`,
+  `lock.ts` and `watchagent.ts` is a review gate, run as `node scripts/<gate>.ts`. `lib/` holds what
+  the gates share, and `tests/` holds their tests.
   [docs/contributing/Gates.md](../docs/contributing/Gates.md) lists the gates and what each checks.
 - `docs.ts` builds the documentation site into `out/docs/`, with the configuration and the
   preprocessor in `docs/`.
@@ -14,6 +14,9 @@ The tree's own tooling.
   and each app's own capture of its window, with the editor's scene built by a script.
 - `icns.ts` writes the icon of a macOS app bundle from the `.ico` the build draws. The build runs
   it.
+- `formula.ts` writes the Homebrew formula of a macOS release, and `tap.ts` pushes it to the tap.
+  [docs/contributing/Releasing.md](../docs/contributing/Releasing.md#the-homebrew-formula) covers
+  both.
 - `lock.ts` runs a command while it holds the lock on the build trees, so agents sharing one
   working tree take turns at ninja and ctest.
   [docs/contributing/Agents.md](../docs/contributing/Agents.md) covers it.
