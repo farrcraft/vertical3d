@@ -106,6 +106,9 @@ that section to its version, and the section becomes the release's notes.
   file with a walk and a run of one skeleton keeps both. The glTF writer writes each clip as an
   animation of its name. The USD writer leaves clips out with a note. The editor's import is
   unchanged.
+- IK bends a chain of three joints or more, on a skeleton and on a cut-out rig, with
+  `constraint::ChainIk`. A single joint can aim with an up direction, by a `pole` and a `side`. A
+  glTF file does not hold either yet.
 - The macOS release installs with Homebrew: `brew install farrcraft/tap/vertical3d`. It gives the
   commands `vertical3d`, `vertical3d-headless`, `moya`, `imagetool`, `diorama`, `odyssey`, `pong`,
   `tetris` and `voxel`.
@@ -122,6 +125,8 @@ that section to its version, and the section becomes the release's notes.
   mirrored.
 - With auto key on, a drag keys only what it moved. It no longer keys another axis that a curve
   drives. Dragging an item or a lattice point to exactly the value it held before is keyed.
+- A joint no longer turns the wrong way to a target almost exactly behind it. IK, path and physics
+  constraints share the fix.
 - moya: an image saved while a render makes its texture no longer leaves the new picture's texture
   under the old picture's name. The image is read again.
 - A PSD or PSB file with a layer group reads as an image. `v3d::image::production::read()` and

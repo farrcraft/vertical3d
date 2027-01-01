@@ -22,7 +22,7 @@ namespace v3d::animation::constraint {
 
 /**
  * Inverse kinematics on a skeleton: one joint turns to point its tip at a target, or two bend to
- * put the tip of the second on it.
+ * put the tip of the second on it. ChainIk bends a longer chain.
  *
  * Joints turn in the skeleton's space, so a joint under an unevenly scaled one keeps its shape. A
  * chain of two does not solve when either joint has no length, and neither does a single joint
@@ -47,9 +47,16 @@ class Ik final : public Solver {
 
         /**
          * The joint a chain of two bends towards. Without one, the chain bends in the plane it
-         * stands in before it solves. A single joint does not use it.
+         * stands in before it solves. A single joint uses it only with a side.
          **/
         std::optional<std::uint16_t> pole{};
+
+        /**
+         * The direction in a single joint's own space that turns to face the pole as the joint
+         * aims, such as the top of a camera. Without one the joint makes the shortest turn. A chain
+         * of two does not use it.
+         **/
+        std::optional<glm::vec3> side{};
 
         glm::vec3 tip{ 0.0F, 1.0F, 0.0F };  /**< the end of the last joint, in that joint's own space **/
         float weight{ 1.0F };
@@ -89,6 +96,15 @@ class Ik final : public Solver {
     void aim(const Values& values, Solved* pose) const;
 
     /**
+     * The turn that aims a single joint, with its side towards the pole when it has both.
+     *
+     * @param world the joint in the skeleton's space
+     * @param from the direction of its length
+     * @param onto the direction to the target
+     **/
+    glm::quat aimed(const glm::mat4& world, const glm::vec3& from, const glm::vec3& onto, const Solved& pose, float weight) const;
+
+    /**
      * Bend a chain of two.
      **/
     void reach(std::uint16_t second, const Values& values, Solved* pose) const;
@@ -102,19 +118,6 @@ class Ik final : public Solver {
      * @param across the direction of the second's
      **/
     static glm::vec3 hinge(const glm::mat4& world, const glm::vec3& along, const glm::vec3& across);
-
-    /**
-     * The turn that takes a chain standing along one direction to another, with its bend towards
-     * the pole.
-     *
-     * @param from the direction from the chain's start to its tip
-     * @param onto the direction to the target
-     * @param axis what the chain bends about, square to from
-     * @param towards from the chain's start to the side it bends to, or nothing for the shortest
-     *        turn
-     * @param weight how much of the turn to make, from 0 to 1
-     **/
-    static glm::quat swing(const glm::vec3& from, const glm::vec3& onto, const glm::vec3& axis, const std::optional<glm::vec3>& towards, float weight);
 
     Settings settings_;
 };
