@@ -138,7 +138,7 @@ as a number with no record, as the ADR index requires.
 
 | | What | Where | ADR | State |
 |---|---|---|---|---|
-| [1](#step-1--the-trial-a-kernel-stage-on-an-apple-gpu) | The trial: a kernel stage on an Apple GPU | `scripts/portable` | — | measured on an M1 Pro; to run once on macOS 27 and once on CI's Mac |
+| [1](#step-1--the-trial-a-kernel-stage-on-an-apple-gpu) | The trial: a kernel stage on an Apple GPU | `scripts/portable` | — | measured on an M1 Pro and on CI's Mac; to run once on macOS 27 |
 | [2](#step-2--the-record-how-kernel-code-reaches-metal) | The record: how kernel code reaches Metal | `docs/adr` | **0345** | option A is chosen; the record waits for the run on macOS 27 |
 | [3](#step-3--the-record-the-build-and-the-library) | The record: the build and the library | `docs/adr` | **0346** | open |
 | [4](#step-4--the-record-the-scene-and-its-traversal) | The record: the scene and its traversal | `docs/adr` | **0347**, **0348** | open |
@@ -226,22 +226,14 @@ builds nothing of the tree but its own test sources.
 **Recorded** here, as findings the records cite. If no way compiles the BSDF, this step says so and
 the plan stops for the owner.
 
-**State, 2027-01-01: two runs are left, and the script is ready for both.** It has run twice on the
-owner's M1 Pro, on macOS 26, and both runs are recorded below. The owner then chose Metal 4.1 from
-macOS 27, which [step 2](#step-2--the-record-how-kernel-code-reaches-metal) records, and allowed one
-run on CI's Mac. The script's mistakes of the second run are mended, and it has parts that only
-macOS 27 can answer. The mended script has run against stand-ins for Apple's tools alone. What is
-left:
+**State, 2027-01-01: the run on macOS 27 is left.** The script has run twice on the owner's M1 Pro,
+on macOS 26, and once on CI's Mac. All three runs are recorded below. The owner chose Metal 4.1 from
+macOS 27 after the second, which
+[step 2](#step-2--the-record-how-kernel-code-reaches-metal) records. What is left:
 
 1. **The run on macOS 27**, on the owner's M1 Pro, by the command below. It answers [these
    questions](#what-the-run-on-macos-27-answers).
-2. **The run on CI's Mac**, by [metal.yml](../../.github/workflows/metal.yml). It starts when a tag
-   whose name begins with `metal-trial` is pushed, and by nothing else. Once the branch is pushed:
-   `git push origin plan/images-in:refs/tags/metal-trial-1`. The findings are in the job's log, and
-   in its artifact `metal-trial` with every compiler's output. The tag is then deleted:
-   `git push origin --delete refs/tags/metal-trial-1`.
-3. **Each run's findings are written here**, and the step closes. Steps 3 to 5 need neither run.
-   Step 2 needs the first, and step 6 the second.
+2. **Its findings are written here**, and the step closes. Steps 3 to 6 do not need it. Step 2 does.
 
 *To run it again:* `bash scripts/portable/metal.sh`, with nothing after it. What it prints is also
 in `out/mac/metal/findings.txt`. It moves the run before to `out/mac/metal-previous`, and a third
@@ -389,7 +381,32 @@ weights of a hit within 3.7e-5.
 
 Every speed is the best of five launches in one run. Each scene is small, and none shades.
 
-#### What is inferred from it
+#### What CI's Mac measured
+
+[metal.yml](../../.github/workflows/metal.yml) ran the mended script on GitHub's `macos-26` runner
+at commit `80b0f44d5`, run 53211294825. It took two minutes. The machine is an "Apple M1 (Virtual)"
+on macOS 26.7.3 with the SDK of 26.5, and its GPU is an "Apple Paravirtual device" of family Apple5.
+
+* **It has no ray tracing**, no motion of vertices and no function pointers. Every case of the trace
+  was passed over. It can check shading, and no stage that traces through Metal.
+* **It takes Metal 4.0, 3.2 and 3.1.** Both the device's compiler and the command-line one refuse
+  4.1, so this runner cannot even compile the source as it is.
+* **It shades as the M1 Pro does.** The BSDF from source gives the M1 Pro's counts: 99.30% of the
+  values have the CPU's bits with precise maths, and the furthest is 4 units in the last place away.
+  Fast maths gives 29.23% and 17. It makes 294 to 357 million evaluations a second with precise
+  maths.
+* **The edge function** gives the M1 Pro's counts, at every scale.
+* **Pointers in a buffer work in 4.0 and 3.2**, each marked `device`. The GPU stores a pointer as
+  the address that the CPU is given. Reading through a pointer held in a buffer costs nothing
+  measurable beside one given as an argument: 11.2 thousand million reads a second by either. This
+  says nothing of a pointer with no address space.
+* **glm.** In 4.0, 8 of the 13 headers compile after every change, and 90 errors are left. All come
+  from the one `operator[]` whose reference the script's rewriting missed.
+* **The whole kernel** has 582 errors in 4.0 after every change: 179 in moya's headers, 62 in glm,
+  338 in NanoVDB and 3 elsewhere. The second run had 780.
+* **The translated kernel** was not run, since the runner has no LLVM or SPIRV-Cross.
+
+#### What is inferred from the second run
 
 * **Contraction was the whole difference between the routes** in the first run. With it off, the two
   give the same counts. The values were not compared with each other.
@@ -464,7 +481,8 @@ compiler will differ. What Clang says of them:
 * **How long a compile takes**, ahead of time or on the device, and for a stage of full size.
 * **Whether a query takes motion.** Apple's documents say not, and no case tried it.
 * **Motion at uneven keys, and curves.** No case has either.
-* **Any GPU but the M1 Pro's**, CI's virtual one among them.
+* **Any GPU but the M1 Pro's** and CI's virtual one.
+* **When a runner of GitHub's has macOS 27**, which 4.1 needs there.
 * **Whether the M1 runs a 64-bit maximum.** The feature tables say not.
 
 #### What was read and checked without a Mac
@@ -646,7 +664,8 @@ Where the Metal suite runs. The choices include the owner's Mac by a script, a s
 a paid runner, and whatever step 1 finds CI's virtual GPU can do. The record says what a pull
 request checks, what is checked before a release, and by whom. It amends
 [ADR-0310](../adr/project/0310-ci-macos-builds-on-the-standard-runner-renders-on-lavapipe.md) if
-CI's part changes, and stays within the free plan.
+CI's part changes, and stays within the free plan. [CI's run](#what-cis-mac-measured) found that the
+`macos-26` runner cannot compile Metal 4.1, and that its GPU shades and does not trace.
 
 ### Step 7 — The kernel compiles for Metal
 

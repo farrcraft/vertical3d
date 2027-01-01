@@ -133,7 +133,7 @@ hosted job may run.
 | long `osl / windows` | Windows | moya with OSL in Release, and the suites it builds, OSL's among them | 29 min | 120 |
 | long `flatpak / build` | Ubuntu | The Flatpak, as Flathub builds it | 59 min, or 151 with no module cached | 240 |
 | macos `release` | macOS | The macOS release: every package from source, the Release build with OSL, every suite, the bundles and their archive, and Homebrew's install of the archive | not run yet | 360 |
-| metal `trial` | macOS | Tries moya's kernel on the runner's GPU, through metal.sh | not run yet | 75 |
+| metal `trial` | macOS | Tries moya's kernel on the runner's GPU, through metal.sh | 2 min | 75 |
 | release `formula` | Ubuntu | Writes the Homebrew formula of a release and pushes it to the tap | not run yet | 15 |
 | release `installed` | macOS | Installs the published release from the tap with Homebrew, and runs its apps | not run yet | 30 |
 | codeql `analyze` | Ubuntu | CodeQL over the C++, the TypeScript and the workflows | 9 min | 60 |
