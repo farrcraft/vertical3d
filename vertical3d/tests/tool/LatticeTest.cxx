@@ -205,6 +205,48 @@ BOOST_FIXTURE_TEST_CASE(auto_key_keys_what_a_drag_moved, Bench) {
     BOOST_CHECK(lattice->cage().resting());
 }
 
+/**
+ * A drag that ends exactly at the number the lattice holds has moved the point from where a curve
+ * showed it, and is keyed. With auto key off nothing is left of it, and neither is anything of a
+ * press with no drag, so neither is a step to undo.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_drag_to_where_a_point_was_held_is_keyed, Bench) {
+    v3d::animation::Curve curve;
+    curve.set(1.0F, 1.0F);
+    BOOST_REQUIRE(scene->curve(lattice->id(), "point.7.x", curve));
+    const auto autoKey = [this](bool on) {
+        scene->timeline({ .frame = 12, .autoKey = on });
+        scene->frame(12);
+    };
+    autoKey(false);
+    choose(7);
+    drag({ 0.75F, 0.25F, 0.25F });
+    BOOST_REQUIRE_EQUAL(history->undoDepth(), 1U);
+    const Cage end = lattice->cage();
+    history->undo();
+    lattice->cage(end);
+
+    autoKey(false);
+    drag({ 0.75F, 0.25F, 0.25F });
+    BOOST_CHECK_EQUAL(history->undoDepth(), 0U);
+
+    autoKey(true);
+    const glm::vec2 handle = screen({ 0.75F, 0.25F, 0.25F }) + glm::vec2(45.0F, 0.0F);
+    transform.button(1, true, handle);
+    BOOST_CHECK(transform.dragging());
+    transform.button(1, false, handle);
+    BOOST_CHECK_EQUAL(history->undoDepth(), 0U);
+    BOOST_CHECK(lattice->cage() == end);
+
+    drag({ 0.75F, 0.25F, 0.25F });
+    BOOST_CHECK_EQUAL(history->undoDepth(), 1U);
+    const v3d::editor::scene::Curves curves = scene->curves(lattice->id());
+    BOOST_CHECK_EQUAL(curves.size(), 1U);
+    BOOST_REQUIRE_EQUAL(curves.at("point.7.x").keys().size(), 2U);
+    BOOST_CHECK_CLOSE(curves.at("point.7.x").keys()[1].value, 2.0F, 0.5F);
+    BOOST_CHECK(lattice->cage() == end);
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 
 };  // namespace

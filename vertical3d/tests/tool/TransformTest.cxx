@@ -26,6 +26,8 @@
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/flat/Pose.h>
+#include <vertical3d/src/scene/item/Group.h>
+#include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -44,6 +46,7 @@
 
 #include <boost/test/unit_test.hpp>
 #include <boost/make_shared.hpp>
+#include <boost/shared_ptr.hpp>
 
 #include <glm/geometric.hpp>
 #include <glm/gtc/constants.hpp>
@@ -210,6 +213,65 @@ struct Components {
 
     boost::shared_ptr<v3d::editor::scene::Scene> scene;
     boost::shared_ptr<v3d::editor::scene::item::Mesh> cube;
+    boost::shared_ptr<v3d::editor::command::Stack> history;
+    boost::shared_ptr<v3d::editor::tool::Transform> transformTool;
+};
+
+/**
+ * An item a curve drives along x, which shows it a quarter unit along at frame 12, with auto key
+ * on. The translate handles sit on it there.
+ **/
+struct Driven {
+    explicit Driven(const boost::shared_ptr<v3d::editor::scene::item::Item>& driven) :
+        scene(boost::make_shared<v3d::editor::scene::Scene>()),
+        item(driven),
+        history(boost::make_shared<v3d::editor::command::Stack>()),
+        transformTool(tool(scene)) {
+        item->selected(true);
+        scene->add(item);
+        v3d::animation::Curve curve;
+        curve.set(1.0F, 0.25F);
+        BOOST_REQUIRE(scene->curve(item->id(), "translation.x", curve));
+        autoKey(true);
+        transformTool->commands(history);
+        transformTool->mode(v3d::editor::tool::Transform::Mode::Translate);
+    }
+
+    /** Turn auto key on or off, and set the frame, which drops every pending edit. **/
+    void autoKey(bool on) const {
+        scene->timeline({ .frame = 12, .autoKey = on });
+        scene->frame(12);
+    }
+
+    /**
+     * Drag a handle along an axis, through each of a list of distances from where it was grabbed.
+     * @param grabbed how far from the pivot that is, in pixels. At 0 it is the centre handle
+     **/
+    void drag(const glm::vec2& axis, const std::vector<float>& pixels, float grabbed = 45.0F) const {
+        const glm::vec2 handle = screen(*transformTool->view(), glm::vec3(0.25F, 0.0F, 0.0F)) + (grabbed * axis);
+        transformTool->button(1, true, handle);
+        BOOST_REQUIRE(transformTool->dragging());
+        glm::vec2 last = handle;
+        for (const float along : pixels) {
+            last = handle + (along * axis);
+            transformTool->motion(last);
+        }
+        transformTool->button(1, false, last);
+    }
+
+    /** The paths of the curves that have a key on frame 12. **/
+    std::set<std::string> keyed() const {
+        std::set<std::string> found;
+        for (const auto& [path, curve] : scene->curves(item->id())) {
+            if (curve.keys().back().frame == 12.0F) {
+                found.insert(path);
+            }
+        }
+        return found;
+    }
+
+    boost::shared_ptr<v3d::editor::scene::Scene> scene;
+    boost::shared_ptr<v3d::editor::scene::item::Item> item;
     boost::shared_ptr<v3d::editor::command::Stack> history;
     boost::shared_ptr<v3d::editor::tool::Transform> transformTool;
 };
@@ -455,6 +517,93 @@ BOOST_AUTO_TEST_CASE(transform_tool_auto_key_test) {
     BOOST_CHECK_EQUAL(history->undo()->name(), "translate");
     BOOST_CHECK(scene->curves(cube->id()).empty());
     BOOST_CHECK_SMALL(cube->translation().x, 0.001F);
+}
+
+/**
+ * @return an unplaced cube and an unplaced 2D joint, which a drag handles in different ways
+ **/
+std::vector<boost::shared_ptr<v3d::editor::scene::item::Item>> bothKinds() {
+    return { boost::make_shared<v3d::editor::scene::item::Mesh>(v3d::brep::cube()), boost::make_shared<v3d::editor::scene::item::flat::Joint>() };
+}
+
+/**
+ * A drag along one axis keys that axis alone. It keys neither the axis a curve drives, though the
+ * item holds another number there, nor a turn or a scale that rounding could reach.
+ **/
+BOOST_AUTO_TEST_CASE(transform_tool_keys_the_dragged_axis_test) {
+    const glm::vec2 up(0.0F, -1.0F);
+    for (const boost::shared_ptr<v3d::editor::scene::item::Item>& item : bothKinds()) {
+        const Driven driven(item);
+        item->rotation(glm::normalize(glm::angleAxis(0.7F, glm::normalize(glm::vec3(1.0F, 2.0F, 3.0F)))));
+        driven.autoKey(true);
+        driven.drag(up, { 30.0F, 70.0F, 100.0F });
+        BOOST_CHECK(driven.keyed() == std::set<std::string>({ "translation.y" }));
+        BOOST_CHECK_CLOSE(driven.scene->curves(item->id()).at("translation.y").keys()[0].value, 0.5F, 0.5F);
+        BOOST_CHECK_EQUAL(driven.history->undoDepth(), 1U);
+
+        // the centre handle moves both ways, and here the cursor goes up alone
+        driven.history->undo();
+        driven.drag(up, { 13.0F, 71.0F, 100.0F }, 0.0F);
+        BOOST_CHECK(driven.keyed() == std::set<std::string>({ "translation.y" }));
+    }
+
+    // beneath a parent turned a quarter, a drag up the world is along the item's own x
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> cube = boost::make_shared<v3d::editor::scene::item::Mesh>(v3d::brep::cube());
+    const Driven driven(cube);
+    const boost::shared_ptr<v3d::editor::scene::item::Group> group = boost::make_shared<v3d::editor::scene::item::Group>();
+    group->rotation(glm::angleAxis(-glm::half_pi<float>(), glm::vec3(0.0F, 0.0F, 1.0F)));
+    group->translation(glm::vec3(0.25F, 0.25F, 0.0F));
+    driven.scene->add(group);
+    BOOST_REQUIRE(driven.scene->parent(cube->id(), group->id()));
+    driven.autoKey(true);
+    driven.drag(glm::vec2(1.0F, 0.0F), { 30.0F, 70.0F, 100.0F });
+    BOOST_CHECK(driven.keyed() == std::set<std::string>({ "translation.y" }));
+    BOOST_CHECK_CLOSE(driven.scene->curves(cube->id()).at("translation.y").keys()[0].value, 0.5F, 0.5F);
+}
+
+/**
+ * A drag that ends exactly where the item was held has moved it from where a curve showed it, and
+ * is keyed. With auto key off nothing is left of it, so there is no step to undo.
+ **/
+BOOST_AUTO_TEST_CASE(transform_tool_drags_to_where_it_was_held_test) {
+    const glm::vec2 right(1.0F, 0.0F);
+    for (const boost::shared_ptr<v3d::editor::scene::item::Item>& item : bothKinds()) {
+        const Driven driven(item);
+        driven.drag(right, { 100.0F });
+        const v3d::editor::command::Stand end = v3d::editor::command::standOf(*item);
+        driven.history->undo();
+        v3d::editor::command::stand(item.get(), end);
+
+        driven.autoKey(false);
+        driven.drag(right, { 100.0F });
+        BOOST_CHECK_EQUAL(driven.history->undoDepth(), 0U);
+        BOOST_CHECK(driven.keyed().empty());
+
+        driven.autoKey(true);
+        driven.drag(right, { 100.0F });
+        BOOST_CHECK_EQUAL(driven.history->undoDepth(), 1U);
+        BOOST_CHECK(driven.keyed() == std::set<std::string>({ "translation.x" }));
+        BOOST_CHECK_CLOSE(driven.scene->curves(item->id()).at("translation.x").sample(12.0F), 0.75F, 0.5F);
+    }
+}
+
+/**
+ * A drag that comes back to where it began is no change, though a curve shows the item elsewhere
+ * than it is held. The item is given back what it held.
+ **/
+BOOST_AUTO_TEST_CASE(transform_tool_drags_back_to_where_it_was_shown_test) {
+    for (const boost::shared_ptr<v3d::editor::scene::item::Item>& item : bothKinds()) {
+        const Driven driven(item);
+        const v3d::editor::command::Stand held = v3d::editor::command::standOf(*item);
+        for (const std::vector<float>& pixels : { std::vector<float>(), std::vector<float>({ 60.0F, 0.0F }) }) {
+            driven.drag(glm::vec2(1.0F, 0.0F), pixels);
+            BOOST_CHECK_EQUAL(driven.history->undoDepth(), 0U);
+            BOOST_CHECK(driven.keyed().empty());
+            const v3d::editor::command::Stand now = v3d::editor::command::standOf(*item);
+            BOOST_CHECK(now.placement.position == held.placement.position);
+            BOOST_CHECK(now.flat == held.flat);
+        }
+    }
 }
 
 BOOST_AUTO_TEST_CASE(transform_tool_no_gesture_test) {

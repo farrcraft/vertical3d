@@ -307,20 +307,6 @@ that is running.
 again.** Places are measured from the canvas's top left corner. The console says that the size
 changed, and nothing corrects it.
 
-[] **Moving a mirrored item flattens it.** `manipulator::Target::move()` holds each scale at 0.01 or
-above, on every move and turn. An item with a scale of -1 on an axis therefore gets 0.01 there when
-it is moved. Found by reading the code, and no test shows it yet.
-
-[] **Auto key may miss a lattice point dragged back to where it was held.**
-`command/lattice/Held.cxx` takes a point that ends exactly at the value the lattice holds as
-unmoved, so a drag there from a keyed value would set no key. Found by reading the code, and no
-test shows it yet.
-
-[] **Auto key can key an axis a drag did not move.** `tool::Transform` compares a dragged item with
-the placement it holds, not with the one shown. Where a curve drives one axis, dragging another can
-key both. A 2D joint is compared with its shown pose, and is right. Found by reading the code. Write
-a case that fails, and compare every item with what is shown.
-
 [] **Reading a painted file again moves every layer when its canvas grew at the left or top.**
 A layer's place is measured from the top left corner of the canvas. The console says that the size
 changed, and nothing corrects the places. Offer to keep the layers where they were.
@@ -391,6 +377,11 @@ ADR on how it relates to meshes, and moya's `NuPatch` and `TrimCurve` have empty
 
 [] **An undo of a weight group's new name leaves its lock behind.** The lock and the chosen group go
 by name, so both stay on the name that is gone, and the group is not locked.
+
+[] **Turning an item beneath a mirrored parent may turn it the wrong way.**
+`manipulator::Target::move()` carries a turn into the parent's axes through
+`scene::evaluation::orientation()`, which drops the mirroring. Found by reading the code, and no
+test shows it yet.
 
 [] **The weight brush does not smooth across a weld.** A brush that smooths averages the points of
 each mesh by themselves, so the two sides of a seam are not blended into each other.

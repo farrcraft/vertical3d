@@ -345,12 +345,25 @@ More rules:
   ring facing the viewer can be turned.
 - The scale manipulator always uses the object's own axes, whatever the coordinate space. For a
   set, the handles follow the first selected object's axes, and each object scales along its own.
-  A joint's own scale is measured from its rest. Each scale factor is kept at 0.01 or above, and
-  so is the factor a distance from the pivot scales by, so a drag cannot turn an object or a set
-  inside out. Mirroring is not possible.
+  A joint's own scale is measured from its rest.
+- A scale keeps its sign, so a mirrored object stays mirrored. On each axis it stretches, its size
+  is kept at 0.01 or above, and so is the factor a distance from the pivot scales by. A drag
+  therefore cannot turn an object or a set inside out, and cannot mirror one. A move and a turn
+  leave every scale as it is.
 - In local space, the handles line up with the first selected object's axes.
 - `Manipulator::Space` is Global or Local and starts as Global. No command changes it yet.
 - Changing the mode ends any drag under way, and the change made so far is recorded for undo.
+
+**What a drag changed.** Each object is compared with where the frame showed it when it was grabbed,
+which a curve may put elsewhere than the object holds it:
+
+- With auto key on, only the numbers that left where they were shown are keyed. A rotation is keyed
+  whole. A drag along one axis does not key another that a curve drives.
+- A drag that ends at the number the object holds is keyed too, when a curve showed another. With
+  auto key off it changes nothing, and is not recorded.
+- An object let go where it was shown is given back what it held.
+
+The points of a lattice follow the same rules.
 
 Background: [ADR-0015](../adr/editor/0015-editor-manipulators-edit-the-object-transform.md),
 [ADR-0096](../adr/editor/0096-editor-handles-pivot-at-the-mean-of-the-selection.md),
@@ -375,13 +388,11 @@ holds is a 2D joint, only the handles that stay in the plane are drawn and grabb
 - **A turn aims the bone.** The joint's x axis turns in the world by the angle of the drag, whatever
   the joint inherits and however its parent is scaled or sheared. Only the angle changes, and it
   goes on past half a turn. The scale and the shear keep their numbers.
-- **A scale keeps its sign**, so a mirrored joint stays mirrored. Its size is kept at 0.01 or above.
 - **Several 2D joints** move about one pivot, each in its own plane. The handles lie in the first
   one's. When an item of another kind is selected with them, every handle is there, and a 2D joint
   takes only the part of the motion that lies in its plane.
 - A joint whose parent or figure is scaled to nothing is left as it is.
 
-While auto key is on, a drag of a 2D joint keys only the numbers it changed.
 `manipulator::FlatJoint` does this for a `Target`, through `flat::compose()` and `flat::localise()`.
 
 ## Drawing joints

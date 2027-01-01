@@ -60,8 +60,9 @@ class FlatJoint final {
      * @param stretch what its own scale is multiplied by, of which z is not read. A scale keeps its
      *        sign, and is kept at the least a target allows or above it
      * @param least the least a scale may be, whichever its sign
+     * @return whether the joint was written to, which one left as it is was not
      **/
-    void apply(const glm::vec3& shift, const glm::quat& turn, const glm::vec3& stretch, float least);
+    bool apply(const glm::vec3& shift, const glm::quat& turn, const glm::vec3& stretch, float least);
 
  private:
     /**

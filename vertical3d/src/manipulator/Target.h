@@ -96,8 +96,9 @@ class Target final {
     };
 
     /**
-     * No scale factor, and no factor a distance from the pivot is scaled by, goes below
-     * this, so a drag cannot turn an object or a set inside out.
+     * A stretch leaves no scale smaller than this, whichever its sign. No factor a distance from
+     * the pivot is scaled by goes below it either. A drag therefore cannot turn an object or a set
+     * inside out.
      **/
     static constexpr float minimum = 0.01F;
 
@@ -173,6 +174,13 @@ class Target final {
     const std::vector<FigurePart>& figures() const noexcept;
 
     /**
+     * @return whether a move has written to one of an object target's items, by its place in
+     *         items(). Until one has, the item holds what it did, which a curve may show
+     *         elsewhere. A 2D joint that cannot be moved is not written to
+     **/
+    bool moved(std::size_t index) const noexcept;
+
+    /**
      * Say whether the image of a figure's mesh stays where it is under the points that move, or
      * else follows them, as it does until this says otherwise.
      **/
@@ -229,6 +237,8 @@ class Target final {
         v3d::type::Transform rest;
         // a 2D joint, for which nothing else here is read
         std::optional<FlatJoint> flat{};
+        // whether a move has written to the object
+        bool moved = false;
 
         /**
          * @return where the object stands in its parent's space

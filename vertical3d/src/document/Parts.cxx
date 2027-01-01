@@ -19,6 +19,8 @@
 #include <vertical3d/src/selection/SelectMask.h>
 
 #include <cmath>
+#include <cstddef>
+#include <optional>
 #include <vector>
 
 #include <boost/make_shared.hpp>
@@ -82,9 +84,10 @@ Outcome Document::moveParts(scene::item::Component kind, const glm::vec3& offset
         part.reselect(&scene_->components());
     }
     std::vector<command::Keyed::Change> keyed;
-    for (command::lattice::Held& held : moved.lattices) {
-        held.finish();
-        keyed.push_back(held.keyed());
+    for (std::size_t index = 0; index < moved.lattices.size(); index++) {
+        if (const std::optional<command::Keyed::Change> change = moved.lattices[index].finish(target.lattices()[index])) {
+            keyed.push_back(*change);
+        }
     }
     history_->push(command::Keyed::record(scene_, boost::make_shared<command::Vertex>(moved, "move"), keyed));
     return Done{ .message = "moved the selected parts", .undoable = true };

@@ -7,6 +7,8 @@
 
 #include <api/log/Logger.h>
 #include <vertical3d/src/command/chain/Stay.h>
+#include <vertical3d/src/command/Command.h>
+#include <vertical3d/src/command/Keyed.h>
 #include <vertical3d/src/command/Placement.h>
 #include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/command/Transform.h>
@@ -194,21 +196,29 @@ class Transform final : public Tool {
     void commitParts(const manipulator::Target& target, const Before& before) const;
 
     /**
-     * Record a gesture on whole items, keyed while auto key is on. If it moved none, each is given
-     * back what it held.
+     * Record a gesture on whole items, keyed while auto key is on. Each item the gesture left where
+     * the scene showed it is given back what it held.
      *
+     * @param target the items, each where the gesture left it
      * @param before what each item held when it was grabbed
      * @param shown the pose the scene showed each with then
      **/
-    void commitItems(const scene::Items& items, const std::vector<command::Stand>& before, const std::vector<scene::Pose>& shown) const;
+    void commitItems(const manipulator::Target& target, const std::vector<command::Stand>& before, const std::vector<scene::Pose>& shown) const;
 
     /**
-     * Append one item's change from what it held when it was grabbed to what it holds now.
-     *
-     * @return whether the gesture moved the item
+     * @return whether an item stands where the scene showed it when it was grabbed
      **/
-    static bool change(const boost::shared_ptr<scene::item::Item>& item, const command::Stand& before, const scene::Pose& shown,
-        std::vector<command::Transform::Change>* changes);
+    static bool still(const command::Stand& after, const scene::Pose& shown);
+
+    /**
+     * Record a gesture's edit, and the keys auto key sets with it. A gesture can end at what the
+     * document held before it, where a curve showed something else. A key then is the whole change,
+     * and with no key there is nothing to undo.
+     *
+     * @param written whether the edit changed what the document holds
+     * @return whether there was anything to record
+     **/
+    bool record(const boost::shared_ptr<command::Command>& edit, const std::vector<command::Keyed::Change>& keyed, bool written) const;
 
     /**
      * Drag joints by their rests. The handles write each joint's own numbers, so these are written,

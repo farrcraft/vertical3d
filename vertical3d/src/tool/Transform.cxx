@@ -8,6 +8,7 @@
 #include <api/log/Logger.h>
 #include <vertical3d/src/command/chain/Joints.h>
 #include <vertical3d/src/command/chain/Stay.h>
+#include <vertical3d/src/command/Command.h>
 #include <vertical3d/src/command/figure/Held.h>
 #include <vertical3d/src/command/Keyed.h>
 #include <vertical3d/src/command/lattice/Held.h>
@@ -33,6 +34,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <optional>
 #include <span>
 #include <utility>
 #include <vector>
@@ -41,6 +43,9 @@
 
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
+#include <glm/ext/quaternion_float.hpp>
+#include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
 
 namespace v3d::editor::tool {
 
@@ -266,7 +271,7 @@ void Transform::commit() {
     if (target.components()) {
         commitParts(target, parts);
     } else {
-        commitItems(target.items(), before, shown);
+        commitItems(target, before, shown);
     }
 }
 
@@ -297,12 +302,14 @@ void Transform::commitParts(const manipulator::Target& target, const Before& bef
     }
     made.lattices = before.lattices;
     std::vector<command::Keyed::Change> keyed;
-    for (command::lattice::Held& held : made.lattices) {
-        moved = held.finish() || moved;
-        keyed.push_back(held.keyed());
+    for (std::size_t index = 0; index < target.lattices().size() && index < made.lattices.size(); index++) {
+        command::lattice::Held& held = made.lattices[index];
+        if (const std::optional<command::Keyed::Change> change = held.finish(target.lattices()[index])) {
+            keyed.push_back(*change);
+            moved = moved || held.after != held.before;
+        }
     }
-    if (moved) {
-        commands_->push(command::Keyed::record(scene_, boost::make_shared<command::Vertex>(made, transformModeName(mode_)), keyed));
+    if (record(boost::make_shared<command::Vertex>(made, transformModeName(mode_)), keyed, moved)) {
         return;
     }
     // a drag that measured nothing still copied the geometry of what it held
@@ -313,48 +320,57 @@ void Transform::commitParts(const manipulator::Target& target, const Before& bef
 
 /**
  **/
-void Transform::commitItems(const scene::Items& items, const std::vector<command::Stand>& before, const std::vector<scene::Pose>& shown) const {
+void Transform::commitItems(const manipulator::Target& target, const std::vector<command::Stand>& before, const std::vector<scene::Pose>& shown) const {
     // every placement is recorded in full, because a turn or a scale of several items
     // moves each one's translation as well
     std::vector<command::Transform::Change> changes;
-    bool moved = false;
-    for (std::size_t index = 0; index < items.size() && index < before.size() && index < shown.size(); index++) {
-        moved = change(items[index], before[index], shown[index], &changes) || moved;
-    }
-    if (!moved) {
-        // a drag that measured nothing still wrote each placement, from where the evaluation put
-        // it, so each item is given back the placement it held
-        for (std::size_t index = 0; index < changes.size(); index++) {
-            command::stand(changes[index].item.get(), before[index]);
-        }
-        return;
-    }
     std::vector<command::Keyed::Change> keyed;
-    for (std::size_t index = 0; index < changes.size(); index++) {
-        const command::Transform::Change& change = changes[index];
-        scene::Pose was = scene::pose(*change.item);
-        was.placement = change.before;
-        if (change.flat) {
-            // a number a curve drives has changed only if it left where the curve put it
-            was.flat = shown[index].flat;
+    bool written = false;
+    for (std::size_t index = 0; index < target.items().size() && index < before.size() && index < shown.size(); index++) {
+        const boost::shared_ptr<scene::item::Item>& item = target.items()[index];
+        const command::Stand& held = before[index];
+        const command::Stand after = command::standOf(*item);
+        if (!target.moved(index) || still(after, shown[index])) {
+            // a motion that measured nothing still wrote the placement, from where the evaluation
+            // put it
+            command::stand(item.get(), held);
+            continue;
         }
-        keyed.push_back({ .item = change.item, .before = was, .after = scene::pose(*change.item) });
+        command::Transform::Change& change = changes.emplace_back(command::Transform::Change{ .item = item, .before = held.placement, .after = after.placement });
+        if (after.flat && held.flat) {
+            change.flat = command::Transform::Flat{ .before = held.flat->own, .after = after.flat->own };
+            written = written || after.flat->own != held.flat->own;
+        } else {
+            written = written || after.placement.position != held.placement.position || after.placement.rotation != held.placement.rotation ||
+                after.placement.scale != held.placement.scale;
+        }
+        // a number a curve drives has changed only if it left where the curve put it
+        scene::Pose was = scene::pose(*item);
+        was.placement = shown[index].placement;
+        was.flat = shown[index].flat;
+        keyed.push_back({ .item = item, .before = was, .after = scene::pose(*item) });
     }
-    commands_->push(command::Keyed::record(scene_, boost::make_shared<command::Transform>(changes, transformModeName(mode_)), keyed));
+    record(boost::make_shared<command::Transform>(changes, transformModeName(mode_)), keyed, written);
 }
 
 /**
  **/
-bool Transform::change(const boost::shared_ptr<scene::item::Item>& item, const command::Stand& before, const scene::Pose& shown,
-    std::vector<command::Transform::Change>* changes) {
-    const command::Stand after = command::standOf(*item);
-    command::Transform::Change& made = changes->emplace_back(command::Transform::Change{ .item = item, .before = before.placement, .after = after.placement });
-    if (!after.flat || !before.flat || !shown.flat) {
-        return !command::same(after.placement, before.placement);
+bool Transform::still(const command::Stand& after, const scene::Pose& shown) {
+    if (after.flat && shown.flat) {
+        return command::same(after.flat->own, shown.flat->own);
     }
-    made.flat = command::Transform::Flat{ .before = before.flat->own, .after = after.flat->own };
-    // one no motion reached holds what it held, which a curve may show elsewhere
-    return !command::same(after.flat->own, shown.flat->own) && !command::same(after.flat->own, before.flat->own);
+    return command::same(after.placement, shown.placement);
+}
+
+/**
+ **/
+bool Transform::record(const boost::shared_ptr<command::Command>& edit, const std::vector<command::Keyed::Change>& keyed, bool written) const {
+    const boost::shared_ptr<command::Command> made = command::Keyed::record(scene_, edit, keyed);
+    if (!written && made == edit) {
+        return false;
+    }
+    commands_->push(made);
+    return true;
 }
 
 /**

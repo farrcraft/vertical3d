@@ -320,6 +320,8 @@ undo takes back.
   `transform::place` and a number set by `edit::set` are keyed. A gesture on a mesh's or a curve's
   components, and `transform::poly::move` on them, move geometry, which no curve drives, so they set
   no key. On a lattice's points either keys the numbers it changed.
+- A manipulator's gesture changed a number if it left where the frame showed it, whatever the item
+  holds. [PickingAndManipulators.md](PickingAndManipulators.md#manipulators) has the rule.
 - `command::Keyed::record()` makes the key when an edit is recorded, and returns the edit alone
   when auto key is off. The key takes the value the edit left. A new key takes the interpolation
   of new keys, as Set Key's does.

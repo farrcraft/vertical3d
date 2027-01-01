@@ -50,7 +50,9 @@
 #include <glm/common.hpp>
 #include <glm/ext/quaternion_float.hpp>
 #include <glm/gtc/quaternion.hpp>
+#include <glm/mat3x3.hpp>
 #include <glm/mat4x4.hpp>
+#include <glm/matrix.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
@@ -299,6 +301,12 @@ const std::vector<FigurePart>& Target::figures() const noexcept {
 
 /**
  **/
+bool Target::moved(std::size_t index) const noexcept {
+    return index < wholes_.size() && wholes_[index].moved;
+}
+
+/**
+ **/
 void Target::imageStays(bool stays) noexcept {
     for (FigurePart& part : figures_) {
         part.imageStays = stays;
@@ -424,23 +432,27 @@ void Target::move(const Motion& motion, const glm::vec3& pivot, const glm::quat&
         // the turn is measured in world space and applies on top of the object's rotation in
         // the world, so it is carried into the parent's axes and multiplied on the left. A
         // scale is in the object's own axes, and goes on the scale the object holds, since a
-        // bone's rest may be mirrored
+        // bone's rest may be mirrored. A number the motion does not change is left to the last bit
         for (std::size_t index = 0; index < items_.size(); index++) {
             Whole& whole = wholes_[index];
             if (whole.flat) {
-                whole.flat->apply(shift(whole.flat->origin()), motion.turn, motion.stretch, minimum);
+                whole.moved = whole.flat->apply(shift(whole.flat->origin()), motion.turn, motion.stretch, minimum) || whole.moved;
                 continue;
             }
-            v3d::type::Transform stood = whole.stands();
-            const glm::mat4& parent = whole.parent;
-            const glm::quat axes = scene::evaluation::orientation(parent);
-            const glm::quat turn = glm::inverse(axes) * motion.turn * axes;
-            stood.rotation = glm::normalize(turn * stood.rotation);
-            const glm::vec3 world(parent * glm::vec4(stood.position, 1.0F));
-            stood.position = glm::vec3(glm::inverse(parent) * glm::vec4(place(world), 1.0F));
-            v3d::type::Transform own = scene::item::fromRest(whole.rest, stood);
-            own.scale = glm::max(whole.placement.scale * motion.stretch, glm::vec3(minimum));
+            v3d::type::Transform own = whole.placement;
+            // a rest only adds to the position, so a move of the object is one of its own numbers
+            own.position += cleaned(glm::inverse(glm::mat3(whole.parent)) * shift(whole.origin()));
+            if (motion.turn != glm::quat(1.0F, 0.0F, 0.0F, 0.0F)) {
+                v3d::type::Transform stood = whole.stands();
+                const glm::quat axes = scene::evaluation::orientation(whole.parent);
+                stood.rotation = glm::normalize(glm::inverse(axes) * motion.turn * axes * stood.rotation);
+                own.rotation = scene::item::fromRest(whole.rest, stood).rotation;
+            }
+            for (int axis = 0; axis < 3; axis++) {
+                own.scale[axis] = stretched(own.scale[axis], motion.stretch[axis], minimum);
+            }
             whole.placement = own;
+            whole.moved = true;
             items_[index]->placement(own);
         }
         return;

@@ -406,6 +406,39 @@ BOOST_AUTO_TEST_CASE(target_poses_a_joint_test) {
     BOOST_CHECK(joint->rest().matrix() == rest.matrix());
 }
 
+/**
+ * A move and a turn leave the scale an item holds, mirrored, small or none. A stretch keeps the
+ * sign of each scale and keeps its size at the least or above it, on the axes it stretches alone.
+ **/
+BOOST_AUTO_TEST_CASE(target_keeps_a_mirrored_scale_test) {
+    const glm::vec3 held(-1.0F, 0.001F, 0.0F);
+    const boost::shared_ptr<Mesh> cube = boost::make_shared<Mesh>(v3d::brep::cube());
+    cube->scale(held);
+    Target target = Target::objects({ cube }, unparented<Mesh>({ cube }));
+    const glm::quat straight(1.0F, 0.0F, 0.0F, 0.0F);
+
+    v3d::editor::manipulator::Motion motion;
+    motion.offset = glm::vec3(1.0F, 2.0F, 3.0F);
+    target.move(motion, target.pivot(), straight);
+    BOOST_CHECK(cube->scale() == held);
+    BOOST_CHECK_SMALL(glm::distance(cube->translation(), motion.offset), 0.0001F);
+
+    motion = v3d::editor::manipulator::Motion();
+    motion.turn = glm::angleAxis(0.5F, glm::vec3(0.0F, 0.0F, 1.0F));
+    target.move(motion, target.pivot(), straight);
+    BOOST_CHECK(cube->scale() == held);
+
+    motion = v3d::editor::manipulator::Motion();
+    motion.stretch = glm::vec3(2.0F, 1.0F, 1.0F);
+    target.move(motion, target.pivot(), straight);
+    BOOST_CHECK(cube->scale() == glm::vec3(-2.0F, held.y, held.z));
+
+    // past the pivot, a stretch stops at the least on the side the scale was
+    motion.stretch = glm::vec3(-3.0F, 2.0F, 1.0F);
+    target.move(motion, target.pivot(), straight);
+    BOOST_CHECK(cube->scale() == glm::vec3(-Target::minimum, Target::minimum, held.z));
+}
+
 BOOST_AUTO_TEST_CASE(target_starts_where_shown_test) {
     v3d::editor::scene::Scene scene;
     const boost::shared_ptr<v3d::editor::scene::item::Light> light = boost::make_shared<v3d::editor::scene::item::Light>();

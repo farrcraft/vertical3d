@@ -118,6 +118,10 @@ that section to its version, and the section becomes the release's notes.
 
 ### Fixed
 
+- Moving or turning a mirrored item in the editor no longer flattens it, and scaling one keeps it
+  mirrored.
+- With auto key on, a drag keys only what it moved. It no longer keys another axis that a curve
+  drives. Dragging an item or a lattice point to exactly the value it held before is keyed.
 - moya: an image saved while a render makes its texture no longer leaves the new picture's texture
   under the old picture's name. The image is read again.
 - A PSD or PSB file with a layer group reads as an image. `v3d::image::production::read()` and
