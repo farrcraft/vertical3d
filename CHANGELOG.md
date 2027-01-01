@@ -102,6 +102,10 @@ that section to its version, and the section becomes the release's notes.
 - The example script `arm.ts` makes an arm of two meshes that meet at the elbow, welds them, weighs
   them as one, paints the elbow and bends it. The manual says how to weigh, paint and weld the
   meshes of a cut-out figure.
+- A scene read from glTF by `api/interchange` lists each of its animations as a named clip, so a
+  file with a walk and a run of one skeleton keeps both. The glTF writer writes each clip as an
+  animation of its name. The USD writer leaves clips out with a note. The editor's import is
+  unchanged.
 - The macOS release installs with Homebrew: `brew install farrcraft/tap/vertical3d`. It gives the
   commands `vertical3d`, `vertical3d-headless`, `moya`, `imagetool`, `diorama`, `odyssey`, `pong`,
   `tetris` and `voxel`.

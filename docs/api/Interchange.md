@@ -27,7 +27,7 @@ Background: [ADR-0123](../adr/scene/0123-interchange-file-readers-fill-a-neutral
 
 ## The scene
 
-`interchange::Scene` ([api/interchange/Scene.h](../../api/interchange/Scene.h)) holds eleven
+`interchange::Scene` ([api/interchange/Scene.h](../../api/interchange/Scene.h)) holds thirteen
 lists and a timeline. Up is +y, and every length is in metres. A reader fills one, and the
 editor fills one to export. Each list holds one kind of record, and each kind has a header of
 its own beside `Scene.h`, named after it, such as `Node.h` and `Mesh.h`.
@@ -135,6 +135,14 @@ its own beside `Scene.h`, named after it, such as `Node.h` and `Mesh.h`.
   `weightKeys` holds their keys, one `WeightKeys` at most for a node. Its `values` have one weight
   for each target at each time, and a cubic spline has as many tangents on each side. `fits()` says
   whether the keys match a number of targets, and `sample()` gives the weights at a time.
+- **Clips.** A `clip::Clip` ([api/interchange/clip/Clip.h](../../api/interchange/clip/Clip.h)) is a
+  named set of keys, such as a walk, that plays apart from the scene's own timeline. It has channels
+  and weight keys of its own, in the forms above, with one at most for each part of a node.
+  - The scene's `channels` and `weightKeys` are its timeline's, and no clip changes them.
+  - A clip's times are its own. A part that it does not key stays as it is.
+  - Each clip has a name no other of the scene's has. `clip::addClip()` numbers a name that is
+    taken, and calls a clip with no name `clip`.
+  - The clips that play a cut-out figure are the figure's, and none of these.
 - **Figures.** A `figure::Figure`
   ([api/interchange/figure/Figure.h](../../api/interchange/figure/Figure.h)) is a cut-out figure:
   the engine's `animation::rig::Rig`, the clips that play it, and the node each of its joints is.
@@ -159,6 +167,7 @@ into it, and the editor scales a scene the other way to export it. The lengths o
 points, its targets' offsets and its keyed points. Node positions and the translation of a skin's
 matrices are lengths. The rest are the keys and tangents of a translation, a magnification or a
 clipping, curve points, handles and widths, and a camera's clipping planes and orthographic extent.
+The keys are those of the scene's channels and of each clip's.
 A figure's are its joints' places and lengths, its attachments' points and sizes, its curves'
 lengths, and what its constraints and its clips measure in lengths.
 A material's transmission depth, subsurface radius and displacement are lengths too, and a depth or
@@ -167,7 +176,7 @@ weights and knots, and a light's power are kept.
 
 The USD reader also notes each mesh that has keyed points. A caller that does not play them, as the
 editor's import does not, so tells its user what it leaves out. The glTF reader does not note a
-figure. A caller that cannot use the scene's `figures` has to say so itself.
+figure or a clip. A caller that cannot use the scene's `figures` or `clips` has to say so itself.
 
 ## Reading glTF
 
@@ -222,6 +231,11 @@ What it reads:
   watt.
 - **Animation.** Every channel of every animation that moves, turns or scales a read node. A
   file whose animations each move one node, as Blender writes one, plays as one scene.
+- **Clips.** Each animation that keys a part of the scene is also a clip, under its name and with
+  every key it has. A file with a walk and a run of one skeleton gives both, where the scene's own
+  channels have the first alone. An animation that keys only a cut-out figure is a clip of the
+  figure's. In a file whose `generator` is `Vertical3D`, an animation with no name is the scene's
+  own timeline and no clip, and one with a name is a clip alone.
 - **Keyed lenses and lights.** A channel through `KHR_animation_pointer` that keys a camera's
   `yfov`, `xmag`, `ymag`, `znear` or `zfar`, or a light's `color`, `intensity` or spot cone
   angles, is a channel of every node that holds the camera or light. `xmag` and `ymag` join
@@ -238,8 +252,9 @@ Left out, each with a note:
 - a mesh's tangents, with those of its targets, its material variants, and an attribute of its own
   that holds matrices
 - an attribute that some of a mesh's primitives have and others do not
-- a second channel for a part of a node that an earlier channel already keys, and the second of
-  a pair of numbers keyed at other times than the first
+- a second channel for a part of a node that an earlier channel already keys. When the two are of
+  two animations, the note is of the scene's own channels, and each clip has its own
+- the second of a pair of numbers keyed at other times than the first
 - a pointer to anything else, such as one of a node's weights or a mesh's, and one whose keys do not
   each have a value
 
@@ -381,11 +396,13 @@ What it writes:
   watt as candela, and a distant light's as lux.
 - **Cut-out figures.** Each figure is a rig of `V3D_rig`, as [below](#rigs-written-as-gltf). Its
   clips are animations after the scene's own.
-- **Animation.** One animation holds every channel of the scene, each with its keys and its
-  interpolation. A channel on a camera's lens or a light's emission is written through
+- **Animation.** One animation, with no name, holds every channel of the scene, each with its keys
+  and its interpolation. A channel on a camera's lens or a light's emission is written through
   `KHR_animation_pointer`, one channel for each property it keys. `Magnification` is `xmag` and
   `ymag`, `Clipping` is `znear` and `zfar`, and `Cone` is the outer and inner cone angles. A node's
   keyed weights are a `weights` channel with their own interpolation.
+- **Clips.** Each is an animation of its name, in the same form, between the scene's own and the
+  figures'. A clip with no name is written as `clip`.
 
 Left out, each with a note:
 
@@ -404,6 +421,7 @@ Left out, each with a note:
 - keys on a camera or light the node does not have, or on a property its camera or light does
   not hold, such as the extent of a perspective camera
 - keys that do not each have a value
+- a clip that then has no keys, since a glTF animation has at least one channel
 
 The files the tests write are checked by the Khronos glTF validator, as
 [Testing.md](../contributing/Testing.md) describes.
@@ -802,6 +820,7 @@ What it writes:
 
 Left out, each with a note:
 
+- each of the scene's `clips`, since a stage has one timeline
 - a cut-out figure of `figures`. Its joints are written as the nodes they are, without its keys
 - a skin that does not fit its node's mesh, or that has a matrix with no inverse. The mesh is
   written at rest

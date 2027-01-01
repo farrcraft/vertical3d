@@ -9,6 +9,7 @@
 #include <api/interchange/Rescale.h>
 #include <api/interchange/Camera.h>
 #include <api/interchange/Channel.h>
+#include <api/interchange/clip/Clip.h>
 #include <api/interchange/Light.h>
 #include <api/interchange/Node.h>
 #include <api/interchange/Scene.h>
@@ -58,6 +59,7 @@ BOOST_AUTO_TEST_CASE(every_length_is_scaled_and_nothing_else) {
     turned.path = v3d::interchange::Channel::Path::Rotation;
     turned.values = { glm::vec4(0.0F, 0.0F, 0.0F, 1.0F) };
     scene.channels = { moved, turned };
+    scene.clips = { { .name = "walk", .channels = { turned, moved }, .weightKeys = { { .times = { 0.0F }, .values = { 0.5F } } } } };
     v3d::curve::Nurbs nurbs;
     nurbs.points = { glm::vec3(1.0F) };
     nurbs.weights = { 0.5F };
@@ -91,6 +93,10 @@ BOOST_AUTO_TEST_CASE(every_length_is_scaled_and_nothing_else) {
     BOOST_CHECK(scene.channels[0].inTangents[0] == glm::vec4(200.0F, 200.0F, 200.0F, 2.0F));
     BOOST_CHECK(scene.channels[0].outTangents[0] == glm::vec4(300.0F, 300.0F, 300.0F, 3.0F));
     BOOST_CHECK(scene.channels[1].values[0] == glm::vec4(0.0F, 0.0F, 0.0F, 1.0F));
+    // a clip's lengths are those of the scene's own channels
+    BOOST_CHECK(scene.clips[0].channels[0] == scene.channels[1]);
+    BOOST_CHECK(scene.clips[0].channels[1] == scene.channels[0]);
+    BOOST_CHECK_EQUAL(scene.clips[0].weightKeys[0].values[0], 0.5F);
     const auto& scaledNurbs = std::get<v3d::curve::Nurbs>(scene.curves[0].curves[0].shape);
     BOOST_CHECK(scaledNurbs.points[0] == glm::vec3(100.0F));
     BOOST_CHECK_EQUAL(scaledNurbs.weights[0], 0.5F);

@@ -1,5 +1,6 @@
 v3d_add_api_library(interchange_gltf
 	"Gltf.h" "Gltf.cxx"
+	"internal/AnimationReader.h" "internal/AnimationReader.cxx"
 	"internal/Figures.h" "internal/Figures.cxx"
 	"internal/Images.h" "internal/Images.cxx"
 	"internal/Look.h" "internal/Look.cxx"

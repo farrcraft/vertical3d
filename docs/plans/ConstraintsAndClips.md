@@ -364,7 +364,7 @@ Lane 1 is the editor, and lane 2 is the libraries.
 |---|---|---|---|---|
 | [1](#step-1--the-records) | The records | Either | `docs/adr`, `docs/roadmap` | open |
 | [2](#step-2--ik-along-a-longer-chain) | IK along a longer chain, and an aim with an up direction | 2 | `api/animation` | open |
-| [3](#step-3--clips-in-the-neutral-scene) | Clips in the neutral scene and glTF | 2 | `api/interchange` | open |
+| [3](#step-3--clips-in-the-neutral-scene) | Clips in the neutral scene and glTF | 2 | `api/interchange` | done |
 | [4](#step-4--a-skeletons-constraints-in-the-neutral-scene) | A skeleton's constraints in the neutral scene and glTF | 2 | `api/interchange` | open |
 | [5](#step-5--expressions) | Expressions | 2 | `api/script` | open |
 | [6](#step-6--constraints-in-the-scene-and-the-document) | Constraints in the scene and the document | 1 | `vertical3d/src` | open |
@@ -486,6 +486,23 @@ stays as it is, for the scene's own timeline.
 * A clip keeps step, linear and cubic keys, and the weights of blend shapes.
 
 **Done when** two clips go through glTF both ways with every key.
+
+**State, 2027-01-01: done.** `clip::Clip`, in `api/interchange/clip/`, is the record, and
+`Scene::clips` lists them. The reading of animations moved from `Reader` to `AnimationReader`,
+which makes one clip of any set of a file's animations. `Reader` runs it once over all of them for
+`channels`, and once for each clip. `Writer::addAnimation()` writes either.
+
+* **A name is unique.** A name that is taken is numbered on reading, and a clip with no name is
+  `clip`.
+* **The timeline is the animation with no name**, in a file our own writer made. `read()` makes no
+  clip of it, and leaves the named ones out of `channels`. A file from before the step has no clip
+  in it, so `channels` is as it was for every file there is. Without this rule a file written again
+  would gain a third clip.
+* **For step 16**: the note that a part is keyed by more than one channel is still given for a file
+  with a walk and a run, since it is true of `channels`. It is wrong once the import takes clips.
+* **A node that a clip alone moves** has its skinned mesh held at the top of the scene, as one that
+  the timeline moves has.
+* `clips.glb` is Blender's own export of a walk and a run, by `make_clips_fixture.py`.
 
 ### Step 4 — A skeleton's constraints in the neutral scene
 

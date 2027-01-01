@@ -8,6 +8,7 @@
 #include <api/brep/Triangulation.h>
 #include <api/interchange/Camera.h>
 #include <api/interchange/Channel.h>
+#include <api/interchange/clip/Clip.h>
 #include <api/interchange/figure/Figure.h>
 #include <api/interchange/Image.h>
 #include <api/interchange/Light.h>
@@ -209,7 +210,10 @@ void Writer::run(const std::string& folder) {
     addCameras();
     addLights();
     addNodes();
-    addAnimation();
+    addAnimation({}, scene_.channels, scene_.weightKeys);
+    for (const clip::Clip& clip : scene_.clips) {
+        addAnimation(clip.name.empty() ? clip::UNNAMED : clip.name, clip.channels, clip.weightKeys);
+    }
     addFigures(textures);
     addScene();
     buffer_.finish();
@@ -866,13 +870,13 @@ std::size_t Writer::addSampler(const Channel& channel, std::size_t times, std::s
     return samplers->size() - 1;
 }
 
-void Writer::addWeightKeys(boost::json::array* samplers, boost::json::array* channels) {
-    for (const WeightKeys& keys : scene_.weightKeys) {
+void Writer::addWeightKeys(const std::vector<WeightKeys>& weightKeys, const std::string& where, boost::json::array* samplers, boost::json::array* channels) {
+    for (const WeightKeys& keys : weightKeys) {
         const Node* node = keys.node < scene_.nodes.size() ? &scene_.nodes[keys.node] : nullptr;
         const bool held = node != nullptr && node->mesh && *node->mesh < meshes_.size() && meshes_[*node->mesh];
         const std::size_t targets = held ? scene_.meshes[*node->mesh].targets.size() : 0;
         if (!fits(keys, targets)) {
-            notes_.push_back("the keyed weights of node " + (node != nullptr ? node->name : std::string()) +
+            notes_.push_back("the keyed weights of node " + (node != nullptr ? node->name : std::string()) + where +
                 " do not match the targets of a mesh it holds, so they are left out");
             continue;
         }
@@ -898,17 +902,19 @@ void Writer::addWeightKeys(boost::json::array* samplers, boost::json::array* cha
     }
 }
 
-void Writer::addAnimation() {
+void Writer::addAnimation(const std::string& clip, const std::vector<Channel>& keyed, const std::vector<WeightKeys>& weightKeys) {
     using Path = Channel::Path;
+    const std::string where = clip.empty() ? std::string() : " in the clip " + clip;
+    const auto keysOf = [&where](const std::string& node) { return "the keys of node " + node + where; };
     boost::json::array samplers;
     boost::json::array channels;
-    for (const Channel& channel : scene_.channels) {
+    for (const Channel& channel : keyed) {
         if (channel.node >= scene_.nodes.size() || channel.times.empty()) {
             continue;
         }
         const std::string& name = scene_.nodes[channel.node].name;
         if (!evenKeys(channel)) {
-            notes_.push_back("the keys of node " + name + " do not each have a value, so they are left out");
+            notes_.push_back(keysOf(name) + " do not each have a value, so they are left out");
             continue;
         }
         if (channel.path == Path::Translation || channel.path == Path::Rotation || channel.path == Path::Scale) {
@@ -921,7 +927,7 @@ void Writer::addAnimation() {
         }
         const std::vector<Pointer> pointers = pointersOf(channel);
         if (pointers.empty()) {
-            notes_.push_back("the keys of node " + name + " on a camera or light that cannot hold them are left out");
+            notes_.push_back(keysOf(name) + " on a camera or light that cannot hold them are left out");
             continue;
         }
         use("KHR_animation_pointer");
@@ -933,11 +939,22 @@ void Writer::addAnimation() {
             channels.push_back(boost::json::object{ { "sampler", sampler }, { "target", target } });
         }
     }
-    addWeightKeys(&samplers, &channels);
-    if (!channels.empty()) {
-        document_["animations"] = boost::json::array{ boost::json::object{ { "channels", std::move(channels) },
-            { "samplers", std::move(samplers) } } };
+    addWeightKeys(weightKeys, where, &samplers, &channels);
+    if (channels.empty()) {
+        // glTF has no animation without a channel
+        if (!clip.empty()) {
+            notes_.push_back("the clip " + clip + " keys nothing a file holds, so it is left out");
+        }
+        return;
     }
+    boost::json::object animation;
+    if (!clip.empty()) {
+        animation["name"] = clip;
+    }
+    animation["channels"] = std::move(channels);
+    animation["samplers"] = std::move(samplers);
+    boost::json::value& animations = document_["animations"];
+    (animations.is_array() ? animations.as_array() : animations.emplace_array()).push_back(std::move(animation));
 }
 
 };  // namespace v3d::interchange::gltf::internal

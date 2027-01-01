@@ -25,6 +25,7 @@
 #include <pxr/base/tf/token.h>
 #include <pxr/base/vt/array.h>
 #include <pxr/base/vt/value.h>
+#include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/sdf/path.h>
 #include <pxr/usd/usd/prim.h>
 #include <pxr/usd/usd/primRange.h>
@@ -787,6 +788,29 @@ BOOST_AUTO_TEST_CASE(usd_notes_what_it_cannot_write_test) {
     Scene keyed = everything();
     keyed.channels.push_back(channelOf(0, Channel::Path::Intensity, Channel::Interpolation::Linear, { 0.0F }, { glm::vec4(1.0F) }));
     BOOST_CHECK(hasNote(writeFile(keyed, writtenPath("keyed.usda")), "node Group is keyed on a camera or light it does not have"));
+}
+
+/**
+ * A stage has one timeline, so each clip is left out with a note, and the scene's own keys are
+ * written as they are with no clip.
+ **/
+BOOST_AUTO_TEST_CASE(usd_leaves_clips_out_test) {
+    const auto textOf = [](const std::string& path) {
+        std::string text;
+        BOOST_REQUIRE(pxr::UsdStage::Open(path)->GetRootLayer()->ExportToString(&text));
+        return text;
+    };
+    Scene scene = everything();
+    BOOST_CHECK(!hasNote(writeFile(scene, writtenPath("clips_none.usda")), "the clip"));
+    // the second lasts longer than the scene, and keys a node that the timeline does not
+    scene.clips = { { .name = "Walk", .channels = scene.channels },
+        { .name = "Turn", .channels = { channelOf(0, Channel::Path::Translation, Channel::Interpolation::Linear, { 0.0F, 90.0F }, { glm::vec4(0.0F), glm::vec4(1.0F) }) } } };
+
+    const std::vector<std::string> notes = writeFile(scene, writtenPath("clips.usda"));
+
+    BOOST_CHECK(hasNote(notes, "the clip Walk is left out, since a stage has one timeline"));
+    BOOST_CHECK(hasNote(notes, "the clip Turn is left out"));
+    BOOST_CHECK_EQUAL(textOf(writtenPath("clips.usda")), textOf(writtenPath("clips_none.usda")));
 }
 
 BOOST_AUTO_TEST_CASE(usd_refuses_what_it_cannot_write_test) {

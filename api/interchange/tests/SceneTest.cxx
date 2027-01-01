@@ -4,6 +4,7 @@
  */
 
 #include <api/interchange/Channel.h>
+#include <api/interchange/clip/Clip.h>
 #include <api/interchange/Image.h>
 #include <api/interchange/Mesh.h>
 #include <api/interchange/mesh/Influence.h>
@@ -72,6 +73,20 @@ BOOST_AUTO_TEST_CASE(a_target_has_a_name_of_its_own_test) {
     BOOST_CHECK_EQUAL(targets[0].name, "Smile");
     BOOST_CHECK_EQUAL(targets[1].name, "Smile_1");
     BOOST_CHECK_EQUAL(targets[2].name, "target");
+}
+
+/**
+ * A clip keeps its name, and one whose name is taken is numbered.
+ **/
+BOOST_AUTO_TEST_CASE(a_clip_has_a_name_of_its_own_test) {
+    std::vector<v3d::interchange::clip::Clip> clips;
+
+    BOOST_CHECK_EQUAL(v3d::interchange::clip::addClip(&clips, { .name = "Walk" }), 0U);
+    BOOST_CHECK_EQUAL(v3d::interchange::clip::addClip(&clips, { .name = "Walk" }), 1U);
+    BOOST_CHECK_EQUAL(v3d::interchange::clip::addClip(&clips, {}), 2U);
+    BOOST_CHECK_EQUAL(clips[0].name, "Walk");
+    BOOST_CHECK_EQUAL(clips[1].name, "Walk_1");
+    BOOST_CHECK_EQUAL(clips[2].name, "clip");
 }
 
 /**

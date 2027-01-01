@@ -41,6 +41,11 @@ namespace v3d::interchange::gltf {
  * every node that holds that camera or light. A number of a property that no pointer keys keeps
  * its value at rest.
  *
+ * Each animation that keys a part of the scene is also a clip of the scene, by its name and with
+ * every key it has. The scene's own channels have only the first animation to key each part. In a
+ * file the writer made, an animation with no name is the scene's own timeline and no clip, and one
+ * with a name is a clip alone.
+ *
  * A mesh's morph targets are its targets, named by the targetNames of its extras. A node's weights
  * are its own, or else its mesh's. A channel that keys them, or a pointer to all of a node's
  * weights, is read as keys of the node's weights.
@@ -101,7 +106,8 @@ namespace v3d::interchange::gltf {
  *
  * A light's intensity is multiplied by 683 lumens per watt. Each channel is written with its
  * keys and its interpolation. One that keys a camera's lens or a light's emission is written
- * through KHR_animation_pointer, a channel for each property it keys.
+ * through KHR_animation_pointer, a channel for each property it keys. The scene's own channels and
+ * weight keys are one animation with no name, and each clip is one of its name after it.
  *
  * A mesh is one primitive to each of its slots that has a material, and one of the faces that wear
  * none. Those wear a plain white matte material the writer adds, marked in its extras so that
@@ -130,8 +136,8 @@ namespace v3d::interchange::gltf {
  *
  * Left out, each with a note: creases, curves, a mesh with no face to write, a mesh's keyed
  * points, and keys on a camera, a light or targets the node does not have. A skin that does not fit
- * its node's mesh, or that no node wears, is left out too. A node that is seen and not rendered is
- * written as rendered, with a note.
+ * its node's mesh, or that no node wears, is left out too, and so is a clip with no keys. A node
+ * that is seen and not rendered is written as rendered, with a note.
  *
  * @param scene the scene to write
  * @param path the file to write, whose extension is .glb or .gltf

@@ -13,6 +13,7 @@
 #include <api/curve/Poly.h>
 #include <api/interchange/Camera.h>
 #include <api/interchange/Channel.h>
+#include <api/interchange/clip/Clip.h>
 #include <api/interchange/Curves.h>
 #include <api/interchange/figure/Figure.h>
 #include <api/interchange/figure/Look.h>
@@ -105,6 +106,17 @@ void scaleValues(std::vector<glm::vec4>* values, float factor) {
     }
 }
 
+void scaleChannels(std::vector<Channel>* channels, float factor) {
+    for (Channel& channel : *channels) {
+        if (channel.path == Channel::Path::Translation || channel.path == Channel::Path::Magnification ||
+            channel.path == Channel::Path::Clipping) {
+            scaleValues(&channel.values, factor);
+            scaleValues(&channel.inTangents, factor);
+            scaleValues(&channel.outTangents, factor);
+        }
+    }
+}
+
 };  // namespace
 
 void rescale(Scene* scene, float factor) {
@@ -128,13 +140,9 @@ void rescale(Scene* scene, float factor) {
     for (Node& node : scene->nodes) {
         node.placement.position *= factor;
     }
-    for (Channel& channel : scene->channels) {
-        if (channel.path == Channel::Path::Translation || channel.path == Channel::Path::Magnification ||
-            channel.path == Channel::Path::Clipping) {
-            scaleValues(&channel.values, factor);
-            scaleValues(&channel.inTangents, factor);
-            scaleValues(&channel.outTangents, factor);
-        }
+    scaleChannels(&scene->channels, factor);
+    for (clip::Clip& clip : scene->clips) {
+        scaleChannels(&clip.channels, factor);
     }
     for (figure::Figure& figure : scene->figures) {
         figure::rescale(&figure, factor);

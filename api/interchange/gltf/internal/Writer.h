@@ -16,6 +16,7 @@
 #include <api/interchange/Node.h>
 #include <api/interchange/rig/write/Buffer.h>
 #include <api/interchange/Scene.h>
+#include <api/interchange/WeightKeys.h>
 
 #include <array>
 #include <cstddef>
@@ -233,12 +234,20 @@ class Writer final {
 
     void addLights();
 
-    void addAnimation();
+    /**
+     * Add an animation of some keys.
+     *
+     * @param clip the name of the clip they are of, or empty for the scene's own timeline, whose
+     *        animation has no name
+     **/
+    void addAnimation(const std::string& clip, const std::vector<Channel>& keyed, const std::vector<WeightKeys>& weightKeys);
 
     /**
      * Add a channel for the keyed weights of each node.
+     *
+     * @param where what a note says of the clip they are in
      **/
-    void addWeightKeys(boost::json::array* samplers, boost::json::array* channels);
+    void addWeightKeys(const std::vector<WeightKeys>& weightKeys, const std::string& where, boost::json::array* samplers, boost::json::array* channels);
 
     /**
      * Where a channel's numbers go when it keys a camera or a light, or nothing when the node

@@ -171,7 +171,8 @@ namespace v3d::interchange::usd {
  * a lens on the camera's attributes and an emission on the light's. A rotation's angles keep
  * close to the frame before, so they turn the short way.
  *
- * A cut-out figure is left out with a note, and its joints are written as nodes. Left out too,
+ * A clip is left out with a note, since a stage has one timeline. A cut-out figure is too, and its
+ * joints are written as nodes. Left out as well,
  * each with a note: a skin that does not fit its mesh or has a matrix with no inverse, a skin no
  * node wears, and influences no skin uses. A closed NURBS curve other than a uniform cubic
  * B-spline is too, and an attribute whose values do not match its parts. A mesh that has keyed

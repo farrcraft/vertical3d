@@ -6,6 +6,7 @@
 #include "SkinWriter.h"
 
 #include <api/interchange/Channel.h>
+#include <api/interchange/clip/Clip.h>
 #include <api/interchange/Mesh.h>
 #include <api/interchange/mesh/Influence.h>
 #include <api/interchange/Node.h>
@@ -31,6 +32,29 @@
 #include <glm/mat4x4.hpp>
 
 namespace v3d::interchange::gltf::internal {
+
+namespace {
+
+/**
+ * The nodes whose placement the scene's timeline or one of its clips keys.
+ **/
+std::set<std::size_t> movedIn(const Scene& scene) {
+    std::set<std::size_t> moved;
+    const auto add = [&moved](const std::vector<Channel>& channels) {
+        for (const Channel& channel : channels) {
+            if (channel.path == Channel::Path::Translation || channel.path == Channel::Path::Rotation || channel.path == Channel::Path::Scale) {
+                moved.insert(channel.node);
+            }
+        }
+    };
+    add(scene.channels);
+    for (const clip::Clip& clip : scene.clips) {
+        add(clip.channels);
+    }
+    return moved;
+}
+
+};  // namespace
 
 SkinWriter::SkinWriter(const Scene& scene, rig::write::Buffer* buffer) : scene_(scene), buffer_(buffer) {
 }
@@ -189,12 +213,7 @@ void SkinWriter::place(boost::json::array* nodes, boost::json::array* roots, boo
     if (wearers.empty()) {
         return;
     }
-    std::set<std::size_t> keyed;
-    for (const Channel& channel : scene_.channels) {
-        if (channel.path == Channel::Path::Translation || channel.path == Channel::Path::Rotation || channel.path == Channel::Path::Scale) {
-            keyed.insert(channel.node);
-        }
-    }
+    const std::set<std::size_t> keyed = movedIn(scene_);
     boost::json::array skins;
     for (const std::size_t node : wearers) {
         const std::size_t skin = skinFor(node, &skins);
