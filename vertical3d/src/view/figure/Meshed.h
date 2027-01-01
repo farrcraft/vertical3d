@@ -5,11 +5,13 @@
 
 #pragma once
 
+#include <api/animation/rig/Part.h>
 #include <api/brep/Index.h>
 #include <api/render/realtime/canvas/Line.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/view/ViewPort.h>
 
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -48,6 +50,14 @@ constexpr glm::vec4 FIXED_EDGE{ 0.90F, 0.30F, 0.82F, 1.0F };
  * shows figures.
  **/
 bool showsWires(const ViewPort::Visible& visible) noexcept;
+
+/**
+ * A part's mesh where the joints bend it, whether or not its points can be picked.
+ *
+ * @param part one of the figure's parts
+ * @return the mesh, or nothing for a part that is no mesh
+ **/
+std::optional<Bent> bentOf(const Posed& posed, const v3d::animation::rig::Part& part);
 
 /**
  * The meshes a figure shows whose points can be picked, the back one first.

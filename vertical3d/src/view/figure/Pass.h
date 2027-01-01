@@ -12,6 +12,8 @@
 #include <api/render/realtime/resource/Handle.h>
 #include <api/type/camera/Camera.h>
 #include <vertical3d/src/scene/Scene.h>
+#include <vertical3d/src/view/weight/FigurePass.h>
+#include <vertical3d/src/view/weight/Shown.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -63,13 +65,15 @@ class Pass final {
      * Draw every figure of a scene into a pass that has depth, through the pass's camera.
      *
      * @param camera the pass's own
+     * @param weights which weights the figures' meshes are drawn by, over their images, or null to
+     *        draw the images alone
      **/
     void submit(Figures* figures, const scene::Scene& scene, const v3d::type::camera::Camera& camera, v3d::render::realtime::frame::Pass* pass,
-        Depth depth = Depth::Tested);
+        Depth depth = Depth::Tested, const weight::Shown* weights = nullptr);
 
     /**
-     * Let go of every texture no submit has drawn since the last call. Called once a frame, after
-     * every view has submitted.
+     * Let go of every texture and every figure's weights that no submit has drawn since the last
+     * call. Called once a frame, after every view has submitted.
      **/
     void collect();
 
@@ -77,6 +81,11 @@ class Pass final {
      * @return how many times an image was uploaded
      **/
     std::size_t uploads() const noexcept;
+
+    /**
+     * @return how many times the weights of a figure were uploaded
+     **/
+    std::size_t weightUploads() const noexcept;
 
  private:
     /**
@@ -95,6 +104,11 @@ class Pass final {
 
     void release(const Upload& upload);
 
+    /**
+     * Submit what the canvas holds, with its depth when that is written, and empty it.
+     **/
+    void flush(v3d::render::realtime::frame::Pass* pass, Depth depth);
+
     boost::shared_ptr<v3d::render::realtime::DeviceContext> context_;
     Images::Report report_;
     std::map<std::string, Upload> uploads_;     /**< by the path the scene names the file by **/
@@ -103,8 +117,9 @@ class Pass final {
     v3d::render::realtime::canvas::Figure figure_;
     v3d::render::realtime::canvas::World canvas_;
     std::vector<v3d::render::realtime::resource::TextureHandle> textures_;
-    // built the first time a view needs it
+    // each is built the first time a view needs it
     std::optional<DepthPass> depth_;
+    std::optional<weight::FigurePass> weights_;
 };
 
 };  // namespace v3d::editor::view::figure

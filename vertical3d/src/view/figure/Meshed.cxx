@@ -120,21 +120,33 @@ void mark(const std::vector<std::pair<v3d::brep::Index, glm::vec3>>& points, uns
 
 /**
  **/
-std::vector<Bent> meshesOf(const Posed& posed) {
+std::optional<Bent> bentOf(const Posed& posed, const v3d::animation::rig::Part& part) {
     const flat::Setup& setup = posed.figure->setup();
+    const std::optional<std::size_t> source =
+        part.kind == v3d::animation::rig::Part::Kind::Mesh ? sourceOf(setup, part.attachment) : std::nullopt;
+    if (!source) {
+        return std::nullopt;
+    }
+    const v3d::brep::BRep& geometry = *setup.attachments[*source].geometry();
+    Bent bent{ .source = *source, .geometry = &geometry, .points = {} };
+    bent.points.resize(geometry.vertexCount());
+    const std::vector<v3d::brep::Index> vertices = scene::figure::vertexOfEach(geometry);
+    for (std::size_t point = 0; point < vertices.size() && point < part.positions.size(); point++) {
+        bent.points[vertices[point]] = glm::vec3(part.positions[point], 0.0F);
+    }
+    return bent;
+}
+
+/**
+ **/
+std::vector<Bent> meshesOf(const Posed& posed) {
     std::vector<Bent> meshes;
     for (const v3d::animation::rig::Part& part : posed.parts) {
-        const std::optional<std::size_t> source =
-            part.kind == v3d::animation::rig::Part::Kind::Mesh && posed.open(part.slot) ? sourceOf(setup, part.attachment) : std::nullopt;
-        if (!source) {
+        if (!posed.open(part.slot)) {
             continue;
         }
-        const v3d::brep::BRep& geometry = *setup.attachments[*source].geometry();
-        Bent& bent = meshes.emplace_back(Bent{ .source = *source, .geometry = &geometry, .points = {} });
-        bent.points.resize(geometry.vertexCount());
-        const std::vector<v3d::brep::Index> vertices = scene::figure::vertexOfEach(geometry);
-        for (std::size_t point = 0; point < vertices.size() && point < part.positions.size(); point++) {
-            bent.points[vertices[point]] = glm::vec3(part.positions[point], 0.0F);
+        if (std::optional<Bent> bent = bentOf(posed, part)) {
+            meshes.push_back(std::move(*bent));
         }
     }
     return meshes;

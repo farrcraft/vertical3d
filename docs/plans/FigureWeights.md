@@ -303,7 +303,20 @@ points are drawn on them too. A point is unweighted here when no bound group has
 
 **Done when** the cases pass on a device, with no message from the validation layer.
 
-**State: not started.**
+**State, 2026-12-31: done.** `weight::FigurePass` in `view/weight/` draws the colours, and
+`figure::Pass` runs it after the parts of each figure. The ramp is in `shaders/weight_ramp.glsl`.
+
+* **The group of a figure's mesh** is found by `Shown::ofFigure()`. It is the chosen one, or the
+  mesh's only one while none is chosen. A mesh item with one group is shown by it whatever is
+  chosen, and a figure's mesh is not, so that every coloured mesh shows one group.
+* **The colours lie over every part of their figure**, so a part in front does not hide them, as it
+  will not stop a stroke. A nearer figure does. A clip cuts them.
+* **The marks** work out the unweighted points from the mesh's binds, by the rule of
+  `Target::unweighted()`. That function copies a figure's setup at each call and refuses a linked
+  mesh, and the marks are drawn in every frame.
+* **For step 6**: `figure::bentOf()` gives any part's mesh where the joints bend it, whether or not
+  it can be picked. `Shown::inFigures()` says whether a view shows the weights of figures, and a
+  brush that is on is enough.
 
 ### Step 6 — The brush on a figure's mesh
 

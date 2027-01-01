@@ -37,9 +37,12 @@
 #include <vertical3d/src/view/figure/Pass.h>
 #include <vertical3d/src/view/ShadedPass.h>
 #include <vertical3d/src/view/ViewPort.h>
+#include <vertical3d/src/view/weight/Shown.h>
 #include <vertical3d/tests/support/CutOut.h>
 #include <vertical3d/tests/support/figure/Fan.h>
 
+#include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -50,6 +53,7 @@
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 #include <boost/test/unit_test.hpp>
+#include <glm/common.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <glm/trigonometric.hpp>
 #include <glm/vec2.hpp>
@@ -72,10 +76,44 @@ constexpr glm::u8vec4 RED(220U, 40U, 30U, 255U);
 constexpr glm::u8vec4 GREEN(30U, 180U, 60U, 160U);
 constexpr glm::u8vec4 GREY(128U, 128U, 128U, 255U);
 
+/** The colours of the weights 0 and 1. **/
+constexpr glm::vec3 NONE(0.10F, 0.15F, 0.85F);
+constexpr glm::vec3 WHOLE(0.90F, 0.10F, 0.08F);
+
 /**
  * What one submit adds to a pass.
  **/
 using Submit = std::function<void(const v3d::type::camera::Camera& camera, Pass* pass)>;
+
+/**
+ * A figure whose slot called sleeve is a mesh of two blocks, the lower wholly on the root and the
+ * upper wholly on a joint called arm. Its image is red on the left and grey on the right.
+ **/
+struct Sleeved : CutOut {
+    explicit Sleeved(const std::string& name) :
+        CutOut(name),
+        held(boost::shared_ptr<void>(), &scene),
+        arm(joint("arm", root)),
+        sleeve({ .scene = held, .figure = figure, .slot = "sleeve", .region = "sleeve" }) {
+        namespace command = v3d::editor::command::figure;
+        image("sleeve.png", [](const glm::uvec2& pixel) { return pixel.x < 4U ? RED : GREY; });
+        slot("sleeve", *root, "sleeve.png", { .size = glm::vec2(0.6F, 1.8F) });
+        done(command::makeMesh(sleeve, { .points = { { -0.3F, -0.9F }, { 0.3F, -0.9F }, { -0.3F, -0.1F }, { 0.3F, -0.1F }, { -0.3F, 0.1F }, { 0.3F, 0.1F },
+            { -0.3F, 0.9F }, { 0.3F, 0.9F } }, .triangles = { 0, 1, 3, 0, 3, 2, 2, 3, 5, 2, 5, 4, 4, 5, 7, 4, 7, 6 } }));
+        done(command::bindRegion(sleeve, { root, arm }));
+        done(command::weighRegion(sleeve, { .points = { 0, 1, 2, 3 }, .joint = root, .weight = 1.0F }));
+        done(command::weighRegion(sleeve, { .points = { 4, 5, 6, 7 }, .joint = arm, .weight = 1.0F }));
+    }
+
+    static void done(const v3d::editor::command::figure::Change::Made& made) {
+        BOOST_REQUIRE_MESSAGE(made.has_value(), (made ? std::string() : made.error().reason));
+        (*made)->redo();
+    }
+
+    boost::shared_ptr<v3d::editor::scene::Scene> held;  /**< the case's scene, which outlives the commands **/
+    boost::shared_ptr<flat::Joint> arm;
+    v3d::editor::command::figure::Change::Subject sleeve;
+};
 
 /**
  * A view of the origin from z of 5, a little to one side, as the editor's views are made.
@@ -172,6 +210,25 @@ Submit engine(v3d::test::Headless* headless, const CutOut& cut) {
  **/
 Submit views(v3d::editor::view::figure::Pass* parts, const CutOut& cut) {
     return [parts, &cut](const v3d::type::camera::Camera& view, Pass* pass) { parts->submit(cut.figures.get(), cut.scene, view, pass); };
+}
+
+/**
+ * The figures drawn with the weights of their meshes over them.
+ **/
+Submit weighed(v3d::editor::view::figure::Pass* parts, const CutOut& cut, const v3d::editor::view::weight::Shown& shown) {
+    return [parts, &cut, &shown](const v3d::type::camera::Camera& view, Pass* pass) {
+        parts->submit(cut.figures.get(), cut.scene, view, pass, v3d::editor::view::figure::Pass::Depth::Tested, &shown);
+    };
+}
+
+/**
+ * Whether a pixel is a colour of an image with half of a weight's colour over it, within the
+ * rounding of a blend. The weight's colour has channels from 0 to 1.
+ **/
+bool halfOver(const glm::ivec3& pixel, const glm::u8vec4& image, const glm::vec3& weight) {
+    const glm::vec3 wanted = (glm::vec3(image) + (weight * 255.0F)) / 2.0F;
+    const glm::vec3 apart = glm::abs(glm::vec3(pixel) - wanted);
+    return apart.r <= 2.0F && apart.g <= 2.0F && apart.b <= 2.0F;
 }
 
 /**
@@ -523,6 +580,125 @@ BOOST_AUTO_TEST_CASE(an_image_is_uploaded_once_and_again_when_it_changes) {
     cut.figure->shown({});
     picture();
     BOOST_CHECK_EQUAL(parts.uploads(), 3U);
+}
+
+/**
+ * A point wholly in the chosen group is red over its image, and one out of it is blue. The image
+ * shows through both. With no weights shown the picture is what it was before.
+ **/
+BOOST_AUTO_TEST_CASE(weights_are_drawn_over_the_image) {
+    v3d::test::Headless headless(colourFormat, size, size);
+    const Sleeved cut("weights");
+    v3d::editor::view::figure::Pass parts(headless.context, [](const std::string& message) { BOOST_ERROR(message); });
+    const boost::shared_ptr<v3d::image::Image> before = drawn(&headless, "figure_weights_off", { views(&parts, cut) }, true);
+    BOOST_CHECK_EQUAL(parts.weightUploads(), 0U);
+    v3d::editor::view::weight::Shown shown{ .group = "arm" };
+    for (const bool orthographic : { true, false }) {
+        BOOST_TEST_CONTEXT((orthographic ? "orthographic" : "perspective")) {
+            const boost::shared_ptr<v3d::image::Image> picture = drawn(&headless, "figure_weights", { weighed(&parts, cut, shown) }, orthographic);
+            BOOST_CHECK(halfOver(at(*picture, glm::vec3(-0.15F, 0.5F, 0.0F), orthographic), RED, WHOLE));
+            BOOST_CHECK(halfOver(at(*picture, glm::vec3(0.15F, 0.5F, 0.0F), orthographic), GREY, WHOLE));
+            BOOST_CHECK(halfOver(at(*picture, glm::vec3(-0.15F, -0.5F, 0.0F), orthographic), RED, NONE));
+            BOOST_CHECK(halfOver(at(*picture, glm::vec3(0.15F, -0.5F, 0.0F), orthographic), GREY, NONE));
+        }
+    }
+    shown.group = "root";
+    const boost::shared_ptr<v3d::image::Image> other = drawn(&headless, "figure_weights_root", { weighed(&parts, cut, shown) }, true);
+    BOOST_CHECK(halfOver(at(*other, glm::vec3(0.15F, -0.5F, 0.0F), true), GREY, WHOLE));
+    BOOST_CHECK(halfOver(at(*other, glm::vec3(0.15F, 0.5F, 0.0F), true), GREY, NONE));
+
+    // a mesh without the group, and one with several while none is chosen, are as they were
+    const std::size_t bytes = static_cast<std::size_t>(size) * size * 4;
+    for (const char* const group : { "tail", "" }) {
+        shown.group = group;
+        const boost::shared_ptr<v3d::image::Image> plainly = drawn(&headless, "figure_weights_none", { weighed(&parts, cut, shown) }, true);
+        BOOST_CHECK(std::equal(plainly->data(), plainly->data() + bytes, before->data()));
+    }
+    const boost::shared_ptr<v3d::image::Image> after = drawn(&headless, "figure_weights_off_again", { views(&parts, cut) }, true);
+    BOOST_CHECK(std::equal(after->data(), after->data() + bytes, before->data()));
+    BOOST_CHECK(cut.reports.empty());
+}
+
+/**
+ * The colours are where the joints bend the mesh to, and are uploaded again only when a weight or
+ * the pose is another. A linked mesh shows its source's weights where it is itself.
+ **/
+BOOST_AUTO_TEST_CASE(weights_follow_a_bent_mesh) {
+    namespace command = v3d::editor::command::figure;
+    v3d::test::Headless headless(colourFormat, size, size);
+    Sleeved cut("bent_weights");
+    v3d::editor::view::figure::Pass parts(headless.context, [](const std::string& message) { BOOST_ERROR(message); });
+    const v3d::editor::view::weight::Shown shown{ .group = "arm" };
+    const auto picture = [&](bool orthographic = true) {
+        const boost::shared_ptr<v3d::image::Image> made = drawn(&headless, "figure_bent_weights", { weighed(&parts, cut, shown) }, orthographic);
+        parts.collect();
+        return made;
+    };
+    picture();
+    picture(false);
+    BOOST_CHECK_EQUAL(parts.weightUploads(), 1U);
+    // where the figure stands and what is selected are no part of what is uploaded
+    cut.figure->translation(glm::vec3(0.1F, 0.0F, 0.0F));
+    cut.arm->selected(true);
+    BOOST_CHECK(halfOver(at(*picture(), glm::vec3(-0.05F, 0.5F, 0.0F), true), RED, WHOLE));
+    cut.figure->translation(glm::vec3(0.0F));
+    picture();
+    BOOST_CHECK_EQUAL(parts.weightUploads(), 1U);
+
+    cut.arm->pose({ .own = { .translation = glm::vec2(0.5F, 0.0F) } });
+    const boost::shared_ptr<v3d::image::Image> bent = picture();
+    BOOST_CHECK_EQUAL(parts.weightUploads(), 2U);
+    BOOST_CHECK(halfOver(at(*bent, glm::vec3(0.65F, 0.5F, 0.0F), true), GREY, WHOLE));
+    BOOST_CHECK(halfOver(at(*bent, glm::vec3(0.15F, -0.5F, 0.0F), true), GREY, NONE));
+    BOOST_CHECK(at(*bent, glm::vec3(-0.15F, 0.5F, 0.0F), true) == at(*bent, glm::vec3(-0.9F, 0.0F, 0.0F), true));
+
+    Sleeved::done(command::weighRegion(cut.sleeve, { .points = { 0, 1, 2, 3 }, .joint = cut.arm, .weight = 1.0F }));
+    BOOST_CHECK(halfOver(at(*picture(), glm::vec3(0.65F, -0.5F, 0.0F), true), GREY, WHOLE));
+    BOOST_CHECK_EQUAL(parts.weightUploads(), 3U);
+
+    // a linked mesh is bound as its source is, whatever joint its slot stands on
+    const boost::shared_ptr<flat::Joint> side = cut.joint("side", cut.root);
+    command::Change::Subject copy = cut.sleeve;
+    copy.slot = "copy";
+    Sleeved::done(command::addSlot(copy, side, "copy"));
+    Sleeved::done(command::linkMesh(cut.sleeve, {}, { .slot = "copy" }));
+    BOOST_REQUIRE_EQUAL(cut.figure->setup().attachments.size(), 2U);
+    Sleeved::done(command::weighRegion(cut.sleeve, { .points = { 0, 1, 2, 3, 4, 5, 6, 7 }, .joint = cut.root, .weight = 1.0F }));
+    // both meshes lie in one place, so the blue is laid on twice
+    const glm::ivec3 twice = at(*picture(), glm::vec3(0.15F, 0.5F, 0.0F), true);
+    const glm::vec3 wanted = (glm::vec3(GREY) + (NONE * 255.0F * 3.0F)) / 4.0F;
+    BOOST_CHECK_LE(std::abs(static_cast<float>(twice.r) - wanted.r), 2.0F);
+    BOOST_CHECK_LE(std::abs(static_cast<float>(twice.b) - wanted.b), 2.0F);
+    BOOST_CHECK(cut.reports.empty());
+}
+
+/**
+ * A clip cuts the colours as it cuts the image, and a nearer figure covers them.
+ **/
+BOOST_AUTO_TEST_CASE(what_hides_a_mesh_hides_its_weights) {
+    namespace command = v3d::editor::command::figure;
+    v3d::test::Headless headless(colourFormat, size, size);
+    Sleeved cut("hidden_weights");
+    const command::Change::Subject mask{ .scene = cut.held, .figure = cut.figure, .slot = "mask", .region = "mask" };
+    Sleeved::done(command::addSlot(mask, cut.root, "mask"));
+    Sleeved::done(command::reorderSlot(mask, 0));
+    Sleeved::done(command::addClip(mask, { .points = { { -0.9F, 0.3F }, { 0.9F, 0.3F }, { 0.9F, 0.95F }, { -0.9F, 0.95F } } }, {}, "mask"));
+    v3d::editor::view::figure::Pass parts(headless.context, [](const std::string& message) { BOOST_ERROR(message); });
+    const v3d::editor::view::weight::Shown shown{ .group = "arm" };
+    const boost::shared_ptr<v3d::image::Image> clipped = drawn(&headless, "figure_weights_clipped", { weighed(&parts, cut, shown) }, true);
+    BOOST_CHECK(halfOver(at(*clipped, glm::vec3(0.15F, 0.6F, 0.0F), true), GREY, WHOLE));
+    BOOST_CHECK(at(*clipped, glm::vec3(0.15F, -0.5F, 0.0F), true) == at(*clipped, glm::vec3(-0.9F, 0.0F, 0.0F), true));
+
+    cut.image("cover.png", plain(glm::u8vec4(GREEN.r, GREEN.g, GREEN.b, 255U)));
+    cut.figure = boost::make_shared<flat::Figure>();
+    cut.scene.add(cut.figure);
+    cut.slot("cover", *cut.joint("cover", cut.figure), "cover.png", { .size = glm::vec2(1.0F, 1.8F) });
+    cut.figure->translation(glm::vec3(0.0F, 0.0F, 0.5F));
+    const boost::shared_ptr<v3d::image::Image> covered = drawn(&headless, "figure_weights_covered", { weighed(&parts, cut, shown) }, true);
+    BOOST_CHECK(at(*covered, glm::vec3(0.15F, 0.6F, 0.5F), true) == glm::ivec3(GREEN.r, GREEN.g, GREEN.b));
+    cut.figure->translation(glm::vec3(0.0F, 0.0F, -0.5F));
+    const boost::shared_ptr<v3d::image::Image> over = drawn(&headless, "figure_weights_over", { weighed(&parts, cut, shown) }, true);
+    BOOST_CHECK(halfOver(at(*over, glm::vec3(0.15F, 0.6F, 0.0F), true), GREY, WHOLE));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

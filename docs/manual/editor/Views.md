@@ -117,7 +117,7 @@ Some graphics cards cannot draw points or lines. On such a card the side is draw
 | Joints over the meshes they are inside | | View > Show > Joint in Front |
 | The parts of cut-out figures | | View > Show > Figure |
 | The clips, bounding boxes, points and paths of cut-out figures | | View > Show > Figure Outline |
-| Meshes in the colours of their weights | | View > Show > Weights |
+| Meshes, and the meshes of cut-out figures, in the colours of their weights | | View > Show > Weights |
 | Skinned meshes as a game shows them | | View > Show > Skins as in a Game |
 | Manipulator handles and a curve's Bezier handles | H | View > Show > Handle |
 
@@ -131,6 +131,12 @@ editor's **Mesh** tab, or with the [`view.weights()`](Commands.md#bind-a-mesh-to
 command. A mesh with one group needs no choice. Every view that shows meshes shows weights while the
 [weight brush](Characters.md#paint-weights) is on. A white box marks a point in no group, and a
 magenta one a point in more than four. A rendered view does not show weights.
+
+A mesh of a cut-out figure has the same colours, half transparent over its image, where its joints
+bend it. Every mesh with the chosen group is coloured, so both sides of a seam show at once. The
+others show their images alone. While no group is chosen, a mesh with one group is coloured by that
+one. Parts in front of a mesh do not hide its colours. A white box there marks a point in no group
+that a joint follows. A linked mesh shows the weights of the mesh it is linked to.
 
 A game moves each point of a mesh by four joints at most, and blends them linearly. **Skins as in a
 Game** shows a mesh bound to joints that way, so you can see what a game will do with it. The view

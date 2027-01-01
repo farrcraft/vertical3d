@@ -557,7 +557,8 @@ class Renderer final {
     const scene::evaluation::Evaluation* gameShapes(const scene::Scene& scene, const view::ViewPort& view);
 
     /**
-     * Mark the points whose weights need work, in a view that shows weights.
+     * Mark the points whose weights need work, on the meshes and on those of the figures, in a view
+     * that shows weights.
      * @param shown what the view shows of the scene, or null for the scene's own evaluation
      **/
     void markWeights(const scene::Scene& scene, const view::ViewPort& view, v3d::render::realtime::canvas::Line* canvas,

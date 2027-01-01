@@ -15,6 +15,8 @@
 #include <vertical3d/src/app/Scripting.h>
 #include <vertical3d/src/app/Tools.h>
 #include <vertical3d/src/command/Command.h>
+#include <vertical3d/src/command/figure/Change.h>
+#include <vertical3d/src/command/figure/Meshes.h>
 #include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/command/weight/Painting.h>
 #include <vertical3d/src/document/Document.h>
@@ -24,6 +26,7 @@
 #include <vertical3d/src/tool/Transform.h>
 #include <vertical3d/src/tool/WeightBrush.h>
 #include <vertical3d/tests/support/Arms.h>
+#include <vertical3d/tests/support/Figures.h>
 
 #include <cstddef>
 #include <optional>
@@ -182,6 +185,25 @@ BOOST_FIXTURE_TEST_CASE(a_stroke_paints_the_group_the_views_show, Desk) {
     run("view::weights", { { "group", "" } });
     BOOST_CHECK_EQUAL(tools.weights->limit, 0U);
     BOOST_CHECK_EQUAL(table.journal()->entries().back().text, "no weight group is chosen");
+}
+
+/**
+ * The views can be told to show a group that only a mesh of a figure has.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_group_of_a_figures_mesh_can_be_shown, Desk) {
+    namespace figure = v3d::editor::command::figure;
+    const v3d::editor::test::Puppet puppet(document->scene());
+    BOOST_CHECK_EQUAL(refused("view::weights", { { "group", "arm" } }), "show weights: no mesh has a weight group called arm");
+    const figure::Change::Subject torso{ .scene = puppet.scene, .figure = puppet.figure, .slot = "body", .region = "torso" };
+    const auto done = [](const figure::Change::Made& made) {
+        BOOST_REQUIRE_MESSAGE(made.has_value(), (made ? std::string() : made.error().reason));
+        (*made)->redo();
+    };
+    done(figure::makeMesh(torso, {}));
+    done(figure::bindRegion(torso, { puppet.arm }));
+    run("view::weights", { { "group", "arm" } });
+    BOOST_CHECK_EQUAL(tools.weights->group, "arm");
+    BOOST_CHECK_EQUAL(refused("view::weights", { { "group", "tail" } }), "show weights: no mesh has a weight group called tail");
 }
 
 /**

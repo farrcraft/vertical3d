@@ -607,6 +607,9 @@ void Renderer::markWeights(const scene::Scene& scene, const view::ViewPort& view
     if (weights_ && weights_->in(view)) {
         view::weight::mark(scene, *weights_, canvas, shown);
     }
+    if (weights_ && figures_ && weights_->inFigures(view)) {
+        view::weight::mark(figures_->of(scene), *weights_, view::figure::toward(*view.camera(), view::figure::OVER_PARTS), canvas);
+    }
 }
 
 /**
@@ -684,7 +687,8 @@ void Renderer::drawViews(v3d::render::realtime::frame::Frame* frame, const std::
         // the figures after the lines, which have written their depth, so a line shows through the
         // parts only where it is before them. Under a picture they are drawn already
         if (parts) {
-            parts_->submit(figures_.get(), scene, *view->camera(), pass.get());
+            parts_->submit(figures_.get(), scene, *view->camera(), pass.get(), view::figure::Pass::Depth::Tested,
+                weights_ && weights_->inFigures(*view) ? weights_.get() : nullptr);
         }
     }
 }

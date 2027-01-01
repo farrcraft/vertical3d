@@ -20,6 +20,10 @@
 #include <vertical3d/src/document/Counted.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/document/Outcome.h>
+#include <vertical3d/src/scene/item/flat/Attachment.h>
+#include <vertical3d/src/scene/item/flat/Figure.h>
+#include <vertical3d/src/scene/item/flat/Mesh.h>
+#include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -33,6 +37,7 @@
 #include <expected>
 #include <optional>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include <boost/shared_ptr.hpp>
@@ -65,6 +70,20 @@ std::optional<Value> named(const std::array<const char*, Count>& names, const st
 template <typename Value, std::size_t Count>
 std::string nameOf(const std::array<const char*, Count>& names, Value value) {
     return names.at(static_cast<std::size_t>(value));
+}
+
+/**
+ * Whether an item is a mesh that has a weight group, or a figure with such a mesh.
+ **/
+bool holds(const boost::shared_ptr<scene::item::Item>& item, const std::string& group) {
+    if (const boost::shared_ptr<scene::item::Mesh> mesh = scene::item::as<scene::item::Mesh>(item)) {
+        return v3d::brep::weight::groupNamed(*mesh->geometry(), group).has_value();
+    }
+    const boost::shared_ptr<scene::item::flat::Figure> figure = scene::item::as<scene::item::flat::Figure>(item);
+    return figure && std::ranges::any_of(figure->setup().attachments, [&group](const scene::item::flat::Attachment& attachment) {
+        const auto* const mesh = std::get_if<scene::item::flat::Mesh>(&attachment.shape);
+        return mesh != nullptr && v3d::brep::weight::groupNamed(*mesh->geometry, group).has_value();
+    });
 }
 
 };  // namespace
@@ -262,10 +281,8 @@ Ran BrushCommands::show(script::Arguments* arguments) const {
     }
     if (arguments->has("group")) {
         shown.group = arguments->text("group", {});
-        const bool held = shown.group.empty() || std::ranges::any_of(parts_.document->scene()->items(), [&shown](const boost::shared_ptr<scene::item::Item>& item) {
-            const boost::shared_ptr<scene::item::Mesh> mesh = scene::item::as<scene::item::Mesh>(item);
-            return mesh && v3d::brep::weight::groupNamed(*mesh->geometry(), shown.group);
-        });
+        const bool held = shown.group.empty() || std::ranges::any_of(parts_.document->scene()->items(),
+            [&shown](const boost::shared_ptr<scene::item::Item>& item) { return holds(item, shown.group); });
         if (!held) {
             return parts_.reporter.refuse("show weights: no mesh has a weight group called " + shown.group);
         }

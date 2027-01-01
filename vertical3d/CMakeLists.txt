@@ -341,6 +341,7 @@ add_library("v3dlib_editor"
 	"src/view/bone/Figures.h" "src/view/bone/Figures.cxx"
 	"src/view/game/Readout.h" "src/view/game/Readout.cxx"
 	"src/view/weight/Cursor.h" "src/view/weight/Cursor.cxx"
+	"src/view/weight/FigurePass.h" "src/view/weight/FigurePass.cxx"
 	"src/view/weight/Marks.h" "src/view/weight/Marks.cxx"
 	"src/view/weight/Shown.h" "src/view/weight/Shown.cxx"
 	"src/view/WireframeVisitor.h" "src/view/WireframeVisitor.cxx"
@@ -565,6 +566,10 @@ v3d_add_shader("v3dlib_editor" "shaders/shaded.frag")
 # the depth of the figures' parts, which a rendered view's lines are tested against
 v3d_add_shader("v3dlib_editor" "shaders/figure_depth.vert")
 v3d_add_shader("v3dlib_editor" "shaders/figure_depth.frag")
+
+# the weights of a figure's meshes, over their images
+v3d_add_shader("v3dlib_editor" "shaders/figure_weight.vert")
+v3d_add_shader("v3dlib_editor" "shaders/figure_weight.frag")
 
 add_executable("vertical3d" "src/main.cxx")
 target_link_libraries(vertical3d PRIVATE v3dlib_editor v3dlib_engine)

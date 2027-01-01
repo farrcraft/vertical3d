@@ -82,6 +82,9 @@ that section to its version, and the section becomes the release's notes.
 - The weight commands, and the selections by weight group, take a mesh of a figure as well as a mesh
   item. With nothing named they take the chosen slot's mesh. Modify > Weights can also limit points
   to 4 groups and prune slight weights.
+- A view that shows weights colours the meshes of a cut-out figure too, half transparent over their
+  images and where the joints bend them, and marks the points that need work. `view::weights` takes
+  a group that only a figure's mesh has.
 
 ### Changed
 

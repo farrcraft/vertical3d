@@ -2425,8 +2425,9 @@ toggle them on the *active view*, which is the view under the cursor. `SHOW_FIGU
 parts of the figures and not their joints. `SHOW_OUTLINE` covers their clips, bounding boxes, points
 and paths. `SHOW_HANDLE` covers the manipulator's handles and the Bezier handles of a curve and of a
 figure's path. `JOINT_IN_FRONT` says whether joints are drawn over the meshes. `SHOW_WEIGHTS` starts
-off, and has meshes drawn [by their weights](#shaded-views). `SHOW_GAME_SKINS` starts off too, and
-has skinned meshes drawn [as a game shows them](#skins-as-a-game-shows-them).
+off, and has meshes and the meshes of figures drawn [by their weights](#shaded-views).
+`SHOW_GAME_SKINS` starts off too, and has skinned meshes drawn
+[as a game shows them](#skins-as-a-game-shows-them).
 Groups, curves and a figure's own glyph are always drawn. `ViewPort::visible()` turns the flags
 into a `ViewPort::Visible`, which says what the view draws and so what a click in it can pick.
 
@@ -3048,6 +3049,24 @@ points as well. Each group shown has an upload of its own. A rendered view does 
 white one is in no group. A magenta one is in more groups than the limit, which is 4 at first, and
 0 marks none. The group and the limit are settings of the session, which `view::weights`
 sets. No document or project holds them.
+
+**The weights of a figure's mesh** are drawn over its image by `weight::FigurePass`, which
+`figure::Pass` runs after the parts of each figure. A nearer figure therefore covers the colours of
+one behind it, and a part of the same figure does not. They follow these rules:
+
+- The colours are those of a mesh item, half transparent and with no light on them.
+  `shaders/weight_ramp.glsl` holds the ramp for both shaders.
+- `Shown::ofFigure()` finds the group. It is the chosen one, in every mesh that has it, or a mesh's
+  only one while none is chosen. Any other mesh shows its image alone.
+- A linked mesh is drawn by its source's weights, and a clip cuts the colours as it cuts the image.
+- A view shows them while it shows figures, whether or not it shows meshes. `Shown::inFigures()`
+  says so.
+- Each figure's colours are one upload for every view. They are worked out again when the scene's
+  revision moves, and uploaded again only when a weight, a bent point or the group is another.
+
+The marks are drawn on a figure's meshes too, where the joints bend them. A white one is at a point
+in no group that a joint follows, since such a point moves with the slot's joint. A mesh bound to no
+joint has no marks.
 
 An upload holds its triangles in the order of the material slots they are in. A mesh that wears a
 material is drawn once for each slot, and one that wears none is drawn once. The push constant holds

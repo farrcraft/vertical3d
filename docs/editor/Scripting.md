@@ -609,8 +609,8 @@ the limit 0 take the mirror and the limit away. None of these is a step of the h
 
 `view::weights` chooses the `group` whose weights the views show, and how many groups a point may be
 in before a view marks it, the `limit`. The group `""` chooses none, and the limit 0 marks no point
-for it. What is left out stays as it was. It is not a step of the history.
-[Scene.md](Scene.md#shaded-views) describes the colours.
+for it. What is left out stays as it was. It is not a step of the history. The group is one that a
+mesh item has, or a mesh of a figure. [Scene.md](Scene.md#shaded-views) describes the colours.
 
 **Selecting by group.** `select::weight_group` selects the points in a `group`, and
 `select::unweighted` those in none. In a figure's mesh, a point is also unweighted when no joint
