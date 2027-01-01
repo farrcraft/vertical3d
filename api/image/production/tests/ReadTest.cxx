@@ -318,6 +318,12 @@ BOOST_AUTO_TEST_CASE(a_layered_file_is_told_by_its_contents_test) {
     BOOST_TEST(header->kind == "psd");
 }
 
+/**
+ * A layered file is read through a stand-in for the part that holds its layers, and one that is cut
+ * short is refused wherever the cut is.
+ *
+ * Passes before the change: a file with a layer group was refused whether or not it was whole.
+ **/
 BOOST_AUTO_TEST_CASE(a_layered_file_cut_short_is_refused_test) {
     std::ifstream whole("production/layers/merged_alpha16.psd", std::ios::binary);
     const std::string bytes((std::istreambuf_iterator<char>(whole)), std::istreambuf_iterator<char>());
