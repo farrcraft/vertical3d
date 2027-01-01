@@ -154,6 +154,7 @@ v3d_add_test(vertical3d
 	"control/deform/OutlinerTest.cxx"
 	"control/deform/PropertiesTest.cxx"
 	"control/figure/OutlinerTest.cxx"
+	"control/rig/FigureSectionsTest.cxx"
 	"control/rig/JointRowsTest.cxx"
 	"control/rig/OutlinerTest.cxx"
 	"control/rig/Pane.h"

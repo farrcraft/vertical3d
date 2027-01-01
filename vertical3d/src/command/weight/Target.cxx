@@ -11,6 +11,8 @@
 #include <api/type/Failure.h>
 #include <vertical3d/src/command/figure/Change.h>
 #include <vertical3d/src/command/figure/mesh/Edit.h>
+#include <vertical3d/src/command/figure/mesh/Freed.h>
+#include <vertical3d/src/command/figure/mesh/Seams.h>
 #include <vertical3d/src/command/figure/mesh/Weighable.h>
 #include <vertical3d/src/command/skin/Loose.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
@@ -26,6 +28,7 @@
 #include <vertical3d/src/scene/item/flat/Placement.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/item/flat/Slot.h>
+#include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 
@@ -76,6 +79,15 @@ std::vector<Index> selectedOf(const scene::Scene& scene, const flat::Figure& fig
  **/
 std::string Target::name() const {
     return part ? part->region : mesh->name();
+}
+
+/**
+ **/
+boost::shared_ptr<const scene::item::Item> Target::item() const {
+    if (part) {
+        return part->figure;
+    }
+    return mesh;
 }
 
 /**
@@ -157,6 +169,15 @@ std::vector<Index> Target::unweighted() const {
         std::iota(groups.begin(), groups.end(), Index{ 0 });
     }
     return skin::loose(weighed, groups);
+}
+
+/**
+ **/
+std::expected<figure::mesh::Freed, v3d::type::Failure> Target::freeOf(const std::vector<Index>& points) const {
+    if (!part) {
+        return figure::mesh::Freed{ .points = points };
+    }
+    return attachment().and_then([&](const flat::Attachment* held) { return figure::mesh::freeOf(part->figure->setup(), *held, points); });
 }
 
 /**

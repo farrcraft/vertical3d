@@ -2842,9 +2842,9 @@ heading Rest:
 
 #### Weights in the properties editor
 
-The Mesh tab has the headings Weight Groups, Point Weights and Weight Brush.
-`rig::Sections` in `src/control/rig/` draws them. The meshes of a figure hold their weights on the
-figure's attachments, and have no such headings.
+The Mesh tab of a mesh item has the headings Weight Groups, Point Weights and Weight Brush. A mesh
+of a figure has them in the Item tab, under what [its slot](#a-figure-in-the-properties-editor)
+shows. `rig::Sections` in `src/control/rig/` draws them for either, from a `weight::Target`.
 
 **Weight Groups** lists the mesh's groups in their order:
 
@@ -2857,6 +2857,12 @@ figure's attachments, and have no such headings.
 - Add Group adds one, with a name that is free, and chooses it.
 - A lock is on a name, and the brush holds it for the session. The choice is on a name too. An undo
   of a new name therefore leaves both on the name that is gone, and the group is not locked.
+- **A figure's mesh** has the name of the joint each group follows after the group's own, or None. A
+  group is chosen here only when the views colour the mesh by it, so a mesh without the chosen group
+  has none.
+- **Make Weights**, for a figure's mesh, weighs the selected points again as `weight::automatic`
+  does, or every point when none is selected. A mesh that is bound to no joint says so in its place.
+  A mesh item has the button [with its skin](#deformers-in-the-properties-editor).
 
 **Point Weights** shows the weights of the points of the selected parts, where an edge brings its
 two and a face its corners:
@@ -2868,6 +2874,8 @@ two and a face its corners:
   point with no other group to take it keeps its weight.
 - The number of a locked group cannot be changed. A group whose number is dragged to 0 stays listed
   until the selection changes.
+- The points that [a weld](#welds) holds are left out of the numbers and of a drag, and a line names
+  the mesh that weighs them. With no others selected, the numbers are theirs and cannot be changed.
 
 **Weight Brush** has the settings of [the brush](PickingAndManipulators.md#the-weight-brush):
 
@@ -2899,8 +2907,8 @@ shows of a [cut-out figure](#figures).
   | Kind | What is set |
   |---|---|
   | Region | Its translation, angle, scale, size, colour and images |
-  | Mesh | Its colour and images, and whether its image stays under the points a drag moves. Its points are counted. Link Mesh To adds a mesh linked to it in the slot picked from the list |
-  | Linked mesh | Its colour and images. Its source is named |
+  | Mesh | Its colour and images, and whether its image stays under the points a drag moves. Its points are counted. Link Mesh To adds a mesh linked to it in the slot picked from the list. Its [weights](#weights-in-the-properties-editor) have headings of their own under it |
+  | Linked mesh | Its colour and images. Its source is named, and has the weights |
   | Clip | The slot it ends at, and whether it keeps what is inside it or outside |
   | Point | Its translation and angle |
   | Path | Whether it is closed, and whether its speed is constant |

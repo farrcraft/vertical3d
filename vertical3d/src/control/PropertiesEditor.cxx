@@ -14,6 +14,7 @@
 #include <api/ui/Immediate.h>
 #include <vertical3d/src/command/Attribute.h>
 #include <vertical3d/src/command/Edit.h>
+#include <vertical3d/src/command/figure/Change.h>
 #include <vertical3d/src/command/Keyed.h>
 #include <vertical3d/src/command/Reorder.h>
 #include <vertical3d/src/command/Stack.h>
@@ -247,6 +248,13 @@ void PropertiesEditor::itemTab(v3d::ui::Immediate* ui, const boost::shared_ptr<s
     const auto folding = [this, ui](const std::string& title) { return heading(ui, title); };
     if (sections_.chosen(ui, item, folding)) {
         ui->separator();
+        if (const std::optional<command::figure::Change::Subject> part = sections_.mesh(item)) {
+            // the item has a name of its own further down
+            ui->pushId("weighed");
+            rig_.weights(ui, { .scene = scene, .part = part }, folding);
+            ui->popId();
+            ui->separator();
+        }
     }
     if (heading(ui, "Transform")) {
         numbers(ui, item, seen, placed);
@@ -455,7 +463,7 @@ void PropertiesEditor::meshCounts(v3d::ui::Immediate* ui, const scene::Scene& sc
     }
     meshAttributes(ui, scene, *mesh);
     ui->separator();
-    rig_.weights(ui, mesh, [this, ui](const std::string& title) { return heading(ui, title); });
+    rig_.weights(ui, { .scene = document_->scene(), .mesh = mesh }, [this, ui](const std::string& title) { return heading(ui, title); });
 }
 
 /**

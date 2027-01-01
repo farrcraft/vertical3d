@@ -9,7 +9,9 @@
 #include <api/brep/Index.h>
 #include <api/type/Failure.h>
 #include <vertical3d/src/command/figure/Change.h>
+#include <vertical3d/src/command/figure/mesh/Freed.h>
 #include <vertical3d/src/scene/item/flat/Attachment.h>
+#include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 
@@ -35,6 +37,11 @@ struct Target final {
      * @return the name of the item, or of the figure's mesh in its slot
      **/
     std::string name() const;
+
+    /**
+     * @return the item whose revision a change of the weights moves: the mesh item, or the figure
+     **/
+    boost::shared_ptr<const scene::item::Item> item() const;
 
     /**
      * @return the geometry that has the weights, or why there is none: nothing is named, the figure
@@ -78,6 +85,12 @@ struct Target final {
      * in no group that follows a joint. It needs a target that geometry() finds.
      **/
     std::vector<v3d::brep::Index> unweighted() const;
+
+    /**
+     * @return those of some points that no weld holds, which are all of them for a mesh item. It is
+     *         a refusal that names the source when a weld holds every one, or as geometry() has it
+     **/
+    [[nodiscard]] std::expected<figure::mesh::Freed, v3d::type::Failure> freeOf(const std::vector<v3d::brep::Index>& points) const;
 };
 
 /**

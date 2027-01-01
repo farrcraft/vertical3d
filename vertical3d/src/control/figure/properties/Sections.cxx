@@ -6,6 +6,8 @@
 #include "Sections.h"
 
 #include <api/ui/Immediate.h>
+#include <vertical3d/src/command/figure/Change.h>
+#include <vertical3d/src/command/figure/mesh/Edit.h>
 #include <vertical3d/src/control/figure/LiveChange.h>
 #include <vertical3d/src/control/figure/Record.h>
 #include <vertical3d/src/control/figure/Records.h>
@@ -15,6 +17,7 @@
 #include <vertical3d/src/scene/item/flat/Attachment.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
+#include <vertical3d/src/scene/item/flat/Mesh.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/item/flat/Slot.h>
 #include <vertical3d/src/scene/item/Item.h>
@@ -24,7 +27,9 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include "AttachmentRows.h"
@@ -136,6 +141,23 @@ bool Sections::chosen(v3d::ui::Immediate* ui, const boost::shared_ptr<scene::ite
         ui->popId();
     }
     return true;
+}
+
+/**
+ **/
+std::optional<command::figure::Change::Subject> Sections::mesh(const boost::shared_ptr<scene::item::Item>& item) const {
+    const boost::shared_ptr<flat::Figure> figure = scene::figureWith(*parts_.document->scene(), item);
+    if (!figure || !slots_) {
+        return std::nullopt;
+    }
+    const std::vector<selection::ChosenSlots::Chosen> held = slots_->of(*parts_.document->scene(), *figure);
+    const flat::Setup& setup = figure->setup();
+    const flat::Slot* const slot = held.size() == 1 ? setup.slot(held.front().slot) : nullptr;
+    const flat::Attachment* const found = slot == nullptr ? nullptr : setup.attachment(drawn(setup, *slot, held.front().attachment));
+    if (found == nullptr || !std::holds_alternative<flat::Mesh>(found->shape)) {
+        return std::nullopt;
+    }
+    return command::figure::mesh::subjectOf(parts_.document->scene(), figure, *found);
 }
 
 /**

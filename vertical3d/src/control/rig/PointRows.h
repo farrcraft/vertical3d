@@ -7,7 +7,7 @@
 
 #include <api/brep/Index.h>
 #include <api/ui/Immediate.h>
-#include <vertical3d/src/scene/item/Mesh.h>
+#include <vertical3d/src/command/weight/Target.h>
 
 #include <cstdint>
 #include <optional>
@@ -16,8 +16,6 @@
 #include <vector>
 
 #include "Parts.h"
-
-#include <boost/shared_ptr.hpp>
 
 namespace v3d::editor::control::rig {
 
@@ -36,8 +34,13 @@ class PointRows final {
      * a point with none that can take it keeps its weight. The other groups are left alone when
      * they are locked, or when the brush leaves the sums as they fall. A locked group's number
      * cannot be changed.
+     *
+     * The points a weld holds are left out of the numbers, and a line names the mesh that weighs
+     * them. With none but those selected, the numbers are theirs and cannot be changed.
+     *
+     * @param target the mesh, whose weights are its own
      **/
-    void draw(v3d::ui::Immediate* ui, const boost::shared_ptr<scene::item::Mesh>& mesh);
+    void draw(v3d::ui::Immediate* ui, const command::weight::Target& target);
 
  private:
     /**
@@ -45,10 +48,20 @@ class PointRows final {
      * dragged to 0 keeps its row until the selection or the mesh's groups change.
      **/
     struct Listed final {
-        unsigned int mesh = 0;
+        std::string mesh;                       /**< keyOf() the mesh **/
         std::vector<v3d::brep::Index> points;
         std::vector<std::string> groups;
-        std::set<v3d::brep::Index> rows;
+        std::set<v3d::brep::Index> rows{};
+    };
+
+    /**
+     * Which of the points a drag changes, as it was found at a revision of the item.
+     **/
+    struct Free final {
+        std::uint64_t revision = 0;
+        std::vector<v3d::brep::Index> points;   /**< those no weld holds, or every one when it holds them all **/
+        std::string held;                       /**< what to say of those a weld holds, or nothing **/
+        bool any = true;                        /**< whether there is one no weld holds **/
     };
 
     /**
@@ -62,13 +75,19 @@ class PointRows final {
     };
 
     /**
+     * Find which points a weld holds, when the points or the item have changed since.
+     **/
+    void release(const command::weight::Target& target, std::vector<v3d::brep::Index> points, const std::vector<std::string>& groups);
+
+    /**
      * Draw the number of one group.
      * @param mean the mean of the points' weights in it
      **/
-    void number(v3d::ui::Immediate* ui, const boost::shared_ptr<scene::item::Mesh>& mesh, v3d::brep::Index group, float mean);
+    void number(v3d::ui::Immediate* ui, const command::weight::Target& target, v3d::brep::Index group, float mean);
 
     Parts parts_;
     Listed listed_;
+    Free free_;
     std::optional<Dragged> dragged_;
 };
 

@@ -395,7 +395,18 @@ shows. They are the rows a mesh item has, given what step 4 made.
 **Done when** the elbow of a sleeve can be weighed with the panel alone, in a test that drives its
 rows.
 
-**State: not started.**
+**State, 2027-01-01: done.** `rig::Sections::weights()` draws the headings for a `weight::Target`,
+which is a mesh item or a figure's mesh. `figure::properties::Sections::mesh()` finds the mesh that
+the chosen slot's rows are of.
+
+- **The rows are in the Item tab**, since a figure's mesh has no tab of its own. Make Weights is
+  under Weight Groups.
+- **Held points** are left out of the numbers by `Target::freeOf()`, and a line names their source.
+  Make Weights does as `weight::automatic` does: it takes every point given, and the weld then gives
+  the held ones back their source's weights.
+- **For step 9**: the list of welds can go in `AttachmentRows::shape()` for a mesh, beside Link Mesh
+  To.
+- The cases are in `tests/control/rig/FigureSectionsTest.cxx`.
 
 ### Step 8 — The weld
 

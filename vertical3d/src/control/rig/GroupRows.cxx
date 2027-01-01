@@ -5,26 +5,30 @@
 
 #include "GroupRows.h"
 
+#include <api/brep/BRep.h>
 #include <api/brep/Index.h>
 #include <api/ui/Image.h>
 #include <api/ui/Immediate.h>
+#include <vertical3d/src/command/figure/mesh/Automatic.h>
 #include <vertical3d/src/command/weight/Change.h>
 #include <vertical3d/src/command/weight/Groups.h>
 #include <vertical3d/src/command/weight/Painting.h>
 #include <vertical3d/src/control/shading/NameField.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/document/Outcome.h>
-#include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/tool/WeightBrush.h>
-#include <vertical3d/src/view/weight/Shown.h>
 
 #include <algorithm>
 #include <cstddef>
+#include <map>
+#include <numeric>
 #include <optional>
 #include <string>
 #include <vector>
 
+#include "Locks.h"
 #include "Parts.h"
+#include "Targets.h"
 
 #include <boost/shared_ptr.hpp>
 
@@ -38,19 +42,25 @@ GroupRows::GroupRows(const Parts& parts) :
 
 /**
  **/
-void GroupRows::draw(v3d::ui::Immediate* ui, const boost::shared_ptr<scene::item::Mesh>& mesh) {
-    // a copy, since a change made on the way down gives the geometry others
-    const std::vector<std::string> groups = mesh->geometry()->groups();
-    const std::optional<v3d::brep::Index> chosen = parts_.shown->of(*mesh->geometry());
+void GroupRows::draw(v3d::ui::Immediate* ui, const Subject& subject) {
+    const auto geometry = subject.geometry();
+    if (!geometry) {
+        return;
+    }
+    // copies, since a change made on the way down gives the mesh others
+    const std::vector<std::string> groups = (*geometry)->groups();
+    const std::map<std::string, std::string> joints = followedBy(subject);
+    const std::optional<v3d::brep::Index> chosen = chosenOf(*parts_.shown, subject, **geometry);
     if (groups.empty()) {
         ui->textDisabled("The mesh has no weight group");
     }
     ui->pushId("groups");
     for (std::size_t place = 0; place < groups.size(); place++) {
-        row(ui, groups[place], chosen && *chosen == place);
+        const auto joint = joints.find(groups[place]);
+        const std::string follows = subject.part ? " (" + (joint == joints.end() ? std::string("None") : joint->second) + ")" : std::string();
+        row(ui, groups[place], { .label = groups[place] + follows, .chosen = chosen && *chosen == place });
     }
     ui->popId();
-    const Subject subject{ .scene = parts_.document->scene(), .mesh = mesh };
     bool removed = false;
     if (chosen) {
         const std::string& group = groups[*chosen];
@@ -60,25 +70,29 @@ void GroupRows::draw(v3d::ui::Immediate* ui, const boost::shared_ptr<scene::item
         removed = ui->smallButton("Remove Group");
         ui->sameLine();
     }
-    if (ui->smallButton("Add Group")) {
-        parts_.settle();
-        const document::Outcome outcome = parts_.document->weigh(command::weight::addGroup(subject, std::string()));
-        if (outcome) {
-            parts_.shown->group = mesh->geometry()->groups().back();
-        }
-        parts_.report(outcome);
+    const bool added = ui->smallButton("Add Group");
+    bool weighed = false;
+    if (subject.part && joints.empty()) {
+        ui->textDisabled("The mesh is bound to no joint");
+    } else if (subject.part) {
+        weighed = ui->smallButton("Make Weights");
+    }
+    if (added) {
+        add(subject);
     } else if (removed) {
         remove(subject, groups[*chosen]);
+    } else if (weighed) {
+        weigh(subject);
     }
 }
 
 /**
  **/
-void GroupRows::row(v3d::ui::Immediate* ui, const std::string& group, bool chosen) const {
+void GroupRows::row(v3d::ui::Immediate* ui, const std::string& group, const Look& look) const {
     const bool locked = parts_.brush && std::ranges::find(parts_.brush->painting().locked, group) != parts_.brush->painting().locked.end();
     const v3d::ui::Image lock = parts_.brush && parts_.icons ? parts_.icons(locked ? "icon:lock" : "icon:lock-open") : v3d::ui::Image();
     bool turned = false;
-    if (ui->treeRow(group, { .depth = 0, .selected = chosen, .end = lock, .endClicked = &turned })) {
+    if (ui->treeRow(look.label, { .depth = 0, .selected = look.chosen, .end = lock, .endClicked = &turned })) {
         parts_.shown->group = group;
     }
     if (turned) {
@@ -94,13 +108,26 @@ void GroupRows::row(v3d::ui::Immediate* ui, const std::string& group, bool chose
 
 /**
  **/
+void GroupRows::add(const Subject& subject) const {
+    parts_.settle();
+    const std::size_t place = subject.geometry().value()->groups().size();
+    const document::Outcome outcome = parts_.document->weigh(command::weight::addGroup(subject, std::string()));
+    if (outcome) {
+        // a weld can add groups of its own after it
+        parts_.shown->group = subject.geometry().value()->groups().at(place);
+    }
+    parts_.report(outcome);
+}
+
+/**
+ **/
 void GroupRows::rename(const Subject& subject, const std::string& group, const std::string& name) const {
     parts_.settle();
-    const auto place = command::weight::Change::placeOf(*subject.mesh, group);
+    const auto place = subject.placeOf(*subject.geometry().value(), group);
     const document::Outcome outcome = parts_.document->weigh(command::weight::renameGroup(subject, { .group = group, .name = name }));
     if (outcome && place) {
         // a name that was taken is given a number
-        const std::string& now = subject.mesh->geometry()->groups()[*place];
+        const std::string now = subject.geometry().value()->groups()[*place];
         parts_.shown->group = now;
         if (parts_.brush) {
             command::weight::Painting painting = parts_.brush->painting();
@@ -115,13 +142,27 @@ void GroupRows::rename(const Subject& subject, const std::string& group, const s
  **/
 void GroupRows::remove(const Subject& subject, const std::string& group) const {
     parts_.settle();
-    const auto place = command::weight::Change::placeOf(*subject.mesh, group);
+    const auto place = subject.placeOf(*subject.geometry().value(), group);
     const document::Outcome outcome = parts_.document->weigh(command::weight::removeGroup(subject, group));
     if (outcome && place) {
-        const std::vector<std::string>& left = subject.mesh->geometry()->groups();
+        const std::vector<std::string> left = subject.geometry().value()->groups();
         parts_.shown->group = left.empty() ? std::string() : left[std::min<std::size_t>(*place, left.size() - 1)];
     }
     parts_.report(outcome);
+}
+
+/**
+ **/
+void GroupRows::weigh(const Subject& subject) const {
+    parts_.settle();
+    const boost::shared_ptr<const v3d::brep::BRep> geometry = subject.geometry().value();
+    std::vector<v3d::brep::Index> points = subject.selected();
+    if (points.empty()) {
+        points.resize(geometry->vertexCount());
+        std::iota(points.begin(), points.end(), v3d::brep::Index{ 0 });
+    }
+    parts_.report(parts_.document->weigh(command::weight::Change::of(
+        command::figure::mesh::automatic(*subject.part, { .points = points, .locked = locksOf(parts_.brush.get(), *geometry) }))));
 }
 
 };  // namespace v3d::editor::control::rig

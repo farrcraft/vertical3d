@@ -13,9 +13,6 @@
 #include <api/brep/weight/Transfer.h>
 #include <api/type/Failure.h>
 #include <vertical3d/src/command/figure/mesh/Freed.h>
-#include <vertical3d/src/command/figure/mesh/Seams.h>
-#include <vertical3d/src/scene/item/flat/Attachment.h>
-#include <vertical3d/src/scene/item/flat/Figure.h>
 
 #include <algorithm>
 #include <cmath>
@@ -100,9 +97,7 @@ Change::Made ofFree(const Change::Subject& subject, const std::string& name, con
     if (!subject.part) {
         return make(points);
     }
-    const auto freed = subject.attachment().and_then([&](const scene::item::flat::Attachment* held) {
-        return figure::mesh::freeOf(subject.part->figure->setup(), *held, points.points);
-    });
+    const std::expected<figure::mesh::Freed, v3d::type::Failure> freed = subject.freeOf(points.points);
     if (!freed) {
         return v3d::type::fail(name + ": " + freed.error().reason);
     }

@@ -6,6 +6,7 @@
 #pragma once
 
 #include <api/ui/Immediate.h>
+#include <vertical3d/src/command/figure/Change.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/document/Outcome.h>
 #include <vertical3d/src/scene/item/Item.h>
@@ -14,6 +15,7 @@
 
 #include <cstddef>
 #include <functional>
+#include <optional>
 #include <string>
 
 #include "AttachmentRows.h"
@@ -72,6 +74,12 @@ class Sections final {
      * @return whether it drew anything
      **/
     bool chosen(v3d::ui::Immediate* ui, const boost::shared_ptr<scene::item::Item>& item, const Heading& heading);
+
+    /**
+     * @return the mesh that chosen() draws for an item, when it has weights of its own. Nothing for
+     *         a linked mesh, for what is no mesh, and with no slot or several slots chosen
+     **/
+    std::optional<command::figure::Change::Subject> mesh(const boost::shared_ptr<scene::item::Item>& item) const;
 
     /**
      * Draw what a figure or a 2D joint has beside its placement, and nothing for any other kind.
