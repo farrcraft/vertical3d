@@ -35,7 +35,9 @@ The manifest is a JSON document, written atomically by `asset::writeDocument`:
   migrated forward one version at a time by `asset::readForward`, and a newer one is refused.
 - `format` must be `v3d-project`, so a JSON file that is not a manifest is refused.
 - `scenes` lists at least one scene, each a path relative to the project directory. A path that
-  is absolute, or that climbs out of the directory with `..`, is refused.
+  is absolute, or that climbs out of the directory with `..`, is refused. Each platform refuses
+  the same paths: one that starts with a drive letter is absolute, and a `\` separates directories
+  as a `/` does, on macOS and Linux too. `scene::image::File::inProject()` is the check.
 
 A file the project refers to is named by its path relative to the project directory. A save
 makes every directory of the layout that is missing, then writes the scene, then the manifest,
@@ -389,7 +391,7 @@ layer when it was last read:
 | `id` | The number the painted file gives the layer, or `null` when it gives none |
 | `name` | The layer's name in the painted file |
 | `frame` | The rectangle of the painting its PNG covers: the left, the top, the width and the height in pixels. The left and the top are below zero for one that starts before the canvas |
-| `image` | The PNG, by its path from the project's directory. It cannot be a whole path, nor climb out of the directory |
+| `image` | The PNG, by its path from the project's directory. It cannot be a whole path, nor climb out of the directory, by the [manifest's rule for a scene](#projects) |
 | `missing` | `true` when the painted file no longer had the layer |
 
 - **A PNG is named by its content**, as at least 32 hexadecimal digits in lower case. A layer

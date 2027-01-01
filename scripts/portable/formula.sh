@@ -134,7 +134,7 @@ echo "==================== the files Homebrew installed"
 installed="$(brew --prefix "$formula")/libexec"
 mkdir "$scratch/archive"
 tar -xzf "$(brew --cache "$formula")" -C "$scratch/archive"
-if ! diff -r "$scratch/archive" "$installed"; then
+if ! bash "$here/compare.sh" "$scratch/archive" "$installed"; then
     echo "Homebrew installed other files than the archive holds, as listed above" >&2
     exit 1
 fi
@@ -172,7 +172,7 @@ for name in vertical3d diorama odyssey pong tetris voxel; do
 done
 
 echo "==================== the files after the apps ran"
-if ! diff -r "$scratch/archive" "$installed"; then
+if ! bash "$here/compare.sh" "$scratch/archive" "$installed"; then
     echo "An app changed a file of its bundle, as listed above" >&2
     failed=1
 fi

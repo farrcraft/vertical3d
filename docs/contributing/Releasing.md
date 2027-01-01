@@ -182,13 +182,22 @@ runner and on a Mac alike. macos.yml runs each of its stages as a step:
    bundles before those runs, and verifies them [before and after](#the-macos-signature).
 5. **`archive`** packs the bundles the check ran from into one archive. It unpacks the archive
    again, compares the two, and verifies the signature of each bundle it unpacked. It fails when the
-   bundles show another version than the release's.
+   bundles show another version than the release's, and when the install put anything beside them.
 
 - **The archive is a tar compressed with gzip**, with each bundle at its top level. A tar keeps the
   links and the permissions in a bundle. Homebrew and Finder both open it with what macOS has.
 - **`V3D_WHOLE_RELEASE` names the version**, such as `0.4.0-rc.1`, and has to be the tree's.
   macos.yml takes it from the tag. Without it the archive is a development build's, such as
   `vertical3d-0.4.0-dev-macos-arm64.tar.gz`.
+- **The comparison is [compare.sh](../../scripts/portable/compare.sh)'s**, for the archive and for
+  what Homebrew installed. It follows no link. macOS's `diff -r` follows them, and so passes a copy
+  in the place of a link.
+- **Finder's own files**, such as `.DS_Store`, may lie beside the bundles, and stay out of the
+  archive. The stage fails when one is inside a bundle. Run `release.sh check` again then, which
+  installs the bundles afresh.
+- **The batch of the check renders one frame at a time.** dyld writes each path it loads in pieces,
+  and two moyas that print at once mix theirs. A path with no file at it is such a mixture. It is
+  logged, and is not reported as a library from outside the bundle.
 - **To try it without a release**, take the archive of Monday's scheduled run, or run the workflow
   by hand once it is on `main`: `gh workflow run macos.yml --ref main`. Each keeps the archive with
   the run for seven days, as `release-macos`. On a Mac, `bash scripts/portable/release.sh` runs
@@ -240,7 +249,7 @@ the formula in the template, since each release replaces the tap's copy.
 ### How the formula is checked
 
 [scripts/portable/formula.sh](../../scripts/portable/formula.sh) installs the release with Homebrew
-on a Mac. It compares every installed file with the archive's, runs the formula's test, renders with
+on a Mac. It compares everything installed with the archive's, runs the formula's test, renders with
 moya, and has each windowed app write a picture of its window. Then it compares the files again.
 
 - **Before a release is published**, macos.yml runs it on the archive release.sh packed. It writes

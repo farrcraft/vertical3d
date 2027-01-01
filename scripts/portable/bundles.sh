@@ -134,22 +134,27 @@ traced() {
     limited env DYLD_PRINT_LIBRARIES=1 "$@"
 }
 
-# The libraries a program loaded, by the paths dyld printed into a file. A program and one it
-# started can print at once, so a line can begin with a part of another. Its last path is the whole
-# one.
+# The libraries a program loaded, by the paths dyld printed into a file. dyld writes a line in
+# several pieces, so two programs that print at once mix theirs. The last path on a line is then the
+# whole one, or is put together from pieces of two.
 loaded() {
     sed -n 's/^.*dyld\[[0-9]*\]: <[^>]*> //p' "$1"
 }
 
-# Prints the libraries in a file of dyld's that are not macOS's, the bundle's or lavapipe's
+# Prints the libraries in a file of dyld's that are not macOS's, the bundle's or lavapipe's. A library
+# that was loaded is a file, so a path with nothing at it is two programs' pieces, and is only logged.
 outside() {
     local path
     loaded "$1" | sort -u | while IFS= read -r path; do
         case "$path" in
-            /usr/lib/* | /System/* | "$2"/* | "$links"/*) ;;
-            /opt/homebrew/* | /usr/local/*) [ -n "$lavapipe" ] || echo "$path" ;;
-            *) echo "$path" ;;
+            /usr/lib/* | /System/* | "$2"/* | "$links"/*) continue ;;
+            /opt/homebrew/* | /usr/local/*) [ -z "$lavapipe" ] || continue ;;
         esac
+        if [ -f "$path" ]; then
+            echo "$path"
+        else
+            echo "Two programs printed at once, and no file is at $path" >> "$log"
+        fi
     done
 }
 
@@ -337,7 +342,8 @@ if [ -n "$release" ]; then
         --file "$pictures/data/osl/osl-surfaces.rib" --output "$pictures/moya-osl.png" --silent
 fi
 
-# The editor starts moya for each frame of a batch, so a batch that renders shows that it finds it
+# The editor starts moya for each frame of a batch, so a batch that renders shows that it finds it.
+# It renders one frame at a time, so that no two moyas print what they load at once.
 cat > "$pictures/batch.ts" <<'SCRIPT'
 create.poly.cube();
 create.perspective.camera({ translation: [0, 0, -6], rotation: [0, 0, 0], fov: 45, extent: 5, near: 0.1, far: 100 });
@@ -347,7 +353,7 @@ project.save();
 render.batch();
 SCRIPT
 through_link "vertical3d-headless, a batch" "$editor" vertical3d-headless "" \
-    --script "$pictures/batch.ts" --project "$pictures/project"
+    --script "$pictures/batch.ts" --project "$pictures/project" --processes 1
 frames=$(find "$pictures/project/renders" -name '*.png' 2> /dev/null | wc -l | tr -d ' ')
 if [ "$frames" = 2 ]; then
     result "the batch wrote its two frames" 0

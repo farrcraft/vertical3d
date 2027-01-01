@@ -130,6 +130,9 @@ that section to its version, and the section becomes the release's notes.
   drives. Dragging an item or a lattice point to exactly the value it held before is keyed.
 - A joint no longer turns the wrong way to a target almost exactly behind it. IK, path and physics
   constraints share the fix.
+- A project's manifest and a painted layer's image are held to the project's directory alike on
+  every platform. A path with a drive letter was accepted on macOS and Linux, and a manifest's path
+  that starts with `/` on Windows.
 - moya: an image saved while a render makes its texture no longer leaves the new picture's texture
   under the old picture's name. The image is read again.
 - A PSD or PSB file with a layer group reads as an image. `v3d::image::production::read()` and

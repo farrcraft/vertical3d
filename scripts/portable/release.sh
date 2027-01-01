@@ -53,7 +53,7 @@ export V3D_WHOLE_RELEASE="${V3D_WHOLE_RELEASE:-dev}"
 # Finder both open one compressed with gzip.
 archive() {
     local bundles="$work/bundles" package="$work/package" scratch="$work/package-unpacked"
-    local bundle found version="" file
+    local bundle found version="" file others
     for bundle in "$bundles"/*.app; do
         if [ ! -d "$bundle" ]; then
             echo "There are no bundles in $bundles. The stage check installs them" >&2
@@ -73,6 +73,18 @@ archive() {
             return 1
             ;;
     esac
+    # Finder leaves .DS_Store in a directory it shows. codesign passes over one in a bundle's
+    # resources, so it is looked for here
+    found=$(find "$bundles" -mindepth 2 \( -name .DS_Store -o -name '._*' \))
+    if [ -n "$found" ]; then
+        printf 'Finder left files inside a bundle. The stage check installs the bundles again without them:\n%s\n' "$found" >&2
+        return 1
+    fi
+    others=$(find "$bundles" -mindepth 1 -maxdepth 1 ! -name '*.app' ! -name .DS_Store ! -name .localized)
+    if [ -n "$others" ]; then
+        printf 'The install put more than bundles in %s, and the archive would not hold it:\n%s\n' "$bundles" "$others" >&2
+        return 1
+    fi
     file="$package/vertical3d-$version-macos-arm64.tar.gz"
     rm -rf "$package" "$scratch"
     mkdir -p "$package" "$scratch"
@@ -80,9 +92,12 @@ archive() {
     # any
     (cd "$bundles" && COPYFILE_DISABLE=1 tar -czf "$file" -- *.app)
     tar -xzf "$file" -C "$scratch"
-    diff -r "$bundles" "$scratch"
+    if ! bash "$here/compare.sh" "$bundles" "$scratch"; then
+        echo "$file does not hold the bundles as they are, as listed above" >&2
+        return 1
+    fi
     # The archive leaves extended attributes out, and codesign keeps the signature of a file that is
-    # not a program or a library in one. diff compares neither those nor permissions.
+    # not a program or a library in one. The comparison covers neither those nor permissions.
     for bundle in "$scratch"/*.app; do
         if ! codesign --verify --deep --strict --verbose=2 "$bundle"; then
             echo "The signature of $(basename "$bundle") does not verify once it is unpacked from $file" >&2

@@ -164,6 +164,28 @@ BOOST_AUTO_TEST_CASE(project_refuses_a_bad_manifest_test) {
     BOOST_CHECK(!project.open(scratch.path() / "no_such_manifest.json", boost::make_shared<v3d::editor::scene::Scene>()).has_value());
 }
 
+/**
+ * A manifest cannot name a scene outside its project, by any platform's way of writing a path. Each
+ * is refused for what it is, before the file is looked for.
+ **/
+BOOST_AUTO_TEST_CASE(project_refuses_a_scene_outside_it_test) {
+    const Scratch scratch("outside");
+    const boost::filesystem::path manifest = scratch.path() / v3d::editor::store::Project::MANIFEST;
+    v3d::editor::store::Project project(logger(), scratch.path());
+    BOOST_REQUIRE(project.save(sample()).has_value());
+    const auto refused = [&project, &manifest](const std::string& entry) {
+        put(manifest, R"({"version": 1, "format": "v3d-project", "name": "x", "scenes": [")" + entry + R"("]})");
+        const std::expected<void, v3d::type::Failure> opened = project.open(manifest, boost::make_shared<v3d::editor::scene::Scene>());
+        return !opened && opened.error().reason.contains("not a path inside the project");
+    };
+    // a backslash is written twice in JSON
+    for (const std::string entry : { "/main.v3d", "C:/main.v3d", "C:main.v3d", "../main.v3d", R"(\\main.v3d)", R"(..\\main.v3d)", R"(C:\\main.v3d)", "scenes/" }) {
+        BOOST_TEST(refused(entry), entry);
+    }
+    BOOST_TEST(!refused("scenes/main.v3d"));
+    BOOST_TEST(!refused("scenes/missing.v3d"));
+}
+
 BOOST_AUTO_TEST_CASE(project_says_why_it_cannot_open_or_save_test) {
     const Scratch scratch("said");
     v3d::editor::store::Project saved(logger(), scratch.path());

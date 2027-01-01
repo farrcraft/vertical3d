@@ -170,6 +170,7 @@ BOOST_AUTO_TEST_CASE(an_image_file_out_of_range_is_refused) {
         [&hat](image::File* file) { hat(file)->image = "/art/hat.png"; },
         [&hat](image::File* file) { hat(file)->image = "assets/../../hat.png"; },
         [&hat](image::File* file) { hat(file)->image = "assets/layers/"; },
+        [&hat](image::File* file) { hat(file)->image = "assets\\..\\..\\hat.png"; },
     };
     const v3d::editor::scene::Scene::Revision revision = puppet.scene->revision();
     for (const std::function<void(image::File*)>& wrong : wrongs) {
@@ -181,6 +182,20 @@ BOOST_AUTO_TEST_CASE(an_image_file_out_of_range_is_refused) {
     BOOST_CHECK(!puppet.scene->add(image::File{ .id = {}, .name = "b", .path = "b.png", .parts = { puppet.atlas->parts[0] } }).has_value());
     BOOST_CHECK(puppet.scene->revision() == revision);
     BOOST_CHECK(puppet.scene->image(puppet.atlas->id) == puppet.atlas);
+}
+
+/**
+ * Whether a path is within a project is the same on every platform, wherever the path was written.
+ **/
+BOOST_AUTO_TEST_CASE(a_path_within_a_project_is_told_alike_on_every_platform) {
+    for (const std::string inside : { "hat.png", "assets/layers/hat.png", "assets\\layers\\hat.png", "assets/..hat.png", "assets/a:b.png" }) {
+        BOOST_TEST(image::File::inProject(inside), inside);
+    }
+    for (const std::string outside : { "", "/art/hat.png", "//host/art/hat.png", "\\art\\hat.png", "\\\\host\\art\\hat.png", "C:/art/hat.png",
+        "C:\\art\\hat.png", "c:hat.png", "C:", "../hat.png", "assets/../../hat.png", "..\\hat.png", "assets\\..\\..\\hat.png", "./hat.png", "assets/..",
+        "assets/", "assets\\" }) {
+        BOOST_TEST(!image::File::inProject(outside), outside);
+    }
 }
 
 /**

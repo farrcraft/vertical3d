@@ -42,25 +42,28 @@ bool sound(glm::int32 first, glm::uint count) {
 }
 
 /**
- * Whether a path names a file in a project's directory, from that directory, and cannot climb out.
- **/
-bool inside(const std::string& entry) {
-    const boost::filesystem::path path(entry);
-    return !path.empty() && !path.has_root_path() && path.has_filename() &&
-        std::ranges::none_of(path, [](const boost::filesystem::path& step) { return step == ".." || step == "."; });
-}
-
-/**
  * What is wrong with a layer, or an empty string.
  **/
 std::string wrongWith(const Layer& layer) {
     if (!sound(layer.frame.corner.x, layer.frame.size.x) || !sound(layer.frame.corner.y, layer.frame.size.y)) {
         return "has a frame that is empty or too far from the canvas";
     }
-    return inside(layer.image) ? "" : "has no image of its own within the project";
+    return File::inProject(layer.image) ? "" : "has no image of its own within the project";
 }
 
 };  // namespace
+
+/**
+ **/
+bool File::inProject(const std::string& entry) {
+    // boost reads a drive and a backslash on Windows alone, and every platform has to agree
+    std::string slashed = entry;
+    std::ranges::replace(slashed, '\\', '/');
+    const bool rooted = slashed.starts_with('/') || (slashed.size() > 1 && slashed[1] == ':');
+    const boost::filesystem::path path(slashed);
+    return !rooted && path.has_filename() &&
+        std::ranges::none_of(path, [](const boost::filesystem::path& step) { return step == ".." || step == "."; });
+}
 
 /**
  **/

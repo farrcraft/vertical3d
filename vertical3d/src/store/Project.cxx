@@ -11,9 +11,9 @@
 #include <api/asset/Writer.h>
 #include <api/log/Logger.h>
 #include <api/type/Failure.h>
+#include <vertical3d/src/scene/image/File.h>
 #include <vertical3d/src/scene/Scene.h>
 
-#include <algorithm>
 #include <cstddef>
 #include <expected>
 #include <optional>
@@ -35,12 +35,7 @@ namespace v3d::editor::store {
 /**
  **/
 bool Project::inside(const std::string& entry) {
-    const boost::filesystem::path path(entry);
-    if (path.empty() || !path.is_relative() || path.has_root_name() || !path.has_filename()) {
-        return false;
-    }
-    return std::none_of(path.begin(), path.end(),
-        [](const boost::filesystem::path& part) { return part == ".." || part == "."; });
+    return scene::image::File::inProject(entry);
 }
 
 /**

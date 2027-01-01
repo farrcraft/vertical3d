@@ -136,9 +136,9 @@ the options before the record is drafted. Projects worth reading:
 | [9](#step-9--the-renderer-on-the-portability-driver) | The renderer on the portability driver | `api/render/realtime` | 0305 | done |
 | [10](#step-10--the-macos-job-in-ci) | The macOS job in CI | `.github/workflows` | 0310 | done |
 | [11](#step-11--the-apps-from-a-bundle) | The apps from a bundle | `cmake/v3dInstall.cmake`, `api/engine`, `vertical3d` | 0309 | done |
-| [12](#step-12--the-macos-release-in-the-workflow) | The macOS release in the workflow | `.github/workflows/release.yml` | 0304 | written, not run on a Mac |
-| [13](#step-13--signing-ad-hoc) | Signing ad hoc | `scripts/portable`, `Releasing.md` | 0309 | written, not run on a Mac |
-| [14](#step-14--the-homebrew-package) | The Homebrew package | `homebrew`, `scripts`, `release.yml`, the tap | 0309 | written, not run on a Mac |
+| [12](#step-12--the-macos-release-in-the-workflow) | The macOS release in the workflow | `.github/workflows/release.yml` | 0304 | run on a Mac in part |
+| [13](#step-13--signing-ad-hoc) | Signing ad hoc | `scripts/portable`, `Releasing.md` | 0309 | run on a Mac in part |
+| [14](#step-14--the-homebrew-package) | The Homebrew package | `homebrew`, `scripts`, `release.yml`, the tap | 0309 | run on a Mac with an old archive |
 | [15](#step-15--the-documents) | The documents | `docs` | — | open |
 
 ## What blocks what
@@ -616,7 +616,51 @@ carry, and in whole.yml's `macos` job.
 the install, and attaches the archive of the bundles step 3 chose, named
 `vertical3d-<version>-macos-arm64.<extension>`. The release job attests it with the others.
 
-**State, 2026-12-31: written, and not run on GitHub or on a Mac.**
+**State, 2027-01-01: the build passes on the owner's Mac, and no whole run has passed yet.**
+
+* **The first run, on the M1 Pro at e079ad136.** `release.sh` built the packages and the tree, with
+  OSL. Two suites failed, `colour` and `vertical3d`, and it stopped there. `archive`, step 14's
+  `formula.sh` and `check` were then run by hand, in that order.
+* **What it settled.** The tree builds in Release with Apple's Clang and OSL. `check` passed
+  everything but the batch: every app from its bundle, its own driver, moya's three renders, `oslc`
+  and `oslinfo`.
+* **What it did not.** `archive` packed the bundles of an older build, 0.3.0-dev, since `check` had
+  not run yet. It stopped at its comparison, before it verified a signature. No archive of
+  0.4.0-dev has been packed, and no time was noted for CI.md.
+* **The suite `vertical3d`** failed in one case. A layer's image such as `C:/art/hat.png` was taken
+  for a path within the project, since Boost reads a drive on Windows alone. `File::inProject()` now
+  gives one answer on every platform, for a backslash too. A project's manifest had a check of its
+  own with the same fault, and took `/main.v3d` on Windows. It uses the same function now.
+* **The suite `colour`** failed in one case. OpenColorIO finds each gamma of the gamut's upper hull
+  by a search that the last bit of a colour decides. arm64's fused multiply-adds give other gammas.
+  OpenColorIO 2.6.0's own code for the tables, built for arm64 and run in an emulator, differs first
+  at the entry the Mac named, by 2.7e-5 of its size. At most it differs by 1.7e-4. A thousand random
+  roundings reached 6.6e-4. The gammas may now differ by 1e-3 and the reach table by one step of its
+  search. The rest keeps 1e-5. A failure prints both numbers.
+* **The batch of `check`** failed on `~/Repos/vert/libusd_ar.dylib`, which does not
+  exist. It is the start and the end of one path in the bundle, without the 64 characters between.
+  dyld writes in pieces of 32, and two moyas printed at once. The batch now renders one frame at a
+  time, and a path with no file at it is logged and not reported.
+* **`archive`** failed on a `.DS_Store` beside the bundles. It now passes over Finder's files there,
+  and fails on one inside a bundle. `codesign` passes over such a file in a bundle's resources.
+* **The comparison** is `scripts/portable/compare.sh`'s now. macOS's `diff -r` had compared
+  `Resources/materialx` and `Resources/usd`, by the links to them from `MacOS` and `Frameworks`, and
+  reported the second visit. FreeBSD's source, which macOS's is made from, says so. It could not
+  tell a link from a copy. The new one follows no link.
+* **Checked on Windows.** The three scripts ran under bash 3.2 with stand-in tools, as they were and
+  as they are. The old ones failed with the Mac's own messages, but for the directory loops, which
+  the `diff` there does not report. The new ones pass there. They still fail for a real stray
+  library, for a file changed under a link and for a link that became a copy. They fail for a Finder
+  file in a bundle too, and for anything else beside the bundles.
+* **To run on the Mac**: `bash scripts/portable/release.sh`, whole, and then step 14's
+  `formula.sh`. The suite `colour` prints the numbers of the tone table if they are further apart
+  than allowed.
+* **Left.** That run, and its time in CI.md once it has run on GitHub.
+* **Files of this part.** `vertical3d/src/scene/image/File.*`, `vertical3d/src/store/Project.cxx`,
+  `FiguresTest.cxx`, `ProjectTest.cxx`, `api/colour/tests/DisplayLightTest.cxx`, `compare.sh`,
+  `release.sh`, `bundles.sh`, `formula.sh`, Releasing.md and editor/Files.md.
+
+**As it was written, 2026-12-31:**
 
 * **The workflow.** `release.yml` calls a new `macos.yml`, with `cache-mode: none`, and the release
   job waits for it. Its one job runs `scripts/portable/release.sh`, a stage a step: the packages,
@@ -651,13 +695,11 @@ the install, and attaches the archive of the bundles step 3 chose, named
   since they need MaterialX's OSL generator, `moya` or `moya_bench`, and the image's packages have
   neither the generator nor OpenUSD. The warnings were not errors there, since GCC 15 finds one in
   `Shading.cxx`, a file this step did not change.
-* **Not run.** Everything that needs a Mac: the cold packages in one run and their time, the tree
-  in Release with Apple's Clang, moya with OSL there, the bundles with OSL, and the archive. On the
-  Mac: `bash scripts/portable/release.sh`. On GitHub, once `macos.yml` is on `main`:
+* **Not run.** The cold packages in one run and their time, and the archive of this build. On
+  GitHub, once `macos.yml` is on `main`:
   `gh workflow run macos.yml --ref main`. The step of its job that runs the suites is the only one
   in CI that runs the new case. `osl.yml` is on Windows, and the Flatpak builds `moya_osl` and no
   suite.
-* **Left.** A run that passes, with its time put in CI.md.
 * **For step 13.** `bundles.sh` already signs the bundles ad hoc before it runs the apps, and the
   archive holds those bundles. Nothing verifies them again after the apps have run.
 * **Files.** `release.yml`, `macos.yml`, `scheduled.yml`, `release.sh`, `whole.sh`, `bundles.sh`,
@@ -671,7 +713,10 @@ arm64 requires. The release is not notarized. The step checks that each bundle p
 `codesign --verify --deep --strict`, and that each app still runs once the formula has
 installed it, since Homebrew may rewrite and re-sign a library it installs.
 
-**State, 2027-01-01: written, and not run on GitHub or on a Mac.**
+**State, 2027-01-01: run on the owner's Mac in part, and not on GitHub.** In step 12's first run
+each bundle of 0.4.0-dev verified after its signing and again after its programs had run, so no app
+writes into its bundle. `archive` stopped before its `codesign`. The bundles that Homebrew unpacked
+from an archive and installed did verify, in step 14's run, and were of 0.3.0-dev.
 
 * **The signing** is `bundles.sh`'s from step 11, which signs each bundle after the install and
   before the apps run. The install is the last thing that changes a file in one.
@@ -688,9 +733,8 @@ installed it, since Homebrew may rewrite and re-sign a library it installs.
 
   The stand-in for `codesign` was written for the rehearsal. It shows what the scripts do with an
   answer, and not what `codesign` answers. actionlint, zizmor and the review gates pass.
-* **Only a Mac can confirm** that no app writes into its bundle, and that the bundles verify once
-  unpacked. The command is step 12's, `bash scripts/portable/release.sh`, and its run settles both
-  steps.
+* **Only a Mac can confirm** that the bundles verify once unpacked. The command is step 12's,
+  `bash scripts/portable/release.sh`, and its run settles both steps.
 * **Left.** That run.
 * **For step 14.** Check that each app still runs, and that its bundle still passes
   `codesign --verify --deep --strict`, once the formula has installed it. Step 14's `formula.sh`
@@ -706,7 +750,11 @@ tap with its version and checksum, with a deploy key of this repository's own, a
 the tap's main as the tap's README says. The tap's README lists the formula. The step installs
 the first release with `brew install farrcraft/tap/vertical3d` on a runner and records it.
 
-**State, 2027-01-01: written, and not run on GitHub or on a Mac.**
+**State, 2027-01-01: `formula.sh` passes on the owner's Mac with an old archive, and nothing has
+run on GitHub.** The archive was of 0.3.0-dev, from bundles of an older build. The formula
+passed its style, its audit and its test, and `codesign` verified each installed bundle. moya and
+the six apps drew. The comparisons before and after printed no difference, and could not have shown
+a link that became a copy, as step 12's note says. It has to run again on an archive of this build.
 
 * **The formula** is `homebrew/vertical3d.rb.in`. `scripts/formula.ts` fills in the URL and the
   checksum, and `scripts/tap.ts` pushes it. Releasing.md's "The Homebrew formula" describes all

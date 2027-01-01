@@ -51,6 +51,14 @@ struct File final {
      * @return nothing, or a failure that says what is wrong
      **/
     [[nodiscard]] std::expected<void, v3d::type::Failure> check() const;
+
+    /**
+     * Whether a path names a file within a project, from the project's directory. It is not a whole
+     * path, and does not climb out with "..". A document moves between platforms, so each of them
+     * gives the same answer: a drive letter makes a path a whole one, and "\\" separates
+     * directories as "/" does.
+     **/
+    static bool inProject(const std::string& entry);
 };
 
 };  // namespace v3d::editor::scene::image
