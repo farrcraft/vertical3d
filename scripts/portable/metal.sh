@@ -65,6 +65,17 @@ show() {
     return "$code"
 }
 
+# Runs a program over a library as show does, where the device takes the library's language. Where it
+# does not, the library compiled ahead of time and would not load.
+show_in() {
+    local language="$1"
+    shift
+    case " $DEVICE " in
+        *" $language "*) show "$@" ;;
+        *) echo "$1: compiles, and is not run, since the device does not take $language" ;;
+    esac
+}
+
 # Finds glm and NanoVDB in a vcpkg install of this tree, in Homebrew's, or fetches the versions the
 # tree uses. INCLUDES becomes a directory of links to the two.
 find_headers() {
@@ -219,7 +230,7 @@ part_glm() {
 }
 
 # Climbs the ladder with one gathered text until it compiles, and prints the errors of each rung.
-# TEXT names the text that compiled.
+# TEXT names the text that compiled, and RUNG its rung.
 climb() {
     local gathered="$1" language="$2" rung line="" text
     for rung in 0 1 2 3 4 5; do
@@ -228,6 +239,7 @@ climb() {
         if compile "$text" "$language" precise; then
             echo "$language: ${line}$(rung_name "$rung") compiles. Changed: $(cat "$text.changes")"
             TEXT="$text"
+            RUNG="$rung"
             return 0
         fi
         line="$line$(rung_name "$rung") $(count_errors "$text.$language.log") errors; "
@@ -235,6 +247,25 @@ climb() {
     echo "$language: ${line}none compiles. The last rung's errors:"
     kinds_of_error "$text.$language.log" 6
     return 1
+}
+
+# Runs a text again whose plain pointers compiled: with the pointer in kernel::Array marked device,
+# and with every pointer marked. What a plain pointer costs shows beside the run before.
+try_marks() {
+    local gathered="$1" language="$2" program="$3" rung label text
+    [ "$RUNG" -lt 5 ] || return 0
+    for rung in "$RUNG" 5; do
+        label="$language precise, Array's pointer marked device"
+        [ "$rung" -lt 5 ] || label="$language precise, every pointer marked"
+        text="$gathered.$language.$rung.marked.metal"
+        rewrite "$rung" "$gathered" "$text" device
+        if compile "$text" "$language" precise; then
+            show_in "$language" "$label" "$program" "$LIBRARY" "$language" precise
+        else
+            echo "$label: $(count_errors "$text.$language.log") errors:"
+            kinds_of_error "$text.$language.log" 3
+        fi
+    done
 }
 
 # Runs the conductor's evaluation on the GPU, from the kernel's own source.
@@ -246,23 +277,46 @@ part_shade() {
     for language in $LANGUAGES; do
         climb "$WORK/shade" "$language" || continue
         # the climb leaves the precise library in LIBRARY
-        show "$language precise" shade "$LIBRARY" "$language" precise
-        compile "$TEXT" "$language" fast && show "$language fast" shade "$LIBRARY" "$language" fast
+        show_in "$language" "$language precise" shade "$LIBRARY" "$language" precise
+        compile "$TEXT" "$language" fast && show_in "$language" "$language fast" shade "$LIBRARY" "$language" fast
+        try_marks "$WORK/shade" "$language" shade
         # a library made ahead of time is what a release would carry
         case "${OFFLINE:+ $DEVICE }" in *" $language "*) ;; *) continue ;; esac
         compile_ahead "$TEXT" "$language" precise && show "$language precise, compiled ahead" shade "$LIBRARY" "$language" precise
     done
 }
 
-# Counts what is wrong with the whole kernel as Metal, by who owns the line and by kind.
+# Measures what a pointer costs whose address space the compiler cannot see, because a buffer holds
+# it. The conductor's evaluation reads a little through such pointers, and the chain does nothing else.
+part_held() {
+    local name source language
+    part "pointers that a buffer holds"
+    build reach "$TRIAL/reach/Reach.mm" "$TRIAL/host/Device.mm" "$TRIAL/host/Difference.cxx"
+    for name in shade reach; do
+        source="$TRIAL/shade/Held.metal"
+        [ "$name" = shade ] || source="$TRIAL/reach/Reach.metal"
+        echo "$name:"
+        gather "$source" "$WORK/held-$name" || { echo "not gathered:"; grep -m 3 'error' "$WORK/held-$name.log"; continue; }
+        for language in $NEWEST; do
+            climb "$WORK/held-$name" "$language" || continue
+            show_in "$language" "$language precise" "$name" "$LIBRARY" "$language" precise
+            try_marks "$WORK/held-$name" "$language" "$name"
+        done
+    done
+}
+
+# Counts what is wrong with the whole kernel as Metal, by who owns the line and by kind. The last
+# rung's errors in glm, in NanoVDB and in anything else are printed too.
 part_whole() {
-    local language rung text log
+    local language rung last text log all moya glm nanovdb
     part "the whole kernel"
     gather "$ROOT/moya/libmoya/kernel/Kernel.cxx" "$WORK/whole" || { echo "not gathered:"; grep -m 3 'error' "$WORK/whole.log"; return; }
     for language in $NEWEST; do
+        # the last rung is for the languages that have no pointer without an address space
+        last=5
+        [ "$language" != 4.1 ] || last=4
         for rung in 0 4 5; do
-            # the last rung is for the languages that have no pointer without an address space
-            [ "$rung$language" != 54.1 ] || continue
+            [ "$rung" -le "$last" ] || continue
             text="$WORK/whole.$language.$rung.metal"
             rewrite "$rung" "$WORK/whole" "$text"
             if compile "$text" "$language" precise; then
@@ -270,10 +324,16 @@ part_whole() {
                 break
             fi
             log="$text.$language.log"
-            echo "$language $(rung_name "$rung"): $(count_errors "$log") errors, $(grep 'error: ' "$log" | grep -c '/moya/') in moya," \
-                "$(grep 'error: ' "$log" | grep -c '/glm/') in glm, $(grep 'error: ' "$log" | grep -c '/nanovdb/') in NanoVDB"
-            kinds_of_error "$log" 12 /moya/
-            [ "$rung" -ne 5 ] || kinds_of_error "$log" 4 '/(glm|nanovdb)/'
+            all="$(count_errors "$log")"
+            moya="$(grep 'error: ' "$log" | grep -c '/moya/')"
+            glm="$(grep 'error: ' "$log" | grep -c '/glm/')"
+            nanovdb="$(grep 'error: ' "$log" | grep -c '/nanovdb/')"
+            echo "$language $(rung_name "$rung"): $all errors, $moya in moya, $glm in glm, $nanovdb in NanoVDB, $((all - moya - glm - nanovdb)) elsewhere"
+            kinds_of_error "$log" 16 /moya/
+            [ "$rung" -eq "$last" ] || continue
+            kinds_of_error "$log" 8 /glm/
+            kinds_of_error "$log" 16 /nanovdb/
+            kinds_of_error "$log" 4 '^(?!.*/(moya|glm|nanovdb)/)'
         done
     done
 }
@@ -323,10 +383,10 @@ part_translated() {
             kinds_of_error "$text.$language.log" 4
             continue
         fi
-        show "$language precise, contraction allowed" shade "$LIBRARY" "$language" precise
+        show_in "$language" "$language precise, contraction allowed" shade "$LIBRARY" "$language" precise
         { printf '#include <metal_stdlib>\n#pragma METAL fp contract(off)\n'; cat "$text"; } > "$text.off.metal"
         for maths in precise fast; do
-            compile "$text.off.metal" "$language" "$maths" && show "$language $maths" shade "$LIBRARY" "$language" "$maths"
+            compile "$text.off.metal" "$language" "$maths" && show_in "$language" "$language $maths" shade "$LIBRARY" "$language" "$maths"
         done
     done
 }
@@ -347,10 +407,11 @@ part_edges() {
     done
 }
 
-# Traces each case through Metal's structures, and checks some of the rays on the CPU.
+# Traces each case through Metal's structures, and checks some of the rays on the CPU. The newest
+# language is tried as well as the oldest that compiles the case.
 part_trace() {
-    local row number scene label text language tried=""
-    part "a trace, each case in the oldest language that compiles it"
+    local row number scene label text language tried="" newest="${NEWEST%% *}"
+    part "a trace, each case in the oldest language that compiles it and in the newest"
     build trace "$TRIAL/trace/Trace.mm" "$TRIAL/trace/Structures.mm" "$TRIAL/trace/Scene.cxx" "$TRIAL/host/Device.mm"
     for row in "1:mesh:a mesh" "2:boxes:boxes, by an intersection function" "3:boxes:boxes, by a query" "4:cut:a cut-out, by an intersection function" \
         "5:cut:a cut-out, by a query" "6:nested:nested instances" "7:nested:nested instances, by a query" "8:instance-motion:moving instances" \
@@ -372,10 +433,18 @@ part_trace() {
             LIBRARY=""
         done
         if [ -n "$LIBRARY" ]; then
-            show "$label, $tried" trace "$LIBRARY" "$tried" "$scene"
+            show_in "$tried" "$label, $tried" trace "$LIBRARY" "$tried" "$scene"
         else
             echo "$label: does not compile:"
             kinds_of_error "$text.$tried.log" 3
+        fi
+        # a case that compiled in no version was tried in the newest already
+        [ "$tried" != "$newest" ] || continue
+        if compile "$text" "$newest" precise; then
+            show_in "$newest" "$label, $newest" trace "$LIBRARY" "$newest" "$scene"
+        else
+            echo "$label: does not compile in $newest:"
+            kinds_of_error "$text.$newest.log" 3
         fi
     done
 }
@@ -397,6 +466,7 @@ run() {
     NEWEST=""
     LIBRARY=""
     TEXT=""
+    RUNG=0
     echo "commit $(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)"
     find_headers
     part_compiler
@@ -409,6 +479,7 @@ run() {
     part_maths
     part_glm
     part_shade
+    part_held
     part_translated
     part_edges
     part_trace

@@ -40,6 +40,13 @@ class Device {
      **/
     double run(id<MTLComputePipelineState> pipeline, std::size_t threads, int runs, const std::function<void(id<MTLComputeCommandEncoder>)> & bind) const;
 
+    /**
+     * A structure that the library's kernel named hold fills on the GPU with pointers to two
+     * buffers, or nil. It prints whether the GPU's pointers have the bits of the addresses that
+     * Metal gives the CPU for the buffers.
+     **/
+    id<MTLBuffer> hold(id<MTLLibrary> library, id<MTLBuffer> first, id<MTLBuffer> second, std::size_t bytes) const;
+
     /** Commits what a caller encodes and waits for it. False is a failure. **/
     bool commit(const std::function<void(id<MTLCommandBuffer>)> & encode) const;
 

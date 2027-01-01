@@ -4,11 +4,13 @@
  */
 
 // Runs the conductor's evaluation on the GPU over a grid of directions, and compares each value with
-// the CPU's.
+// the CPU's. A library with a kernel named hold reaches the albedo tables through pointers in a
+// buffer, which that kernel fills.
 
 #include <scripts/portable/metal/host/Device.h>
 #include <scripts/portable/metal/host/Difference.h>
 #include <scripts/portable/metal/shade/Cases.h>
+#include <scripts/portable/metal/shade/Evaluate.h>
 
 #include <cstdio>
 #include <cstring>
@@ -35,9 +37,22 @@ int main(int argc, char ** argv) {
         id<MTLBuffer> answers = device.buffer(nullptr, count * sizeof(v3d::trial::Answer));
         id<MTLBuffer> directional = device.buffer(cases.directional.data(), cases.directional.size() * sizeof(float));
         id<MTLBuffer> average = device.buffer(cases.average.data(), cases.average.size() * sizeof(float));
+        id<MTLBuffer> held = nil;
+        if ([[library functionNames] containsObject:@"hold"]) {
+            held = device.hold(library, directional, average, sizeof(v3d::moya::kernel::bsdf::Albedos));
+            if (held == nil) {
+                return 1;
+            }
+        }
         const double seconds = device.run(pipeline, count, 16, [&](id<MTLComputeCommandEncoder> encoder) {
             [encoder setBuffer:questions offset:0 atIndex:0];
             [encoder setBuffer:answers offset:0 atIndex:1];
+            if (held != nil) {
+                [encoder setBuffer:held offset:0 atIndex:2];
+                [encoder useResource:directional usage:MTLResourceUsageRead];
+                [encoder useResource:average usage:MTLResourceUsageRead];
+                return;
+            }
             [encoder setBuffer:directional offset:0 atIndex:2];
             [encoder setBuffer:average offset:0 atIndex:3];
         });

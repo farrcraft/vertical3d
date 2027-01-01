@@ -45,6 +45,7 @@ the label `long-checks`.** A push to `main` runs both, and so does Monday's sche
 | [hip.yml](../../.github/workflows/hip.yml), [cuda.yml](../../.github/workflows/cuda.yml), [osl.yml](../../.github/workflows/osl.yml), [blender.yml](../../.github/workflows/blender.yml), [whole.yml](../../.github/workflows/whole.yml) | through long.yml | through long.yml | | through scheduled.yml | |
 | [flatpak.yml](../../.github/workflows/flatpak.yml) | through long.yml | through long.yml | through release.yml | through scheduled.yml | |
 | [macos.yml](../../.github/workflows/macos.yml) | | | through release.yml | through scheduled.yml | yes |
+| [metal.yml](../../.github/workflows/metal.yml) | | | | | by [a tag](#macos) `metal-trial-*` |
 | [cpplint.yml](../../.github/workflows/cpplint.yml) | yes | yes | | | |
 | [codeql.yml](../../.github/workflows/codeql.yml) | yes | yes | | Monday | |
 | [review-gates.yml](../../.github/workflows/review-gates.yml) | every change | every change | | | |
@@ -132,6 +133,7 @@ hosted job may run.
 | long `osl / windows` | Windows | moya with OSL in Release, and the suites it builds, OSL's among them | 29 min | 120 |
 | long `flatpak / build` | Ubuntu | The Flatpak, as Flathub builds it | 59 min, or 151 with no module cached | 240 |
 | macos `release` | macOS | The macOS release: every package from source, the Release build with OSL, every suite, the bundles and their archive, and Homebrew's install of the archive | not run yet | 360 |
+| metal `trial` | macOS | Tries moya's kernel on the runner's GPU, through metal.sh | not run yet | 75 |
 | release `formula` | Ubuntu | Writes the Homebrew formula of a release and pushes it to the tap | not run yet | 15 |
 | release `installed` | macOS | Installs the published release from the tap with Homebrew, and runs its apps | not run yet | 30 |
 | codeql `analyze` | Ubuntu | CodeQL over the C++, the TypeScript and the workflows | 9 min | 60 |
@@ -221,6 +223,20 @@ packages.yml builds the macOS packages, portable's `macos` job is the core check
   its suites about one and a half. One job also has one compiler for both. Its stages are
   [release.sh](../../scripts/portable/release.sh)'s, and [Releasing.md](Releasing.md#the-macos-archive)
   describes them. No other run builds moya with OSL on macOS, or the tree in Release there.
+- **metal.yml tries moya's kernel on the runner's virtual GPU**, through
+  [metal.sh](../../scripts/portable/metal.sh). It runs only when a tag whose name begins with
+  `metal-trial` is pushed. A run started by hand needs its workflow on `main`, and one started by a
+  tag reads the workflow at the commit the tag names, so a branch can start it before it is merged.
+  The command names the branch, here `some-branch`, and leaves no tag in the checkout:
+
+  ```
+  git push origin some-branch:refs/tags/metal-trial-1
+  git push origin --delete refs/tags/metal-trial-1
+  ```
+
+  The second command deletes the tag once the run has started, since a build names its version by
+  the newest tag it finds. What the GPU lacks or refuses is a finding, and does not fail the job.
+  The findings are in the log, and in the artifact `metal-trial` with every compiler's output.
 - **macos.yml ends by installing the archive with Homebrew**, through
   [formula.sh](../../scripts/portable/formula.sh), so a formula that fails stops the release before
   it is published. [Releasing.md](Releasing.md#how-the-formula-is-checked) describes the check.

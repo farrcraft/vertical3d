@@ -62,8 +62,9 @@ int main(int argc, char ** argv) {
             return 1;
         }
         if (!device.device.supportsRaytracing) {
+            // what the GPU lacks is a finding, and not a failure
             std::printf("this GPU has no ray tracing\n");
-            return 1;
+            return 0;
         }
         id<MTLLibrary> library = device.library({ argv[1], argv[2], false });
         if (library == nil) {

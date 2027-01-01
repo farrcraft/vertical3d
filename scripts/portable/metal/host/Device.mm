@@ -6,6 +6,7 @@
 #include <scripts/portable/metal/host/Device.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -34,6 +35,12 @@ NSUInteger languageNumber(const std::string & language) {
 
 bool endsWith(const std::string & text, const std::string & end) {
     return text.size() >= end.size() && text.compare(text.size() - end.size(), end.size(), end) == 0;
+}
+
+/** Whether a buffer holds an address at some multiple of eight bytes. **/
+bool holds(id<MTLBuffer> buffer, std::uint64_t address) {
+    const std::uint64_t * from = static_cast<const std::uint64_t *>([buffer contents]);
+    return std::find(from, from + ([buffer length] / sizeof(address)), address) != from + ([buffer length] / sizeof(address));
 }
 
 };  // namespace
@@ -138,6 +145,25 @@ double Device::run(id<MTLComputePipelineState> pipeline, std::size_t threads, in
         least = least < 0.0 ? seconds : std::min(least, seconds);
     }
     return least;
+}
+
+id<MTLBuffer> Device::hold(id<MTLLibrary> library, id<MTLBuffer> first, id<MTLBuffer> second, std::size_t bytes) const {
+    id<MTLComputePipelineState> filling = pipeline(library, "hold", nil);
+    id<MTLBuffer> held = buffer(nullptr, bytes);
+    if (filling == nil || held == nil) {
+        return nil;
+    }
+    const double seconds = run(filling, 1, 1, [&](id<MTLComputeCommandEncoder> encoder) {
+        [encoder setBuffer:first offset:0 atIndex:0];
+        [encoder setBuffer:second offset:0 atIndex:1];
+        [encoder setBuffer:held offset:0 atIndex:2];
+    });
+    if (seconds < 0.0) {
+        return nil;
+    }
+    const bool same = holds(held, first.gpuAddress) && holds(held, second.gpuAddress);
+    std::printf("the GPU stores a pointer as the address that the CPU is given: %s\n", same ? "yes" : "no");
+    return held;
 }
 
 };  // namespace v3d::trial

@@ -58,6 +58,15 @@ float use(device float * x) { return value(x[0]); }
 template <typename T> float value(T && x) { return x; }
 float use(device float * x) { return value(x[0]); }
 
+// ask a template whose parameter is a plain reference, to a constant value
+template <typename T> float value(const T & x) { return x; }
+float use(constant float * x) { return value(x[0]); }
+
+// ask one template parameter deduced from a device value and a thread value
+template <typename T> T larger(const T & x, const T & y) { return x.v > y.v ? x : y; }
+struct S { float v; };
+float use(device S * s) { S other; other.v = 1.0f; return larger(s[0], other).v; }
+
 // ask a function overloaded by the address space of a reference
 float value(const thread float & x) { return x; }
 float value(const device float & x) { return x; }
