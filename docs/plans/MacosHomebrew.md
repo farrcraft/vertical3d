@@ -136,7 +136,7 @@ the options before the record is drafted. Projects worth reading:
 | [9](#step-9--the-renderer-on-the-portability-driver) | The renderer on the portability driver | `api/render/realtime` | 0305 | done |
 | [10](#step-10--the-macos-job-in-ci) | The macOS job in CI | `.github/workflows` | 0310 | done |
 | [11](#step-11--the-apps-from-a-bundle) | The apps from a bundle | `cmake/v3dInstall.cmake`, `api/engine`, `vertical3d` | 0309 | done |
-| [12](#step-12--the-macos-release-in-the-workflow) | The macOS release in the workflow | `.github/workflows/release.yml` | 0304 | open |
+| [12](#step-12--the-macos-release-in-the-workflow) | The macOS release in the workflow | `.github/workflows/release.yml` | 0304 | written, not run on a Mac |
 | [13](#step-13--signing-ad-hoc) | Signing ad hoc | `.github/workflows`, `Releasing.md` | 0309 | open |
 | [14](#step-14--the-homebrew-package) | The Homebrew package | the tap | 0309 | open |
 | [15](#step-15--the-documents) | The documents | `docs` | — | open |
@@ -615,6 +615,54 @@ carry, and in whole.yml's `macos` job.
 `release.yml` builds the macOS release from the tag with the release options, runs every app from
 the install, and attaches the archive of the bundles step 3 chose, named
 `vertical3d-<version>-macos-arm64.<extension>`. The release job attests it with the others.
+
+**State, 2026-12-31: written, and not run on GitHub or on a Mac.**
+
+* **The workflow.** `release.yml` calls a new `macos.yml`, with `cache-mode: none`, and the release
+  job waits for it. Its one job runs `scripts/portable/release.sh`, a stage a step: the packages,
+  the build, every suite, the apps from their bundles, and the archive. It uploads the archive as
+  `release-macos`, which the release job takes with the others.
+* **The build** is `whole.sh`'s with `V3D_WHOLE_RELEASE` set: Release, the release options, OSL on,
+  and every package from `arm64-osx-release`. Without the variable `whole.sh` and `bundles.sh` do
+  what they did before.
+* **One job, by step 5's times.** OSL's set took about 2 h 20 min cold, and the release adds the
+  window's and the base packages in Release. The tree and its suites took about an hour in
+  whole.yml. That is an estimate of four hours, and the limit is six. If a run does not fit, the
+  packages move to a job of their own that hands their archives on.
+* **The archive is a `.tar.gz`**, which Homebrew and Finder both open.
+* **`oslc` from the bundle**, which step 11 left to this step. On a release's build, `bundles.sh`
+  runs `oslc` and `oslinfo`, and moya renders OSL shaders. It fails when one of them loads a library
+  from outside the bundle.
+* **Checked on Windows.** The three scripts were rehearsed under bash 3.2 with stand-in tools:
+  every stage as a development build and as 0.4.0-rc.1, and the failures. Those of the build were
+  a wrong or malformed version, a missing tool, a failed package, build and suite, and a skipped
+  suite. Those of the bundles were an `oslc` that fails or loads a stray library, no OSL, and
+  another version. actionlint, zizmor and the review gates pass.
+* **Monday's run builds it too.** `scheduled.yml` calls `macos.yml` beside the Windows and Flatpak
+  builds, and its report names the result. That is 15 jobs at once of the 20 the Free plan runs, and
+  two macOS jobs of its five, or four while `packages.yml`'s daily run is still going.
+* **`moya_osl` exports its table alone** on Linux and macOS, as `hdMoya` exports nothing. It holds
+  static copies of OpenEXR and OpenImageIO, and macOS bound `hdMoya`'s copies to moya's in step 8.
+  `v3d_private_symbols()` takes the functions a module exports, and does nothing on Windows. A case
+  of OSL's suite, `moya_osl_library_exports_its_table_alone_test`, holds it, except on Windows.
+* **Checked in the Linux image**, with OSL built static over Ubuntu's LLVM 21. `moya_osl.so`
+  exported 88,410 symbols before the change, and one after it. The new case failed before and passes
+  after, and the other cases that build there pass both times. Four files of cases were left out,
+  since they need MaterialX's OSL generator, `moya` or `moya_bench`, and the image's packages have
+  neither the generator nor OpenUSD. The warnings were not errors there, since GCC 15 finds one in
+  `Shading.cxx`, a file this step did not change.
+* **Not run.** Everything that needs a Mac: the cold packages in one run and their time, the tree
+  in Release with Apple's Clang, moya with OSL there, the bundles with OSL, and the archive. On the
+  Mac: `bash scripts/portable/release.sh`. On GitHub, once `macos.yml` is on `main`:
+  `gh workflow run macos.yml --ref main`. The step of its job that runs the suites is the only one
+  in CI that runs the new case. `osl.yml` is on Windows, and the Flatpak builds `moya_osl` and no
+  suite.
+* **Left.** A run that passes, with its time put in CI.md.
+* **For step 13.** `bundles.sh` already signs the bundles ad hoc before it runs the apps, and the
+  archive holds those bundles. Nothing verifies them again after the apps have run.
+* **Files.** `release.yml`, `macos.yml`, `scheduled.yml`, `release.sh`, `whole.sh`, `bundles.sh`,
+  `cmake/v3dHelpers.cmake`, `moya/libmoya/osl/library/CMakeLists.txt`,
+  `moya/tests/osl/ShadingSystemTest.cxx`, Releasing.md, CI.md and Build.md.
 
 ### Step 13 — Signing ad hoc
 

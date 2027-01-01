@@ -21,11 +21,6 @@ this file, and the section the entry left names the plan or roadmap that now hol
 
 ## Build
 
-[] **`moya_osl` may run partly in moya's copies of its libraries on macOS.** `hdMoya` did,
-because it exported the symbols of the static libraries it links. `v3d_private_symbols()` stops
-that, but `moya_osl` has to export its entry point, so it needs a list that keeps it. No build
-with OSL has run on a Mac.
-
 [] **`ports/hiprt` leaves an empty directory on a release-only triplet.** vcpkg warns of
 `debug/lib` and installs the port. Remove the directory in `portfile.cmake`.
 

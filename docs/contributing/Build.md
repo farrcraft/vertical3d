@@ -352,6 +352,13 @@ has a `macos` job, which runs on macOS, outside the image.
   in `out/mac/bundles-pictures`, and the full output in `out/mac/bundles.log`. `check` as an
   argument checks the last build again. `V3D_BUNDLES_LAVAPIPE=1` draws with lavapipe, on a machine
   whose GPU KosmicKrisp does not run on.
+- **`scripts/portable/release.sh` builds the macOS release on a Mac**:
+  `bash scripts/portable/release.sh`. It builds the tree in Release with moya's support for OSL,
+  in a build directory of its own, `out/mac/release-cc`. It then runs every suite and every app,
+  and writes the archive to `out/mac/package`. Its packages are built in Release alone, apart from
+  those of the Debug build, and take more than two hours the first time. `V3D_WHOLE_RELEASE` names
+  the version, and `whole.sh` and `bundles.sh` read it too.
+  [Releasing.md](Releasing.md#the-macos-archive) describes the stages.
 - **`scripts/portable/metal.sh` tries moya's kernel on an Apple GPU**:
   `bash scripts/portable/metal.sh`. It asks what Metal's compiler takes of the kernel's C++, runs
   one BSDF on the GPU against the CPU's values, and traces through Metal's own structures. It
@@ -445,7 +452,7 @@ guard has to cover the whole file.
 | `v3d_add_app_data(<target>)` | Copies `<app>/data` into `data/<executable>/` beside the executable, and installs it there. See [The install tree](#the-install-tree) |
 | `v3d_install_app(<target> <name>)` | Installs an app's executable into the install root, gives it a version resource, and names its Start menu entry. On macOS it names the app's bundle. See [The install tree](#the-install-tree) |
 | `v3d_position_independent(<target>)` | Compiles every static library of the tree's that a shared library or a module links, directly or not, position independent, which Linux needs to link them into it. vcpkg's packages already are |
-| `v3d_private_symbols(<target>)` | Makes a module that is loaded by its path export no symbol, so that it runs its own copies of the static libraries it links. See [Hydra.md](../offline/Hydra.md#the-module) |
+| `v3d_private_symbols(<target> [<function>...])` | Makes a module that is loaded by its path export no symbol but the functions named, so that it runs its own copies of the static libraries it links. `hdMoya` exports none, and `moya_osl` the function that gives its table. See [Hydra.md](../offline/Hydra.md#the-module) |
 | `v3d_add_app_icon(<target> <svg>)` | On Windows, draws the SVG into an `.ico` with `appicon` and embeds it as the executable's icon. On macOS it is the bundle's icon. See [App icons](#app-icons) |
 | `v3d_add_test(<lib> <sources>)` | Builds `v3dtest_<lib>` and registers it with ctest. See [Testing.md](Testing.md#writing-a-test) |
 | `v3d_test_parts(<lib> PART <name> [RENDERS] CASES <pattern>... [PART ...])` | Declares, before `v3d_add_test`, the parts a suite runs as, each a ctest entry `<lib>_<name>`, and the entry `<lib>_parts` that checks each case is in one. See [Testing.md](Testing.md#writing-a-test) |

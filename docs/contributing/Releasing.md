@@ -10,6 +10,7 @@ to reach one. It says what a release is, how its version and notes are kept, and
 - [A fix to a release](#a-fix-to-a-release)
 - [What the workflow does](#what-the-workflow-does)
 - [The check of the install](#the-check-of-the-install)
+- [The macOS archive](#the-macos-archive)
 - [Signing](#signing)
 - [The Flatpak](#the-flatpak)
 
@@ -114,11 +115,12 @@ A fix lands on `main` first, through a pull request, as any change does.
 [release.yml](../../.github/workflows/release.yml) runs on a pushed `v*` tag. It calls
 [ctest.yml](../../.github/workflows/ctest.yml) and
 [flatpak.yml](../../.github/workflows/flatpak.yml), which build and test as they do on a push to
-`main`, with these steps added:
+`main`, and [macos.yml](../../.github/workflows/macos.yml), which builds [the macOS
+archive](#the-macos-archive). For a release they do this:
 
 1. It checks that the tag is `vX.Y.Z` or `vX.Y.Z-rc.N`, that `X.Y.Z` is the number `project()`
    holds, and that the changelog has a section for it.
-2. It configures both builds with `V3D_RELEASE=ON`, and a candidate's `V3D_PRERELEASE`, so the
+2. It configures every build with `V3D_RELEASE=ON`, and a candidate's `V3D_PRERELEASE`, so the
    apps show the release's version.
 3. The Release build has moya with OSL and with its HIP back end, whose kernels are compiled by the
    ROCm that ctest.yml names. It installs, runs every app from the install,
@@ -128,7 +130,9 @@ A fix lands on `main` first, through a pull request, as any change does.
    uninstalls every file.
 4. flatpak.yml builds the Flatpak with the same release options, as
    `vertical3d-<version>-linux-x86_64.flatpak`.
-5. Once every job has passed, the release job attests the three files, and publishes a GitHub
+5. macos.yml builds the app bundles with the same release options, runs every suite and every app,
+   and packs the bundles as `vertical3d-<version>-macos-arm64.tar.gz`.
+6. Once every job has passed, the release job attests the four files, and publishes a GitHub
    release from the tag. Its notes are the changelog's section, and a candidate is marked as a
    pre-release.
 
@@ -158,6 +162,35 @@ the installer installed:
 
 A CI runner has no GPU, so the check does not show that the kernels render. On a machine with an AMD
 GPU, the same command renders on it.
+
+## The macOS archive
+
+[scripts/portable/release.sh](../../scripts/portable/release.sh) builds the macOS release, on the
+runner and on a Mac alike. macos.yml runs each of its stages as a step:
+
+1. **`packages`** fetches the Vulkan driver and builds every vcpkg package from source, in Release
+   alone. LLVM is among them, for OSL.
+2. **`build`** builds the tree in Release, with moya's support for OSL.
+3. **`test`** runs every suite. On the runner a skipped suite fails the job.
+4. **`check`** installs the bundles and runs every program from them, through
+   [bundles.sh](../../scripts/portable/bundles.sh). A release's bundle holds OSL, so `oslc` compiles
+   a shader, `oslinfo` reads it, and moya renders a scene of OSL shaders.
+5. **`archive`** packs the bundles the check ran from into one archive. It unpacks the archive
+   again and compares the two. It fails when the bundles show another version than the release's.
+
+- **The archive is a tar compressed with gzip**, with each bundle at its top level. A tar keeps the
+  links and the permissions in a bundle. Homebrew and Finder both open it with what macOS has.
+- **`V3D_WHOLE_RELEASE` names the version**, such as `0.4.0-rc.1`, and has to be the tree's.
+  macos.yml takes it from the tag. Without it the archive is a development build's, such as
+  `vertical3d-0.4.0-dev-macos-arm64.tar.gz`.
+- **To try it without a release**, take the archive of Monday's scheduled run, or run the workflow
+  by hand once it is on `main`: `gh workflow run macos.yml --ref main`. Each keeps the archive with
+  the run for seven days, as `release-macos`. On a Mac, `bash scripts/portable/release.sh` runs
+  every stage.
+- **The runner draws with lavapipe**, since its GPU has no device for the driver in the bundles. A
+  person checks on a Mac that the apps in the archive draw correctly.
+- **GitHub cancels a macOS job when no runner is free for it.** The release then publishes nothing.
+  Run the failed jobs again, which keeps the results of those that passed.
 
 ## Signing
 

@@ -44,6 +44,7 @@ the label `long-checks`.** A push to `main` runs both, and so does Monday's sche
 | [long.yml](../../.github/workflows/long.yml) | with the label | yes | | | |
 | [hip.yml](../../.github/workflows/hip.yml), [cuda.yml](../../.github/workflows/cuda.yml), [osl.yml](../../.github/workflows/osl.yml), [blender.yml](../../.github/workflows/blender.yml), [whole.yml](../../.github/workflows/whole.yml) | through long.yml | through long.yml | | through scheduled.yml | |
 | [flatpak.yml](../../.github/workflows/flatpak.yml) | through long.yml | through long.yml | through release.yml | through scheduled.yml | |
+| [macos.yml](../../.github/workflows/macos.yml) | | | through release.yml | through scheduled.yml | yes |
 | [cpplint.yml](../../.github/workflows/cpplint.yml) | yes | yes | | | |
 | [codeql.yml](../../.github/workflows/codeql.yml) | yes | yes | | Monday | |
 | [review-gates.yml](../../.github/workflows/review-gates.yml) | every change | every change | | | |
@@ -65,7 +66,8 @@ the label `long-checks`.** A push to `main` runs both, and so does Monday's sche
   under its caller's name, so a push to `main` never cancels the scheduled run. A release, a
   scheduled run and a run of packages.yml are never cancelled.
 - **A tag publishes a release**, as [Releasing.md](Releasing.md#what-the-workflow-does)
-  describes. release.yml calls ctest.yml and flatpak.yml, and publishes once both pass.
+  describes. release.yml calls ctest.yml, flatpak.yml and macos.yml, and publishes once all
+  three pass.
 
 ## The required checks
 
@@ -128,6 +130,7 @@ hosted job may run.
 | long `cuda / linux` | Ubuntu | The same with Clang under both sanitizers, through build.sh's `cuda` stage | 17 min | 90 |
 | long `osl / windows` | Windows | moya with OSL in Release, and the suites it builds, OSL's among them | 29 min | 120 |
 | long `flatpak / build` | Ubuntu | The Flatpak, as Flathub builds it | 59 min, or 151 with no module cached | 240 |
+| macos `release` | macOS | The macOS release: every package from source, the Release build with OSL, every suite, the bundles and their archive | not run yet | 360 |
 | codeql `analyze` | Ubuntu | CodeQL over the C++, the TypeScript and the workflows | 9 min | 60 |
 | `changes`, `passed` | Ubuntu | Whether a pull request changes more than documents, and the check a merge requires, in ctest, portable and codeql | — | 10, 5 |
 | cpplint, review gates, docs | Ubuntu | cpplint, the gates and the workflows' audit, the documentation site | 1 min each | |
@@ -178,7 +181,7 @@ hosted job may run.
 ## macOS
 
 packages.yml builds the macOS packages, portable's `macos` job is the core check, and whole.yml's
-`macos` job is the long one.
+`macos` job is the long one. macos.yml builds the release.
 
 - **Every macOS job runs on GitHub's standard `macos-26` runner**, an arm64 VM with 3 cores. The
   Free plan runs at most five macOS jobs at once, across every workflow.
@@ -207,8 +210,13 @@ packages.yml builds the macOS packages, portable's `macos` job is the core check
   on which KosmicKrisp, the driver the release ships, finds no device. CI never renders through
   KosmicKrisp, so a person on a Mac checks that a release draws correctly.
 - **The macOS jobs read vcpkg's packages from the feed**, and packages.yml builds the macOS sets
-  on a macOS runner, as for the other platforms. A release's macOS build restores nothing, as
-  [the caches](#the-caches) says for every release.
+  on a macOS runner, as for the other platforms. macos.yml reads neither the feed nor the cache on
+  any event, as [the caches](#the-caches) says for every release.
+- **macos.yml builds the release's packages and its tree in one job.** By the times packages.yml
+  took from source, its packages need about two and a half of the job's six hours, and the tree and
+  its suites about one and a half. One job also has one compiler for both. Its stages are
+  [release.sh](../../scripts/portable/release.sh)'s, and [Releasing.md](Releasing.md#the-macos-archive)
+  describes them. No other run builds moya with OSL on macOS, or the tree in Release there.
 
 Background: [ADR-0310](../adr/project/0310-ci-macos-builds-on-the-standard-runner-renders-on-lavapipe.md)
 
@@ -307,10 +315,14 @@ Thursday, and can be started by hand once it is on `main`.
 - **Its `fuzz` job fuzzes each target for 90 minutes**, from the corpus the last run kept, and
   saves what it finds. GitHub evicts an entry nobody reads for seven days, so the corpus is read
   twice a week. [Testing.md](Testing.md#fuzz-targets) describes the targets.
-- **Monday's run, and a run by hand, also build and test as a release does**: ctest.yml and
-  flatpak.yml with nothing restored from the cache. A package that stops building from source is
-  then found before a release is. The other long checks run too, with the packages from the feed,
-  as a push to `main` runs them.
+- **Monday's run, and a run by hand, also build and test as a release does**: ctest.yml,
+  flatpak.yml and macos.yml with nothing restored from the cache. A package that stops building from
+  source is then found before a release is. The other long checks run too, with the packages from
+  the feed, as a push to `main` runs them.
+- **Monday's run has 15 jobs at once at most**, of the 20 the Free plan runs, and CodeQL's run that
+  morning has three more. Two of the 15 are macOS jobs, of the five that run at once: macos.yml's,
+  which may take six hours, and whole.yml's. packages.yml's daily run starts 37 minutes before, and
+  its two macOS jobs make four while they last. A job past either limit waits for one to end.
 - **A run that fails opens an issue**, "The scheduled run failed", or comments on it while it is
   open. The issue names each job's result, and holds each input a fuzz target failed on, in
   base64.

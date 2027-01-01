@@ -29,6 +29,11 @@
 # When a package fails to build, its logs are printed, on a Mac and in the image alike. So is what
 # a skipped suite wrote, which says why it was skipped. A skipped suite does not fail the run unless
 # V3D_WHOLE_SKIPS is 0, for a machine that has everything the suites need.
+#
+# On a Mac, V3D_WHOLE_RELEASE builds the tree as a release ships it, in a build directory of its own:
+# in Release, with moya's support for OSL, and with every package built in Release alone. It names
+# the release's version, such as 0.4.0 or 0.4.0-rc.1, which has to be the tree's. The value dev
+# makes the same build with a development build's version. release.sh sets it.
 set -euo pipefail
 
 stage="${1:-all}"
@@ -39,6 +44,11 @@ fi
 
 # The image installs vcpkg.sh as v3d-vcpkg. Outside it, the script sits beside this one.
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+release="${V3D_WHOLE_RELEASE:-}"
+if [ -n "$release" ] && [ "$macos" = 0 ]; then
+    echo "V3D_WHOLE_RELEASE builds the macOS release, on a Mac." >&2
+    exit 2
+fi
 helper=/usr/local/bin/v3d-vcpkg
 if [ -f "$here/vcpkg.sh" ]; then
     helper="$here/vcpkg.sh"
@@ -54,7 +64,8 @@ if [ "$macos" = 1 ]; then
         exit 2
     fi
     missing=""
-    for formula in autoconf autoconf-archive automake cmake jq libtool mesa ninja pkgconf python shaderc vulkan-validationlayers; do
+    # OSL's build needs a newer Bison and Flex than macOS's own
+    for formula in autoconf autoconf-archive automake ${release:+bison} cmake ${release:+flex} jq libtool mesa ninja pkgconf python shaderc vulkan-validationlayers; do
         if ! brew list --versions "$formula" > /dev/null; then
             missing="$missing $formula"
         fi
@@ -71,12 +82,49 @@ cores="${V3D_JOBS:-$(getconf _NPROCESSORS_ONLN)}"
 mkdir -p "$work"
 log="$work/whole.log"
 
+# What a release's build is configured with beside what every build is. vcpkg deletes each package's
+# build tree once it is built, since LLVM's is the largest on the disk.
+type=Debug
+release_options=()
+if [ -n "$release" ]; then
+    type=Release
+    prerelease=""
+    shown=OFF
+    if [ "$release" != dev ]; then
+        if ! printf '%s\n' "$release" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$'; then
+            echo "V3D_WHOLE_RELEASE is $release, where a version is X.Y.Z or X.Y.Z-rc.N" >&2
+            exit 2
+        fi
+        version=$(sed -n 's/^project ("vertical3d" VERSION \([0-9.]*\))$/\1/p' "$src/CMakeLists.txt")
+        if [ "${release%%-*}" != "$version" ]; then
+            echo "V3D_WHOLE_RELEASE is $release, and the tree builds ${version:-no version}" >&2
+            exit 2
+        fi
+        case "$release" in *-*) prerelease="${release#*-}" ;; esac
+        shown=ON
+    fi
+    release_options=(
+        "-DV3D_RELEASE=$shown"
+        "-DV3D_PRERELEASE=$prerelease"
+        -DV3D_MOYA_OSL=ON
+        -DVCPKG_TARGET_TRIPLET=arm64-osx-release
+        -DVCPKG_HOST_TRIPLET=arm64-osx-release
+        -DVCPKG_INSTALL_OPTIONS=--clean-buildtrees-after-build
+    )
+    # Homebrew keeps both off the path
+    PATH="$(brew --prefix bison)/bin:$(brew --prefix flex)/bin:$PATH"
+    export PATH
+fi
+
 # shellcheck source=vcpkg.sh
 source "$helper"
 
 # The directory is named for the C compiler, because a "+" in the path breaks vcpkg: some ports
 # match the install path as a regular expression.
 build="$work/whole-$(basename "${CC:-cc}")"
+if [ -n "$release" ]; then
+    build="$work/release-$(basename "${CC:-cc}")"
+fi
 
 # Configures the build directory. vcpkg installs the manifest's default features first, and every
 # build in this image uses a part of those packages, so this install also gives build.sh's stages
@@ -101,11 +149,12 @@ configure() {
     "${CXX:-c++}" --version
     rm -f "$vcpkg"/buildtrees/*/error-logs-*.txt
     cmake -S "$src" -B "$build" -G Ninja \
-        -DCMAKE_BUILD_TYPE=Debug \
+        -DCMAKE_BUILD_TYPE="$type" \
         -DCMAKE_TOOLCHAIN_FILE="$vcpkg/scripts/buildsystems/vcpkg.cmake" \
         -DV3D_BUILD_APPS=ON \
         -DV3D_BUILD_TESTS=ON \
         ${driver:+"-DV3D_VULKAN_DRIVER=$driver"} \
+        ${release_options[@]+"${release_options[@]}"} \
         ${vcpkg_options[@]+"${vcpkg_options[@]}"} && return
     package_logs
     return 1
