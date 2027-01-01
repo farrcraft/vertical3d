@@ -453,6 +453,9 @@ slot's when none is named.
   frame shows it, so a posed arm is painted where it is. It keeps each point's sum as the other
   commands do, but a point it would leave in no group keeps its weights. With a limit, a point that
   enters the group leaves the others it has least weight in, and never a locked one.
+- **A stroke on a figure's mesh** is laid where the joints bend it, by
+  `scene::figure::mesh::bent()`. That works for a mesh no slot shows at the frame too. A stroke on a
+  linked mesh paints its source, and one on a welded mesh leaves out the points the weld holds.
 - **A mirrored stroke paints both sides at once.** The sides are matched on the mesh before its
   deformers, so the pose does not matter. The other side is painted in the group of the opposite
   name, such as `arm.R` for `arm.L`, which is added when the mesh does not have it. A group whose
@@ -1535,8 +1538,9 @@ no device.
   the world.
 - **`figure::Rigs` keeps the rig of each figure**, and makes one again only when its source has
   changed. A new frame, a pose, a key, a move of the figure and another skin worn keep it. A change
-  to a rest, a slot, an attachment or an image it shows makes a new one. A reader can keep what it
-  made from a rig while it is given the same pointer.
+  to a rest, a slot, an attachment or an image it shows makes a new one. A new one takes the
+  attachments that are as they were from the one before, so a stroke of the brush translates one
+  mesh. A reader can keep what it made from a rig while it is given the same pointer.
 - **It is not a node of [the graph](#the-graph)**, because no item's place depends on a figure's
   rig. A reader asks for a rig after an evaluation, and an evaluation costs no more for the figures
   in the scene.

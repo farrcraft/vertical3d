@@ -4,8 +4,15 @@
  */
 
 #include <api/animation/Curve.h>
+#include <api/animation/rig/attachment/Mesh.h>
+#include <api/animation/rig/attachment/Vertices.h>
 #include <api/animation/rig/Image.h>
+#include <api/animation/rig/Rig.h>
+#include <api/brep/BRep.h>
+#include <vertical3d/src/command/figure/Change.h>
+#include <vertical3d/src/command/figure/Meshes.h>
 #include <vertical3d/src/scene/figure/Rigs.h>
+#include <vertical3d/src/scene/figure/Source.h>
 #include <vertical3d/src/scene/figure/Translation.h>
 #include <vertical3d/src/scene/image/File.h>
 #include <vertical3d/src/scene/image/Layer.h>
@@ -21,6 +28,7 @@
 #include <functional>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include <boost/shared_ptr.hpp>
@@ -120,6 +128,72 @@ BOOST_AUTO_TEST_CASE(a_rig_is_made_again_when_the_structure_changes) {
     BOOST_CHECK_EQUAL(last->rig.slots.size(), 3U);
     BOOST_CHECK_EQUAL(last->rig.joints.size(), 3U);
     BOOST_CHECK_EQUAL(last->rig.images.front().texture, "assets/other.png");
+}
+
+/**
+ * A rig made again takes the meshes that are as they were from the one before. It is the rig that
+ * is made from nothing, after a change to one mesh's weights or points and after one to a joint.
+ **/
+BOOST_AUTO_TEST_CASE(a_rig_made_again_is_the_one_made_from_nothing) {
+    namespace figure = v3d::editor::command::figure;
+    namespace rig = v3d::animation::rig;
+    const Puppet puppet;
+    const auto done = [](const figure::Change::Made& made) {
+        BOOST_REQUIRE_MESSAGE(made.has_value(), (made ? std::string() : made.error().reason));
+        (*made)->redo();
+    };
+    const figure::Change::Subject torso{ .scene = puppet.scene, .figure = puppet.figure, .slot = "body", .region = "torso" };
+    const figure::Change::Subject wave{ .scene = puppet.scene, .figure = puppet.figure, .slot = "arm", .region = "wave" };
+    for (const figure::Change::Subject& each : { torso, wave }) {
+        done(figure::makeMesh(each, {}));
+        done(figure::bindRegion(each, { puppet.body, puppet.arm }));
+    }
+    // every number of every mesh of a rig
+    const auto numbers = [](const Translation& made) {
+        std::vector<float> all;
+        for (const rig::Attachment& each : made.rig.attachments) {
+            const auto* const mesh = std::get_if<rig::attachment::Mesh>(&each);
+            if (mesh == nullptr) {
+                continue;
+            }
+            for (std::size_t point = 0; point < mesh->vertices.positions.size(); point++) {
+                all.push_back(mesh->vertices.positions[point].x);
+                all.push_back(mesh->vertices.positions[point].y);
+                for (const rig::attachment::Vertices::Influence& share : mesh->vertices.influences.at(point)) {
+                    all.push_back(static_cast<float>(share.joint));
+                    all.push_back(share.weight);
+                }
+            }
+        }
+        return all;
+    };
+    Rigs rigs;
+    std::vector<float> last = numbers(*rigOf(puppet, &rigs));
+    const std::vector<std::pair<std::string, std::function<void()>>> changes{
+        { "weights", [&]() { done(figure::weighRegion(torso, { .points = { 0 }, .joint = puppet.arm, .weight = 0.3F })); } },
+        { "the other's weights", [&]() { done(figure::weighRegion(wave, { .points = { 1 }, .joint = puppet.body, .weight = 0.6F })); } },
+        { "a point moved in place", [&]() {
+            const boost::shared_ptr<v3d::brep::BRep> geometry = puppet.figure->setup().attachments.front().geometry();
+            geometry->vertex(0)->point(glm::vec3(0.1F, 0.2F, 0.0F));
+            geometry->touch();
+            puppet.figure->translation(glm::vec3(1.0F));
+        } },
+        { "the joints in another order", [&]() {
+            BOOST_REQUIRE(puppet.scene->parent(puppet.arm->id(), puppet.figure->id()));
+            BOOST_REQUIRE(puppet.scene->parent(puppet.body->id(), puppet.arm->id()));
+        } },
+    };
+    for (const auto& [name, change] : changes) {
+        BOOST_TEST_CONTEXT(name) {
+            change();
+            const std::vector<float> again = numbers(*rigOf(puppet, &rigs));
+            const auto fresh = Translation::of(v3d::editor::scene::figure::Source::of(*puppet.scene, *puppet.figure));
+            BOOST_REQUIRE(fresh.has_value());
+            BOOST_TEST(again == numbers(*fresh), boost::test_tools::per_element());
+            BOOST_CHECK(again != last);
+            last = again;
+        }
+    }
 }
 
 /**

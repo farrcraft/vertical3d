@@ -10,7 +10,7 @@
 #include <api/brep/flat/Edit.h>
 #include <api/brep/Index.h>
 #include <api/render/realtime/canvas/Line.h>
-#include <vertical3d/src/scene/figure/Shape.h>
+#include <vertical3d/src/scene/figure/mesh/Bending.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/flat/Attachment.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
@@ -128,13 +128,7 @@ std::optional<Bent> bentOf(const Posed& posed, const v3d::animation::rig::Part& 
         return std::nullopt;
     }
     const v3d::brep::BRep& geometry = *setup.attachments[*source].geometry();
-    Bent bent{ .source = *source, .geometry = &geometry, .points = {} };
-    bent.points.resize(geometry.vertexCount());
-    const std::vector<v3d::brep::Index> vertices = scene::figure::vertexOfEach(geometry);
-    for (std::size_t point = 0; point < vertices.size() && point < part.positions.size(); point++) {
-        bent.points[vertices[point]] = glm::vec3(part.positions[point], 0.0F);
-    }
-    return bent;
+    return Bent{ .source = *source, .geometry = &geometry, .points = scene::figure::mesh::placesOf(geometry, part.positions) };
 }
 
 /**

@@ -49,6 +49,12 @@ struct Target final {
     [[nodiscard]] std::expected<const scene::item::flat::Attachment*, v3d::type::Failure> attachment() const;
 
     /**
+     * @return the target a stroke over this one changes: this one, or the source of a linked mesh.
+     *         Or why there is none, as geometry() has it
+     **/
+    [[nodiscard]] std::expected<Target, v3d::type::Failure> painted() const;
+
+    /**
      * @param geometry the target's geometry, or a copy of it that a change is made on
      * @return the place of a group in the geometry, by its name, or why there is none
      **/

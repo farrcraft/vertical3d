@@ -457,13 +457,16 @@ mesh, and shows the result as it goes.
 
 - **Turning it on.** `brush::on` or one of `brush::add`, `remove`, `replace` and `smooth` does,
   through `Tools::paint()`. That puts the manipulators and a latched camera move away. Choosing a
-  transform mode turns the brush off. While it is on, every view that shows meshes shows weights.
-- **What it paints.** The one selected mesh, in the group `view::weight::Shown` has the views show
-  it by. With a mesh to paint, a press anywhere in the view is the brush's, so a stroke may begin
-  beside the mesh and a miss does not clear the selection. With no mesh selected, or several, the
-  press goes on to the tools behind it, and a click selects. The router offers a press to the
-  camera, the brush, the tool that draws joints, the one that edits a figure's meshes, the
-  manipulator and the select tool, in that order.
+  transform mode turns the brush off. While it is on, every view shows weights on the meshes and the
+  figures it shows.
+- **What it paints.** The mesh that `tool::paintable()` finds, in the group `view::weight::Shown`
+  has the views show it by. It is the one selected mesh item, or the mesh that the one chosen slot
+  shows. With neither, it is the only mesh on the selected joints or in the selected figures. With a
+  mesh to paint, a press anywhere in the view is the brush's, so a stroke may begin beside the mesh
+  and a miss does not clear the selection. With none, or several to choose from, the press goes on
+  to the tools behind it, and a click selects. The status bar then says what to select. The router
+  offers a press to the camera, the brush, the tool that draws joints, the one that edits a figure's
+  meshes, the manipulator and the select tool, in that order.
 - **Where a stroke goes.** `tool::Surface` holds the triangles of the mesh as it was shown at the
   press, in the world. The brush casts a ray at them every 8 pixels along the drag. Where the ray
   misses, `Stroke::lift()` ends the line, so a drag that leaves the mesh and comes back paints
@@ -471,13 +474,17 @@ mesh, and shows the result as it goes.
   surface it began on.
 - **What it reaches.** In a view that culls the backs of faces, the brush lies on and reaches only
   the faces that face the view. In any other view it reaches both sides.
+- **A figure's mesh** is painted where the joints bend it, from both sides. The brush goes through
+  the parts in front of it, as the colours do. A stroke on a linked mesh lies where that mesh is
+  shown, and paints its source. It leaves out the points a [weld](Scene.md#welds) holds. A stroke
+  that reached no other point changes nothing, and its release says which mesh weighs them.
 - **When it paints.** `motion()` and `button()` only note where the cursor went.
   `WeightBrush::update()` runs once a frame, before the frame is drawn. It takes back what the
   stroke changed, paints the stroke again as far as it has come, and keeps the change. The release
   records the last one, so the drag is one step of the history. The console lists no line for it.
 - **Ending it early.** Escape calls `cancel()`, which puts the weights back. Opening another project
   does as well. A stroke whose mesh something else changes, such as an undo, is dropped and leaves
-  that change.
+  that change. For a figure's mesh that is any change to the figure's slots and attachments.
 - **The settings.** `brush::set` sets each by name, and [Scripting.md](Scripting.md#weights) lists
   them. [The properties editor](Scene.md#weights-in-the-properties-editor) shows them for a mesh.
   The radius is in the world's units. Until one is chosen, it is a tenth of the longest side of the

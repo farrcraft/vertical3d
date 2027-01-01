@@ -344,7 +344,33 @@ It paints that mesh as it does a selected mesh item. `weight::paint` does the sa
 **Done when** the cases pass, and a stroke on a figure of 200 slots costs no more a frame than
 drawing it does. The measurement goes in this step's state note.
 
-**State: not started.**
+**State, 2026-12-31: done.** `tool::paintable()` finds the one mesh to paint, or says what to
+select, which the status bar shows. `scene::figure::mesh::bent()` bends a mesh for a script, whether
+or not its slot shows it. `weight::Target::painted()` gives a linked mesh's source.
+
+- `weight::paint()` leaves out the points a weld holds. A drag over held points alone goes on, and
+  its release says which mesh weighs them. Step 9 paints both meshes of a weld, so it changes this.
+- `weight::paint` has the parameters `figure`, `slot`, `region` and `skin`. With nothing named it
+  takes the mesh a drag would paint. `actsOnFigure()` in `app/rig/FigureParts.h` tells an item from
+  a figure's mesh, for it and for the other weight commands.
+- The cases are in `tests/tool/FigureBrushTest.cxx`, `tests/app/rig/BrushCommandsTest.cxx` and
+  `tests/scene/figure/RigsTest.cxx`.
+
+**The measurement** is of a figure of 200 slots, each with a bound mesh of 8 points, in a Debug
+build. The numbers are medians of 40 frames, in milliseconds on the CPU.
+
+| A frame | Cost |
+|---|---|
+| The brush's part of a frame that paints | 9.3 |
+| Drawing the figure after the brush painted it | 36.9 |
+| Drawing the figure after a joint was posed | 33.6 |
+| Drawing the figure when nothing has changed | 0.2 |
+| The brush over the mesh, with no button down | 0.02 |
+
+The brush's part costs about a quarter of what drawing a moving figure does. A still figure is kept
+between frames, so a stroke does cost more than drawing that. Drawing the painted figure took 55.3
+at first, since a change to one mesh made the engine's form of all 200 again. `Rigs` now keeps the
+forms that are as they were.
 
 ### Step 7 — The properties editor
 

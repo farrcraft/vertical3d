@@ -379,7 +379,7 @@ edit.set({ items: ["Joint.001"], path: "rotation.z", value: 45 });
 |---|---|
 | `deform.bind()` | Binds the mesh `item` to `joints` where they stand now, with a weight group for each |
 | `weight.automatic()` | Weighs the points of the mesh `item` again by its joints. `parts` or `groups` weighs only some, and `locked` names the groups to leave alone |
-| `weight.paint()` | Paints the weights of a `group` with a stroke of a brush |
+| `weight.paint()` | Paints the weights of a `group` with a stroke of a brush, on a mesh or on a [mesh of a figure](CutOutFigures.md#paint-the-bend) |
 | `brush.set()` | Sets the brush that [a drag paints with](Characters.md#paint-weights) |
 | `view.weights()` | Chooses the `group` whose weights View > Show > Weights shows, and the brush paints |
 | `deform.unbind()` | Lets the mesh go from its joints. It keeps its weights |

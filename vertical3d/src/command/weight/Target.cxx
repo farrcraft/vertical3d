@@ -10,6 +10,7 @@
 #include <api/brep/weight/Groups.h>
 #include <api/type/Failure.h>
 #include <vertical3d/src/command/figure/Change.h>
+#include <vertical3d/src/command/figure/mesh/Edit.h>
 #include <vertical3d/src/command/figure/mesh/Weighable.h>
 #include <vertical3d/src/command/skin/Loose.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
@@ -17,6 +18,7 @@
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/flat/Attachment.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
+#include <vertical3d/src/scene/item/flat/LinkedMesh.h>
 #include <vertical3d/src/scene/item/flat/Mesh.h>
 #include <vertical3d/src/scene/item/flat/outline/Edges.h>
 #include <vertical3d/src/scene/item/flat/outline/Parts.h>
@@ -99,6 +101,19 @@ std::expected<const flat::Attachment*, v3d::type::Failure> Target::attachment() 
     return figure::Change::regionOf(&setup, *part).and_then([&](const flat::Attachment* found) {
         return figure::mesh::weighable(setup, *found).transform([&](const flat::Mesh* /*mesh*/) { return part->figure->setup().attachment(found->id); });
     });
+}
+
+/**
+ **/
+std::expected<Target, v3d::type::Failure> Target::painted() const {
+    if (scene && part && part->figure) {
+        flat::Setup setup = part->figure->setup();
+        const auto found = figure::Change::regionOf(&setup, *part);
+        if (const auto* const linked = found ? std::get_if<flat::LinkedMesh>(&(*found)->shape) : nullptr) {
+            return Target{ .scene = scene, .part = figure::mesh::subjectOf(scene, part->figure, *setup.attachment(linked->source)) };
+        }
+    }
+    return geometry().transform([this](const boost::shared_ptr<const v3d::brep::BRep>& /*geometry*/) { return *this; });
 }
 
 /**

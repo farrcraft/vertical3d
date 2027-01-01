@@ -247,6 +247,7 @@ v3d_add_test(vertical3d
 
 	"tool/CameraControlTest.cxx"
 	"tool/CameraLockTest.cxx"
+	"tool/FigureBrushTest.cxx"
 	"tool/FigureMeshTest.cxx"
 	"tool/FigurePickTest.cxx"
 	"tool/JointDrawTest.cxx"

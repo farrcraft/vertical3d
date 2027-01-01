@@ -405,22 +405,11 @@ document::Outcome WeightCommands::select(const Subject& subject, const std::stri
 /**
  **/
 WeightCommands::Aimed WeightCommands::target(script::Arguments* arguments, const std::string& what) const {
-    const scene::Scene& scene = *parts_.document->scene();
-    const bool item = hasAny(*arguments, { "item", "parts" });
-    bool part = hasAny(*arguments, { "figure", "slot", "region", "points", "skin" });
-    if (item && part) {
-        return v3d::type::fail(what + ": a mesh item is named, and so is a mesh of a figure. Name one");
+    const std::expected<bool, v3d::type::Failure> part = actsOnFigure(*parts_.document, *parts_.tools.slots, *arguments, what);
+    if (!part) {
+        return std::unexpected(part.error());
     }
-    if (!item && !part) {
-        const std::vector<boost::shared_ptr<scene::item::Mesh>> selected = scene.selected<scene::item::Mesh>();
-        const bool chosen = !chosenSlots(scene, *parts_.tools.slots).empty();
-        if (chosen && !selected.empty()) {
-            return v3d::type::fail(what + ": the mesh " + selected.front()->name() + " and a slot of a figure are both selected. Name the item or the figure");
-        }
-        const scene::Items items = scene.selection();
-        part = chosen || (selected.empty() && !items.empty() && scene::figureWith(scene, items.front()));
-    }
-    return (part ? regionNamed(*parts_.document, *parts_.tools.slots, arguments, what).transform([](const command::figure::Change::Subject& named) {
+    return (*part ? regionNamed(*parts_.document, *parts_.tools.slots, arguments, what).transform([](const command::figure::Change::Subject& named) {
         return Subject{ .scene = named.scene, .part = named };
     }) : WeightCommands::item(arguments, what)).and_then([&what](const Subject& subject) -> Aimed {
         if (const auto geometry = subject.geometry(); !geometry) {

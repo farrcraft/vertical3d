@@ -130,7 +130,7 @@ whole event, such as a held camera move or an area's command, is not one, nor is
 | `weight::smooth` | `item`, `figure`, `slot`, `region`, `parts`, `points`, `group`, `strength`, `normalize`, `locked`, `skin` | [Weights](#weights) |
 | `weight::mirror` | `item`, `figure`, `slot`, `region`, `parts`, `points`, `from`, `to`, `axis`, `offset`, `normalize`, `locked`, `skin` | [Weights](#weights) |
 | `weight::copy` | `item`, `figure`, `slot`, `region`, `parts`, `points`, `from`, `from_slot`, `from_region`, `from_skin`, `normalize`, `locked`, `skin` | [Weights](#weights) |
-| `weight::paint` | `item`, `group`, `stroke`, `brush`, `radius`, `strength`, `falloff`, `weight`, `eye`, `toward`, `through`, `mirror`, `offset`, `locked`, `limit`, `normalize` | [Weights](#weights) |
+| `weight::paint` | `item`, `figure`, `slot`, `region`, `group`, `stroke`, `brush`, `radius`, `strength`, `falloff`, `weight`, `eye`, `toward`, `through`, `mirror`, `offset`, `locked`, `limit`, `normalize`, `skin` | [Weights](#weights) |
 | `brush::set` | `brush`, `radius`, `strength`, `falloff`, `weight`, `through`, `mirror`, `offset`, `locked`, `limit`, `normalize` | [Weights](#weights) |
 | `brush::on`, `brush::add`, `brush::remove`, `brush::replace`, `brush::smooth` | | [Weights](#weights) |
 | `view::weights` | `group`, `limit` | [Weights](#weights) |
@@ -592,6 +592,9 @@ weight.limit({ figure: "Doll", slot: "sleeve", count: 4 });
 **Painting.** `weight::paint` paints one stroke of a brush, as one change.
 [Scene.md](Scene.md#weights) describes the brush.
 
+- **Which mesh.** It takes a mesh item or a mesh of a figure, named as for the other commands. With
+  neither named, it takes the mesh a drag of the brush would paint. That can be the only mesh on the
+  selected joint. A stroke on a linked mesh paints its source.
 - **Where.** `stroke` is a list of places in the world, on or near the mesh as the current frame
   shows it. The `radius` is in the world's units too. Both have to be given.
 - **What.** The `group` left out is the one the views show the mesh by. `brush` is `add`, `remove`,

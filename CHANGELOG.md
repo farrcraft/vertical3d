@@ -88,6 +88,9 @@ that section to its version, and the section becomes the release's notes.
 - A mesh of a figure can be welded to another, so that the two bend as one where they meet, with
   `region::weld`, `region::unweld`, and Figure Mesh > Weld and Unweld. The weld holds through later
   changes to either mesh. Figure attachments are saved at version 2, and version 1 still reads.
+- The weight brush and `weight::paint` paint a mesh of a cut-out figure where its joints bend it,
+  from both sides. A stroke on a linked mesh paints its source. `weight::paint` takes `figure`,
+  `slot`, `region` and `skin`.
 
 ### Changed
 

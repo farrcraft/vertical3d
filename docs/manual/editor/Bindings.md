@@ -92,7 +92,7 @@ cursor is over a view.
 |---|---|---|
 | Left click | A view | Selects what is under the cursor, or nothing |
 | Left drag on a handle | A view | Moves, turns or scales the selection |
-| Left drag | A view, with the weight brush on and a mesh selected | Paints the mesh's weights |
+| Left drag | A view, with the weight brush on and a mesh to paint | Paints the mesh's weights |
 | Left click | A view, with Draw Joints on | Adds a joint beneath the selected one, or selects the joint under the cursor |
 | Left drag | A view, with Draw Joints on | Moves the new joint until you let go |
 | Left click | A view, with Draw Mesh on | Adds a point to the mesh, or selects the point under the cursor |

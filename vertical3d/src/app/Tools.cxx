@@ -44,7 +44,8 @@ boost::shared_ptr<tool::Router> Tools::make(const boost::shared_ptr<document::Do
     transform = boost::make_shared<tool::Transform>(scene, logger);
     transform->commands(document->history());
     transform->meshes(meshSettings);
-    brush = boost::make_shared<tool::WeightBrush>(tool::WeightBrush::Parts{ .scene = scene, .commands = document->history(), .shown = weights, .refuse = refuse });
+    brush = boost::make_shared<tool::WeightBrush>(tool::WeightBrush::Parts{ .scene = scene, .commands = document->history(), .shown = weights, .refuse = refuse,
+        .figures = figures, .slots = slots });
     joints = boost::make_shared<tool::JointDraw>(tool::JointDraw::Parts{ .scene = scene, .commands = document->history(), .refuse = refuse });
     const auto change = [document, refuse](const command::figure::Change::Made& made) {
         if (const document::Outcome outcome = document->figure(made); !outcome) {

@@ -15,7 +15,7 @@
 #include <optional>
 
 /**
- * The geometry of a figure's meshes, made from the images they show.
+ * The geometry of a figure's meshes: made from the images they show, and where the joints bend it.
  **/
 namespace v3d::editor::scene::figure::mesh {
 

@@ -38,6 +38,7 @@
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 #include <boost/test/unit_test.hpp>
+#include <glm/vec2.hpp>
 
 namespace {
 
@@ -117,6 +118,27 @@ BOOST_FIXTURE_TEST_CASE(the_middle_button_orbits_a_perspective_view, Tools) {
     for (const Status::Button& button : StatusBar::buttons(camera, handles, select, false)) {
         BOOST_CHECK_NE(button.name, "Middle");
     }
+}
+
+/**
+ * While the brush is on and a figure's joint holds several meshes, the left button says to choose
+ * the slot of one.
+ **/
+BOOST_FIXTURE_TEST_CASE(the_left_button_says_to_choose_a_slot, Tools) {
+    namespace figure = v3d::editor::command::figure;
+    v3d::editor::test::CutOut cut("status_brush");
+    const boost::shared_ptr<v3d::editor::scene::Scene> held(boost::shared_ptr<void>(), &cut.scene);
+    for (const std::string& name : std::vector<std::string>{ "one", "two" }) {
+        cut.slot(name, *cut.root, name + ".png", { .size = glm::vec2(1.0F) });
+        const auto made = figure::makeMesh({ .scene = held, .figure = cut.figure, .slot = name, .region = name }, {});
+        BOOST_REQUIRE(made.has_value());
+        (*made)->redo();
+    }
+    v3d::editor::tool::WeightBrush brush({ .scene = held, .commands = boost::make_shared<v3d::editor::command::Stack>(),
+        .shown = boost::make_shared<v3d::editor::view::weight::Shown>(), .refuse = {}, .figures = cut.figures });
+    brush.on(true);
+    cut.root->selected(true);
+    BOOST_CHECK_EQUAL(StatusBar::buttons(camera, handles, select, false, &brush).front().action, "Choose the slot of a mesh to paint");
 }
 
 /**

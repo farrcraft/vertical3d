@@ -219,6 +219,23 @@ its weights for the next bind.
 **Modify > Figure Mesh > Make Mesh** makes a mesh of the image's rectangle, with a point at each
 corner. That is enough to lean or stretch an image.
 
+### Paint the bend
+
+Paint the weights where the bend is too sharp, or creases. Bind the mesh and pose the figure first,
+so that you see what each stroke does.
+
+1. Click the slot of the mesh in the outliner. With one mesh on a joint, you can click the joint or
+   its image instead.
+2. Choose the group to paint, which has the name of its joint. In the console, run
+   `view.weights({ group: "Forearm" })`.
+3. Press B, or choose **Modify > Paint Weights > Brush**, and drag over the mesh where it is bent.
+
+The brush paints the mesh through the images in front of it. It does what
+[it does on a mesh](Characters.md#paint-weights), and has the same settings. When the status bar
+says to choose a slot, there are several meshes the brush could paint. A stroke on a
+[linked mesh](#use-one-shape-for-two-images) changes the weights of the mesh it is linked to. Where
+the mesh is welded to another, the brush leaves the seam alone, so paint the other mesh there.
+
 ### Choose how closely a trace follows the paint
 
 Click the part. The settings are under **Trace** in the properties editor, and **Trace Image** there

@@ -15,6 +15,7 @@
 #include <vertical3d/src/scene/item/flat/Slot.h>
 #include <vertical3d/src/scene/item/flat/SlotSet.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/script/Arguments.h>
 #include <vertical3d/src/selection/ChosenSlots.h>
@@ -181,6 +182,31 @@ Subjected regionNamed(const document::Document& document, const selection::Chose
         }
         return subject;
     });
+}
+
+/**
+ **/
+std::expected<bool, v3d::type::Failure> actsOnFigure(const document::Document& document, const selection::ChosenSlots& chosen,
+    const script::Arguments& arguments, const std::string& what) {
+    const scene::Scene& scene = *document.scene();
+    const auto any = [&arguments](const std::vector<std::string>& names) {
+        return std::ranges::any_of(names, [&arguments](const std::string& name) { return arguments.has(name); });
+    };
+    const bool item = any({ "item", "parts" });
+    const bool part = any({ "figure", "slot", "region", "points", "skin" });
+    if (item && part) {
+        return v3d::type::fail(what + ": a mesh item is named, and so is a mesh of a figure. Name one");
+    }
+    if (item || part) {
+        return part;
+    }
+    const std::vector<boost::shared_ptr<scene::item::Mesh>> selected = scene.selected<scene::item::Mesh>();
+    const bool slot = !chosenSlots(scene, chosen).empty();
+    if (slot && !selected.empty()) {
+        return v3d::type::fail(what + ": the mesh " + selected.front()->name() + " and a slot of a figure are both selected. Name the item or the figure");
+    }
+    const scene::Items items = scene.selection();
+    return slot || (selected.empty() && !items.empty() && scene::figureWith(scene, items.front()));
 }
 
 /**

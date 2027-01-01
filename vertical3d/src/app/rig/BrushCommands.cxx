@@ -13,10 +13,13 @@
 #include <api/type/Failure.h>
 #include <api/type/geometry/Plane.h>
 #include <vertical3d/src/app/CommandTable.h>
+#include <vertical3d/src/app/rig/FigureParts.h>
 #include <vertical3d/src/app/Subjects.h>
-#include <vertical3d/src/command/weight/Change.h>
+#include <vertical3d/src/command/figure/Change.h>
+#include <vertical3d/src/command/figure/mesh/Edit.h>
 #include <vertical3d/src/command/weight/Paint.h>
 #include <vertical3d/src/command/weight/Painting.h>
+#include <vertical3d/src/command/weight/Target.h>
 #include <vertical3d/src/document/Counted.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/document/Outcome.h>
@@ -30,6 +33,7 @@
 #include <vertical3d/src/script/Arguments.h>
 #include <vertical3d/src/script/Parameter.h>
 #include <vertical3d/src/tool/WeightBrush.h>
+#include <vertical3d/src/view/weight/Shown.h>
 
 #include <algorithm>
 #include <array>
@@ -37,6 +41,7 @@
 #include <expected>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <variant>
 #include <vector>
 
@@ -97,10 +102,12 @@ BrushCommands::BrushCommands(const Parts& parts) :
 /**
  **/
 void BrushCommands::registerCommands(CommandTable* table) const {
-    table->script("weight::paint", { { "item", Type::Item }, { "group", Type::Text }, { "stroke", Type::Vectors }, { "brush", Type::Text },
-        { "radius", Type::Number }, { "strength", Type::Number }, { "falloff", Type::Text }, { "weight", Type::Number }, { "eye", Type::Vector },
-        { "toward", Type::Vector }, { "through", Type::Boolean }, { "mirror", Type::Text }, { "offset", Type::Number }, { "locked", Type::Texts },
-        { "limit", Type::Integer }, { "normalize", Type::Boolean } }, [this](script::Arguments* arguments) { return paint(arguments); });
+    table->script("weight::paint", { { "item", Type::Item }, { "figure", Type::Item }, { "slot", Type::Text }, { "region", Type::Text },
+        { "group", Type::Text }, { "stroke", Type::Vectors }, { "brush", Type::Text }, { "radius", Type::Number }, { "strength", Type::Number },
+        { "falloff", Type::Text }, { "weight", Type::Number }, { "eye", Type::Vector }, { "toward", Type::Vector }, { "through", Type::Boolean },
+        { "mirror", Type::Text }, { "offset", Type::Number }, { "locked", Type::Texts }, { "limit", Type::Integer }, { "normalize", Type::Boolean },
+        { "skin", Type::Text } },
+        [this](script::Arguments* arguments) { return paint(arguments); });
     table->script("brush::set", { { "brush", Type::Text }, { "radius", Type::Number }, { "strength", Type::Number }, { "falloff", Type::Text },
         { "weight", Type::Number }, { "through", Type::Boolean }, { "mirror", Type::Text }, { "offset", Type::Number }, { "locked", Type::Texts },
         { "limit", Type::Integer }, { "normalize", Type::Boolean } }, [this](script::Arguments* arguments) { return set(arguments); });
@@ -133,11 +140,14 @@ void BrushCommands::registerCommands(CommandTable* table) const {
  **/
 Ran BrushCommands::paint(script::Arguments* arguments) const {
     const auto refuse = [this](const v3d::type::Failure& failure) { return parts_.reporter.refuse("paint weights: " + failure.reason); };
-    const auto item = mesh(*parts_.document->scene(), arguments, "paint weights", "a weight");
-    if (!item) {
-        return parts_.reporter.refuse(item.error().reason);
+    const std::expected<command::weight::Target, v3d::type::Failure> subject = this->subject(arguments);
+    if (!subject) {
+        return parts_.reporter.refuse(subject.error().reason);
     }
-    const command::weight::Change::Subject subject{ .scene = parts_.document->scene(), .mesh = *item };
+    const std::expected<command::weight::Target, v3d::type::Failure> painted = subject->painted();
+    if (!painted) {
+        return refuse(painted.error());
+    }
     if (!arguments->has("stroke")) {
         return parts_.reporter.refuse("paint weights: the places of the stroke are given");
     }
@@ -147,7 +157,7 @@ Ran BrushCommands::paint(script::Arguments* arguments) const {
     if (arguments->has("limit") && arguments->integer("limit", {}) < 1) {
         return parts_.reporter.refuse("paint weights: the limit is at least 1");
     }
-    const std::expected<std::string, v3d::type::Failure> group = this->group(**item, arguments);
+    const std::expected<std::string, v3d::type::Failure> group = this->group(*painted, arguments);
     if (!group) {
         return refuse(group.error());
     }
@@ -160,20 +170,54 @@ Ran BrushCommands::paint(script::Arguments* arguments) const {
     if (!eye) {
         return refuse(eye.error());
     }
-    const auto shares = command::weight::stroked(subject, painting->brush, arguments->vectors("stroke"), *eye);
+    const auto shares = command::weight::stroked(*subject, painting->brush, arguments->vectors("stroke"), *eye);
     if (!shares) {
         return refuse(shares.error());
     }
-    return parts_.reporter.report(parts_.document->weigh(command::weight::paint(subject, *painting, *shares)));
+    return parts_.reporter.report(parts_.document->weigh(command::weight::paint(*painted, *painting, *shares)));
 }
 
 /**
  **/
-std::expected<std::string, v3d::type::Failure> BrushCommands::group(const scene::item::Mesh& mesh, script::Arguments* arguments) const {
-    const v3d::brep::BRep& geometry = *mesh.geometry();
-    const std::optional<v3d::brep::Index> shown = parts_.tools.weights->of(geometry);
+std::expected<command::weight::Target, v3d::type::Failure> BrushCommands::subject(script::Arguments* arguments) const {
+    const std::string what = "paint weights";
+    const boost::shared_ptr<scene::Scene>& scene = parts_.document->scene();
+    const std::expected<bool, v3d::type::Failure> figure = actsOnFigure(*parts_.document, *parts_.tools.slots, *arguments, what);
+    if (!figure) {
+        return std::unexpected(figure.error());
+    }
+    if (!*figure) {
+        return mesh(*scene, arguments, what, "a weight").transform([&scene](const boost::shared_ptr<scene::item::Mesh>& item) {
+            return command::weight::Target{ .scene = scene, .mesh = item };
+        });
+    }
+    const bool named = arguments->has("figure") || arguments->has("slot") || arguments->has("region") || arguments->has("skin");
+    const auto brushed = named ? std::nullopt : std::optional(parts_.tools.brush->subject());
+    if (brushed && *brushed && (*brushed)->posed != nullptr) {
+        const command::figure::Change::Subject part = command::figure::mesh::subjectOf(scene, (*brushed)->posed->figure, (*brushed)->attachment());
+        std::ignore = arguments->text("figure", [&part]() { return part.figure->name(); });
+        std::ignore = arguments->text("slot", [&part]() { return part.slot; });
+        std::ignore = arguments->text("region", [&part]() { return part.region; });
+        if (!part.skin.empty()) {
+            std::ignore = arguments->text("skin", [&part]() { return part.skin; });
+        }
+    }
+    return regionNamed(*parts_.document, *parts_.tools.slots, arguments, what).transform([](const command::figure::Change::Subject& part) {
+        return command::weight::Target{ .scene = part.scene, .part = part };
+    });
+}
+
+/**
+ **/
+std::expected<std::string, v3d::type::Failure> BrushCommands::group(const command::weight::Target& mesh, script::Arguments* arguments) const {
+    const boost::shared_ptr<const v3d::brep::BRep> held = mesh.geometry().value();
+    const v3d::brep::BRep& geometry = *held;
+    const view::weight::Shown& weights = *parts_.tools.weights;
+    const std::optional<v3d::brep::Index> shown = mesh.part ? weights.ofFigure(geometry) : weights.of(geometry);
     if (!arguments->has("group") && !shown) {
-        return v3d::type::fail(mesh.name() + (geometry.groups().empty() ? " has no weight group" : " has several weight groups. Name one"));
+        const bool lacks = mesh.part && !weights.group.empty();
+        const std::string several = lacks ? " has no weight group called " + weights.group : " has several weight groups";
+        return v3d::type::fail(mesh.name() + (geometry.groups().empty() ? " has no weight group" : several + ". Name one"));
     }
     return arguments->text("group", [&]() { return geometry.groups()[*shown]; });
 }

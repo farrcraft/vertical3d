@@ -11,8 +11,8 @@
 #include <vertical3d/src/app/Reporter.h>
 #include <vertical3d/src/app/Tools.h>
 #include <vertical3d/src/command/weight/Painting.h>
+#include <vertical3d/src/command/weight/Target.h>
 #include <vertical3d/src/document/Document.h>
-#include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/script/Arguments.h>
 
 #include <expected>
@@ -24,8 +24,9 @@
 namespace v3d::editor::app::rig {
 
 /**
- * The command that paints a mesh's weights with a brush, those that turn on the brush a drag paints
- * with and set it, and the one that chooses the weights the views show.
+ * The command that paints the weights of a mesh with a brush, those that turn on the brush a drag
+ * paints with and set it, and the one that chooses the weights the views show. The mesh is an item
+ * or one of a figure.
  **/
 class BrushCommands final {
  public:
@@ -62,10 +63,17 @@ class BrushCommands final {
     [[nodiscard]] Ran show(script::Arguments* arguments) const;
 
     /**
+     * The mesh a stroke lies on, which then fills the parameters that name it. With nothing named
+     * it is the one a drag of the brush would paint.
+     **/
+    [[nodiscard]] std::expected<command::weight::Target, v3d::type::Failure> subject(script::Arguments* arguments) const;
+
+    /**
      * The weight group a stroke paints: the one named, or the one the views show the mesh by, which
      * then fills the parameter.
+     * @param mesh a mesh with weights of its own
      **/
-    [[nodiscard]] std::expected<std::string, v3d::type::Failure> group(const scene::item::Mesh& mesh, script::Arguments* arguments) const;
+    [[nodiscard]] std::expected<std::string, v3d::type::Failure> group(const command::weight::Target& mesh, script::Arguments* arguments) const;
 
     /**
      * What a stroke paints, from every parameter but the item, the group and where the stroke goes.

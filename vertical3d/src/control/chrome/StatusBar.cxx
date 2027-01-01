@@ -56,7 +56,8 @@ std::vector<Status::Button> StatusBar::buttons(const tool::CameraControl& camera
     if (const std::optional<std::string> driven = cameraMove(camera.mode())) {
         left(*driven, std::string());
     } else if (brush != nullptr && brush->on()) {
-        left(brush->subject() ? painting(*brush) : "Select a mesh to paint", std::string());
+        const auto subject = brush->subject();
+        left(subject ? painting(*brush) : subject.error().reason, std::string());
         left("Dolly", "Alt");
         left("Truck", "Ctrl");
     } else if (joints != nullptr && joints->on()) {

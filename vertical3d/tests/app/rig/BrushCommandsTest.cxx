@@ -3,9 +3,11 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/brep/BRep.h>
 #include <api/brep/Index.h>
 #include <api/brep/weight/brush/Brush.h>
 #include <api/brep/weight/Edit.h>
+#include <api/brep/weight/Groups.h>
 #include <api/event/Commands.h>
 #include <api/event/Event.h>
 #include <api/log/Logger.h>
@@ -22,6 +24,7 @@
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/script/Journal.h>
+#include <vertical3d/src/selection/ChosenSlots.h>
 #include <vertical3d/src/tool/CameraControl.h>
 #include <vertical3d/src/tool/Transform.h>
 #include <vertical3d/src/tool/WeightBrush.h>
@@ -204,6 +207,81 @@ BOOST_FIXTURE_TEST_CASE(a_group_of_a_figures_mesh_can_be_shown, Desk) {
     run("view::weights", { { "group", "arm" } });
     BOOST_CHECK_EQUAL(tools.weights->group, "arm");
     BOOST_CHECK_EQUAL(refused("view::weights", { { "group", "tail" } }), "show weights: no mesh has a weight group called tail");
+}
+
+/**
+ * With nothing named, a stroke paints the mesh of the chosen slot, or the only one on the selected
+ * joint. The line the journal lists for it paints the same. An undo puts back the whole figure.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_stroke_paints_a_figures_mesh, Desk) {
+    namespace figure = v3d::editor::command::figure;
+    const v3d::editor::test::Puppet puppet(document->scene());
+    const figure::Change::Subject torso{ .scene = puppet.scene, .figure = puppet.figure, .slot = "body", .region = "torso" };
+    const auto done = [](const figure::Change::Made& made) {
+        BOOST_REQUIRE_MESSAGE(made.has_value(), (made ? std::string() : made.error().reason));
+        (*made)->redo();
+    };
+    done(figure::makeMesh(torso, {}));
+    done(figure::bindRegion(torso, { puppet.body, puppet.arm }));
+    const std::string look = this->look();
+    const auto before = puppet.figure->setup();
+    const boost::json::object stroke{ { "stroke", { { 0.15, 0.3, 0 } } }, { "radius", 0.1 }, { "strength", 0.25 } };
+    const auto choose = [this, &puppet]() { tools.slots->click(document->scene().get(), { .slot = puppet.figure->setup().slots[1].id }, false); };
+
+    choose();
+    BOOST_CHECK_EQUAL(refused("weight::paint", stroke), "paint weights: torso has several weight groups. Name one");
+    run("view::weights", { { "group", "arm" } });
+    run("weight::paint", stroke);
+    BOOST_CHECK_MESSAGE(line().contains(R"(slot: "body", region: "torso", group: "arm", stroke: [[0.15, 0.3, 0]], brush: "add")"), line());
+    BOOST_CHECK_EQUAL(table.journal()->entries().back().text, "painted 1 point of torso in arm");
+    const auto weights = [&puppet]() {
+        const v3d::brep::BRep& geometry = *puppet.figure->setup().attachments.front().geometry();
+        std::vector<float> all;
+        all.reserve(geometry.vertexCount());
+        for (v3d::brep::Index point = 0; point < geometry.vertexCount(); point++) {
+            all.push_back(v3d::brep::weight::weightOf(geometry, point, v3d::brep::weight::groupNamed(geometry, "arm").value()));
+        }
+        return all;
+    };
+    const std::vector<float> after = weights();
+    BOOST_CHECK(puppet.figure->setup() != before);
+    BOOST_CHECK_EQUAL(document->history()->undoDepth(), 1U);
+    const std::string listed = line();
+    BOOST_REQUIRE(document->history()->undo());
+    BOOST_CHECK(puppet.figure->setup() == before);
+    document->scene()->deselect();
+    scripting.line(listed);
+    BOOST_TEST(weights() == after, boost::test_tools::per_element());
+    BOOST_REQUIRE(document->history()->undo());
+
+    // the slot is found by its joint, as the brush finds it
+    tools.slots->clear();
+    puppet.body->selected(true);
+    run("weight::paint", stroke);
+    BOOST_TEST(weights() == after, boost::test_tools::per_element());
+    BOOST_REQUIRE(document->history()->undo());
+
+    const auto on = [&stroke](const std::string& name, const std::string& value) {
+        boost::json::object given = stroke;
+        given[name] = value;
+        return given;
+    };
+    run("view::weights", { { "group", "arm.R" } });
+    BOOST_CHECK_EQUAL(refused("weight::paint", on("slot", "body")), "paint weights: torso has no weight group called arm.R. Name one");
+    BOOST_CHECK_EQUAL(refused("weight::paint", on("slot", "arm")), "paint weights: wave is a region and not a mesh");
+    boost::json::object both = on("slot", "body");
+    both["item"] = "Arms";
+    BOOST_CHECK_EQUAL(refused("weight::paint", both), "paint weights: a mesh item is named, and so is a mesh of a figure. Name one");
+    boost::json::object far = on("slot", "body");
+    far["group"] = "arm";
+    far["stroke"] = boost::json::array{ { 9, 9, 0 }, { 9, 9, 1 } };
+    BOOST_CHECK_EQUAL(refused("weight::paint", far), "paint weights: the stroke reaches no point of torso");
+    choose();
+    mesh->selected(true);
+    BOOST_CHECK_EQUAL(refused("weight::paint", stroke),
+        "paint weights: the mesh Arms and a slot of a figure are both selected. Name the item or the figure");
+    BOOST_CHECK(puppet.figure->setup() == before);
+    BOOST_CHECK_EQUAL(this->look(), look);
 }
 
 /**
