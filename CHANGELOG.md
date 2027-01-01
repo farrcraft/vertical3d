@@ -99,6 +99,9 @@ that section to its version, and the section becomes the release's notes.
   each one it reaches as one change. The seam stays closed while points are dragged, when joints are
   changed or removed, and after a painted file is read again. The properties editor lists a mesh's
   welds with their distances, and has Weld To and Unweld.
+- The example script `arm.ts` makes an arm of two meshes that meet at the elbow, welds them, weighs
+  them as one, paints the elbow and bends it. The manual says how to weigh, paint and weld the
+  meshes of a cut-out figure.
 - The macOS release installs with Homebrew: `brew install farrcraft/tap/vertical3d`. It gives the
   commands `vertical3d`, `vertical3d-headless`, `moya`, `imagetool`, `diorama`, `odyssey`, `pong`,
   `tetris` and `voxel`.

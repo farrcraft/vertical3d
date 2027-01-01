@@ -197,21 +197,23 @@ An image on one joint stays stiff. To have it bend, make it a mesh and bind the 
    paint.
 4. [Draw an edge](#draw-points-and-edges) across the mesh where it is to bend, such as at the elbow.
 5. Choose **Modify > Figure Mesh > Bind to Joints**. The mesh is bound to every joint of the figure,
-   and each point follows the joint whose bone is nearest it.
-6. Have the points at the bend follow both joints alike, from the console. These lines do it for the
-   ends of the edge drawn on the sleeve:
+   where they stand now. Each point follows the joints near it, and how near is measured through the
+   inside of the mesh.
+6. Select the joint `Forearm`, press E, and drag the ring to see the bend.
 
-   ```
-   region.weigh({ slot: "sleeve", points: [21, 22], joint: "Arm", weight: 0.5, normalize: false });
-   region.weigh({ slot: "sleeve", points: [21, 22], joint: "Forearm", weight: 0.5, normalize: false });
-   ```
+The notice says how many points no joint reaches, such as those of a hat that floats above its
+joint. They follow the nearest joint.
 
-**The points are counted from 0, and the ones you add come last.** The properties editor shows how
-many a mesh has. The traced sleeve has 21 points, so the first two you add are 21 and 22.
+**For a rounder bend**, draw an edge on each side of the first, and weigh the mesh again. A bend
+needs points where it is to be round.
 
-For a rounder bend, draw an edge on each side of the first. Give the ends of the one nearer the
-shoulder less of the forearm, such as 0.2, and those of the other more, such as 0.8. The two weights
-of a point add up to 1.
+**To weigh the mesh again**, click the part and then **Make Weights**, under **Weight Groups** in
+the properties editor. It replaces what you painted, except in locked groups. A bind weighs only the
+points that have no weight yet, so it keeps your work.
+
+**To set weights as numbers**, choose **Select > Vertex** and click the points. Then drag a joint's
+number under **Point Weights**. Give the points at an elbow 0.5 of each joint, and those on either
+side of it more of their own. [Characters.md](Characters.md#set-weights-as-numbers) says more.
 
 **Modify > Figure Mesh > Unbind** lets the mesh follow the joint of its slot alone again. It keeps
 its weights for the next bind.
@@ -226,15 +228,46 @@ so that you see what each stroke does.
 
 1. Click the slot of the mesh in the outliner. With one mesh on a joint, you can click the joint or
    its image instead.
-2. Choose the group to paint, which has the name of its joint. In the console, run
-   `view.weights({ group: "Forearm" })`.
+2. In the properties editor, click the group to paint under **Weight Groups**. Each group says which
+   joint it follows.
 3. Press B, or choose **Modify > Paint Weights > Brush**, and drag over the mesh where it is bent.
 
 The brush paints the mesh through the images in front of it. It does what
 [it does on a mesh](Characters.md#paint-weights), and has the same settings. When the status bar
 says to choose a slot, there are several meshes the brush could paint. A stroke on a
-[linked mesh](#use-one-shape-for-two-images) changes the weights of the mesh it is linked to. Where
-the mesh is welded to another, the brush leaves the seam alone, so paint the other mesh there.
+[linked mesh](#use-one-shape-for-two-images) changes the weights of the mesh it is linked to. A
+stroke over the seam of [two welded meshes](#weld-two-meshes-that-meet) paints both.
+
+To round a crease inside an elbow, choose **Modify > Paint Weights > Smooth** and drag across it.
+
+### Weld two meshes that meet
+
+An arm can be two images, such as an upper sleeve and a lower one. Bent apart, each by its own
+weights, they open where they meet. A weld gives the points there the same weights in both, so the
+two bend as one.
+
+1. Lay the two parts so that they meet or overlap while the arm is at rest. Make each a mesh.
+2. Bind each mesh, with the joints in the same pose for both. A weld needs a joint that both are
+   bound to.
+3. Click one of the two. Under its own heading in the properties editor, pick the other from
+   **Weld To**. The mesh you clicked now takes the weights of the other where they meet.
+4. Click **Make Weights** for each of them. They are then weighed as the one piece they make.
+5. Bend the arm, and [paint](#paint-the-bend) the elbow if it creases. Choose either mesh. A stroke
+   goes on over the seam.
+
+To weld from the menu instead, click the slot that is to take the weights, hold Left Shift and click
+the other one. Then choose **Modify > Figure Mesh > Weld**.
+
+**The weld holds from then on.** You can paint, trace, add points and bind again, and the seam stays
+closed. Only a point you move comes away from the other mesh, since a weld holds weights and not
+places.
+
+**Distance**, in the weld's row, is how far from the other mesh a point still takes its weights.
+Raise it when the two edges do not quite touch. **Unweld** takes the weld away and keeps the
+weights.
+
+The notice counts the points on the seam that have no point of the other mesh in the same place. A
+thin gap can open there. Add a point to the other mesh at that place to close it.
 
 ### Choose how closely a trace follows the paint
 
@@ -374,7 +407,8 @@ of its **Item** tab, and what the slot shows under it.
   it or outside.
 - **Trace**, for a region or a mesh, holds
   [how a trace follows the paint](#choose-how-closely-a-trace-follows-the-paint). A mesh also says
-  how many **Points** it has, and has **Image Stays** and **Link Mesh To**.
+  how many **Points** it has, and has **Image Stays**, **Link Mesh To** and **Weld To**. Its weights
+  are under **Weight Groups**, **Point Weights** and **Weight Brush**.
 - **Images** lists the images of the part. Click one to show it. **Choose Images** asks for others,
   and shows them in the order of their names. **Take Image Size** makes a region as large as its
   image at the **Pixels per Unit** under the list.
@@ -429,3 +463,17 @@ was painted over. It needs the folder `robin` in the same way.
 
 The script `sleeve.ts` traces the sleeve of an arm, draws three edges round its elbow and bends it.
 A second skin has a sleeve linked to the first. It needs the folder `lamplighter`.
+
+The script `arm.ts` makes an arm of two meshes, a teal sleeve and a plum one that meet at the elbow.
+It binds both to three joints, welds them and weighs them as one. It then paints the elbow, and
+bends the arm over a second. It needs the folder `lamplighter` too. These are the lines that weigh
+it:
+
+```
+region.bind({ slot: "upper", joints: ["Upper", "Forearm", "Hand"] });
+region.bind({ slot: "forearm", joints: ["Upper", "Forearm", "Hand"] });
+region.weld({ slot: "forearm", source_slot: "upper", source: "upper" });
+weight.automatic({ slot: "upper" });
+weight.automatic({ slot: "forearm" });
+weight.paint({ slot: "forearm", group: "Forearm", stroke: [[0.6, -0.18, 0], [0.6, 0.18, 0]], brush: "smooth", radius: 0.3, strength: 1 });
+```

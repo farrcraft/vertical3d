@@ -35,6 +35,8 @@ decisions that gate it and a check that says when it is done.
   [editor/Scene.md](../editor/Scene.md#a-figure-from-a-painted-file) describes both.
 - **A part is traced into a mesh** that follows its paint, and is shaped in the views.
   [editor/Scene.md](../editor/Scene.md#meshes-of-a-figure) describes it.
+- **A mesh is weighed by its shape, painted and welded** to the meshes it meets, so that they bend
+  as one. [editor/Scene.md](../editor/Scene.md#welds) describes welds.
 - **glTF carries a rig** with the engine's `V3D_rig` extension, as
   [Models.md](../api/Models.md#cut-out-rigs-in-gltf) states. The editor imports a rig as
   a figure and exports a figure as a rig.
@@ -58,7 +60,7 @@ The numbers begin with CO, because M and a number names a milestone of
 | CO1 | [Rigs in the editor's scene](completed/co01-RigsInTheScene.md), done by [CutOutRigs](../plans/completed/CutOutRigs.md) | 2D joints, slots, attachments, skins and a draw order in the scene, the views, the panels, glTF, and moya's renders | Nothing | [M7](completed/m07-JointsAndSkins.md)'s joints and weights |
 | CO2 | [Images in](completed/co02-ImagesIn.md), done by [ImagesIn](../plans/completed/ImagesIn.md) | A layered image read into a figure's parts, and read again after it is painted | Nothing | CO1 |
 | CO3 | [Meshes from images](completed/co03-MeshesFromImages.md), done by [MeshesFromImages](../plans/completed/MeshesFromImages.md) | Outlines traced from an image, triangles inside them, and meshes edited in the views | Nothing | CO1 |
-| CO4 | [Weights](cutout/co04-Weights.md), started by [FigureWeights](../plans/FigureWeights.md) | Automatic weights and the weight brush on a figure's mesh, and meshes welded where they meet | Nothing | CO3, and M7's weight painting |
+| CO4 | [Weights](completed/co04-Weights.md), done by [FigureWeights](../plans/completed/FigureWeights.md) | Automatic weights and the weight brush on a figure's mesh, and meshes welded where they meet | Nothing | CO3, and M7's weight painting |
 | CO5 | [Keys a rig needs](cutout/co05-KeysARigNeeds.md) | Keys for attachments, colours, the draw order, deforms, sequences and events, a dopesheet, and onion skin | How a curve holds a value that is not a number | CO1, and CO3 for deforms |
 | CO6 | [Constraints, live](cutout/co06-ConstraintsLive.md) | IK, transform, mapping, path, physics and slider constraints, solved as a rig plays | Nothing | CO1, and [M8](production/m08-ConstraintsIkAndClips.md)'s constraint tools |
 | CO7 | [Playing as a game plays](cutout/co07-PlayingAsAGamePlays.md) | A preview of a rig's clips on layers through the engine's mixer | Nothing | CO5, and M8's clips |
@@ -66,8 +68,8 @@ The numbers begin with CO, because M and a number names a milestone of
 
 ## The order
 
-CO1, CO2 and CO3 are done, and CO4 has started. CO5 can start at once. CO6 and CO7 also wait for M8
-of the production roadmap.
+CO1, CO2, CO3 and CO4 are done. CO5 can start at once. CO6 and CO7 also wait for M8 of the
+production roadmap.
 
 ```
 CO1 Rigs in the scene ──┬──> CO2 Images in

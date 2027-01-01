@@ -1,19 +1,19 @@
 # Figure Weights — A Cut-Out Mesh Weighed, Painted and Welded
 
 Drafted 2026-12-31 against `7fe10413c`. This plan takes up
-[CO4](../roadmap/cutout/co04-Weights.md) of [Cut-Out Authoring](../roadmap/CutOutAuthoring.md), for
-release 0.5.0. When it closes, a figure's mesh gets weights that follow its shape when it is bound,
-and again on command. The artist paints them in the views, over the image, and changes them by
-command and in the properties editor. Two meshes that meet are welded, and stay closed when they
+[CO4](../../roadmap/completed/co04-Weights.md) of [Cut-Out Authoring](../../roadmap/CutOutAuthoring.md),
+for release 0.5.0. When it closes, a figure's mesh gets weights that follow its shape when it is
+bound, and again on command. The artist paints them in the views, over the image, and changes them
+by command and in the properties editor. Two meshes that meet are welded, and stay closed when they
 bend.
 
 The plan follows these records:
 
-* [ADR-0335](../adr/editor/0335-editor-weights-are-an-attribute-listing-each-points-groups.md):
+* [ADR-0335](../../adr/editor/0335-editor-weights-are-an-attribute-listing-each-points-groups.md):
   weights are an attribute on points.
-* [ADR-0337](../adr/editor/0337-editor-automatic-weights-measure-distance-inside-the-mesh.md):
+* [ADR-0337](../../adr/editor/0337-editor-automatic-weights-measure-distance-inside-the-mesh.md):
   automatic weights measure distance inside the mesh, a flat one included.
-* [ADR-0340](../adr/editor/0340-editor-a-figures-mesh-is-a-geometry-as-a-mesh-items-is.md): a
+* [ADR-0340](../../adr/editor/0340-editor-a-figures-mesh-is-a-geometry-as-a-mesh-items-is.md): a
   figure's mesh is a `brep::BRep`, and its weights are changed by the same functions as a mesh
   item's.
 
@@ -26,7 +26,7 @@ The plan follows these records:
 ## What the survey found
 
 The tree was read at `7fe10413c`, with the uncommitted last step of
-[MeshesFromImages](completed/MeshesFromImages.md). Nothing was built or run.
+[MeshesFromImages](MeshesFromImages.md). Nothing was built or run.
 
 **The arithmetic is there, and takes a flat mesh.**
 
@@ -93,7 +93,7 @@ M7 covers two meshes, and how a weld is held changes the file and every later ed
 
 | ADR | Decides | Step |
 |---|---|---|
-| [0360](../adr/editor/0360-editor-a-weld-is-a-record-on-the-mesh-that-follows.md) | How a weld between two meshes of a figure is held | [1](#step-1--the-record) |
+| [0360](../../adr/editor/0360-editor-a-weld-is-a-record-on-the-mesh-that-follows.md) | How a weld between two meshes of a figure is held | [1](#step-1--the-record) |
 
 The owner chose these on 2026-12-31. ADR-0360 records the first two, with the options they were
 weighed against:
@@ -133,12 +133,12 @@ otherwise:
 * **Step 9 needs 7 and 8.** Step 10 needs all of them.
 
 Lane 2 can take step 2, which changes only `api/brep` and its tables in Scene.md. Lane 1 takes the
-rest. No step changes `api/render`, so none meets [LightAboveWhite](completed/LightAboveWhite.md).
+rest. No step changes `api/render`, so none meets [LightAboveWhite](LightAboveWhite.md).
 
 ## How every step is verified
 
 * `ctest`, the changed objects in the `verify` tree and the review gates pass, as
-  [Testing.md](../contributing/Testing.md) and [Linting.md](../contributing/Linting.md) describe.
+  [Testing.md](../../contributing/Testing.md) and [Linting.md](../../contributing/Linting.md) describe.
 * Each new case fails without its change.
 * A command has a case for its undo, and one that runs it from a script.
 * The cases of mesh items pass unchanged, since both kinds of mesh share the code.
@@ -150,7 +150,7 @@ rest. No step changes `api/render`, so none meets [LightAboveWhite](completed/Li
 ### Step 1 — The record
 
 Write ADR-0360 from the owner's first two answers. Correct the Decisions section of
-[CO4's page](../roadmap/cutout/co04-Weights.md), and add ADR-0360 to the ADR index. The links to
+[CO4's page](../../roadmap/completed/co04-Weights.md), and add ADR-0360 to the ADR index. The links to
 this plan go in the roadmap, CO4's page and the release targets.
 
 **Files**: `docs/adr/editor/`, `docs/adr/README.md`, `docs/adr/tags.md` and `docs/roadmap/`.
@@ -173,7 +173,7 @@ For lane 2. `api/brep/weight` gains two things that a weld needs, and that know 
   mesh with no point there.
 
 **Files**: `api/brep/weight/`, `api/brep/tests/weight/`, and the function tables in
-[Scene.md](../editor/Scene.md#weights).
+[Scene.md](../../editor/Scene.md#weights).
 
 **Cases**:
 
@@ -252,7 +252,7 @@ The `weight::*` commands take a figure's mesh: `set`, `add`, `scale`,
 * **A group that is renamed or removed** takes its bind along, as a skin's does.
 
 **Files**: `vertical3d/src/command/weight/`, `app/rig/WeightCommands`, `app/rig/FigureParts`,
-`data/scripts/editor.d.ts`, `data/vgui.json`, and [Scripting.md](../editor/Scripting.md#weights).
+`data/scripts/editor.d.ts`, `data/vgui.json`, and [Scripting.md](../../editor/Scripting.md#weights).
 
 **Cases**:
 
@@ -331,7 +331,7 @@ It paints that mesh as it does a selected mesh item. `weight::paint` does the sa
 
 **Files**: `vertical3d/src/tool/WeightBrush`, `command/weight/Paint`, `app/rig/BrushCommands`,
 `tests/tool/WeightBrushTest.cxx`, and
-[PickingAndManipulators.md](../editor/PickingAndManipulators.md#the-weight-brush).
+[PickingAndManipulators.md](../../editor/PickingAndManipulators.md#the-weight-brush).
 
 **Cases**:
 
@@ -383,7 +383,7 @@ shows. They are the rows a mesh item has, given what step 4 made.
 
 **Files**: `vertical3d/src/control/rig/`, `control/figure/properties/`, `control/PropertiesEditor`,
 `tests/control/rig/SectionsTest.cxx`, and
-[Scene.md](../editor/Scene.md#weights-in-the-properties-editor).
+[Scene.md](../../editor/Scene.md#weights-in-the-properties-editor).
 
 **Cases**:
 
@@ -430,8 +430,8 @@ leaves the weights.
 
 **Files**: `vertical3d/src/scene/item/flat/Mesh` and `Setup`, `scene/Slots.cxx`,
 `command/figure/`, `command/Import.cxx`, `command/Duplicate.cxx`, `store/internal/Figures`,
-`app/rig/MeshCommands`, `data/vgui.json`, and [Files.md](../editor/Files.md) with
-[Scene.md](../editor/Scene.md#meshes-of-a-figure).
+`app/rig/MeshCommands`, `data/vgui.json`, and [Files.md](../../editor/Files.md) with
+[Scene.md](../../editor/Scene.md#meshes-of-a-figure).
 
 **Cases**:
 
@@ -503,11 +503,11 @@ of the cases are in `figure_whole_test`, on the sleeve in `tests/support/figure/
 * **The example**, `data/scripts/examples/arm.ts`, makes an arm of two meshes on three joints. It
   welds them, weighs them automatically, paints the elbow, keys a bend and exports the figure. Its
   images are in a folder beside it, or are those the lamplighter has.
-* **The manual.** [CutOutFigures.md](../manual/editor/CutOutFigures.md) says how to weigh, paint and
+* **The manual.** [CutOutFigures.md](../../manual/editor/CutOutFigures.md) says how to weigh, paint and
   weld, in place of setting an elbow's weights from the console. Menus.md, Bindings.md and
   Commands.md have the new entries.
 * **The reference documents** are read once more against the code: Scene.md, Scripting.md,
-  PickingAndManipulators.md and Files.md. [Animation.md](../api/Animation.md) needs no change unless
+  PickingAndManipulators.md and Files.md. [Animation.md](../../api/Animation.md) needs no change unless
   the check finds one.
 * **The changelog** names the features, and that a bind now weighs a mesh by its shape.
 * **The roadmap.** CO4's page moves to `docs/roadmap/completed/`, and the pages that name it are
@@ -523,11 +523,22 @@ of the cases are in `figure_whole_test`, on the sleeve in `tests/support/figure/
 
 **Done when** the check passes and the example's script is in the manual.
 
-**State: not started.**
+**State, 2027-01-01: done.** `arm.ts` welds a teal half of a sleeve and a
+plum one at the elbow, with the lamplighter's images. Its cases are in
+`tests/document/ArmFilesTest.cxx` and `tests/device/ArmPictureTest.cxx`.
+`tests/support/figure/Example.h` has what they share with the sleeve's.
+
+* **The check passes.** On all 25 frames the seam is closed within 1e-5 units, and both a view and
+  a render by moya show nothing through it. The glTF file puts each point within 2e-5 units of the
+  editor. The stroke changes both meshes.
+* **The arm bends 60 degrees.** At 70 a triangle inside the elbow turns over.
+* **Animation.md needed no change**, and neither did Scene.md, PickingAndManipulators.md and
+  Files.md. Scripting.md describes the example and its check.
+* **The manual has no picture of the arm.**
 
 ## What this plan leaves out
 
-* **Keys of a mesh's shape.** They are [CO5](../roadmap/cutout/co05-KeysARigNeeds.md). A shape keyed
+* **Keys of a mesh's shape.** They are [CO5](../../roadmap/cutout/co05-KeysARigNeeds.md). A shape keyed
   on one mesh of a weld moves its points apart from the other's, since a weld holds weights alone.
 * **Welds of clips, bounding boxes and paths**, which Spine allows. `region::weigh` still sets their
   weights.
@@ -536,3 +547,21 @@ of the cases are in `figure_whole_test`, on the sleeve in `tests/support/figure/
   exported and read back has no weld, as it has no fixed edges.
 * **Moving the points of both meshes together.** A drag of a point on a seam moves the mesh it is
   of.
+
+## Outcome
+
+Closed on 2027-01-01, with every step done. A figure's mesh is weighed by its shape when it is bound,
+and again on command. The artist paints it in the views over its image, and changes its weights by
+command and in the properties editor. Two meshes that are welded are bound, weighed and painted as
+one.
+
+* **How it was held.** The example `arm.ts` welds two halves of a sleeve at the elbow, weighs them,
+  paints the elbow and bends it. On all 25 frames the seam is closed within 1e-5 units, and nothing
+  shows through it in a view or in a render by moya. The glTF file puts each point within 2e-5 units
+  of the editor.
+* **What differs from the plan.** The example uses the lamplighter's sleeve images, and its meshes
+  are given by their points.
+* **What was left open**, in [TODO.md](../../TODO.md). A brush that smooths averages each mesh of a
+  weld by itself, so it does not blend across the seam. The manual has no picture of the arm.
+* **What nobody has looked at.** The brush and the colours on a figure were tested without the
+  editor's window, and no person has tried them in it.

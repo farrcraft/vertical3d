@@ -55,7 +55,7 @@ BOOST_AUTO_TEST_CASE(a_view_of_a_bent_sleeve_has_no_gap) {
             const boost::shared_ptr<v3d::image::Image> picture = headless.picture(frame, *target, "data_out/sleeve_" + name + ".png");
             BOOST_REQUIRE(picture);
             BOOST_CHECK(headless.silent());
-            made.whole(*picture, camera);
+            made.whole(*picture, camera, { "sleeve" });
         }
     }
 }

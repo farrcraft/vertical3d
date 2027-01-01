@@ -392,6 +392,12 @@ ADR on how it relates to meshes, and moya's `NuPatch` and `TrimCurve` have empty
 [] **An undo of a weight group's new name leaves its lock behind.** The lock and the chosen group go
 by name, so both stay on the name that is gone, and the group is not locked.
 
+[] **The weight brush does not smooth across a weld.** A brush that smooths averages the points of
+each mesh by themselves, so the two sides of a seam are not blended into each other.
+
+[] **The manual has no picture of the welded arm.** Render the example `arm.ts` with moya for
+`docs/manual/editor/CutOutFigures.md`, as `lamplighter.png` was made.
+
 [] **The weight brush's Radius reads 1 until the brush meets a mesh.** Its first size comes from the
 first mesh it is used on, and the properties editor shows it before that.
 

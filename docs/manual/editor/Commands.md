@@ -190,7 +190,7 @@ is the only one on the selected joint.
 | `region.color()` | Tints the `region` with a `color` |
 | `region.images()` | Shows other `files`, sets which is `shown`, or with `resize: true` takes the image's size |
 | `region.mesh()` | Makes the `region` a mesh, from `points`, `uvs` and `triangles`, or as its own rectangle |
-| `region.bind()`, `region.unbind()` | Binds the mesh to `joints` where they stand now, or lets it follow the joint of its slot alone |
+| `region.bind()`, `region.unbind()` | Binds the mesh to `joints` where they stand now and weighs its points by how near each joint is, or lets it follow the joint of its slot alone |
 | `region.weigh()` | Sets the `weight` of `points` of the mesh for a `joint`. Their other joints share the rest, so a point that follows one joint alone stays with it. Give the weight to another joint to change that |
 | `region.trace()` | Makes the `region` a mesh that follows its paint, or traces a mesh again. `threshold`, `tolerance`, `padding`, `speck` and `spacing` are the [settings of a trace](CutOutFigures.md#choose-how-closely-a-trace-follows-the-paint) |
 | `region.add_points()` | Adds a point to the mesh at each of `points`, which lie inside it |
@@ -433,6 +433,9 @@ mesh of the slot you chose:
 weight.smooth({ figure: "Doll", slot: "sleeve", strength: 0.5 });
 ```
 
+`weight.automatic()` and `weight.paint()` take one in the same way. A stroke over the seam of two
+welded meshes paints both, whichever is named.
+
 | Command | What it does |
 |---|---|
 | `weight.set()` | Gives the points a `weight` in the `group`, from 0 to 1 |
@@ -567,6 +570,7 @@ and copy from:
 | `robot.ts` | Models a hovering robot from cubes and a cylinder, with extrudes, insets and a split, gives its body hard, creased edges and its antenna a coloured tip, lays out its UVs, dresses it in a texture set and four materials of its own, keys it rising and falling, its head turning, its antenna bending by a lattice, its visor narrowing by a blend shape and its camera closing in, then saves and exports `robot.glb` and `robot.usda` |
 | `cat.ts` | Models a striped cat as one mesh, gives it joints and automatic weights, keys it stretching, sitting and lifting a paw, then saves and exports `cat.glb` and `cat.usda` |
 | `lamplighter.ts` | Makes a cut-out figure from the images beside it, with joints, slots that blend, a sleeve that bends, a second skin and keys, stands it in a 3D scene, saves, exports it as glTF, USD and RIB, and renders a frame |
+| `arm.ts` | Makes an arm of two meshes that meet at the elbow, welds them, weighs them as one, paints the elbow, bends the arm, then saves and exports `arm.glb` |
 | `sleeve.ts` | Traces a painted sleeve into a mesh, fixes edges round its elbow, bends it, links a second sleeve to it in another skin, then saves and exports `sleeve.glb` |
 | `robin.ts` | Makes a cut-out figure from the layers of a painted file, gives it joints and keys, reads the file again after it was painted over, then saves and exports `robin.glb` |
 
@@ -580,7 +584,7 @@ small picture size render it quickly.
 `robot.ts` reads its texture set from a folder named `robot` in the project's directory. Copy the
 `robot` folder from beside the script into the project first. Without it the script stops where it
 reads the set. `lamplighter.ts` needs its folder of images, `lamplighter`, copied in the same way,
-and so does `sleeve.ts`. `robin.ts` needs its folder of painted files, `robin`.
+and so do `sleeve.ts` and `arm.ts`. `robin.ts` needs its folder of painted files, `robin`.
 
 ## Run a script file when the editor starts
 

@@ -1062,6 +1062,18 @@ does the following:
 - **It adds the skin `winter`**, whose sleeve is linked to the first and shows another image.
 - **It keys the elbow** bending and straightening over a second, saves, and exports `sleeve.glb`.
 
+`arm.ts` makes an arm of two meshes that are [welded](Scene.md#welds), with the images of the
+lamplighter. The script does the following:
+
+- **It makes three joints**, for the upper arm, the forearm and the hand.
+- **It makes two halves of a sleeve**, each a mesh of six columns of three points that shows a part
+  of its own image. They meet at the elbow, where each has three points in the same places.
+- **It binds both to the three joints and welds the forearm's half to the other.** It weighs them
+  again after that, as one.
+- **It paints the elbow** with the brush that smooths. The stroke changes both halves.
+- **It keys the elbow and the wrist** bending and straightening over a second, saves, and exports
+  `arm.glb`.
+
 The examples ship with the editor. CI checks each against `editor.d.ts`. The editor suite runs each
 headless, in its own process. The project it runs on holds a cube, a timeline of three frames
 and renders of 32 by 24 pixels at one sample, and every file and folder beside the examples is
@@ -1088,6 +1100,13 @@ of the others as they were. Both sleeves have to be the same shape on each frame
 turned over. moya renders each one bent, and the device suite draws each in a view. Every place that
 the paint along the outline is taken to has to show in the picture, and the arm has to be one piece
 with no hole. A game has to load its glTF export.
+
+It runs the arm's script with and without its stroke, which has to change the weights of both halves
+and leave the seam closed. On every frame, the points the halves share have to be in one place, and
+no triangle turned over. moya renders each frame and the device suite draws each in a view. Each
+picture has to show the arm as one piece with no hole, and nothing of what is behind it along the
+seam. A game that loads the glTF export has to put each point within 2e-5 units of where the editor
+does, on every frame.
 
 **The robin's painted files** are written by `tests/fixtures/make_robin_files.ts`, whose header says
 how to run it.

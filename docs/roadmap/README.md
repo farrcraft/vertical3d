@@ -53,6 +53,7 @@ all of these, and what 1.0.0 needs.
 | Roadmap | What it covered | Done by |
 |---|---|---|
 | [rt01-LightAboveWhite.md](completed/rt01-LightAboveWhite.md) | Milestone 1 of [RealtimeRendering.md](RealtimeRendering.md): a lit scene that keeps light above white, an exposure, and a tone map that agrees with moya's display transform | [LightAboveWhite](../plans/completed/LightAboveWhite.md), 2026-12-31 |
+| [co04-Weights.md](completed/co04-Weights.md) | Milestone 4 of [CutOutAuthoring.md](CutOutAuthoring.md): a figure's mesh weighed by its shape, painted in the views over its image, and welded to the meshes it meets | [FigureWeights](../plans/completed/FigureWeights.md), 2027-01-01 |
 | [co03-MeshesFromImages.md](completed/co03-MeshesFromImages.md) | Milestone 3 of [CutOutAuthoring.md](CutOutAuthoring.md): a region traced into a mesh, its points and edges edited in the views, and linked meshes | [MeshesFromImages](../plans/completed/MeshesFromImages.md), 2026-12-31 |
 | [co02-ImagesIn.md](completed/co02-ImagesIn.md) | Milestone 2 of [CutOutAuthoring.md](CutOutAuthoring.md): a layered PSD made into a figure, and read again after it is painted | [ImagesIn](../plans/completed/ImagesIn.md), 2026-12-31 |
 | [co01-RigsInTheScene.md](completed/co01-RigsInTheScene.md) | Milestone 1 of [CutOutAuthoring.md](CutOutAuthoring.md): cut-out figures in the editor's scene, built from images, posed and keyed, drawn as the engine draws them, rendered by moya, and read from and written to glTF | [CutOutRigs](../plans/completed/CutOutRigs.md), 2026-12-29 |

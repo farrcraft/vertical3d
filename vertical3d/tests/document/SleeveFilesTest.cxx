@@ -17,8 +17,6 @@
 #include <api/image/Image.h>
 #include <api/log/Logger.h>
 #include <api/type/camera/Camera.h>
-#include <vertical3d/src/render/Delegate.h>
-#include <vertical3d/src/render/MoyaDelegate.h>
 #include <vertical3d/src/render/Shot.h>
 #include <vertical3d/src/scene/item/flat/Attachment.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
@@ -31,10 +29,8 @@
 #include <vertical3d/tests/support/figure/Sleeve.h>
 
 #include <algorithm>
-#include <chrono>
 #include <cstddef>
 #include <string>
-#include <thread>
 #include <variant>
 #include <vector>
 
@@ -70,18 +66,6 @@ const std::vector<Influences>& weightsOf(const v3d::brep::BRep& mesh) {
     return *weights;
 }
 
-/** How many triangles of a part face away, or have no area. **/
-std::size_t turnedOver(const rig::Part& part) {
-    std::size_t count = 0;
-    for (std::size_t each = 0; each + 2 < part.indices.size(); each += 3) {
-        const glm::vec2 corner = part.positions[part.indices[each]];
-        const glm::vec2 one = part.positions[part.indices[each + 1]] - corner;
-        const glm::vec2 two = part.positions[part.indices[each + 2]] - corner;
-        count += (one.x * two.y) - (one.y * two.x) > 0.0F ? 0U : 1U;
-    }
-    return count;
-}
-
 BOOST_AUTO_TEST_SUITE(sleeve_files_test)
 
 /**
@@ -106,22 +90,22 @@ BOOST_AUTO_TEST_CASE(two_sleeves_bend_alike) {
         [](const flat::Attachment& each) { return std::holds_alternative<flat::LinkedMesh>(each.shape); }), 1);
 
     made.stand(1, Sleeve::Skin::Traced);
-    const rig::Part straight = made.part();
-    const std::string image = made.image();
+    const rig::Part straight = made.part("sleeve");
+    const std::string image = made.image("sleeve");
     for (int frame = 1; frame <= Sleeve::BENT; frame++) {
         BOOST_TEST_CONTEXT("frame " << frame) {
             made.stand(frame, Sleeve::Skin::Traced);
-            const rig::Part first = made.part();
-            BOOST_CHECK_EQUAL(turnedOver(first), 0U);
+            const rig::Part first = made.part("sleeve");
+            BOOST_CHECK_EQUAL(Sleeve::turnedOver(first), 0U);
             made.stand(frame, Sleeve::Skin::Linked);
-            const rig::Part second = made.part();
-            BOOST_CHECK_NE(made.image(), image);
+            const rig::Part second = made.part("sleeve");
+            BOOST_CHECK_NE(made.image("sleeve"), image);
             BOOST_CHECK(second.positions == first.positions);
             BOOST_CHECK(second.indices == first.indices);
         }
     }
     // the cuff is far from where it was, and the shoulder has not moved
-    const rig::Part bent = made.part();
+    const rig::Part bent = made.part("sleeve");
     BOOST_CHECK_GT(glm::distance(bent.positions.at(5), straight.positions.at(5)), 0.5F);
     BOOST_CHECK_SMALL(glm::distance(bent.positions.at(0), straight.positions.at(0)), 1e-5F);
 }
@@ -149,7 +133,7 @@ BOOST_AUTO_TEST_CASE(a_bound_sleeve_bends_with_no_weight_set) {
     BOOST_REQUIRE(joint);
     for (int turn = 0; turn <= 70; turn += 10) {
         joint->pose({ .own = { .rotation = static_cast<float>(turn) }, .rest = joint->pose().rest });
-        BOOST_CHECK_MESSAGE(turnedOver(made.part()) == 0U, "at " << turn << " degrees");
+        BOOST_CHECK_MESSAGE(Sleeve::turnedOver(made.part("sleeve")) == 0U, "at " << turn << " degrees");
     }
 }
 
@@ -191,18 +175,8 @@ BOOST_AUTO_TEST_CASE(a_render_of_a_bent_sleeve_has_no_gap) {
     for (const Sleeve::Skin skin : { Sleeve::Skin::Traced, Sleeve::Skin::Linked }) {
         BOOST_TEST_CONTEXT("skin " << static_cast<int>(skin)) {
             made.stand(Sleeve::BENT, skin);
-            render::MoyaDelegate delegate(boost::make_shared<v3d::log::Logger>(),
-                [held = made.figures](const std::string& path) { return held->images().picture(path); });
-            delegate.render(*made.document->scene(), Sleeve::view(), settings);
-            constexpr std::chrono::milliseconds pause{ 10 };
-            constexpr int tries = 6000;
-            for (int attempt = 0; attempt < tries && delegate.status().state == render::Delegate::State::Rendering; attempt++) {
-                std::this_thread::sleep_for(pause);
-            }
-            BOOST_REQUIRE(delegate.status().state == render::Delegate::State::Finished);
-            const boost::shared_ptr<v3d::image::Image> picture = delegate.picture(render::Delegate::Channel::Beauty);
-            BOOST_REQUIRE(picture);
-            made.whole(*picture, camera);
+            const boost::shared_ptr<v3d::image::Image> picture = made.rendered(Sleeve::view(), settings);
+            made.whole(*picture, camera, { "sleeve" });
         }
     }
 }

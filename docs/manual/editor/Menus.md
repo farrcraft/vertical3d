@@ -166,7 +166,7 @@ to the Vertex mask, and selects the points of the selected mesh that are in no w
 | Figure Skin > Remove | | Removes the skin the figure wears, and the parts no other skin has |
 | Figure Image > Read Painted File Again | | Reads the PSD or PSB file of the selected figure again, after it was painted over |
 | Figure Mesh > Make Mesh | | Makes the image of the selected 2D joint a mesh of the same rectangle, which can bend |
-| Figure Mesh > Bind to Joints | | Binds that mesh to the joints of its figure where they stand now. It works on a clip, a bounding box and a path too |
+| Figure Mesh > Bind to Joints | | Binds that mesh to the joints of its figure where they stand now, and weighs its points by how near each joint is. It works on a clip, a bounding box and a path too |
 | Figure Mesh > Unbind | | Lets the mesh follow the joint of its slot alone again |
 | Figure Mesh > Trace | | Makes the image a mesh whose outline follows its paint, or traces a mesh again |
 | Figure Mesh > Link Mesh | | Adds to the slot a mesh that has the shape of the one it shows |
@@ -193,8 +193,8 @@ selection is in. The items for points and edges act on those you select in a vie
 
 [Deformers.md](Deformers.md) describes the Add Deformer, Blend Shape, Lattice and Wrap items.
 
-Normalize, Smooth and Automatic change the selected points of one mesh, or all of them when none is
-selected.
+The Weights items change one mesh, which is the selected one or the mesh of the chosen slot. All but
+Add Group change its selected points, or all of them when none is selected.
 
 [Modelling.md](Modelling.md#change-a-meshs-shape) describes the operations, and
 [Modelling.md](Modelling.md#shade-smooth-or-flat) the items that follow them.
