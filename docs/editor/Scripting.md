@@ -530,6 +530,11 @@ a figure's mesh, `points` are the numbers of its points, from 0. With neither gi
 takes the points of the selected parts, or every point when none is selected. Each value found this
 way fills its parameter. Naming parts or points does not select them.
 
+**Points a weld holds.** A command on a mesh that is [welded](Scene.md#welds) to another leaves out
+the points the weld holds, and the message names the mesh that weighs them. It is refused when no
+other point is given. `region::weigh` does the same. `weight::automatic` weighs every point, and the
+weld then gives the held ones back the weights of its source.
+
 **What stays.** `locked` lists groups whose weights the command leaves as they are. Each point's
 weights are scaled to sum to one after the change, as
 [Scene.md](Scene.md#changing-weights-in-the-editor) describes. With `normalize` false they stay as
@@ -765,6 +770,13 @@ and the figure, slot and region left out are filled as above. Each is one step o
   or what its source is.
 - **`region::source`** links a linked mesh to another mesh, `source`, in `source_slot` or its own
   slot. `source_skin` names the skin that holds it.
+- **`region::weld`** [welds](Scene.md#welds) the mesh to another, `source`, in `source_slot` or its
+  own slot. `source_skin` names the skin that holds it. The points within the `distance` of the
+  source then have its weights, and keep up with them. `distance` left out is a hundredth of the
+  mesh's longest side, or the one the weld has. With no mesh named and two slots chosen, the first
+  chosen is welded to the second.
+- **`region::unweld`** takes away the weld to the `source`, or every weld of the mesh when none is
+  named. The weights stay. Of two chosen slots, it takes the one that is welded to the other.
 - **`region::bind`** binds a mesh to `joints` at the current frame, and weighs each point by how far
   the joints are from it inside the mesh. A point that no joint reaches goes to the nearest one, and
   the message counts them. Left out, `joints` are those the mesh is bound to, or all of the

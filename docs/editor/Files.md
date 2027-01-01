@@ -116,7 +116,7 @@ program wrote is refused. Its `user_version` is the version of the tables,
 | `attachments` | `figure`, `id`, `position`, `name`, `type_version` | As in `slots`. The position is its place among the figure's attachments |
 | | `slot` | The id of its slot, in the same figure |
 | | `kind` | `region`, `mesh`, `linked`, `clip`, `box`, `point` or `path` |
-| | `payload` | `translation`, `scale` and `size` as two numbers each, `rotation` in degrees, `colour` as four numbers, `images`, a list of the ids of image parts, and `shown`, the place in the list of the one shown at rest. A mesh has `geometry`, the id of its geometry, and `binds` in place of the first four: a list of objects, each with a weight `group`, a `joint` by its id and a `matrix` of six numbers, its three columns of x and y. A linked mesh has `source`, the id of the mesh it takes its shape from, in place of those four. The other kinds have none of these but what follows. A clip has a mesh's `geometry` and `binds`, `end`, the id of its end slot or 0, and `outside`, a boolean. A box has `geometry` and `binds`. A point has `translation` and `rotation`. A path has `closed` and `constant_speed`, two booleans, `points`, `binds` and `weights`. Each of its points is an object of `position`, `left` and `right`, two numbers each, with the `left_type` and the `right_type` of its handles: `free`, `aligned`, `vector` or `automatic`. Each of its binds is a `joint` and a `matrix`. Its weights are a list for the left handle, the point and the right handle of each point in turn, each of objects with a `joint` and a `weight`, or empty for a path that was never bound |
+| | `payload` | `translation`, `scale` and `size` as two numbers each, `rotation` in degrees, `colour` as four numbers, `images`, a list of the ids of image parts, and `shown`, the place in the list of the one shown at rest. A mesh has `geometry`, the id of its geometry, and `binds` in place of the first four: a list of objects, each with a weight `group`, a `joint` by its id and a `matrix` of six numbers, its three columns of x and y. It has `welds` too, a list of objects, each with the id of the mesh it takes weights from, its `source`, and a `distance`. A linked mesh has `source`, the id of the mesh it takes its shape from, in place of those four. The other kinds have none of these but what follows. A clip has a mesh's `geometry` and `binds`, `end`, the id of its end slot or 0, and `outside`, a boolean. A box has `geometry` and `binds`. A point has `translation` and `rotation`. A path has `closed` and `constant_speed`, two booleans, `points`, `binds` and `weights`. Each of its points is an object of `position`, `left` and `right`, two numbers each, with the `left_type` and the `right_type` of its handles: `free`, `aligned`, `vector` or `automatic`. Each of its binds is a `joint` and a `matrix`. Its weights are a list for the left handle, the point and the right handle of each point in turn, each of objects with a `joint` and a `weight`, or empty for a path that was never bound |
 | `skins` | `figure`, `id`, `position`, `name`, `type_version` | As in `slots`. The skin at position 0 is the default one |
 | | `payload` | `attachments`, a list of the ids of the attachments it holds. `joints`, a list of the document ids of the joints it owns. `worn`, a boolean, true for the one skin the figure wears and for none when that is the default one. Version 1 has `attachments` alone, and reads as a skin that owns no joint and is not worn |
 
@@ -268,6 +268,8 @@ caller's bug and throws `std::invalid_argument`.
   two skins
 - a mesh, a clip, a box or a path of a figure is bound to a joint of another figure, or a linked
   mesh has a source that is not a mesh
+- a mesh of a figure is welded to what is not a mesh of the figure, to one mesh twice or in a loop,
+  or by a distance below zero
 - a clip ends at its own slot, or at one its figure does not have
 - an id of an image part, a slot, an attachment or a skin is another record's, or is not one the
   document has given
@@ -344,8 +346,10 @@ write to it adds what it lacks and sets the version to 10, in the same transacti
 the write.
 
 The geometry is at version 4, and a mesh and a figure at version 3. The other kinds, the materials,
-the deformers, the image parts and the skins are at version 2. The curves, the image files and the
-rest of a figure's records are at version 1. An image part at version 1 has no
+the deformers, the image parts, and a figure's attachments and skins are at version 2. The curves,
+the image files and the slots are at version 1. A mesh of a figure at version 1 has no `welds`, and
+reads as one with no weld. The other kinds of attachment have the same fields at both versions. An
+image part at version 1 has no
 `layer`, and its row is written at version 2 when its image file changes. A skin at version 1 has no
 `skinning`, and reads as one that follows no joint. A material
 at version 1 has no `position` on its shaders and nodes, and reads with none. Its row is written at

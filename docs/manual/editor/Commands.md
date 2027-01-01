@@ -201,6 +201,7 @@ is the only one on the selected joint.
 | `region.fix_edges()`, `region.release_edges()` | Fixes `edges`, so that no triangle crosses them, or releases them. `edges` has two points for each edge |
 | `region.link()` | Adds a mesh that shares the shape of the `region` to the slot `to`, with other `files` |
 | `region.source()` | Links a linked mesh to another mesh, `source`, in `source_slot` |
+| `region.weld()` | Gives the points of the mesh that are within a `distance` of another mesh, `source`, in `source_slot`, the weights it has there, so that the two bend as one. They keep up with it until `region.unweld()`, which leaves the weights |
 | `slot.add_clip()` | Adds a clip through `points` to the `slot`. It hides what is outside it in the slots up to `end`, or what is inside it with `outside: true` |
 | `slot.add_box()` | Adds a bounding box through `points`, which a game tests for a hit |
 | `slot.add_point()` | Adds a point at a `translation` with a `rotation`, where a game puts something |

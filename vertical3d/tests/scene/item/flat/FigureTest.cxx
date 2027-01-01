@@ -174,6 +174,42 @@ BOOST_AUTO_TEST_CASE(a_mesh_that_cannot_be_shown_is_refused) {
 }
 
 /**
+ * A weld names another mesh of the figure once, by a distance that can be measured, and none takes
+ * weights from itself through others.
+ **/
+BOOST_AUTO_TEST_CASE(a_weld_that_cannot_be_applied_is_refused) {
+    const Puppet puppet;
+    namespace figure = v3d::editor::command::figure;
+    for (const auto& [slot, region] : { std::pair("body", "torso"), std::pair("arm", "wave"), std::pair("arm", "fist") }) {
+        const auto made = figure::makeMesh({ .scene = puppet.scene, .figure = puppet.figure, .slot = slot, .region = region }, {});
+        BOOST_REQUIRE(made.has_value());
+        (*made)->redo();
+    }
+    const flat::Setup was = puppet.figure->setup();
+    const auto refused = [&](const std::vector<std::vector<flat::Mesh::Weld>>& welds) {
+        flat::Setup setup = was;
+        for (std::size_t each = 0; each < welds.size(); each++) {
+            std::get<flat::Mesh>(setup.attachments[each].shape).welds = welds[each];
+        }
+        const auto taken = puppet.scene->setup(puppet.figure->id(), setup);
+        return taken ? std::string() : taken.error().reason;
+    };
+    const std::int64_t torso = was.attachments[0].id;
+    const std::int64_t wave = was.attachments[1].id;
+    const std::int64_t fist = was.attachments[2].id;
+    const std::string name = "the attachment 'torso' of the slot 'body' ";
+    BOOST_CHECK_EQUAL(refused({ { { .source = wave, .distance = 0.5F }, { .source = fist } }, { { .source = fist } } }), "");
+    BOOST_CHECK_EQUAL(refused({ { { .source = wave }, { .source = wave } } }), name + "is welded to one mesh twice");
+    for (const float distance : { -0.5F, std::nanf("") }) {
+        BOOST_CHECK_EQUAL(refused({ { { .source = wave, .distance = distance } } }), name + "has a weld whose distance is not a number from 0 up");
+    }
+    BOOST_CHECK_EQUAL(refused({ { { .source = was.slots[0].id } } }), name + "is welded to an attachment that is not a mesh of the figure");
+    const std::string loop = name + "is welded in a loop, and would take its weights from itself";
+    BOOST_CHECK_EQUAL(refused({ { { .source = torso } } }), loop);
+    BOOST_CHECK_EQUAL(refused({ { { .source = wave } }, { { .source = fist } }, { { .source = torso } } }), loop);
+}
+
+/**
  * Records that do not agree, or that refer to what is not there, are refused by name and change
  * nothing.
  **/

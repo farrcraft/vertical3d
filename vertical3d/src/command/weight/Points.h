@@ -19,6 +19,9 @@
  * a mesh of a figure. A group is named by its name. A point, or a group, that the geometry does not
  * have is refused, and so is a change to a group that is locked. A linked mesh is refused, since
  * its weights are its source's.
+ *
+ * The points that a weld holds are left out, and the message names the mesh that weighs them. A
+ * change is refused when a weld holds every point it is given.
  */
 namespace v3d::editor::command::weight {
 

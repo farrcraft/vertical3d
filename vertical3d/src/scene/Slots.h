@@ -23,8 +23,8 @@ namespace v3d::editor::scene {
 /**
  * Some of a figure's slots, in the draw order, with their attachments and what each skin holds of
  * them. Every skin is there, though it may hold nothing, and owns no joint. A linked mesh stays
- * where its source is not among them, and a clip where its end slot is not, so the setup may not
- * pass Setup::check() by itself.
+ * where its source is not among them, and so does a weld. A clip stays where its end slot is not
+ * among them. The setup may therefore not pass Setup::check() by itself.
  * @param taken whether to take a slot
  **/
 item::flat::Setup slotsOf(const item::flat::Setup& setup, const std::function<bool(const item::flat::Slot& slot)>& taken);
@@ -41,6 +41,10 @@ item::flat::Setup slotsOn(const item::flat::Setup& setup, const std::function<bo
  * their ids. A linked mesh whose source is not among them stays linked to it, and a clip whose end
  * slot is not ends there still.
  *
+ * A mesh is welded to the copy of its source. One whose source is not among them stays welded to
+ * it when it keeps its joints. When it is bound to other joints it loses the weld and keeps its
+ * weights, since the source would give it those of the joints it has left.
+ *
  * @param joints the joint a copy stands on, is bound to or is owned by a skin as, by the joint its
  *        original is. Any other joint stays as it is
  * @param next the next document id to give, which is moved past those given
@@ -49,8 +53,8 @@ item::flat::Setup renumbered(const item::flat::Setup& setup, const std::map<std:
 
 /**
  * Why the slots on some joints cannot leave their figure with them. An attachment would then be
- * bound to a joint of another figure, a linked mesh parted from its source, or a clip from its end
- * slot.
+ * bound to a joint of another figure, a linked mesh or a weld parted from its source, or a clip
+ * from its end slot.
  *
  * @param moving the document id of each joint that leaves
  * @return the reason, which names the slot and the attachment, or nothing when they can

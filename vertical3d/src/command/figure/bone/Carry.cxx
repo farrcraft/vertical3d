@@ -73,7 +73,7 @@ bool carried(const glm::mat3& by, flat::Region* region) {
 
 /**
  * The same for the binds of any other kind, whose points are moved apart from this, so that its
- * joints go on moving them as they did.
+ * joints go on moving them as they did. The distance of a weld grows as the points do.
  * @return true, since its points hold any shear
  **/
 template <typename Shape>
@@ -82,6 +82,12 @@ bool carried(const glm::mat3& by, Shape* shape) {
         const glm::mat3 back = flat::undone(by);
         for (auto& bind : shape->binds) {
             bind.matrix = bind.matrix * back;
+        }
+    }
+    if constexpr (requires { shape->welds; }) {
+        const float grown = std::sqrt(std::abs(glm::determinant(glm::mat2(by))));
+        for (auto& weld : shape->welds) {
+            weld.distance *= grown;
         }
     }
     return true;

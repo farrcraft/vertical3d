@@ -187,7 +187,9 @@ declare namespace region {
     function source(args?: { figure?: string; slot?: string; region?: string; source_slot?: string; source?: string; source_skin?: string; skin?: string }): void;
     function trace(args?: { figure?: string; slot?: string; region?: string; threshold?: number; tolerance?: number; padding?: number; speck?: number; spacing?: number; skin?: string }): void;
     function unbind(args?: { figure?: string; slot?: string; region?: string; skin?: string }): void;
+    function unweld(args?: { figure?: string; slot?: string; region?: string; source_slot?: string; source?: string; source_skin?: string; skin?: string }): void;
     function weigh(args?: { figure?: string; slot?: string; region?: string; points?: number[]; joint?: string; weight?: number; normalize?: boolean; skin?: string }): void;
+    function weld(args?: { figure?: string; slot?: string; region?: string; source_slot?: string; source?: string; source_skin?: string; distance?: number; skin?: string }): void;
 }
 
 declare namespace render {

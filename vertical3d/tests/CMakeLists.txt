@@ -215,6 +215,7 @@ v3d_add_test(vertical3d
 	"command/figure/RegionsTest.cxx"
 	"command/figure/SkinsTest.cxx"
 	"command/figure/SlotsTest.cxx"
+	"command/figure/WeldTest.cxx"
 	"command/image/ImageTest.cxx"
 	"command/ShowTest.cxx"
 	"command/keys/KeyTest.cxx"

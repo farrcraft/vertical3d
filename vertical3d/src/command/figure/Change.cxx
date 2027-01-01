@@ -7,6 +7,7 @@
 
 #include <api/brep/Index.h>
 #include <api/type/Failure.h>
+#include <vertical3d/src/command/figure/mesh/Seams.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/flat/Attachment.h>
 #include <vertical3d/src/scene/item/flat/outline/Parts.h>
@@ -107,9 +108,10 @@ Change::Made Change::make(const Subject& subject, const boost::shared_ptr<const 
         return v3d::type::fail(name + ": " + skin.error().reason);
     }
     draft.skin = *skin;
-    const std::expected<void, v3d::type::Failure> checked = edit(&draft).and_then([&draft]() { return draft.setup.check(); });
-    if (!checked) {
-        return v3d::type::fail(name + ": " + checked.error().reason);
+    const std::expected<std::string, v3d::type::Failure> welded = edit(&draft).and_then([&draft]() { return draft.setup.check(); })
+        .and_then([&]() { return mesh::applyWelds(made->held_.before, &draft.setup); });
+    if (!welded) {
+        return v3d::type::fail(name + ": " + welded.error().reason);
     }
     if (!draft.images.empty() && !project) {
         throw std::invalid_argument("a change of a figure's images is given the project");
@@ -117,7 +119,7 @@ Change::Made Change::make(const Subject& subject, const boost::shared_ptr<const 
     made->held_.after = std::move(draft.setup);
     made->images_ = std::move(draft.images);
     made->chosen_ = std::move(draft.chosen);
-    made->said_ = made->empty() ? name + ": everything is as it was asked to be already" : draft.said;
+    made->said_ = made->empty() ? name + ": everything is as it was asked to be already" : draft.said + *welded;
     if (draft.next != subject.scene->nextDocumentId()) {
         subject.scene->nextDocumentId(draft.next);
     }

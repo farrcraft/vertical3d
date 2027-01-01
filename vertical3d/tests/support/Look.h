@@ -80,6 +80,9 @@ inline void look(const v3d::brep::BRep& geometry, const std::vector<v3d::editor:
 inline void look(const v3d::editor::scene::item::flat::Mesh& mesh, std::ostringstream* made) {
     *made << " a mesh";
     look(*mesh.geometry, mesh.binds, made);
+    for (const v3d::editor::scene::item::flat::Mesh::Weld& weld : mesh.welds) {
+        *made << " welded to " << weld.source << " within " << weld.distance;
+    }
 }
 
 inline void look(const v3d::editor::scene::item::flat::outline::Clipping& clip, std::ostringstream* made) {

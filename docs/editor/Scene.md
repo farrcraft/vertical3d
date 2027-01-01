@@ -1340,6 +1340,8 @@ An attachment can be a mesh that bends with the figure's joints. A `flat::Mesh` 
   mesh of the figure, its source. It has images and a colour of its own. A change to the source
   shows in it at once. One whose source has no binds starts where the source rests and moves with
   its own slot. The source is a mesh and never a linked one.
+- **A weld** makes two meshes bend as one where they meet, as [Welds](#welds) describes. One of the
+  two holds it, with the id of the other, its source.
 - **Its points and edges** are parts of the figure, which the views show, pick and move, as
   [Component selection](PickingAndManipulators.md#component-selection) describes. A linked mesh has
   none of its own and shows its source's.
@@ -1351,7 +1353,8 @@ An attachment can be a mesh that bends with the figure's joints. A `flat::Mesh` 
 - **A joint that goes is unbound.** The meshes bound to it lose that bind and keep their weights,
   and the message names them. The points weighed to it alone then follow the slot's joint.
 - **A joint does not leave a mesh behind.** A move to another figure is refused when a mesh would be
-  bound to the joints of two figures, or linked to a mesh of another. `scene::parted()` finds one.
+  bound to the joints of two figures, or linked or welded to a mesh of another. `scene::parted()`
+  finds one.
 - **A command changes a copy of the geometry**, so an undo puts back the one from before.
 
 **Binding.** `command/figure/Meshes.h` makes and changes the meshes.
@@ -1401,6 +1404,44 @@ the [commands](Scripting.md#meshes-of-a-figure) call it.
 triangles and influences. A point with several UVs is several vertices to it. A UV's v runs up from
 the bottom of an image in the geometry, and down from the top in the engine. A
 [target](#blend-shapes) of the geometry is a target of the engine's mesh, under its name.
+
+##### Welds
+
+A `flat::Mesh::Weld` names a source, which is another mesh of the figure, and a distance. Every
+point of the mesh that lies on the source, or within the distance of it, is held. It has the weights
+of the nearest place on the source. Both meshes keep ordinary weights, so a weld makes no difference
+to what draws or exports a mesh.
+
+- **`mesh::weld()` adds a weld or changes its distance**, and `mesh::unweld()` takes one away and
+  leaves the weights. Both are in `command/figure/mesh/Weld.h`. The distance is in the space of
+  the mesh's points. A new weld's is a hundredth of the mesh's longest side when none is given.
+- **Groups are matched by the joints they follow.** The mesh is bound to a joint of the source that
+  weighs a held point, as the joint stood at the source's bind. It gets a weight group of its own
+  for it. A held point keeps its weights in a group that follows no joint.
+- **The meshes meet where they were at the bind**, by the joints both are bound to. A weld is
+  refused when they have no joint in common, and when those joints put them in different places.
+  Bind both at one pose to weld them.
+- **Welds make no loop.** A mesh can have several sources, and a source can have sources too. The
+  first weld that reaches a point has it. A linked mesh has no weld. As a source, it stands for its
+  own source.
+- **Every change applies the welds again.** `figure::Change::make()` does it after the change, the
+  sources first, for each mesh that the change reaches. A trace, an added point and a new weight on
+  either mesh therefore leave the seam closed. A change made in another way has to call
+  `mesh::applyWelds()` itself.
+- **A command that weighs points leaves the held ones out**, and its message names the source.
+  Given held points alone, it is refused. `mesh::freeOf()` tells them apart.
+- **A weld whose meshes are no longer bound at one pose** holds no point, and the message says so.
+  It holds them again once both are bound at one pose. Bind them where they meet, since a pose that
+  parts them leaves no point within the distance. The message says that too.
+- **A source that goes takes its weld along.** The mesh keeps its weights, and the message names it.
+- **A weld never adds a point.** Its message counts the points on a shared edge that have no partner
+  on the other mesh. A bend can leave a thin gap there, which a point added to the other mesh
+  closes.
+- **A point of the source that no joint weighs** follows the joint of the source's slot. A point it
+  gives its weights to follows the joint of its own slot. Weigh the source's points to close the
+  seam there.
+
+Background: [ADR-0360](../adr/editor/0360-editor-a-weld-is-a-record-on-the-mesh-that-follows.md)
 
 #### Clips, boxes, points and paths
 
@@ -1632,7 +1673,9 @@ cannot call a function named `delete`, so the command is `remove`.
   draw order. A name that is taken gains a number, for a slot and for a joint in the rig.
 - **A copied mesh of a figure** has geometry of its own. It is bound to the copies of the joints
   that were copied with it, and to the originals of the others. A linked one is linked to the copy
-  of its source, or to the source itself when that was not copied.
+  of its source, or to the source itself when that was not copied. A welded one is welded in the
+  same way. When its source was not copied and it is bound to other joints than the source, it
+  loses its weld and keeps its weights.
 - **A copied mesh that bends by a lattice** bends by the copy of the lattice when that was copied
   with it, and by the original when it was not. A copied mesh that [wraps](#wraps) another follows
   the copy or the original in the same way.

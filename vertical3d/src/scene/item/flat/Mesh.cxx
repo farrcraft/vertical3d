@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <set>
 #include <string>
@@ -40,6 +41,22 @@ std::size_t numbered(const v3d::brep::BRep& mesh, const std::vector<glm::vec2>& 
         points.insert({ mesh.edge(corner)->vertex(), uvs[corner].x, uvs[corner].y });
     }
     return points.size();
+}
+
+/**
+ * Whether each weld has a source of its own, and a distance that can be measured.
+ **/
+Checked checkWelds(const std::vector<Mesh::Weld>& welds) {
+    std::set<std::int64_t> sources;
+    for (const Mesh::Weld& weld : welds) {
+        if (!std::isfinite(weld.distance) || weld.distance < 0.0F) {
+            return v3d::type::fail("has a weld whose distance is not a number from 0 up");
+        }
+        if (!sources.insert(weld.source).second) {
+            return v3d::type::fail("is welded to one mesh twice");
+        }
+    }
+    return {};
 }
 
 /**
@@ -88,7 +105,7 @@ Checked Mesh::check() const {
     if (shown >= images.size()) {
         return v3d::type::fail("has no image to show");
     }
-    return checkGeometry(*geometry).and_then([this]() { return checkBinds(binds, geometry->groups()); });
+    return checkGeometry(*geometry).and_then([this]() { return checkBinds(binds, geometry->groups()); }).and_then([this]() { return checkWelds(welds); });
 }
 
 };  // namespace v3d::editor::scene::item::flat

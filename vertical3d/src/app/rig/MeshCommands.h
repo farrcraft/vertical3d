@@ -29,10 +29,11 @@
 namespace v3d::editor::app::rig {
 
 /**
- * The commands of a figure's meshes: make a region a mesh or trace it, link one to it, change its
- * points and fixed edges, bind it to joints and weigh its points. The last two take a clip, a
- * bounding box and a path as well. Three more turn on the tool that edits a mesh in the views, to
- * draw or to erase, and say whether an image stays under the points a drag moves.
+ * The commands of a figure's meshes. They make a region a mesh or trace it, link one to it and weld
+ * it to another. They change its points and fixed edges, bind it to joints and weigh its points.
+ * The last two take a clip, a bounding box and a path as well. Three more turn on the tool that
+ * edits a mesh in the views, to draw or to erase, and say whether an image stays under the points a
+ * drag moves.
  *
  * Each of the others acts on the region of a slot, which it finds as the other commands of a region
  * do. One that acts on points or edges, and is given none, takes the selected ones of one mesh.
@@ -59,6 +60,11 @@ class MeshCommands final {
     using Subject = command::figure::Change::Subject;
     using Ends = scene::item::flat::outline::Ends;
     using Made = std::function<document::Outcome(const Subject& subject, script::Arguments* arguments)>;
+
+    /**
+     * Fills what a command was not given from what is selected, or says why it cannot.
+     **/
+    using Fill = std::function<std::expected<void, v3d::type::Failure>(script::Arguments* arguments)>;
 
     /**
      * Registers a command of a region, which also takes what says which region it is.
@@ -94,6 +100,19 @@ class MeshCommands final {
     void registerTool(CommandTable* table) const;
 
     /**
+     * Register a command of a region as Register does.
+     * @param fill what runs before the region is found, or nothing
+     **/
+    void registerOne(CommandTable* table, const std::string& name, std::vector<script::Parameter> taken, const std::string& what, const Made& made,
+        const Fill& fill) const;
+
+    /**
+     * Register the commands that weld a mesh to another and take a weld away. Given no mesh, each
+     * acts on the two slots that are chosen.
+     **/
+    void registerWelds(CommandTable* table) const;
+
+    /**
      * Register the commands that trace a mesh, and change its points and fixed edges.
      **/
     void registerEdits(const Registers& registers) const;
@@ -109,6 +128,15 @@ class MeshCommands final {
      * @return a failure when the selected parts are of several meshes
      **/
     [[nodiscard]] std::expected<void, v3d::type::Failure> fillChosen(script::Arguments* arguments, const script::Parameter& list, const std::string& what) const;
+
+    /**
+     * Fill the mesh to weld and its source from two chosen slots of one figure, when a command
+     * names neither. The first chosen is the one to weld.
+     *
+     * @param welded whether the two are to be welded already, so the one that is welded to the
+     *        other is the first whichever was chosen first
+     **/
+    void fillWelded(script::Arguments* arguments, bool welded) const;
 
     /**
      * Add selected parts to those found, with the last when they are of the same mesh. A part of
@@ -162,6 +190,16 @@ class MeshCommands final {
      * Link a linked mesh to another.
      **/
     [[nodiscard]] document::Outcome source(const Subject& subject, script::Arguments* arguments) const;
+
+    /**
+     * Weld a mesh to another, or change the distance of its weld.
+     **/
+    [[nodiscard]] document::Outcome weld(const Subject& subject, script::Arguments* arguments) const;
+
+    /**
+     * Take away the weld of a mesh to another, or all of its welds when none is named.
+     **/
+    [[nodiscard]] document::Outcome unweld(const Subject& subject, script::Arguments* arguments) const;
 
     [[nodiscard]] document::Outcome bind(const Subject& subject, script::Arguments* arguments) const;
 

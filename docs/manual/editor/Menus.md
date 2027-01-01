@@ -170,6 +170,8 @@ to the Vertex mask, and selects the points of the selected mesh that are in no w
 | Figure Mesh > Unbind | | Lets the mesh follow the joint of its slot alone again |
 | Figure Mesh > Trace | | Makes the image a mesh whose outline follows its paint, or traces a mesh again |
 | Figure Mesh > Link Mesh | | Adds to the slot a mesh that has the shape of the one it shows |
+| Figure Mesh > Weld | | Joins the mesh of the first of two chosen slots to the mesh of the second, so that they bend as one where they meet |
+| Figure Mesh > Unweld | | Takes the weld of the chosen slot's mesh away. The mesh keeps its weights |
 | Figure Mesh > Draw | | Turns on the tool that adds points and fixed edges to the mesh. While it is on, the item is checked |
 | Figure Mesh > Erase | | Turns on the tool that removes points and releases fixed edges. While it is on, the item is checked |
 | Figure Mesh > Image Stays | | While checked, moving a mesh's points leaves the image where it is |

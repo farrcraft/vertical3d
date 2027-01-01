@@ -69,8 +69,18 @@ struct Setup final {
     std::set<std::int64_t> leftOut() const;
 
     /**
+     * Whether a mesh takes weights from another: by a weld of its own, or through the meshes it is
+     * welded to.
+     *
+     * @param taker the attachment that takes them, whose own weld need not be in the setup yet
+     * @param source the id of the other. A mesh takes none from itself
+     **/
+    bool welded(const Attachment& taker, std::int64_t source) const;
+
+    /**
      * Take out some attachments, with every linked mesh whose source goes, and what the skins hold
-     * of them. A slot whose attachment no skin gives it any more shows nothing.
+     * of them. A mesh loses its weld to one that goes, and keeps its weights. A slot whose
+     * attachment no skin gives it any more shows nothing.
      *
      * @param ids the attachments' ids. An id the setup has no attachment of is left out
      **/
@@ -104,7 +114,8 @@ struct Setup final {
      * the skins. An attachment is on a slot there is. A skin holds an attachment once, and no two
      * of one slot with one name. It owns a joint once. The skin worn is one there is. A slot shows
      * a name that a skin gives it. A linked mesh names a mesh of the figure that is not itself
-     * linked. A clip ends at another slot of the figure, or at none. Every mesh passes
+     * linked. A mesh is welded to meshes of the figure, and none takes weights from itself through
+     * them. A clip ends at another slot of the figure, or at none. Every mesh passes
      * Mesh::check(), and every path Path::check(). A clip and a bounding box are each one polygon.
      * Every number is finite.
      *

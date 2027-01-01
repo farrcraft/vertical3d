@@ -10,12 +10,14 @@
 #include <vertical3d/src/scene/item/flat/Attachment.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/LinkedMesh.h>
+#include <vertical3d/src/scene/item/flat/Mesh.h>
 #include <vertical3d/src/scene/item/flat/outline/Clipping.h>
 #include <vertical3d/src/scene/item/flat/outline/Edges.h>
 #include <vertical3d/src/scene/item/flat/outline/Parts.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/Scene.h>
 
+#include <algorithm>
 #include <stdexcept>
 #include <string>
 #include <variant>
@@ -44,6 +46,7 @@ std::string lost(const Held& held) {
     std::string linked;
     std::string bound;
     std::string clips;
+    std::string welded;
     const auto name = [&after](std::string* names, const scene::item::flat::Attachment& each) {
         *names += (names->empty() ? "" : ", ") + each.name + " of the slot " + after.slot(each.slot)->name;
     };
@@ -63,10 +66,16 @@ std::string lost(const Held& held) {
         if (left != nullptr && clip != nullptr && clip->end != 0 && after.slot(clip->end) == nullptr) {
             name(&clips, each);
         }
+        const auto* const mesh = std::get_if<scene::item::flat::Mesh>(&each.shape);
+        const auto gone = [&after](const scene::item::flat::Mesh::Weld& weld) { return after.attachment(weld.source) == nullptr; };
+        if (left != nullptr && mesh != nullptr && std::ranges::any_of(mesh->welds, gone)) {
+            name(&welded, each);
+        }
     }
     return (linked.empty() ? "" : ". Meshes linked to what was removed went with it: " + linked) +
         (bound.empty() ? "" : ". No longer bound to a joint that was removed: " + bound) +
-        (clips.empty() ? "" : ". Clips whose end slot was removed run to the front now: " + clips);
+        (clips.empty() ? "" : ". Clips whose end slot was removed run to the front now: " + clips) +
+        (welded.empty() ? "" : ". No longer welded to a mesh that was removed, with their weights kept: " + welded);
 }
 
 };  // namespace v3d::editor::command::figure

@@ -17,6 +17,9 @@
 #include <vertical3d/src/command/figure/bone/Nearest.h>
 #include <vertical3d/src/command/figure/mesh/Automatic.h>
 #include <vertical3d/src/command/figure/mesh/Built.h>
+#include <vertical3d/src/command/figure/mesh/Freed.h>
+#include <vertical3d/src/command/figure/mesh/Seams.h>
+#include <vertical3d/src/command/figure/mesh/Source.h>
 #include <vertical3d/src/command/skin/Loose.h>
 #include <vertical3d/src/command/skin/Weighed.h>
 #include <vertical3d/src/scene/Figures.h>
@@ -28,11 +31,9 @@
 #include <vertical3d/src/scene/item/flat/outline/Path.h>
 #include <vertical3d/src/scene/item/flat/Region.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
-#include <vertical3d/src/scene/item/flat/Skin.h>
 #include <vertical3d/src/scene/item/flat/Slot.h>
 #include <vertical3d/src/scene/RigNames.h>
 #include <vertical3d/src/scene/Scene.h>
-#include <vertical3d/src/scene/Slots.h>
 #include <vertical3d/src/store/Project.h>
 
 #include <algorithm>
@@ -40,7 +41,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
-#include <optional>
 #include <set>
 #include <string>
 #include <unordered_set>
@@ -100,30 +100,6 @@ std::expected<std::vector<flat::Mesh::Bind>*, v3d::type::Failure> bindsOf(const 
             return v3d::type::fail(attachment->name + " is a " + std::string(attachment->kind()) + ", which has no points to bind");
         }
     }, attachment->shape);
-}
-
-/**
- * The attachment a linked mesh takes its shape from, when it is linked to one of a name.
- **/
-std::expected<const flat::Attachment*, v3d::type::Failure> sourceOf(flat::Setup* setup, const Named& named) {
-    const auto slot = std::ranges::find(setup->slots, named.slot, &flat::Slot::name);
-    const flat::Skin* const skin = setup->skin(named.skin);
-    if (skin == nullptr && !named.skin.empty()) {
-        return v3d::type::fail("there is no skin called " + named.skin);
-    }
-    const flat::Attachment* const found = slot == setup->slots.end() ? nullptr
-        : scene::attachmentNamed(setup, slot->id, named.region, skin == nullptr ? 0 : skin->id);
-    if (found == nullptr) {
-        return v3d::type::fail("there is no slot called " + named.slot + " with a region called " + named.region +
-            (named.skin.empty() ? "" : " in the skin " + named.skin));
-    }
-    if (const auto* const linked = std::get_if<flat::LinkedMesh>(&found->shape)) {
-        return setup->attachment(linked->source);
-    }
-    if (!std::holds_alternative<flat::Mesh>(found->shape)) {
-        return v3d::type::fail(found->name + " is not a mesh");
-    }
-    return found;
 }
 
 /**
@@ -391,7 +367,8 @@ Change::Made makeMesh(const Change::Subject& subject, const Tracing& tracing) {
 Change::Made linkMesh(const Change::Subject& subject, const boost::shared_ptr<const store::Project>& project, const Linking& linking) {
     const Change::Subject into{ .scene = subject.scene, .figure = subject.figure, .slot = linking.slot, .skin = linking.skin };
     return Change::ofSlot(into, project, "link mesh", [&](Change::Draft* draft, flat::Slot* slot) -> Checked {
-        const std::expected<const flat::Attachment*, v3d::type::Failure> source = sourceOf(&draft->setup, { .slot = subject.slot, .region = subject.region, .skin = subject.skin });
+        const std::expected<const flat::Attachment*, v3d::type::Failure> source =
+            mesh::sourceOf(&draft->setup, { .slot = subject.slot, .region = subject.region, .skin = subject.skin });
         if (!source) {
             return std::unexpected(source.error());
         }
@@ -425,7 +402,7 @@ Change::Made changeSource(const Change::Subject& subject, const Named& source) {
         if (linked == nullptr) {
             return v3d::type::fail(attachment->name + " is not a linked mesh");
         }
-        return sourceOf(&draft->setup, source).transform([&](const flat::Attachment* found) {
+        return mesh::sourceOf(&draft->setup, source).transform([&](const flat::Attachment* found) {
             linked->source = found->id;
             draft->said = "linked the mesh " + subject.region + " to " + found->name + " of the slot " + draft->setup.slot(found->slot)->name;
         });
@@ -487,9 +464,15 @@ Change::Made weighRegion(const Change::Subject& subject, const Weighing& weighin
         if (!attachment->joints().contains(id)) {
             return v3d::type::fail(subject.region + " is not bound to " + joint);
         }
-        draft->said = "gave " + std::to_string(weighing.points.size()) + (weighing.points.size() == 1 ? " point" : " points") + " of " + subject.region +
-            " a weight on " + joint;
-        return path != nullptr ? weighPath(path, weighing) : weighGeometry(attachment, *std::ranges::find(**binds, id, &flat::Mesh::Bind::joint), weighing);
+        const std::expected<mesh::Freed, v3d::type::Failure> freed = mesh::freeOf(draft->setup, *attachment, weighing.points);
+        if (!freed) {
+            return std::unexpected(freed.error());
+        }
+        Weighing given = weighing;
+        given.points = freed->points;
+        draft->said = "gave " + std::to_string(given.points.size()) + (given.points.size() == 1 ? " point" : " points") + " of " + subject.region +
+            " a weight on " + joint + freed->said;
+        return path != nullptr ? weighPath(path, given) : weighGeometry(attachment, *std::ranges::find(**binds, id, &flat::Mesh::Bind::joint), given);
     });
 }
 

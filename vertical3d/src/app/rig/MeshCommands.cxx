@@ -13,23 +13,30 @@
 #include <vertical3d/src/app/rig/FigureParts.h>
 #include <vertical3d/src/command/figure/mesh/Edit.h>
 #include <vertical3d/src/command/figure/mesh/Outlining.h>
+#include <vertical3d/src/command/figure/mesh/Weld.h>
 #include <vertical3d/src/command/figure/Meshes.h>
+#include <vertical3d/src/command/figure/Named.h>
 #include <vertical3d/src/command/figure/Tracing.h>
 #include <vertical3d/src/command/figure/Weighing.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/document/Outcome.h>
 #include <vertical3d/src/manipulator/FigurePart.h>
 #include <vertical3d/src/scene/item/Components.h>
+#include <vertical3d/src/scene/item/flat/Attachment.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/flat/Mesh.h>
 #include <vertical3d/src/scene/item/flat/outline/Edges.h>
 #include <vertical3d/src/scene/item/flat/outline/Parts.h>
 #include <vertical3d/src/scene/item/flat/outline/Spot.h>
+#include <vertical3d/src/scene/item/flat/Setup.h>
+#include <vertical3d/src/scene/item/flat/SlotSet.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
+#include <vertical3d/src/scene/Slots.h>
 #include <vertical3d/src/script/Arguments.h>
 #include <vertical3d/src/script/Parameter.h>
+#include <vertical3d/src/selection/ChosenSlots.h>
 #include <vertical3d/src/tool/MeshEdit.h>
 
 #include <algorithm>
@@ -64,24 +71,15 @@ MeshCommands::MeshCommands(const Parts& parts) :
  **/
 void MeshCommands::registerCommands(CommandTable* table) const {
     using script::Type;
-    const auto add = [this, table](const std::string& name, std::vector<script::Parameter> taken, const std::string& what, const Made& made,
-        const std::optional<script::Parameter>& list) {
-        taken.insert(taken.begin(), { { "figure", Type::Item }, { "slot", Type::Text }, { "region", Type::Text } });
-        taken.push_back({ "skin", Type::Text });
-        table->script(name, taken, [this, what, made, list](script::Arguments* arguments) {
-            const std::expected<void, v3d::type::Failure> filled =
-                list ? fillChosen(arguments, *list, what) : std::expected<void, v3d::type::Failure>();
-            return parts_.reporter.report(filled.and_then([&]() { return regionNamed(*parts_.document, *parts_.tools.slots, arguments, what); })
-                .and_then([&](const Subject& subject) { return made(subject, arguments); }));
-        });
+    const Register region = [this, table](const std::string& name, const std::vector<script::Parameter>& taken, const std::string& what, const Made& made) {
+        registerOne(table, name, taken, what, made, {});
     };
-    const Register region = [add](const std::string& name, const std::vector<script::Parameter>& taken, const std::string& what, const Made& made) {
-        add(name, taken, what, made, std::nullopt);
-    };
-    const Register chosen = [add](const std::string& name, const std::vector<script::Parameter>& taken, const std::string& what, const Made& made) {
-        add(name, taken, what, made, taken.front());
+    const Register chosen = [this, table](const std::string& name, const std::vector<script::Parameter>& taken, const std::string& what, const Made& made) {
+        registerOne(table, name, taken, what, made,
+            [this, what, list = taken.front()](script::Arguments* arguments) { return fillChosen(arguments, list, what); });
     };
     registerTool(table);
+    registerWelds(table);
     registerEdits({ .region = region, .chosen = chosen });
     region("region::mesh", { { "points", Type::Pairs }, { "uvs", Type::Pairs }, { "triangles", Type::Integers } }, "make mesh",
         [this](const Subject& subject, const script::Arguments* arguments) { return make(subject, *arguments); });
@@ -96,6 +94,39 @@ void MeshCommands::registerCommands(CommandTable* table) const {
     });
     region("region::weigh", { { "points", Type::Integers }, { "joint", Type::Item }, { "weight", Type::Number }, { "normalize", Type::Boolean } }, "region weights",
         [this](const Subject& subject, script::Arguments* arguments) { return weigh(subject, arguments); });
+}
+
+/**
+ **/
+void MeshCommands::registerOne(CommandTable* table, const std::string& name, std::vector<script::Parameter> taken, const std::string& what, const Made& made,
+    const Fill& fill) const {
+    using script::Type;
+    taken.insert(taken.begin(), { { "figure", Type::Item }, { "slot", Type::Text }, { "region", Type::Text } });
+    taken.push_back({ "skin", Type::Text });
+    table->script(name, taken, [this, what, made, fill](script::Arguments* arguments) {
+        const std::expected<void, v3d::type::Failure> filled = fill ? fill(arguments) : std::expected<void, v3d::type::Failure>();
+        return parts_.reporter.report(filled.and_then([&]() { return regionNamed(*parts_.document, *parts_.tools.slots, arguments, what); })
+            .and_then([&](const Subject& subject) { return made(subject, arguments); }));
+    });
+}
+
+/**
+ **/
+void MeshCommands::registerWelds(CommandTable* table) const {
+    using script::Type;
+    const std::vector<script::Parameter> source{ { "source_slot", Type::Text }, { "source", Type::Text }, { "source_skin", Type::Text } };
+    std::vector<script::Parameter> taken = source;
+    taken.push_back({ "distance", Type::Number });
+    const auto fill = [this](bool welded) {
+        return [this, welded](script::Arguments* arguments) {
+            fillWelded(arguments, welded);
+            return std::expected<void, v3d::type::Failure>();
+        };
+    };
+    registerOne(table, "region::weld", taken, "weld", [this](const Subject& subject, script::Arguments* arguments) { return weld(subject, arguments); },
+        fill(false));
+    registerOne(table, "region::unweld", source, "unweld", [this](const Subject& subject, script::Arguments* arguments) { return unweld(subject, arguments); },
+        fill(true));
 }
 
 /**
@@ -269,6 +300,46 @@ std::expected<void, v3d::type::Failure> MeshCommands::fillChosen(script::Argumen
 
 /**
  **/
+void MeshCommands::fillWelded(script::Arguments* arguments, bool welded) const {
+    for (const char* const name : { "figure", "slot", "region", "source_slot", "source" }) {
+        if (arguments->has(name)) {
+            return;
+        }
+    }
+    const scene::Scene& scene = *parts_.document->scene();
+    const std::vector<scene::item::flat::SlotSet> sets = chosenSlots(scene, *parts_.tools.slots);
+    if (sets.size() != 1) {
+        return;
+    }
+    const flat::Setup& setup = sets.front().figure->setup();
+    const std::vector<selection::ChosenSlots::Chosen> chosen = parts_.tools.slots->of(scene, *sets.front().figure);
+    constexpr std::size_t PAIR = 2;
+    if (chosen.size() != PAIR) {
+        return;
+    }
+    std::vector<const flat::Attachment*> shown;
+    for (const selection::ChosenSlots::Chosen& each : chosen) {
+        flat::Setup copy = setup;
+        const flat::Attachment* const named = each.attachment != 0 ? setup.attachment(each.attachment)
+            : scene::attachmentNamed(&copy, each.slot, setup.slot(each.slot)->shows);
+        if (named == nullptr) {
+            return;
+        }
+        shown.push_back(setup.attachment(named->id));
+    }
+    if (welded && !setup.welded(*shown.front(), shown.back()->id)) {
+        std::swap(shown.front(), shown.back());
+    }
+    const auto give = [arguments](const std::string& name, const std::string& value) { std::ignore = arguments->text(name, [&value]() { return value; }); };
+    give("figure", sets.front().figure->name());
+    give("slot", setup.slot(shown.front()->slot)->name);
+    give("region", shown.front()->name);
+    give("source_slot", setup.slot(shown.back()->slot)->name);
+    give("source", shown.back()->name);
+}
+
+/**
+ **/
 document::Outcome MeshCommands::trace(const Subject& subject, script::Arguments* arguments) const {
     const command::figure::mesh::Outlining& held = parts_.tools.meshSettings->tracing;
     const v3d::image::outline::Settings& usual = held.outline;
@@ -356,6 +427,31 @@ document::Outcome MeshCommands::source(const Subject& subject, script::Arguments
     }
     const std::string slot = arguments->text("source_slot", [&subject]() { return subject.slot; });
     return parts_.document->figure(command::figure::changeSource(subject, { .slot = slot, .region = named, .skin = textOf(arguments, "source_skin") }));
+}
+
+/**
+ **/
+document::Outcome MeshCommands::weld(const Subject& subject, script::Arguments* arguments) const {
+    const std::string named = textOf(arguments, "source");
+    if (named.empty()) {
+        return v3d::type::fail("weld: a source is given, by the name of a mesh. Or two slots are chosen, first the one to weld and then the source");
+    }
+    const std::string slot = arguments->text("source_slot", [&subject]() { return subject.slot; });
+    const std::optional<float> distance = arguments->has("distance")
+        ? std::optional(static_cast<float>(arguments->number("distance", []() { return 0.0; }))) : std::nullopt;
+    return parts_.document->figure(command::figure::mesh::weld(subject, { .slot = slot, .region = named, .skin = textOf(arguments, "source_skin") }, distance));
+}
+
+/**
+ **/
+document::Outcome MeshCommands::unweld(const Subject& subject, script::Arguments* arguments) const {
+    const std::string named = textOf(arguments, "source");
+    if (named.empty()) {
+        return parts_.document->figure(command::figure::mesh::unweld(subject, std::nullopt));
+    }
+    const std::string slot = arguments->text("source_slot", [&subject]() { return subject.slot; });
+    return parts_.document->figure(command::figure::mesh::unweld(subject,
+        command::figure::Named{ .slot = slot, .region = named, .skin = textOf(arguments, "source_skin") }));
 }
 
 /**

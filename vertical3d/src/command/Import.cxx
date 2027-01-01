@@ -18,6 +18,7 @@
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/flat/LinkedMesh.h>
+#include <vertical3d/src/scene/item/flat/Mesh.h>
 #include <vertical3d/src/scene/item/flat/outline/Clipping.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/item/flat/Skin.h>
@@ -87,7 +88,11 @@ flat::Setup placed(flat::Setup setup, const Ids& records, const Ids& joints) {
         attachment.id = records.at(attachment.id);
         attachment.slot = records.at(attachment.slot);
         attachment.bindTo([&joints](std::int64_t joint) { return joints.at(joint); });
-        if (auto* const linked = std::get_if<flat::LinkedMesh>(&attachment.shape)) {
+        if (auto* const mesh = std::get_if<flat::Mesh>(&attachment.shape)) {
+            for (flat::Mesh::Weld& weld : mesh->welds) {
+                weld.source = records.at(weld.source);
+            }
+        } else if (auto* const linked = std::get_if<flat::LinkedMesh>(&attachment.shape)) {
             linked->source = records.at(linked->source);
         } else if (auto* const clip = std::get_if<flat::outline::Clipping>(&attachment.shape); clip != nullptr && clip->end != 0) {
             clip->end = records.at(clip->end);

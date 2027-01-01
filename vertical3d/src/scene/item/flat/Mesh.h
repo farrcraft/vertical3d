@@ -30,6 +30,9 @@ namespace v3d::editor::scene::item::flat {
  * A mesh with no binds moves with its slot's joint alone. In one with binds, a point follows the
  * joints its weight groups are bound to, by its weights in them. A point in no group that is bound
  * follows the slot's joint.
+ *
+ * A mesh with welds has the weights of other meshes at the points near them, so the two bend as one
+ * there. Its geometry holds those weights as it holds any other.
  **/
 struct Mesh final {
     /**
@@ -49,11 +52,22 @@ struct Mesh final {
         bool operator==(const Bind& other) const = default;
     };
 
+    /**
+     * What a mesh takes the weights of some of its points from.
+     **/
+    struct Weld final {
+        std::int64_t source = 0;        /**< the id of the attachment the weights come from, which is a mesh **/
+        float distance = 0.0F;          /**< how far from the source a point can be and take them, in the space of the points **/
+
+        bool operator==(const Weld& other) const = default;
+    };
+
     boost::shared_ptr<v3d::brep::BRep> geometry;
     std::vector<Bind> binds{};              /**< one for each joint at most, and for each group **/
     glm::vec4 colour{ 1.0F };               /**< multiplied by the slot's, in straight RGBA **/
     std::vector<std::int64_t> images{};     /**< the id of each image::Part of the sequence, which is often one **/
     std::size_t shown = 0;                  /**< the index into images of the one shown at rest **/
+    std::vector<Weld> welds{};              /**< one for each source. The first that is near a point has it **/
 
     /**
      * Two meshes are equal when they have one geometry between them, not copies of one.
@@ -62,7 +76,8 @@ struct Mesh final {
 
     /**
      * Whether the geometry is one a figure can show, the binds agree with it, every number is
-     * finite and there is an image to show.
+     * finite and there is an image to show. A weld's distance is not below zero, and no two welds
+     * have one source.
      *
      * @return nothing, or a failure that says what is wrong, to follow the mesh's name
      **/

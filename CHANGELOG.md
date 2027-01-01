@@ -85,6 +85,9 @@ that section to its version, and the section becomes the release's notes.
 - A view that shows weights colours the meshes of a cut-out figure too, half transparent over their
   images and where the joints bend them, and marks the points that need work. `view::weights` takes
   a group that only a figure's mesh has.
+- A mesh of a figure can be welded to another, so that the two bend as one where they meet, with
+  `region::weld`, `region::unweld`, and Figure Mesh > Weld and Unweld. The weld holds through later
+  changes to either mesh. Figure attachments are saved at version 2, and version 1 still reads.
 
 ### Changed
 

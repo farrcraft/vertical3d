@@ -71,6 +71,9 @@ namespace v3d::editor::command::figure {
  * Give points of what bindRegion() binds a weight on a joint it is bound to. With whole set, the
  * point's other joints take the difference where they can, and otherwise the joint named does. A
  * path's point is weighed with both its handles.
+ *
+ * The points a weld holds are left out, and the change names the mesh that weighs them. It is
+ * refused when a weld holds every point.
  **/
 [[nodiscard]] Change::Made weighRegion(const Change::Subject& subject, const Weighing& weighing);
 

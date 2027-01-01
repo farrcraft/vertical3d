@@ -411,7 +411,14 @@ leaves the weights.
 
 **Done when** the cases pass, and a file from before the step reads as it did.
 
-**State: not started.**
+**State, 2026-12-31: done.** The record is `flat::Mesh::Weld`. `command/figure/mesh/Weld` has the
+two commands. `mesh::applyWelds()` in `mesh/Seams` applies the welds of each mesh a change
+reaches, and `figure::Change::make()` calls it. `mesh::freeOf()` leaves held points out of
+`region::weigh` and the weight commands. The cases are in `figure_weld_test`, with more in the
+tests of the store, the setup and the commands. Step 9 still has to apply the welds where a mesh
+changes without `Change::make()`. These are a drag of points, the commands that move, remove and
+connect joints, and Read Painted File Again, in `command/image/Reread`. A seam can open there
+until the next change.
 
 ### Step 9 — A weld treated as one mesh
 
@@ -422,11 +429,12 @@ What an artist does to one mesh of a weld is done to the whole of it.
 * **A stroke paints each mesh of the weld it reaches**, and is one change.
 * **A drag of points** in the views applies the welds as it goes.
 * **The commands that move, remove and connect joints** leave the seam closed.
+* **Read Painted File Again** leaves it closed too.
 * **The properties editor** lists a mesh's welds with their distances. Weld To adds one from a list
   of the figure's meshes, and Unweld takes one away.
 
-**Files**: `vertical3d/src/command/figure/`, `tool/WeightBrush`, `manipulator/FigurePart.cxx`,
-`control/figure/properties/`, and their tests.
+**Files**: `vertical3d/src/command/figure/`, `command/image/Reread`, `tool/WeightBrush`,
+`manipulator/FigurePart.cxx`, `control/figure/properties/`, and their tests.
 
 **Cases**:
 
@@ -434,7 +442,8 @@ What an artist does to one mesh of a weld is done to the whole of it.
   tolerance.
 * A stroke across the seam gives the same weights whichever mesh is chosen. One undo takes it back
   from both.
-* The seam is closed at each update of a drag, and after a joint is inserted, removed and mirrored.
+* The seam is closed at each update of a drag, after a joint is inserted, removed and mirrored, and
+  after a painted file is read again.
 * A bind of one mesh in another pose leaves the seam closed.
 
 **Done when** the arm of the roadmap's check can be made with the brush and the panel alone.

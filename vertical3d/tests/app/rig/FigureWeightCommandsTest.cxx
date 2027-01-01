@@ -268,6 +268,44 @@ BOOST_FIXTURE_TEST_CASE(points_of_a_figures_mesh_are_selected_by_group, Desk) {
 }
 
 /**
+ * A script welds a mesh to another by name. From the menu, the first of two chosen slots is welded
+ * to the second, and unwelded from it whichever was chosen first.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_mesh_is_welded_to_another, Desk) {
+    scripting.line("region.mesh({ figure: 'Figure', slot: 'cuff', points: [[2, -0.2], [2, 0.2], [3, -0.2], [3, 0.2]], triangles: [0, 2, 3, 0, 3, 1] })");
+    scripting.line("region.bind({ figure: 'Figure', slot: 'cuff', joints: ['elbow'] })");
+    const auto cuff = [this]() -> const flat::Mesh& { return std::get<flat::Mesh>(figure().setup().attachments[1].shape); };
+    const flat::Setup before = figure().setup();
+    scripting.line("region.weld({ figure: 'Figure', slot: 'cuff', source_slot: 'sleeve', source: 'sleeve', distance: 0.5 })");
+    BOOST_REQUIRE_MESSAGE(cuff().welds.size() == 1, said());
+    BOOST_CHECK_EQUAL(cuff().welds.front().distance, 0.5F);
+    BOOST_CHECK(said().starts_with("welded cuff to sleeve of the slot sleeve"));
+    std::ignore = document->undo();
+    BOOST_CHECK(figure().setup() == before);
+
+    BOOST_CHECK(refused("region::weld", { { "figure", "Figure" }, { "slot", "cuff" } }).starts_with("weld: a source is given"));
+    const auto both = [this](std::size_t first, std::size_t second) {
+        choose(first);
+        tools.slots->click(document->scene().get(), { .slot = figure().setup().slots[second].id }, true);
+    };
+    both(1, 0);
+    BOOST_CHECK(commands.invoke(v3d::event::Event("region::weld")));
+    const std::string named = R"(({ figure: "Figure", slot: "cuff", region: "cuff", source_slot: "sleeve", source: "sleeve" }))";
+    BOOST_CHECK_EQUAL(line(), "region.weld" + named);
+    BOOST_REQUIRE_EQUAL(cuff().welds.size(), 1U);
+    for (const std::size_t first : { 0U, 1U }) {
+        both(first, 1 - first);
+        BOOST_CHECK(commands.invoke(v3d::event::Event("region::unweld")));
+        BOOST_CHECK_EQUAL(line(), "region.unweld" + named);
+        BOOST_CHECK(cuff().welds.empty());
+        std::ignore = document->undo();
+    }
+    choose(1);
+    BOOST_CHECK_EQUAL(refused("region::unweld", {}), "");
+    BOOST_CHECK(cuff().welds.empty());
+}
+
+/**
  * A command that cannot weigh a figure's mesh says why, and changes nothing.
  **/
 BOOST_FIXTURE_TEST_CASE(what_a_figures_mesh_cannot_do_is_refused, Desk) {

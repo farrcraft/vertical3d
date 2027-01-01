@@ -39,7 +39,8 @@ void give(scene::Scene* scene, const scene::item::flat::Figure& figure, const sc
 
 /**
  * What the slots a change leaves have lost with what it took out. That is the linked meshes that
- * went with their source, what is bound to a joint that went, and the clips whose end slot went.
+ * went with their source, what is bound to a joint that went, the clips whose end slot went, and
+ * the meshes welded to one that went.
  *
  * @return the sentences to follow what the change did, or nothing when they have lost nothing
  **/

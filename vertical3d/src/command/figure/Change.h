@@ -116,8 +116,10 @@ class Change final : public Command {
     using RegionEdit = std::function<std::expected<void, v3d::type::Failure>(Draft* draft, scene::item::flat::Slot* slot, scene::item::flat::Attachment* region)>;
 
     /**
-     * Make a change. It is refused when the figure has no skin the subject names, when the edit
-     * refuses it, or when the setup it makes does not agree with itself.
+     * Make a change. The welds of every mesh the edit reaches are applied after it, so a seam stays
+     * closed whatever the edit does to either mesh. It is refused when the figure has no skin the
+     * subject names, when the edit refuses it, or when the setup it makes does not agree with
+     * itself.
      *
      * @param project the project the scene is in, which a change with images needs and any other
      *        can leave out
