@@ -74,7 +74,8 @@ jobs:
           V3D_BUNDLES_LAVAPIPE: "1"
         run: bash scripts/portable/release.sh check
 
-      # The archive holds the bundles the step above ran the apps from
+      # The archive holds the bundles the step above signed and ran the apps from. codesign verifies
+      # each again as it comes out of the archive.
       - name: Archive
         run: bash scripts/portable/release.sh archive
 

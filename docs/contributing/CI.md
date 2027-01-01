@@ -201,7 +201,8 @@ packages.yml builds the macOS packages, portable's `macos` job is the core check
 - **The long checks also cover the app bundles.** whole.yml's `macos` job runs
   [scripts/portable/bundles.sh](../../scripts/portable/bundles.sh) after the suites. It installs
   the bundles, signs them ad hoc, and runs each app from its own with lavapipe. It runs each once
-  more without lavapipe, and checks that the Vulkan loader opens the driver inside the bundle.
+  more without lavapipe, and checks that the Vulkan loader opens the driver inside the bundle. Last,
+  it verifies each bundle's signature again.
   [driver.sh](../../scripts/portable/driver.sh) downloads that driver in each run. When the job
   fails it uploads what the apps drew, in the artifact below.
 - **The device tests run on lavapipe**, installed from Homebrew's `mesa`, against the same

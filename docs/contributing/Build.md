@@ -348,10 +348,10 @@ has a `macos` job, which runs on macOS, outside the image.
   holds, signs it ad hoc and has `codesign` verify it. Each program is run through a link outside
   its bundle, and may load no library from outside it but macOS's own. Each windowed app is also
   opened as Finder does. moya denoises a RIB file and a USD file, and the headless editor renders a
-  batch. It needs Node, and ends by listing what passed and failed. The pictures the apps drew are
-  in `out/mac/bundles-pictures`, and the full output in `out/mac/bundles.log`. `check` as an
-  argument checks the last build again. `V3D_BUNDLES_LAVAPIPE=1` draws with lavapipe, on a machine
-  whose GPU KosmicKrisp does not run on.
+  batch. `codesign` then verifies each bundle again. It needs Node, and ends by listing what passed
+  and failed. The pictures the apps drew are in `out/mac/bundles-pictures`, and the full output in
+  `out/mac/bundles.log`. `check` as an argument checks the last build again.
+  `V3D_BUNDLES_LAVAPIPE=1` draws with lavapipe, on a machine whose GPU KosmicKrisp does not run on.
 - **`scripts/portable/release.sh` builds the macOS release on a Mac**:
   `bash scripts/portable/release.sh`. It builds the tree in Release with moya's support for OSL,
   in a build directory of its own, `out/mac/release-cc`. It then runs every suite and every app,
@@ -638,7 +638,8 @@ The rules differ from the other platforms' in these ways:
   the engine starts. The loader finds it by itself only when macOS can say which bundle the app
   is in. An environment that already sets `VK_DRIVER_FILES` or `VK_ICD_FILENAMES` is left as it
   is.
-- **The install signs nothing.** A bundle is signed as a whole once nothing in it will change.
+- **The install signs nothing.** A bundle is signed as a whole once nothing in it will change, as
+  [Releasing.md](Releasing.md#the-macos-signature) describes.
 
 `bash scripts/portable/bundles.sh` installs the bundles on a Mac and checks them, as
 [Building off MSVC](#building-off-msvc) describes.

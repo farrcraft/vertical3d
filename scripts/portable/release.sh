@@ -9,7 +9,8 @@
 #   build       the tree, built in Release with moya's support for OSL
 #   test        every suite, run
 #   check       the bundles installed, signed ad hoc, and every program run from them
-#   archive     the bundles that check installed last, packed into package/ in the work directory
+#   archive     the bundles that check installed last, packed into package/ in the work directory,
+#               and their signatures verified as they come out of the archive
 #
 # whole.sh does the first three and bundles.sh the fourth, and each says what it needs. The
 # packages take more than two hours the first time. Leave the Mac unlocked and alone while the
@@ -47,8 +48,9 @@ work=$(cd "$work" && pwd -P)
 export V3D_WORK="$work"
 export V3D_WHOLE_RELEASE="${V3D_WHOLE_RELEASE:-dev}"
 
-# Packs the bundles into one archive, unpacks it again, and compares the two. A tar keeps the links
-# and the permissions in a bundle, and Homebrew and Finder both open one compressed with gzip.
+# Packs the bundles into one archive, unpacks it again, compares the two, and has codesign verify
+# each bundle it unpacked. A tar keeps the links and the permissions in a bundle, and Homebrew and
+# Finder both open one compressed with gzip.
 archive() {
     local bundles="$work/bundles" package="$work/package" scratch="$work/package-unpacked"
     local bundle found version="" file
@@ -79,6 +81,14 @@ archive() {
     (cd "$bundles" && COPYFILE_DISABLE=1 tar -czf "$file" -- *.app)
     tar -xzf "$file" -C "$scratch"
     diff -r "$bundles" "$scratch"
+    # The archive leaves extended attributes out, and codesign keeps the signature of a file that is
+    # not a program or a library in one. diff compares neither those nor permissions.
+    for bundle in "$scratch"/*.app; do
+        if ! codesign --verify --deep --strict --verbose=2 "$bundle"; then
+            echo "The signature of $(basename "$bundle") does not verify once it is unpacked from $file" >&2
+            return 1
+        fi
+    done
     "$scratch/Vertical3D Editor.app/Contents/MacOS/imagetool" --version
     rm -rf "$scratch"
     du -h "$file"

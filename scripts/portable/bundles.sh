@@ -9,7 +9,8 @@
 # link outside the bundle, as Homebrew's commands do, from another directory. Each app that opens a
 # window writes a picture of it, and is started once more as Finder starts it. moya renders and
 # denoises a RIB file and a USD file, and the headless editor renders a batch. The check fails when
-# a program loads a library from outside its bundle that is not macOS's own.
+# a program loads a library from outside its bundle that is not macOS's own. Last, codesign verifies
+# each bundle again, since a program that writes into its bundle breaks the signature.
 #
 # With V3D_WHOLE_RELEASE set, as release.sh sets it, it checks the build that whole.sh makes of a
 # release. That one holds OSL, so oslc compiles a shader and oslinfo reads it, and moya renders a
@@ -93,6 +94,7 @@ caffeinate -i -w "$$" &
 
 results=""
 failed=0
+apps=("$editor" Diorama.app Odyssey.app Pong.app Tetris.app Voxel.app)
 
 # Records whether a check passed, with a note of why it did not
 result() {
@@ -290,7 +292,7 @@ check_app() {
     } >> "$log" 2>&1
 }
 
-for bundle in "$editor" Diorama.app Odyssey.app Pong.app Tetris.app Voxel.app; do
+for bundle in "${apps[@]}"; do
     if [ ! -d "$bundles/$bundle" ]; then
         result "$bundle is installed" 1
         continue
@@ -339,6 +341,16 @@ if [ "$frames" = 2 ]; then
 else
     result "the batch wrote its two frames" 1 "it wrote $frames"
 fi
+
+# The note is the last line codesign prints, which names a file that changed or the part that does
+# not verify
+for bundle in "${apps[@]}"; do
+    if [ -d "$bundles/$bundle" ]; then
+        code=0
+        codesign --verify --deep --strict --verbose=2 "$bundles/$bundle" >> "$log" 2>&1 || code=$?
+        result "$bundle still verifies after its programs ran" "$code" "$(tail -n 1 "$log")"
+    fi
+done
 
 echo
 echo "==================== the app bundles"

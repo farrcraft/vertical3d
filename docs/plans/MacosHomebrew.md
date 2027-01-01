@@ -137,7 +137,7 @@ the options before the record is drafted. Projects worth reading:
 | [10](#step-10--the-macos-job-in-ci) | The macOS job in CI | `.github/workflows` | 0310 | done |
 | [11](#step-11--the-apps-from-a-bundle) | The apps from a bundle | `cmake/v3dInstall.cmake`, `api/engine`, `vertical3d` | 0309 | done |
 | [12](#step-12--the-macos-release-in-the-workflow) | The macOS release in the workflow | `.github/workflows/release.yml` | 0304 | written, not run on a Mac |
-| [13](#step-13--signing-ad-hoc) | Signing ad hoc | `.github/workflows`, `Releasing.md` | 0309 | open |
+| [13](#step-13--signing-ad-hoc) | Signing ad hoc | `scripts/portable`, `Releasing.md` | 0309 | written, not run on a Mac |
 | [14](#step-14--the-homebrew-package) | The Homebrew package | the tap | 0309 | open |
 | [15](#step-15--the-documents) | The documents | `docs` | — | open |
 
@@ -670,6 +670,34 @@ The workflow signs each bundle ad hoc, as a whole, after the last change to any 
 arm64 requires. The release is not notarized. The step checks that each bundle passes
 `codesign --verify --deep --strict`, and that each app still runs once the formula has
 installed it, since Homebrew may rewrite and re-sign a library it installs.
+
+**State, 2027-01-01: written, and not run on GitHub or on a Mac.**
+
+* **The signing** is `bundles.sh`'s from step 11, which signs each bundle after the install and
+  before the apps run. The install is the last thing that changes a file in one.
+* **Verified twice more.** `bundles.sh` has `codesign` verify each bundle again after every program
+  has run. `release.sh`'s archive stage verifies each bundle it unpacks from the archive.
+  `macos.yml` runs both and `whole.yml` runs `bundles.sh`, so neither workflow has a new step.
+* **Checked on Windows.** `release.sh`'s `check` and `archive` stages were rehearsed under bash 3.2
+  with stand-in tools, as a development build and as 0.4.0-rc.1. Each fault failed
+  the stage it should:
+  * `check`, for a program that adds a file to its bundle or changes one there, a signing that
+    fails, and a missing bundle.
+  * `archive`, for a file changed between the two stages, and for a data file beside the code, whose
+    signature the archive leaves out.
+
+  The stand-in for `codesign` was written for the rehearsal. It shows what the scripts do with an
+  answer, and not what `codesign` answers. actionlint, zizmor and the review gates pass.
+* **Only a Mac can confirm** that no app writes into its bundle, and that the bundles verify once
+  unpacked. The command is step 12's, `bash scripts/portable/release.sh`, and its run settles both
+  steps.
+* **Left.** That run.
+* **For step 14.** Check that each app still runs, and that its bundle still passes
+  `codesign --verify --deep --strict`, once the formula has installed it. No release has a macOS
+  file yet, so nothing here could. If Homebrew re-signs a library inside a bundle, the bundle's own
+  signature no longer matches it. The formula then has to keep Homebrew from changing the library,
+  or sign the bundle again.
+* **Files.** `bundles.sh`, `release.sh`, a comment in `macos.yml`, Releasing.md, CI.md and Build.md.
 
 ### Step 14 — The Homebrew package
 

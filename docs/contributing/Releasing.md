@@ -174,9 +174,11 @@ runner and on a Mac alike. macos.yml runs each of its stages as a step:
 3. **`test`** runs every suite. On the runner a skipped suite fails the job.
 4. **`check`** installs the bundles and runs every program from them, through
    [bundles.sh](../../scripts/portable/bundles.sh). A release's bundle holds OSL, so `oslc` compiles
-   a shader, `oslinfo` reads it, and moya renders a scene of OSL shaders.
+   a shader, `oslinfo` reads it, and moya renders a scene of OSL shaders. The stage signs the
+   bundles before those runs, and verifies them [before and after](#the-macos-signature).
 5. **`archive`** packs the bundles the check ran from into one archive. It unpacks the archive
-   again and compares the two. It fails when the bundles show another version than the release's.
+   again, compares the two, and verifies the signature of each bundle it unpacked. It fails when the
+   bundles show another version than the release's.
 
 - **The archive is a tar compressed with gzip**, with each bundle at its top level. A tar keeps the
   links and the permissions in a bundle. Homebrew and Finder both open it with what macOS has.
@@ -191,6 +193,25 @@ runner and on a Mac alike. macos.yml runs each of its stages as a step:
   person checks on a Mac that the apps in the archive draw correctly.
 - **GitHub cancels a macOS job when no runner is free for it.** The release then publishes nothing.
   Run the failed jobs again, which keeps the results of those that passed.
+
+### The macOS signature
+
+An arm64 Mac runs no unsigned code, so each bundle is signed ad hoc, with no identity. The release
+is not notarized. An ad hoc signature shows that a bundle has not changed since it was signed, and
+not who made it.
+
+- **A bundle is signed as a whole, after the last change to any file in it.** The libraries and
+  programs inside are signed first, and the bundle last. Nothing may change a file in a bundle after
+  that, and a step that has to change one goes before the signing in
+  [bundles.sh](../../scripts/portable/bundles.sh).
+- **`codesign --verify --deep --strict` passes three times**: once the bundle is signed, after every
+  program has run from it, and on the bundle unpacked from the archive. A failure of any of them
+  fails the job, and the release publishes nothing.
+- **An app never writes into its own bundle**, since that breaks the signature. The user's files go
+  elsewhere.
+- **A bundle keeps only code in `MacOS/` and `Frameworks/`.** `codesign` keeps the signature of any
+  other file there in an extended attribute, which the archive leaves out. The bundle then verifies
+  where it was signed, and fails once it is unpacked.
 
 ## Signing
 
