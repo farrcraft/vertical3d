@@ -105,11 +105,14 @@ that section to its version, and the section becomes the release's notes.
 
 ### Changed
 
+- `moya_bench` writes a low rate to two significant digits, so a slow rate is not printed as zero.
 - `LitScene` throws for a colour format that is neither an `_SRGB` one nor `R16G16B16A16_SFLOAT`.
   It drew a wrong picture before.
 
 ### Fixed
 
+- moya: an image saved while a render makes its texture no longer leaves the new picture's texture
+  under the old picture's name. The image is read again.
 - A PSD or PSB file with a layer group reads as an image. `v3d::image::production::read()` and
   imagetool refused the files Krita, GIMP and PhotoCraft save with a group. A fault in a layer no
   longer stops the merged picture from being read.

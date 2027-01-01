@@ -2,7 +2,7 @@
 # written as USD stages. Its numbers mean something only in a Release build. moya's suite runs one
 # short pass in every build, which keeps it working.
 # It ends as moya does, through the source moya compiles for that.
-add_executable(moya_bench "../Ending.h" "../Ending.cxx" "Bench.cxx" "Compiled.h" "Compiled.cxx" "Host.h" "Host.cxx" "Measured.h" "OslShaders.h" "Rays.h" "Rays.cxx" "Sampled.h" "Sampled.cxx" "Scenes.h" "Scenes.cxx" "Stages.h" "Stages.cxx" "Timed.h" "Twin.h")
+add_executable(moya_bench "../Ending.h" "../Ending.cxx" "Bench.cxx" "Compiled.h" "Compiled.cxx" "Host.h" "Host.cxx" "Measured.h" "OslShaders.h" "Rays.h" "Rays.cxx" "Sampled.h" "Sampled.cxx" "Scenes.h" "Scenes.cxx" "Stages.h" "Stages.cxx" "Timed.h" "Twin.h" "Written.h")
 
 # It reads the CPU device's node and instance records, and the kernel's rays and hits, to count
 # the hierarchies' bytes and the rays that met something. It logs what its renders report, and

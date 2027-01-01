@@ -42,13 +42,6 @@ only what the Vulkan specification determines exactly. Blending, filtered sampli
 and text are therefore checked only by a silent validation log and by spot checks. Checking them
 more strongly needs a second Vulkan implementation to compare against, and this tree has none.
 
-[] **`moya_bench_a_short_pass_times_every_scene_test` fails on a busy machine.** It checks that
-each scene's rates in `moya_bench`'s short pass are above 0. A short pass traces 1024 coherent
-rays, and the table prints a rate in millions of rays a second to two places. A trace that takes
-longer than about 0.2 s prints `0.00`, and the case fails. It failed for "large triangles" in a
-Debug run of every suite at once, and passed when `moya_tools` ran alone. The case reads the
-rounded cell, so it cannot tell a slow trace from one that traced nothing.
-
 [] **The `render` suite crashed once on macOS.** In `whole.yml`'s macOS job on `3dd69a773` it ended
 with SIGTRAP after 0.7 seconds and printed nothing, so the case is not known. It had passed on the
 commit before in CI, and nothing under `api/render` had changed. Run it many times on a Mac to find
@@ -106,12 +99,6 @@ Open work on moya. [offline/](offline/README.md) describes it.
 [] **`out/build/cuda` does not link `hdMoya`.** The tree reads the headers of x64-Debug's dynamic
 OIDN before those of the static OIDN it links, so `v3dtest_moya_cuda` cannot be built there. Give
 the static headers the first place.
-
-[] **An image saved while a render makes its texture can leave a wrong texture.** Found by reading
-the code, and no test shows it yet. `Textures::madeFrom()` hashes the image, and `make()` then
-reads it again. If the image changes between the two, the new picture's texture is kept under the
-old picture's name, and a later render of the old picture reads it. Hash the bytes that are read,
-or hash again before the texture is moved into place.
 
 [] **moya's Blender add-on renders a cut-out figure without its marks.** Blender's USD import drops
 the `moya:` primvars and MaterialX. The add-on then has the order of the parts only from the gap

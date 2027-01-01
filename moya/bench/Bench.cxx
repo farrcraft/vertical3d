@@ -42,6 +42,7 @@
 #include <moya/bench/Sampled.h>
 #include <moya/bench/Scenes.h>
 #include <moya/bench/Stages.h>
+#include <moya/bench/Written.h>
 #include <moya/libmoya/accel/Assembly.h>
 #include <moya/libmoya/device/cpu/Instance.h>
 #include <moya/libmoya/device/cpu/Isa.h>
@@ -104,11 +105,9 @@
 #include <exception>
 #include <expected>
 #include <functional>
-#include <iomanip>
 #include <iostream>
 #include <limits>
 #include <optional>
-#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -304,13 +303,6 @@ bool ranOf(const std::expected<bool, v3d::type::Failure> & advanced) {
     return *advanced;
 }
 
-/** A number written to a count of decimal places. **/
-std::string fixed(double value, int places) {
-    std::ostringstream out;
-    out << std::fixed << std::setprecision(places) << value;
-    return out.str();
-}
-
 /** The instruction sets to time: the one named, or every one the processor runs. **/
 std::vector<cpu::Isa> isasOf(const std::string & named) {
     std::vector<cpu::Isa> out;
@@ -369,7 +361,7 @@ void lit(const std::string & name, const scene::Scene & room, const std::vector<
         device::CpuDevice device(0, isa);
         const Measured got = measured(device, room, repeats, logger);
         std::cout << "| " << name << " | " << device::isaName(isa) << " | " << primitives << " | " << (side * side) << " | " << samples << " | "
-                  << fixed(got.samples, 3) << " | " << fixed(got.rays, 3) << " | " << fixed(got.perSample, 2) << " | "
+                  << rated(got.samples, 3) << " | " << rated(got.rays, 3) << " | " << fixed(got.perSample, 2) << " | "
                   << fixed(100.0 * got.counted.traversal, 1) << " | " << fixed(100.0 * got.counted.programs, 1) << " | "
                   << fixed(100.0 * got.counted.lookups, 1) << " |\n";
     }
@@ -391,7 +383,7 @@ void media(const std::string & name, const scene::Scene & scene, const std::vect
         device::CpuDevice device(0, isa);
         const Measured got = measured(device, scene, repeats, logger);
         std::cout << "| " << name << " | " << device::isaName(isa) << " | " << primitives << " | " << (side * side) << " | " << samples << " | "
-                  << fixed(got.samples, 3) << " | " << fixed(got.rays, 3) << " | " << fixed(got.perSample, 2) << " | "
+                  << rated(got.samples, 3) << " | " << rated(got.rays, 3) << " | " << fixed(got.perSample, 2) << " | "
                   << fixed(100.0 * got.counted.traversal, 1) << " | " << fixed(100.0 * got.counted.tracking, 1) << " | "
                   << fixed(100.0 * got.counted.grids, 1) << " | " << fixed(100.0 * got.counted.programs, 1) << " | "
                   << fixed(100.0 * got.counted.hair, 1) << " |\n";
@@ -419,7 +411,7 @@ void outputs(device::Device & device, const std::string & label, const scene::Sc
         pictureOf(integrate::render(device, covered, logger, v3d::colour::Config(), {}, &once));
         fastest = once.seconds < fastest.seconds ? once : fastest;
     }
-    std::cout << "| lit room with outputs | " << label << " | " << fixed(taken / fastest.seconds / kMillion, 3) << " | "
+    std::cout << "| lit room with outputs | " << label << " | " << rated(taken / fastest.seconds / kMillion, 3) << " | "
               << fixed(100.0 * fastestPlain.seconds / fastest.seconds, 1) << " | " << fixed(100.0 * fastest.coverage / fastest.seconds, 1) << " | "
               << fixed(100.0 * fastest.deep / fastest.seconds, 1) << " |\n";
 }
@@ -748,7 +740,7 @@ void traced(device::gpu::GpuDevice & gpu, float scale, std::uint32_t side, std::
         const auto [straightRate, straightMet] = rate(gpu, tracing, straight, repeats);
         const auto [scatteredRate, scatteredMet] = rate(gpu, tracing, scattered, repeats);
         std::cout << "| " << scene.name << " | " << gpu.name() << " | " << primitivesOf(prototypes) << " | " << fixed(gathered * kMilliseconds, 1) << " | "
-                  << fixed(built * kMilliseconds, 1) << " | " << fixed(straightRate, 2) << " | " << fixed(straightMet, 1) << " | " << fixed(scatteredRate, 2)
+                  << fixed(built * kMilliseconds, 1) << " | " << rated(straightRate, 2) << " | " << fixed(straightMet, 1) << " | " << rated(scatteredRate, 2)
                   << " | " << fixed(scatteredMet, 1) << " |\n";
     }
 }
@@ -764,8 +756,8 @@ void integrated(device::gpu::GpuDevice & gpu, const std::string & name, const sc
     const boost::shared_ptr<log::Logger> logger = boost::make_shared<log::Logger>();
     const std::size_t primitives = primitivesOf(geometry::gather(scene, logger));
     const Measured got = measured(gpu, scene, repeats, logger);
-    std::cout << "| " << name << " | " << gpu.name() << " | " << primitives << " | " << (side * side) << " | " << samples << " | " << fixed(got.samples, 3)
-              << " | " << fixed(got.rays, 3) << " | " << fixed(got.perSample, 2);
+    std::cout << "| " << name << " | " << gpu.name() << " | " << primitives << " | " << (side * side) << " | " << samples << " | " << rated(got.samples, 3)
+              << " | " << rated(got.rays, 3) << " | " << fixed(got.perSample, 2);
     for (const double share : stagesOf(got.counted)) {
         std::cout << " | " << fixed(share, 1);
     }
@@ -796,7 +788,7 @@ void sorting(device::gpu::GpuDevice & gpu, const std::string & name, const scene
     const double unsorted = fastest(false);
     const double sorted = fastest(true);
     gpu.sorting(true);
-    std::cout << "| " << name << " | " << gpu.name() << " | " << fixed(taken / unsorted / kMillion, 3) << " | " << fixed(taken / sorted / kMillion, 3)
+    std::cout << "| " << name << " | " << gpu.name() << " | " << rated(taken / unsorted / kMillion, 3) << " | " << rated(taken / sorted / kMillion, 3)
               << " | " << fixed(100.0 * unsorted / sorted, 1) << " |\n";
 }
 
@@ -924,7 +916,7 @@ int run(int argc, char * argv[]) {
             const std::size_t primitives = primitivesOf(prototypes);
             std::cout << "| " << scene.name << " | " << device::isaName(isa) << " | " << primitives << " | " << fixed(gathered * kMilliseconds, 1) << " | "
                       << fixed(built * kMilliseconds, 1) << " | " << fixed(static_cast<double>(bytesOf(assembly)) / static_cast<double>(primitives), 1) << " | "
-                      << fixed(straightRate, 2) << " | " << fixed(straightMet, 1) << " | " << fixed(scatteredRate, 2) << " | " << fixed(scatteredMet, 1)
+                      << rated(straightRate, 2) << " | " << fixed(straightMet, 1) << " | " << rated(scatteredRate, 2) << " | " << fixed(scatteredMet, 1)
                       << " |\n";
         }
     }

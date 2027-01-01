@@ -92,6 +92,8 @@ Each level is made from the level above it, not from the image.
   is not in the configuration, or the texture cannot be written. Nothing is left at the texture's
   path then. A caller checks the widths with `widthAllowed()` first, and `make()` throws
   `std::invalid_argument` for a width it refuses.
+- **A caller can pass a check that the image's file is still the one it means.** `make()` asks it
+  once the image is read, and makes no texture when the answer is no.
 
 ## Finding a texture
 
@@ -116,6 +118,10 @@ file input names, and whether its output is a colour. Each constant name an OSL 
   its colour space and whether it is data. A texture made before from the same image is read
   again, and a changed image is made afresh. The name says nothing of the maker, so delete the
   directory after a change to how an image is read.
+- **An image saved while its texture is made is read again**, and gives the texture of the image
+  as it was saved. The image is hashed before it is read and again after, and no texture is made
+  when the two differ, so a texture's name is always that of the image it was made from. After
+  four readings that each found the image changed, it counts as one that cannot be made.
 - **Renders that first read one image at once share its texture**, in one process or in several.
   Each makes it, the first to finish puts it in place, and the others read that one.
 - **An image not found, or one that cannot be made or opened, is logged** with the reason, and

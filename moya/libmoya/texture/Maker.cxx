@@ -42,6 +42,7 @@
 #include <exception>
 #include <expected>
 #include <fstream>
+#include <functional>
 #include <ios>
 #include <iterator>
 #include <numeric>
@@ -456,13 +457,16 @@ std::expected<Shape, v3d::type::Failure> shapeOf(const std::string & picture, bo
 
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the image read, then the texture written
 std::expected<void, v3d::type::Failure> make(const std::string & picture, const std::string & texture, const Making & making,
-    const v3d::colour::Config & config, const boost::shared_ptr<log::Logger> & logger) {
+    const v3d::colour::Config & config, const boost::shared_ptr<log::Logger> & logger, const std::function<bool()> & current) {
     if (!widthAllowed(making.width)) {
         throw std::invalid_argument("a texture's filter widths have to be above zero and at most 64");
     }
     std::expected<internal::Picture, v3d::type::Failure> held = readPicture(picture);
     if (!held) {
         return std::unexpected(held.error());
+    }
+    if (current && !current()) {
+        return v3d::type::fail(picture + " changed while it was read");
     }
     internal::Picture & read = *held;
     const std::expected<std::string, v3d::type::Failure> space = spaceOf(read, picture, making, config, logger);

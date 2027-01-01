@@ -10,6 +10,7 @@
 #include <moya/bench/Scenes.h>
 #include <moya/bench/Timed.h>
 #include <moya/bench/Twin.h>
+#include <moya/bench/Written.h>
 #include <moya/libmoya/device/cpu/Isa.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/device/CpuLibrary.h>
@@ -105,13 +106,6 @@ constexpr float kLampIntensity = 400.0F;
 constexpr glm::vec3 kBallEye { 0.0F, -3.0F, 2.5F };
 constexpr float kBallFov = 40.0F;
 constexpr float kBallTurn = -130.0F;
-
-/** A number written to a count of decimal places. **/
-std::string fixed(double value, int places) {
-    std::ostringstream out;
-    out << std::fixed << std::setprecision(places) << value;
-    return out.str();
-}
 
 /** A number written in scientific notation to a count of significant places after the first. **/
 std::string scientific(double value, int places) {
@@ -296,7 +290,7 @@ void rows(device::Device & device, const std::string & label, const Twin & twin,
     const auto row = [&](const char * sampling, const Timed & got) {
         const double error = relativeError(got.picture, reference);
         std::cout << "| " << twin.name << " | " << label << " | " << sampling << " | " << (side * side) << " | " << samples << " | "
-                  << fixed(got.seconds * kMilliseconds, 1) << " | " << fixed(taken / got.seconds / kMillion, 3) << " | " << scientific(error, 3) << " | "
+                  << fixed(got.seconds * kMilliseconds, 1) << " | " << rated(taken / got.seconds / kMillion, 3) << " | " << scientific(error, 3) << " | "
                   << scientific(error * got.seconds / off.seconds, 3) << " |\n";
     };
     row(twin.off, off);

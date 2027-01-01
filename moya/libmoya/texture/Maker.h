@@ -12,6 +12,7 @@
 
 #include <cstdint>
 #include <expected>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -127,12 +128,14 @@ std::vector<Level> mipmap(const Level & image, std::uint32_t channels, const Mak
  * @param picture the image, as UTF-8
  * @param texture the texture file written, as UTF-8
  * @param logger the log the image's readers and the maker's warnings write to, never null
+ * @param current asked once the image is read, whether its file is still the one the caller means.
+ *        No texture is made when it says no. Empty takes the image as it was read
  * @throws std::invalid_argument for a width widthAllowed() refuses, which a caller checks first
- * @return why no texture was made: the image cannot be read, its colour space is not in the
- *         configuration, or the texture cannot be written. No partial file is left, and a file
- *         already at the texture's path stays as it was
+ * @return why no texture was made: the image cannot be read, current said no, its colour space is
+ *         not in the configuration, or the texture cannot be written. No partial file is left, and
+ *         a file already at the texture's path stays as it was
  **/
 [[nodiscard]] std::expected<void, v3d::type::Failure> make(const std::string & picture, const std::string & texture, const Making & making, const v3d::colour::Config & config,
-    const boost::shared_ptr<log::Logger> & logger);
+    const boost::shared_ptr<log::Logger> & logger, const std::function<bool()> & current = {});
 
 };  // namespace v3d::moya::texture

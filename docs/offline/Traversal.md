@@ -732,6 +732,8 @@ out/build/hip-release/moya/bench/moya_bench.exe --gpu     # the GPUs' tables alo
 - **It times each scene's gather and its build**, the build at each instruction set, and counts
   the bytes of the hierarchies' nodes, references, instances and keys for each primitive. A
   primitive's own points are not counted, and an instanced geometry's primitives are counted once.
+- **A rate is written to two or three decimal places**, or to as many more as show two significant
+  digits. A rate on a slow or busy machine is therefore never written as zero.
 - **It traces a million coherent rays and a million incoherent ones** at each instruction set and
   gives the fastest of three traces, in millions a second. The coherent rays come straight down
   over the scene, as a camera's do. The incoherent ones start at random inside the scene's box,

@@ -3,6 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <moya/bench/Written.h>
 #include <moya/tests/support/Benched.h>
 #include <moya/tests/support/Traced.h>
 
@@ -36,6 +37,16 @@ const Run & shortPass() {
         return tracing::benched::bench(V3D_MOYA_BENCH_EXECUTABLE, "--quick --isa " + tracing::benched::oldestIsa());
     }();
     return run;
+}
+
+// a rate too low for its places is written to two significant digits, so a slow machine's rate is
+// told from none. Any other rate is written to its places
+BOOST_AUTO_TEST_CASE(moya_bench_a_low_rate_is_not_written_as_zero_test) {
+    BOOST_TEST(rated(12.375, 2) == "12.38");
+    BOOST_TEST(rated(0.25, 2) == "0.25");
+    BOOST_TEST(rated(0.0034, 2) == "0.0034");
+    BOOST_TEST(rated(0.00012, 3) == "0.00012");
+    BOOST_TEST(rated(0.0, 2) == "0.00");
 }
 
 // a short pass times every scene at the instruction set it is asked for. Each row holds its

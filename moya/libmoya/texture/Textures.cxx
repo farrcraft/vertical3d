@@ -63,15 +63,21 @@ constexpr std::uint32_t kFirstUdim = 1001;
 constexpr std::uint64_t kFnvOffset = 0xCBF29CE484222325ULL;
 constexpr std::uint64_t kFnvPrime = 0x100000001B3ULL;
 
+/** How many times an image that keeps changing is read for one texture before it is given up. **/
+constexpr int kReadings = 4;
+
 /** How a request is read, as the key a texture made from it is named by. **/
 std::string readingOf(const Request & request) {
     return request.colour ? "colour " + request.colourSpace : std::string("data");
 }
 
-/** A hash of a file's bytes and of how it is read. **/
+/** A hash of a file's bytes and how it is read, or nothing for a file that does not open. **/
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the file, then how it is read
-std::uint64_t hashOf(const std::string & path, const std::string & reading) {
-    std::ifstream stream(path, std::ios::binary);
+std::optional<std::uint64_t> hashOf(const std::string & path, const std::string & reading) {
+    std::ifstream stream(boost::filesystem::path(path).c_str(), std::ios::binary);
+    if (!stream) {
+        return std::nullopt;
+    }
     std::uint64_t hash = kFnvOffset;
     const auto add = [&hash](char letter) {
         hash ^= static_cast<unsigned char>(letter);
@@ -255,29 +261,47 @@ std::uint32_t Textures::textureOf(const std::string & file, const Request & requ
 }
 
 std::expected<std::string, v3d::type::Failure> Textures::madeFrom(const std::string & path, const Request & request) {
-    std::string made;
+    std::string directory;
     try {
-        const boost::filesystem::path directory =
+        const boost::filesystem::path named =
             options_.directory.empty() ? boost::filesystem::temp_directory_path() / "moya-textures" : boost::filesystem::path(options_.directory);
-        boost::filesystem::create_directories(directory);
-        made = (directory / (hexOf(hashOf(path, readingOf(request))) + ".exr")).string();
+        boost::filesystem::create_directories(named);
+        directory = named.string();
     } catch (const std::exception & error) {
         return v3d::type::fail("the directory of made textures cannot be made: " + std::string(error.what()));
     }
-    boost::system::error_code ignored;
-    if (!boost::filesystem::exists(made, ignored)) {
-        Making making;
-        making.colourSpace = request.colourSpace;
-        making.data = !request.colour;
-        const std::expected<void, v3d::type::Failure> written = make(path, made, making, config_, logger_);
+    Making making;
+    making.colourSpace = request.colourSpace;
+    making.data = !request.colour;
+    const std::string reading = readingOf(request);
+    for (int attempt = 0; attempt < kReadings; ++attempt) {
+        const std::optional<std::uint64_t> hash = hashOf(path, reading);
+        if (!hash) {
+            return v3d::type::fail(path + " cannot be opened");
+        }
+        std::string made = (boost::filesystem::path(directory) / (hexOf(*hash) + ".exr")).string();
+        boost::system::error_code ignored;
+        if (boost::filesystem::exists(made, ignored)) {
+            return made;
+        }
+        logger_->get()->debug("making the texture {} from {}", made, path);
+        // the image can be saved again once it is hashed. Its texture is made only when the file
+        // still has the hash after it is read, so a texture's name is always that of its own image
+        const auto unchanged = [&path, &reading, &hash]() { return hashOf(path, reading) == hash; };
+        const std::expected<void, v3d::type::Failure> written = make(path, made, making, config_, logger_, unchanged);
         // another render may have made the texture meanwhile and hold it open. A file of this name
         // is moved into place whole, and is made from the same image read in the same way
-        if (!written && !boost::filesystem::exists(made, ignored)) {
+        if (written || boost::filesystem::exists(made, ignored)) {
+            logger_->get()->debug("{} the texture {} from {}", written ? "made" : "found", made, path);
+            return made;
+        }
+        // an image that changed is read again, also when it did not read, since it may have been
+        // half saved
+        if (unchanged()) {
             return std::unexpected(written.error());
         }
-        logger_->get()->debug("{} the texture {} from {}", written ? "made" : "found", made, path);
     }
-    return made;
+    return v3d::type::fail(path + " cannot be made into a texture: it changed each time it was read");
 }
 
 };  // namespace v3d::moya::texture
