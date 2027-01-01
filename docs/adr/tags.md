@@ -98,6 +98,11 @@ reported, so the table lists only tags in use.
 | [0340](editor/0340-editor-a-figures-mesh-is-a-geometry-as-a-mesh-items-is.md) | Editor: a figure's mesh is a geometry, as a mesh item's is |
 | [0341](scene/0341-interchange-an-imported-scene-holds-the-engines-rigs.md) | Interchange: an imported scene holds the engine's rigs |
 | [0352](editor/0352-editor-a-shape-after-the-skin-is-exported-beneath-it.md) | Editor: a shape after the skin is exported beneath it |
+| [0361](editor/0361-editor-constraints-are-one-ordered-list-in-the-scene.md) | Editor: constraints are one ordered list in the scene |
+| [0362](scene/0362-animation-chains-of-three-joints-or-more-solve-by-fabrik.md) | Animation: chains of three joints or more solve by FABRIK |
+| [0363](editor/0363-editor-drivers-add-to-a-propertys-own-value.md) | Editor: drivers add to a property's own value |
+| [0364](editor/0364-editor-a-drivers-expression-is-arithmetic-in-typescripts-syntax.md) | Editor: a driver's expression is arithmetic in TypeScript's syntax |
+| [0365](editor/0365-editor-a-clip-holds-curves-of-its-own-placed-by-strips.md) | Editor: a clip holds curves of its own, placed by strips |
 
 ### apps
 
@@ -343,6 +348,10 @@ reported, so the table lists only tags in use.
 | [0358](editor/0358-editor-cdt-triangulates-a-figures-mesh.md) | Editor: CDT triangulates a figure's mesh |
 | [0359](editor/0359-editor-an-id-alone-matches-one-leftover-layer.md) | Editor: an id alone matches one leftover layer |
 | [0360](editor/0360-editor-a-weld-is-a-record-on-the-mesh-that-follows.md) | Editor: a weld is a record on the mesh that follows |
+| [0361](editor/0361-editor-constraints-are-one-ordered-list-in-the-scene.md) | Editor: constraints are one ordered list in the scene |
+| [0363](editor/0363-editor-drivers-add-to-a-propertys-own-value.md) | Editor: drivers add to a property's own value |
+| [0364](editor/0364-editor-a-drivers-expression-is-arithmetic-in-typescripts-syntax.md) | Editor: a driver's expression is arithmetic in TypeScript's syntax |
+| [0365](editor/0365-editor-a-clip-holds-curves-of-its-own-placed-by-strips.md) | Editor: a clip holds curves of its own, placed by strips |
 
 ### files
 
@@ -363,6 +372,9 @@ reported, so the table lists only tags in use.
 | [0354](scene/0354-images-layered-psds-through-a-reader-of-our-own.md) | Images: layered PSDs through a reader of our own |
 | [0355](editor/0355-editor-each-layer-is-kept-as-a-png-of-the-project.md) | Editor: each layer is kept as a PNG of the project |
 | [0360](editor/0360-editor-a-weld-is-a-record-on-the-mesh-that-follows.md) | Editor: a weld is a record on the mesh that follows |
+| [0361](editor/0361-editor-constraints-are-one-ordered-list-in-the-scene.md) | Editor: constraints are one ordered list in the scene |
+| [0364](editor/0364-editor-a-drivers-expression-is-arithmetic-in-typescripts-syntax.md) | Editor: a driver's expression is arithmetic in TypeScript's syntax |
+| [0365](editor/0365-editor-a-clip-holds-curves-of-its-own-placed-by-strips.md) | Editor: a clip holds curves of its own, placed by strips |
 
 ### frames
 
@@ -795,6 +807,7 @@ reported, so the table lists only tags in use.
 | [0340](editor/0340-editor-a-figures-mesh-is-a-geometry-as-a-mesh-items-is.md) | Editor: a figure's mesh is a geometry, as a mesh item's is |
 | [0352](editor/0352-editor-a-shape-after-the-skin-is-exported-beneath-it.md) | Editor: a shape after the skin is exported beneath it |
 | [0360](editor/0360-editor-a-weld-is-a-record-on-the-mesh-that-follows.md) | Editor: a weld is a record on the mesh that follows |
+| [0362](scene/0362-animation-chains-of-three-joints-or-more-solve-by-fabrik.md) | Animation: chains of three joints or more solve by FABRIK |
 
 ### swapchain
 

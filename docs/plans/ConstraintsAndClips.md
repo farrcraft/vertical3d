@@ -7,8 +7,9 @@ in the editor with IK and constraints, and switches a chain between FK and IK. O
 another. Keys are kept as clips, and a walk blends into a turn. All of it bakes to keys, and a demo
 plays the result.
 
-Five questions wait on the owner. They are in [Waiting on the owner](#waiting-on-the-owner), and
-[What blocks what](#what-blocks-what) says which steps can start before they are answered.
+The owner made the five choices under [Decisions](#decisions) on 2027-01-01, and each has its
+record. Nothing waits for an answer. [What blocks what](#what-blocks-what) says which steps can
+start.
 
 The plan follows these records:
 
@@ -112,221 +113,24 @@ headers. New code therefore goes in classes and directories of its own.
 | `api/animation`, `api/animation/constraint`, `api/animation/internal` | 14 headers each |
 | `vertical3d/tests/document` | 15 sources |
 
-**The milestone's page is wrong or silent on these points.** Step 1 corrects it.
+**The milestone's page was wrong or silent on these points.** Step 1 corrected it.
 
-* It says no decision is needed beyond those of M6 and M7. There are five.
-* It says aim is `constraint::Ik` on one joint. That has no up direction.
-* It says glTF holds constraints. For a skeleton it is only read, and only by the games' loader.
-* It does not say that clips need a place in the neutral scene, in the reader and in the writer.
-
-## Waiting on the owner
-
-Each question can be read by itself. The recommended option is first. No option is marked down for
-the work it takes.
-
-### Where does the editor hold a constraint, and what orders constraints?
-
-A constraint makes one item follow others: a foot held by IK, a cup in a hand, a camera aimed at a
-face. An IK constraint poses several joints at once. Two constraints can pose the same joint, and
-one can read what another moved, so their order changes the result. The choice is saved in every
-document. The cut-out roadmap later puts constraints on figures through the same tools. The engine
-already solves a list, in order, for each skeleton or rig.
-
-Established tools differ:
-
-* **Blender** keeps a stack on each object and bone. Its manual says IK ignores its place in the
-  stack and runs after the others. To change a joint after IK, the artist copies the chain.
-* **Maya** makes each constraint a node in the scene, ordered by its connections.
-* **MotionBuilder** makes constraints objects of the scene.
-* **Unreal's Control Rig** runs solvers in an order the rigger lays out. **Spine** has one ordered
-  list for each skeleton.
-
-The options:
-
-1. **One ordered list in the scene (recommended).** A constraint is a record of the document with an
-   id, as a material is. It names the items it poses and those it reads. Each reads what the ones
-   before it left. The panels show the constraints of the selected items, in their order.
-   * *For*: It means what the engine's list means, so a game solves what the editor shows. Any order
-     can be made, such as a twist after IK. Cameras, groups and joints are treated alike. It holds
-     no matter how a rig is parented. A figure can use the list as it is.
-   * *Against*: The list mixes constraints that have nothing to do with each other, so it is only
-     useful filtered. When shots reference assets, a rule has to say that an asset's constraints run
-     before the shot's.
-2. **An ordered list on each item, with the graph ordering the items.** This is Blender's form, and
-   that of the editor's deformers.
-   * *For*: One pattern for deformers and constraints. A constraint goes where its item goes.
-   * *Against*: IK poses joints that have lists of their own, so a fixed rule has to say which runs
-     first. Some orders the engine can play cannot then be made or imported.
-3. **Each constraint is an item in the hierarchy.** This is Maya's form.
-   * *For*: Names, selection, keys, undo and overrides come from what items have.
-   * *Against*: A constraint has no place, parent or children. The outliner fills with them. An
-     order is still needed beside the hierarchy.
-4. **A list on the topmost joint of each skeleton, and on each figure.** This is Spine's form.
-   * *For*: The closest to the engine. A rig's list is short and its own.
-   * *Against*: A skeleton is not an item here, so the list has to move when the topmost joint gets
-     a parent. A camera or a prop has no skeleton. A constraint between two characters belongs to
-     neither.
-
-### How is a chain of more than two joints solved?
-
-The engine bends one or two joints exactly, by trigonometry. A tail, a spine or a cat's hind leg has
-more, and then many poses reach the target. The solver decides which one is shown. It runs in the
-editor and in every game that keeps its constraints, so a later change would move every rig posed
-with it. The engine requires that one pose always gives one result, with nothing kept from the frame
-before.
-
-Established tools offer several methods:
-
-* **Houdini**'s chain component offers a Jacobian solver, its default, and CCD. Its full body IK
-  offers FABRIK and a physical solver, and calls FABRIK the quicker and simpler.
-* **Unreal** has FABRIK and CCD nodes for chains and a full body solver.
-* **Blender** has an iterative solver, with a second one for robots.
-* The paper on FABRIK reports smoother poses than CCD, which can roll a chain up, and far less time
-  than Jacobian methods.
-
-The options:
-
-1. **FABRIK (recommended).** It moves the joints' places along the chain from the end and back,
-   keeping each length, until the end is on the target. Each solve starts from the pose the clips
-   gave, with a fixed limit of passes. The joints then turn to fit the places.
-   * *For*: The bend is spread smoothly and stays near the animated pose. It needs no damping to
-     tune. Being out of reach has a plain answer, a straight chain. A pole turns the whole chain. It
-     works the same in a figure's plane.
-   * *Against*: It solves for places, so twist has to be carried over from the pose. Limits on a
-     joint's turn fit it less directly. It converges slowly near full reach, so that case needs its
-     own handling.
-2. **A Jacobian method with damping.** It changes all the turns together in small steps.
-   * *For*: Stiffness and limits for each joint are natural. It extends to several targets, as a
-     full body solver needs.
-   * *Against*: The damping trades accuracy for stability near a straight chain. The end stops short
-     or the chain shakes when it is set badly. It costs more for each joint in a game.
-3. **CCD.** It turns one joint at a time towards the target, from the end.
-   * *For*: The simplest, and limits on each joint are direct.
-   * *Against*: Joints near the end turn most, so a chain curls. It needs a correction for that.
-
-Each kind of constraint is a class, so a full body solver can be added later beside any of these.
-
-### What does a driver do to a property that has a value or keys of its own?
-
-A driver sets one property from another: an elbow's turn raises a corrective shape, or one number
-curls every finger. The property may have keys already, and may have several drivers. The roadmap
-has settled that several drivers on one property add, and that each has a weight that can be keyed.
-What is open is what becomes of the property's own value. Changing this later would change every rig
-with a driver.
-
-Established tools mostly replace:
-
-* **Blender**: a driver takes the property over, and its keys do not show.
-* **Maya**: driven keys from several drivers are combined by a blend node, and a pair blend node
-  mixes a constraint with keys.
-* **Houdini**: an expression is the parameter's value.
-
-The options:
-
-1. **The drivers' sum is added to the property's own value (recommended).** The own value is the
-   key's or the item's.
-   * *For*: One rule for none, one or many drivers. At weight 0 the property is as it was. An
-     animator can still key a finger that a driver curls. A corrective shape has an own value of 0,
-     so nothing changes for it.
-   * *Against*: The value shown is not the value typed, so the panel has to show both. A driver that
-     must set a property exactly needs its own value at 0, or at 1 for a scale.
-2. **The drivers' sum replaces the own value, by weight.**
-   * *For*: The rigger's curve alone gives the value, as in Blender and Houdini.
-   * *Against*: An animator cannot adjust a driven property. When drivers add and each has a weight,
-     how much of the own value is left needs a rule of its own.
-3. **Each driver says whether it adds or replaces**, as the engine's mapping constraint does.
-   * *For*: Both uses, and the same words as the engine.
-   * *Against*: Drivers of both kinds on one property need an order, so the sum is no longer a sum.
-
-### What language is a driver's expression written in?
-
-A driver has a second form: an expression over several properties, such as half of one turn plus the
-greater of two others. It is saved in the document, runs for every frame, and runs on several
-threads at once. The result may depend only on its inputs, since kept frames are thrown away only
-when an input changes. The editor's console and scripts are TypeScript, run on QuickJS.
-
-Established tools show the trade:
-
-* **Blender** uses Python. It runs a small set of simple expressions itself, which is faster and
-  works when scripts are not trusted. Any other expression waits until the user trusts the file.
-* **Houdini** has an expression language for parameters, with Python as another.
-* **SeExpr** is Disney's library for expressions an artist types. RenderMan and Krita's fork use it.
-* **MotionBuilder** and **Unreal** wire boxes together instead of writing text.
-
-The options:
-
-1. **Arithmetic in TypeScript's syntax, parsed and run by our own code (recommended).** It has
-   numbers, named inputs, arithmetic, comparisons, a choice by `? :`, and a fixed list of functions
-   from `Math`. It has no variables, loops or calls to anything else.
-   * *For*: It is the syntax an artist already types in the console. It cannot read a clock, a file
-     or the scene, so the result is always the same and a document from a stranger is safe. It runs
-     on any thread. It can grow towards TypeScript without breaking a saved expression.
-   * *Against*: The parser is ours to keep right. An artist who needs a loop has to write a script
-     that sets keys.
-2. **Whole TypeScript, run on QuickJS for each frame.**
-   * *For*: Nothing is out of reach, and there is one language with no subset to explain.
-   * *Against*: Every thread needs a runtime of its own. A script can keep state between frames,
-     which makes kept frames wrong. A document would carry code that runs when it is opened.
-3. **SeExpr.**
-   * *For*: Made for this, with noise and curves built in, and known from other tools.
-   * *Against*: A second language beside TypeScript, and a large dependency for arithmetic.
-4. **A graph of boxes that the artist wires.**
-   * *For*: Nothing to type, and each part's value can be seen.
-   * *Against*: The editor decided against graphs that an artist wires, in ADR-0331. A sum of three
-     terms takes several boxes.
-
-### How does a clip hold its keys?
-
-A clip is a walk or a turn that is placed on the timeline, moved, repeated and blended with another.
-It is also what a game plays by name. Today the document has one set of curves, each on one property
-of one item. The form is saved in every document. The cut-out roadmap later keys things that are not
-numbers, and plays clips through the engine's mixer.
-
-Established tools:
-
-* **Blender** keeps keys in Actions, and since 4.4 one Action can hold several objects' keys. Strips
-  place Actions on tracks. The keys being edited lie over the strips.
-* **Maya**'s Time Editor makes clips from a source that can be shared. A property that a clip drives
-  cannot be keyed in the scene without a layer or a mute.
-* **MotionBuilder** has takes, each a whole timeline, and a Story window that places clips on
-  tracks.
-* **Unreal** keeps each animation as an asset, which Sequencer places in sections.
-
-The options:
-
-1. **A clip is a record of the document with curves of its own (recommended).** Each curve is named
-   by an item and a property, as the timeline's are. A strip places a clip by name and holds no
-   keys. Opening a clip puts its curves in the timeline and the graph editor. A property keyed on
-   the timeline itself shows those keys, and no strip moves it.
-   * *For*: One walk is placed many times and corrected once. The editors and key commands work on a
-     clip as they are. Whatever the timeline learns to key, a clip can hold. Each clip exports as
-     one named animation.
-   * *Against*: The animator has to know whether a clip or the timeline is being edited. A clip
-     belongs to its items, so using it on another character takes a command that matches joints by
-     name.
-2. **A clip is a named range of the one timeline.** Game engines cut imported files this way.
-   * *For*: Nothing new to edit, and nothing is copied. Enough for export alone.
-   * *Against*: The walk sits somewhere on the timeline that plays as part of the shot. Moving keys
-     changes a clip by accident. A strip would read the timeline that it is placed on.
-3. **Each clip is a whole timeline, and one is current.** This is MotionBuilder's takes.
-   * *For*: Simple to think about, and close to how a game's clips are made.
-   * *Against*: Takes replace each other, so blending two needs something more above them.
-4. **A clip holds the engine's form**, a pose of each joint over time.
-   * *For*: What plays is what a game plays, and blending is the mixer's own.
-   * *Against*: Cameras, lights and weights have no place in it. Slopes and angles past a turn are
-     lost, so the graph editor has nothing to edit.
+* It said no decision was needed beyond those of M6 and M7. There were five.
+* It said aim is `constraint::Ik` on one joint. That has no up direction.
+* It said glTF holds constraints. For a skeleton it is only read, and only by the games' loader.
+* It did not say that clips need a place in the neutral scene, in the reader and in the writer.
 
 ## Decisions
 
-The numbers are reserved. Each record is written from the owner's answer.
+The owner chose each of these on 2027-01-01.
 
-| ADR | Decides | Step |
+| ADR | Decides | Steps that follow it |
 |---|---|---|
-| 0361 | Where the editor holds a constraint, and what orders constraints | [1](#step-1--the-records) |
-| 0362 | How a chain of more than two joints is solved | [1](#step-1--the-records) |
-| 0363 | What a driver does to a property's own value | [1](#step-1--the-records) |
-| 0364 | What language a driver's expression is written in | [1](#step-1--the-records) |
-| 0365 | How a clip holds its keys | [1](#step-1--the-records) |
+| [0361](../adr/editor/0361-editor-constraints-are-one-ordered-list-in-the-scene.md) | Constraints are one ordered list in the scene | 6 to 10 |
+| [0362](../adr/scene/0362-animation-chains-of-three-joints-or-more-solve-by-fabrik.md) | A chain of three joints or more is solved by FABRIK | 2 |
+| [0363](../adr/editor/0363-editor-drivers-add-to-a-propertys-own-value.md) | Drivers add to a property's own value | 11 and 12 |
+| [0364](../adr/editor/0364-editor-a-drivers-expression-is-arithmetic-in-typescripts-syntax.md) | A driver's expression is arithmetic in TypeScript's syntax | 5 and 12 |
+| [0365](../adr/editor/0365-editor-a-clip-holds-curves-of-its-own-placed-by-strips.md) | A clip holds curves of its own, placed by strips | 13 to 16 |
 
 These smaller choices follow from rules the editor or the engine has. Each is the plan's unless the
 owner says otherwise:
@@ -362,8 +166,8 @@ Lane 1 is the editor, and lane 2 is the libraries.
 
 | Step | Does | Lane | Changes | State |
 |---|---|---|---|---|
-| [1](#step-1--the-records) | The records | Either | `docs/adr`, `docs/roadmap` | open |
-| [2](#step-2--ik-along-a-longer-chain) | IK along a longer chain, and an aim with an up direction | 2 | `api/animation` | open |
+| [1](#step-1--the-records) | The records | Either | `docs/adr`, `docs/roadmap` | done |
+| [2](#step-2--ik-along-a-longer-chain) | IK along a longer chain, and an aim with an up direction | 2 | `api/animation` | done |
 | [3](#step-3--clips-in-the-neutral-scene) | Clips in the neutral scene and glTF | 2 | `api/interchange` | done |
 | [4](#step-4--a-skeletons-constraints-in-the-neutral-scene) | A skeleton's constraints in the neutral scene and glTF | 2 | `api/interchange` | open |
 | [5](#step-5--expressions) | Expressions | 2 | `api/script` | open |
@@ -384,19 +188,18 @@ Lane 1 is the editor, and lane 2 is the libraries.
 ## What blocks what
 
 ```
-lane 2:  1 ──> 2 ──┐
-         3 ────────┴──> 4 ──> 16
-         1 ──> 5 ──> 12
+lane 2:  2 ──┐
+         3 ──┴──> 4 ──> 16
+         5 ──> 12
 
-lane 1:  1 ──> 6 ──> 7 ──> 8 ──┬──> 9 ──> 10 ──> 17      (9 also needs 2)
-                               └──> 11 ──┬──> 12 ──> 17  (11 also needs 1)
-                                         └──> 13 ──┬──> 14 ──> 17
-                                                   └──> 15 ──> 16 ──> 17 ──> 18
+lane 1:  6 ──> 7 ──> 8 ──┬──> 9 ──> 10 ──> 17      (9 also needs 2)
+                         └──> 11 ──┬──> 12 ──> 17
+                                   └──> 13 ──┬──> 14 ──> 17
+                                             └──> 15 ──> 16 ──> 17 ──> 18
 ```
 
-* **Step 3 needs no answer and no other step.** It can start now.
-* **Step 1 is done a record at a time.** Step 2 needs 0362, step 5 needs 0364, step 6 needs 0361,
-  step 11 needs 0363 and step 13 needs 0365. Each can start once its own record is accepted.
+* **Steps 1 and 3 are done.**
+* **Steps 2, 5 and 6 need no other step.** Each can start now.
 * **Step 4 needs 2 and 3.**
 * **Step 7 needs 6, and step 8 needs 7.** Step 9 needs 2 and 8, and step 10 needs 9.
 * **Step 11 needs 7 and 8.** Step 12 needs 5 and 11.
@@ -433,6 +236,11 @@ plan and `docs/roadmap/production/m08-ConstraintsIkAndClips.md`.
 
 **Done when** the five records are accepted, and the links, prose and ADR gates pass.
 
+**State, 2027-01-01: done.** The five records are written and accepted, each with the recommended
+option, so no later step changes. The questions are gone from this plan, and the milestone's page is
+corrected. Each record names the document its rule goes in. The step that builds it writes the rule
+there: step 6 for 0361, 2 for 0362, 11 for 0363, 5 for 0364 and 13 for 0365.
+
 ### Step 2 — IK along a longer chain
 
 `constraint::ChainIk`, a kind of its own for three joints or more, for a skeleton and for a rig. It
@@ -442,6 +250,9 @@ unchanged for two joints.
 * **It keeps nothing between solves**, and has a fixed limit of passes.
 * **Each joint keeps its twist** about its length from the pose it is given.
 * **A target out of reach** straightens the chain towards it.
+* **Plain FABRIK needs help in two cases**, found in a small trial in the plane. At 0.999 of full
+  reach it took about 800 passes for 3 joints and 2300 for 10, to come within 1e-5 of the chain's
+  length. At 0.9 it took about 12. A straight chain whose target is on its own line never bends.
 * **`Ik` on one joint takes a pole** on a skeleton, as an up direction, with the joint's axis that
   faces it. Without one it does as it does now.
 
@@ -462,6 +273,26 @@ unchanged for two joints.
 
 **Done when** the cases pass, and a measurement of 100 chains of 10 joints is in this step's state
 note.
+
+**State, 2027-01-01: done.** `internal::Fabrik` bends a chain, and `constraint::ChainIk` and
+`rig::constraint::ChainIk` turn the joints to fit it. `Ik` has a `side` for the aim.
+
+* **The chain swings onto the target first**, as `Ik` does, and the passes then work along that
+  line. Without the swing, a target that moved 0.3 degrees round a chain of 20 joints turned some
+  joint by up to 13 degrees in a trial.
+* **Near full reach**, one share opens every joint from where 32 passes left it, and is found by
+  halving. The same closes a chain near the least it folds to. The tip of a target in reach is
+  within 1e-5 of the chain's reach.
+* **A straight chain** is given an arc before the first pass, towards its pole or its first joint's
+  x axis. The arc fades out as the chain's own bend grows, so nothing jumps.
+* **The speed**: 100 chains of 10 joints solve in 1.5 to 2.5 ms on one thread of a Ryzen 7 5800X, in
+  an optimised build.
+* **An aim needs `pole` and `side` both.** A pole alone does what it did, so no file changes.
+* **A turn to a target almost exactly behind a joint** went wrong for an offset near a float's
+  rounding. `internal::shortestTurn()` is corrected, and `IkTest.cxx` has the case.
+* **For step 4**: the file has no `ChainIk` and no `side`. `figure/Rescale.cxx` in
+  `api/interchange` scales a rig's `Ik` length by its kind, and needs the new one. A line under
+  "A constraint's values" in Animation.md says what the file leaves out, and goes with that step.
 
 ### Step 3 — Clips in the neutral scene
 
