@@ -3,6 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/brep/Attributes.h>
 #include <api/brep/BRep.h>
 #include <api/brep/build/Builder.h>
 #include <api/brep/build/Options.h>
@@ -15,6 +16,8 @@
 #include <api/brep/weight/Bones.h>
 #include <api/brep/weight/Edit.h>
 #include <api/brep/weight/Groups.h>
+#include <api/brep/weight/Influence.h>
+#include <api/brep/weight/Part.h>
 #include <api/brep/weight/Spread.h>
 #include <api/brep/weight/Weighed.h>
 
@@ -24,6 +27,7 @@
 #include <cstdint>
 #include <limits>
 #include <numeric>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -31,14 +35,18 @@
 
 #include <boost/shared_ptr.hpp>
 #include <boost/test/unit_test.hpp>
+#include <glm/ext/matrix_transform.hpp>
 #include <glm/ext/scalar_constants.hpp>
 #include <glm/geometric.hpp>
+#include <glm/mat4x4.hpp>
 #include <glm/vec3.hpp>
+#include <glm/vec4.hpp>
 
 namespace {
 
 namespace weight = v3d::brep::weight;
 
+using v3d::brep::Attributes;
 using v3d::brep::BRep;
 using v3d::brep::Index;
 using weight::Bones;
@@ -428,6 +436,161 @@ BOOST_AUTO_TEST_CASE(automatic_refused_test) {
     loose.addVertex(v3d::brep::Vertex(glm::vec3(0.0F)));
     const std::vector<Bones> lost = grouped(&loose, { bone });
     BOOST_CHECK_EQUAL(refusal(weight::automatic(loose, { 0 }, lost, {}, {})), "the mesh has no face to weigh points through");
+}
+
+/**
+ * Two bones end to end along the middle of a sheet of 4 by 1.
+ **/
+std::vector<Segments> endToEnd() {
+    return { { { .start = { 0.0F, 0.5F, 0.0F }, .end = { 2.0F, 0.5F, 0.0F } } }, { { .start = { 2.0F, 0.5F, 0.0F }, .end = { 4.0F, 0.5F, 0.0F } } } };
+}
+
+BOOST_AUTO_TEST_CASE(automatic_together_halves_test) {
+    // a sheet cut in two where the joints meet. The second half is modelled at the origin, turned
+    // on its side, and names its groups in the other order
+    const boost::shared_ptr<BRep> whole = sheet(40, 10, 0.1F);
+    static_cast<void>(weigh(whole.get(), endToEnd(), {}));
+    const boost::shared_ptr<BRep> first = sheet(20, 10, 0.1F);
+    const boost::shared_ptr<BRep> second = sheet(10, 20, 0.1F);
+    static_cast<void>(grouped(first.get(), { {}, {} }));
+    static_cast<void>(grouped(second.get(), { {}, {} }));
+    const glm::mat4 placed = glm::rotate(glm::translate(glm::mat4(1.0F), glm::vec3(2.0F, 1.0F, 0.0F)), -glm::half_pi<float>(), glm::vec3(0.0F, 0.0F, 1.0F));
+    const auto weighed = weight::automatic({ { .mesh = first.get(), .points = everyPoint(*first), .groups = { 0, 1 } },
+        { .mesh = second.get(), .placed = placed, .points = everyPoint(*second), .groups = { 1, 0 } } }, endToEnd(), {});
+    BOOST_REQUIRE_EQUAL(refusal(weighed), "");
+    BOOST_REQUIRE_EQUAL(weighed->size(), 2U);
+    for (const weight::Weighed& part : *weighed) {
+        BOOST_CHECK(part.changed);
+        BOOST_CHECK(part.outside.empty());
+        BOOST_CHECK(part.unweighed.empty());
+    }
+
+    // each half has the weights of the whole sheet there. Rounding can carry a share past the limit
+    // below which it is left out, so two weights can differ by that much
+    float most = 0.0F;
+    for (Index vertex = 0; vertex < first->vertexCount(); vertex++) {
+        const Index same = vertexAt(*whole, first->vertex(vertex)->point());
+        most = std::max(most, std::abs(weight::weightOf(*first, vertex, 0) - weight::weightOf(*whole, same, 0)));
+        most = std::max(most, std::abs(weight::weightOf(*first, vertex, 1) - weight::weightOf(*whole, same, 1)));
+    }
+    for (Index vertex = 0; vertex < second->vertexCount(); vertex++) {
+        const Index same = vertexAt(*whole, glm::vec3(placed * glm::vec4(second->vertex(vertex)->point(), 1.0F)));
+        most = std::max(most, std::abs(weight::weightOf(*second, vertex, 1) - weight::weightOf(*whole, same, 0)));
+        most = std::max(most, std::abs(weight::weightOf(*second, vertex, 0) - weight::weightOf(*whole, same, 1)));
+    }
+    BOOST_CHECK_SMALL(most, weight::SMALLEST_SHARE);
+
+    // weighed alone, a half gets nothing from the joint of the other
+    const boost::shared_ptr<BRep> alone = sheet(20, 10, 0.1F);
+    static_cast<void>(weigh(alone.get(), { endToEnd()[0] }, {}));
+    BOOST_CHECK_GT(weight::weightOf(*first, vertexAt(*first, { 2.0F, 0.0F, 0.0F }), 1), 0.4F);
+    BOOST_CHECK(holds(*alone, vertexAt(*alone, { 2.0F, 0.0F, 0.0F }), { { 0, 1.0F } }));
+}
+
+BOOST_AUTO_TEST_CASE(automatic_together_alone_test) {
+    // one mesh gets the same bytes from both functions
+    Loops loops;
+    addTube(&loops, { .start = glm::vec3(0.3F), .along = SLANT, .radius = 0.5F, .rings = 12 });
+    const boost::shared_ptr<BRep> mesh = built(loops);
+    const boost::shared_ptr<BRep> given = built(loops);
+    static_cast<void>(weigh(mesh.get(), slanted(), {}));
+    static_cast<void>(grouped(given.get(), { {}, {} }));
+    BOOST_REQUIRE(weight::automatic({ { .mesh = given.get(), .points = everyPoint(*given), .groups = { 0, 1 } } }, slanted(), {}).has_value());
+    const std::vector<weight::Influences>& lists = *mesh->attributes().values<weight::Influences>(Attributes::WEIGHTS);
+    BOOST_CHECK((lists == *given->attributes().values<weight::Influences>(Attributes::WEIGHTS)));
+}
+
+BOOST_AUTO_TEST_CASE(automatic_together_apart_test) {
+    // three sheets a unit apart, with a bone in each of the first two and one outside them all
+    const boost::shared_ptr<BRep> first = sheet(4, 2, 0.5F);
+    const boost::shared_ptr<BRep> second = sheet(4, 2, 0.5F);
+    const boost::shared_ptr<BRep> third = sheet(4, 2, 0.5F);
+    for (const boost::shared_ptr<BRep>& mesh : { first, second, third }) {
+        static_cast<void>(grouped(mesh.get(), { {}, {}, {} }));
+    }
+    BOOST_REQUIRE(weight::set(*third, { 0 }, 1, 0.25F, {}).value_or(false));
+    const auto beside = [](float x) { return glm::translate(glm::mat4(1.0F), glm::vec3(x, 0.0F, 0.0F)); };
+    const auto bone = [](float x, float z) { return Segments{ { .start = { x + 0.5F, 0.5F, z }, .end = { x + 1.5F, 0.5F, z } } }; };
+    const std::vector<weight::Part> parts{ { .mesh = first.get(), .points = everyPoint(*first), .groups = { 0, 1, 2 } },
+        { .mesh = second.get(), .placed = beside(3.0F), .points = everyPoint(*second), .groups = { 0, 1, std::nullopt } },
+        { .mesh = third.get(), .placed = beside(6.0F), .points = { 0, 1 }, .groups = { 0, 1, 2 } } };
+    const auto weighed = weight::automatic(parts, { bone(0.0F, 0.0F), bone(3.0F, 0.0F), bone(0.0F, 5.0F) }, {});
+    BOOST_REQUIRE_EQUAL(refusal(weighed), "");
+    for (const Index vertex : everyPoint(*first)) {
+        BOOST_CHECK(holds(*first, vertex, { { 0, 1.0F } }));
+        BOOST_CHECK(holds(*second, vertex, { { 1, 1.0F } }));
+    }
+    BOOST_CHECK(weighed->at(0).outside == std::vector<Index>{ 2 });
+    BOOST_CHECK(weighed->at(1).outside.empty());
+    BOOST_CHECK(weighed->at(2).unweighed == (std::vector<Index>{ 0, 1 }));
+    BOOST_CHECK(!weighed->at(2).changed);
+    BOOST_CHECK(holds(*third, 0, { { 1, 0.25F } }));
+}
+
+BOOST_AUTO_TEST_CASE(automatic_together_joined_test) {
+    // a sheet between two others joins them, though no point of it is weighed and it has no group
+    const boost::shared_ptr<BRep> first = sheet(2, 2, 0.5F);
+    const boost::shared_ptr<BRep> between = sheet(2, 2, 0.5F);
+    const boost::shared_ptr<BRep> last = sheet(2, 2, 0.5F);
+    static_cast<void>(grouped(first.get(), { {}, {} }));
+    static_cast<void>(grouped(last.get(), { {}, {} }));
+    BOOST_REQUIRE(weight::set(*last, everyPoint(*last), 1, 0.25F, {}).value_or(false));
+    const auto beside = [](float x) { return glm::translate(glm::mat4(1.0F), glm::vec3(x, 0.0F, 0.0F)); };
+    const std::vector<Segments> joints{ { { .start = { 0.0F, 0.5F, 0.0F }, .end = { 0.5F, 0.5F, 0.0F } } }, { { .start = { 0.5F, 0.5F, 0.0F }, .end = { 1.0F, 0.5F, 0.0F } } } };
+    const auto weighed = weight::automatic({ { .mesh = first.get(), .points = everyPoint(*first), .groups = { 0, 1 } },
+        { .mesh = between.get(), .placed = beside(1.0F), .groups = { std::nullopt, std::nullopt } },
+        { .mesh = last.get(), .placed = beside(2.0F), .points = everyPoint(*last), .groups = { 0, 1 }, .locked = { 1 } } }, joints, {});
+    BOOST_REQUIRE_EQUAL(refusal(weighed), "");
+    BOOST_CHECK(weighed->at(2).unweighed.empty());
+    BOOST_CHECK(!weighed->at(1).changed);
+    BOOST_CHECK(between->attributes().values<weight::Influences>(Attributes::WEIGHTS) == nullptr);
+
+    // a group locked in one mesh is free in another
+    BOOST_CHECK(holds(*last, vertexAt(*last, { 1.0F, 0.5F, 0.0F }), { { 0, 0.75F }, { 1, 0.25F } }));
+    BOOST_CHECK_GT(weight::weightOf(*first, vertexAt(*first, { 1.0F, 0.5F, 0.0F }), 1), 0.9F);
+}
+
+BOOST_AUTO_TEST_CASE(automatic_together_mirrored_test) {
+    // two closed tubes that overlap, one of them placed by a mirror. The bone is in the overlap
+    // and touches neither tube's faces, so it is in the meshes only where they have an inside
+    Loops loops;
+    addTube(&loops, { .start = { -1.0F, 0.0F, 0.0F }, .along = { 4.0F, 0.0F, 0.0F }, .radius = 1.0F, .rings = 4 });
+    const boost::shared_ptr<BRep> first = built(loops);
+    const boost::shared_ptr<BRep> second = built(loops);
+    static_cast<void>(grouped(first.get(), { {} }));
+    static_cast<void>(grouped(second.get(), { {} }));
+    const auto weighed = weight::automatic({ { .mesh = first.get(), .points = everyPoint(*first), .groups = { 0 } },
+        { .mesh = second.get(), .placed = glm::scale(glm::mat4(1.0F), glm::vec3(-1.0F, 1.0F, 1.0F)), .points = everyPoint(*second), .groups = { 0 } } },
+        { { { .start = { -0.3F, 0.0F, 0.0F }, .end = { 0.3F, 0.0F, 0.0F } } } }, { .resolution = 40 });
+    BOOST_REQUIRE_EQUAL(refusal(weighed), "");
+    for (const weight::Weighed& part : *weighed) {
+        BOOST_CHECK(part.outside.empty());
+        BOOST_CHECK(part.unweighed.empty());
+    }
+}
+
+BOOST_AUTO_TEST_CASE(automatic_together_refused_test) {
+    const boost::shared_ptr<BRep> first = sheet(2, 1, 1.0F);
+    const boost::shared_ptr<BRep> second = sheet(2, 1, 1.0F);
+    const Segments bone{ { .start = { 0.0F, 0.5F, 0.0F }, .end = { 1.0F, 0.5F, 0.0F } } };
+    static_cast<void>(grouped(first.get(), { {}, {} }));
+    static_cast<void>(grouped(second.get(), { {}, {} }));
+    const std::uint64_t changes = first->changes();
+    const weight::Part good{ .mesh = first.get(), .points = { 0 }, .groups = { 0, 1 } };
+    const auto refused = [&](const weight::Part& other, const std::vector<Segments>& joints) { return refusal(weight::automatic({ good, other }, joints, {})); };
+    const std::vector<Segments> joints{ bone, bone };
+    BOOST_CHECK_EQUAL(refusal(weight::automatic({}, joints, {})), "there is no mesh to weigh");
+    BOOST_CHECK_EQUAL(refused(good, joints), "mesh 1: the mesh is given twice");
+    BOOST_CHECK_EQUAL(refused({ .mesh = second.get(), .points = { 6 }, .groups = { 0, 1 } }, joints), "mesh 1: the mesh has no vertex 6");
+    BOOST_CHECK_EQUAL(refused({ .mesh = second.get(), .groups = { 0 } }, joints), "mesh 1: there are 1 weight groups for 2 joints");
+    BOOST_CHECK_EQUAL(refused({ .mesh = second.get(), .groups = { 0, 2 } }, joints), "mesh 1: the mesh has no weight group 2");
+    BOOST_CHECK_EQUAL(refused({ .mesh = second.get(), .groups = { 1, 1 } }, joints), "mesh 1: two joints have the weight group joint 1");
+    BOOST_CHECK_EQUAL(refused({ .mesh = second.get(), .points = { 0 }, .groups = { 0, std::nullopt }, .locked = { 0 } }, joints),
+        "mesh 1: there is no joint whose weight group can change");
+    const Segments lost{ { .start = { std::numeric_limits<float>::infinity(), 0.0F, 0.0F }, .end = {} } };
+    BOOST_CHECK_EQUAL(refused({ .mesh = second.get(), .groups = { 0, 1 } }, { bone, lost }),
+        "a bone of the joint of weight group joint 1 has a place that is not finite");
+    BOOST_CHECK_EQUAL(first->changes(), changes);
 }
 
 };  // namespace

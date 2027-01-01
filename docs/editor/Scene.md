@@ -378,12 +378,13 @@ Only `normalize()` restores a sum. To change one group and keep the sum at one, 
 `add()` or `scale()`, then `normalize()` with that group among the locked ones. The point's other
 groups then take the difference.
 
-**From a surface**, in `Transfer.h`. Both take a point's weights from the nearest place on a
+**From a surface**, in `Transfer.h`. Each takes a point's weights from the nearest place on a
 surface, mixed from the three points of the triangle it is in:
 
 | Function | Does |
 |---|---|
 | `transfer(mesh, points, from, toSource, locked)` | Gives points the weights of another mesh. `toSource` takes a point from the mesh's space to the other's. Groups match by name, and those the mesh does not have are added. Each point leaves every unlocked group its new weights are not in |
+| `transferWithin(mesh, points, from, within, locked)` | Gives the points within a distance of another mesh's surface its weights, as `transfer()` does. Groups match by the pairs in `within`, and none is added. A point in the place of one of the other mesh's points gets an equal list. Returns the points it took, those whose weights changed, and those on an outline of the other mesh that has no point there |
 | `mirror(mesh, points, from, to, plane, locked)` | Gives points, in one group, the weight another group has at their reflection in a plane. With one group for both, the points given take the other side's weights |
 
 **From joints**, in `Automatic.h`. [Automatic weights](#automatic-weights) says how the editor uses
@@ -392,6 +393,7 @@ it:
 | Function | Does |
 |---|---|
 | `automatic(mesh, points, joints, spread, locked)` | Weighs points by each joint's distance through the inside of the mesh, on a grid of cells. Reports the joints outside the mesh and the points no joint reaches |
+| `automatic(parts, joints, spread)` | Weighs points of several meshes as if they were one, on one grid. Each `Part` is a mesh with its points, a matrix into the space the meshes share, its own group for each joint and its locked groups. A joint in one mesh reaches the others where their cells touch |
 
 **With a brush**, in `brush/`, in `v3d::brep::weight::brush`. The brush does not depend on a
 view or a tool. It is given places in space, a radius and a mesh, which may be flat:

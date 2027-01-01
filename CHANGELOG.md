@@ -77,6 +77,8 @@ that section to its version, and the section becomes the release's notes.
 - Binding a figure's mesh to joints weighs its points by the shape of the mesh, so it bends smoothly
   with no weight set by hand. A point no joint reaches goes to the nearest joint, and the message
   counts them.
+- `v3d::brep::weight::automatic()` weighs several meshes as one, and `transferWithin()` takes the
+  weights of points from another mesh within a distance.
 
 ### Changed
 

@@ -14,9 +14,12 @@
 #include <api/brep/weight/Groups.h>
 #include <api/brep/weight/Influence.h>
 #include <api/brep/weight/Transfer.h>
+#include <api/brep/weight/Within.h>
 #include <api/type/geometry/Plane.h>
 
 #include <cmath>
+#include <cstdint>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -28,7 +31,9 @@
 #include <glm/ext/scalar_constants.hpp>
 #include <glm/geometric.hpp>
 #include <glm/mat4x4.hpp>
+#include <glm/matrix.hpp>
 #include <glm/vec3.hpp>
+#include <glm/vec4.hpp>
 
 namespace {
 
@@ -190,6 +195,120 @@ BOOST_AUTO_TEST_CASE(weights_transfer_finds_the_nearest_place_test) {
     BOOST_REQUIRE(weight::transfer(same, { 0 }, *from, SAME, {}).has_value());
     const std::vector<weight::Influences>& given = *same.attributes().values<weight::Influences>(Attributes::WEIGHTS);
     BOOST_CHECK((given[0] == from->attributes().values<weight::Influences>(Attributes::WEIGHTS)->at(40)));
+}
+
+BOOST_AUTO_TEST_CASE(weights_transfer_within_test) {
+    BRep source;
+    strip(&source, graded());
+    // the points are 10 along x from the source. They are at a corner of it, halfway along its
+    // lower side, inside it, past its end by 0.05 and by 0.5, and beside its lower side by 0.05
+    BRep mesh;
+    loose(&mesh, { { 12.0F, 1.0F, 0.0F }, { 10.5F, 0.0F, 0.0F }, { 11.5F, 0.5F, 0.0F }, { 12.05F, 0.0F, 0.0F }, { 12.5F, 0.0F, 0.0F }, { 10.5F, -0.05F, 0.0F } });
+    for (const char* const name : { "end", "none", "upper", "lower" }) {
+        BOOST_REQUIRE(weight::addGroup(mesh, name).has_value());
+    }
+    const std::vector<Index> every{ 0, 1, 2, 3, 4, 5 };
+    BOOST_REQUIRE(weight::set(mesh, every, 1, 0.5F, {}).has_value());
+    const weight::Within within{ .toSource = glm::translate(SAME, glm::vec3(-10.0F, 0.0F, 0.0F)), .distance = 0.1F,
+        .groups = { { .own = 3, .other = 1 }, { .own = 2, .other = 0 }, { .own = 0, .other = 2 } } };
+    const auto taken = weight::transferWithin(mesh, every, source, within, {});
+    BOOST_REQUIRE_EQUAL(refusal(taken), "");
+
+    // the groups match by the pairs alone, and a point leaves the group that is in none
+    BOOST_CHECK(holds(mesh, 0, { { 0, 0.5F }, { 3, 0.5F } }));
+    BOOST_CHECK(holds(mesh, 1, { { 2, 0.75F }, { 3, 0.25F } }));
+    BOOST_CHECK(holds(mesh, 3, { { 0, 1.0F } }));
+    BOOST_CHECK(holds(mesh, 5, { { 2, 0.75F }, { 3, 0.25F } }));
+    BOOST_CHECK_EQUAL(mesh.groups().size(), 4U);
+
+    // a point past the distance keeps its weights. One halfway along a side has no partner, and
+    // neither one inside the source nor one beside it is on its outline
+    BOOST_CHECK(holds(mesh, 4, { { 1, 0.5F } }));
+    BOOST_CHECK(taken->held == (std::vector<Index>{ 0, 1, 2, 3, 5 }));
+    BOOST_CHECK(taken->changed == taken->held);
+    BOOST_CHECK(taken->unpaired == std::vector<Index>{ 1 });
+
+    // taken again, the same points are held and none changes
+    const std::uint64_t changes = mesh.changes();
+    const auto again = weight::transferWithin(mesh, every, source, within, {});
+    BOOST_REQUIRE(again.has_value());
+    BOOST_CHECK(again->held == taken->held);
+    BOOST_CHECK(again->changed.empty());
+    BOOST_CHECK(again->unpaired == taken->unpaired);
+    BOOST_CHECK_EQUAL(mesh.changes(), changes);
+}
+
+BOOST_AUTO_TEST_CASE(weights_transfer_within_equal_test) {
+    // points of a mesh that is turned and far from the origin, so none is quite where its partner
+    // is. Points in one place have equal lists even at a distance of 0
+    BRep source;
+    strip(&source, graded());
+    const glm::mat4 toSource = glm::rotate(glm::translate(SAME, glm::vec3(1.0F, 1.0F, 0.0F)), 0.7F, glm::vec3(0.0F, 0.0F, 1.0F)) *
+        glm::translate(SAME, glm::vec3(-30.0F, -40.0F, 0.0F));
+    const glm::mat4 fromSource = glm::inverse(toSource);
+    BRep mesh;
+    loose(&mesh, { glm::vec3(fromSource * glm::vec4(2.0F, 1.0F, 0.0F, 1.0F)), glm::vec3(fromSource * glm::vec4(1.0F, 1.0F, 0.0F, 1.0F)),
+        glm::vec3(fromSource * glm::vec4(1.0F, 0.0F, 0.0F, 1.0F)), glm::vec3(fromSource * glm::vec4(1.5F, 1.0F, 0.0F, 1.0F)) });
+    for (const char* const name : { "arm", "hand", "tip" }) {
+        BOOST_REQUIRE(weight::addGroup(mesh, name).has_value());
+    }
+    const auto taken = weight::transferWithin(mesh, { 0, 1, 2, 3 }, source,
+        { .toSource = toSource, .groups = { { .own = 0, .other = 0 }, { .own = 1, .other = 1 }, { .own = 2, .other = 2 } } }, {});
+    BOOST_REQUIRE_EQUAL(refusal(taken), "");
+    BOOST_CHECK(taken->held == (std::vector<Index>{ 0, 1, 2, 3 }));
+    const std::vector<weight::Influences>& given = *mesh.attributes().values<weight::Influences>(Attributes::WEIGHTS);
+    BOOST_CHECK((given[0] == graded()[4]));
+    BOOST_CHECK((given[1] == graded()[2]));
+    BOOST_CHECK((given[2] == graded()[3]));
+    BOOST_CHECK(taken->unpaired == std::vector<Index>{ 3 });
+}
+
+BOOST_AUTO_TEST_CASE(weights_transfer_within_locked_and_summed_test) {
+    BRep source;
+    strip(&source, { { { 0, 0.5F }, { 1, 0.25F }, { 2, 0.25F } }, { { 0, 1.0F }, { 1, 1.0F }, { 2, 0.5F } }, {}, {}, {}, { { 0, 1.0F } } });
+    BRep mesh;
+    loose(&mesh, { { 0.0F, 0.0F, 0.0F }, { 0.0F, 1.0F, 0.0F }, { 2.0F, 0.0F, 0.0F } });
+    for (const char* const name : { "both", "other", "kept" }) {
+        BOOST_REQUIRE(weight::addGroup(mesh, name).has_value());
+    }
+    BOOST_REQUIRE(weight::set(mesh, { 0, 1, 2 }, 2, 0.5F, {}).has_value());
+
+    // two groups give to one, which has their sum. A sum above 1 is brought to 1 with the point's
+    // other weights in proportion, and a locked group keeps its weight
+    const std::vector<weight::Within::Pair> pairs{ { .own = 0, .other = 0 }, { .own = 0, .other = 1 }, { .own = 1, .other = 2 } };
+    BOOST_REQUIRE_EQUAL(refusal(weight::transferWithin(mesh, { 0, 1, 2 }, source, { .groups = pairs }, { 2 })), "");
+    BOOST_CHECK(holds(mesh, 0, { { 0, 0.75F }, { 1, 0.25F }, { 2, 0.5F } }));
+    BOOST_CHECK(holds(mesh, 1, { { 0, 1.0F }, { 1, 0.25F }, { 2, 0.5F } }));
+    BOOST_REQUIRE_EQUAL(refusal(weight::transferWithin(mesh, { 0, 2 }, source, { .groups = pairs }, { 0 })), "");
+    BOOST_CHECK(holds(mesh, 0, { { 0, 0.75F }, { 1, 0.25F } }));
+
+    // the weights of a group in no pair are not taken
+    BOOST_REQUIRE_EQUAL(refusal(weight::transferWithin(mesh, { 0 }, source, { .groups = { { .own = 1, .other = 1 } } }, {})), "");
+    BOOST_CHECK(holds(mesh, 0, { { 1, 0.25F } }));
+}
+
+BOOST_AUTO_TEST_CASE(weights_transfer_within_refused_test) {
+    BRep source;
+    strip(&source, graded());
+    BRep mesh;
+    loose(&mesh, { { 0.0F, 0.0F, 0.0F } });
+    BOOST_REQUIRE(weight::addGroup(mesh, "own").has_value());
+    const std::uint64_t changes = mesh.changes();
+    const auto refused = [&](const std::vector<Index>& points, const weight::Within& within, const std::vector<Index>& locked) {
+        return refusal(weight::transferWithin(mesh, points, source, within, locked));
+    };
+    BOOST_CHECK_EQUAL(refused({ 1 }, {}, {}), "the mesh has no vertex 1");
+    BOOST_CHECK_EQUAL(refused({ 0 }, {}, { 1 }), "the mesh has no weight group 1");
+    BOOST_CHECK_EQUAL(refused({ 0 }, { .distance = -1.0F }, {}), "the distance is not a number of 0 or more");
+    BOOST_CHECK_EQUAL(refused({ 0 }, { .distance = std::numeric_limits<float>::infinity() }, {}), "the distance is not a number of 0 or more");
+    BOOST_CHECK_EQUAL(refused({ 0 }, { .groups = { { .own = 1, .other = 0 } } }, {}), "the mesh has no weight group 1");
+    BOOST_CHECK_EQUAL(refused({ 0 }, { .groups = { { .own = 0, .other = 3 } } }, {}), "the other mesh has no weight group 3");
+    BOOST_CHECK_EQUAL(refused({ 0 }, { .groups = { { .own = 0, .other = 1 }, { .own = 0, .other = 1 } } }, {}),
+        "weight group hand of the other mesh is in two pairs");
+    BOOST_CHECK_EQUAL(mesh.changes(), changes);
+
+    // NOLINTNEXTLINE(readability-suspicious-call-argument) - the mesh with no face is the one read
+    BOOST_CHECK_EQUAL(refusal(weight::transferWithin(source, { 0 }, mesh, {}, {})), "the other mesh has no face to take weights from");
 }
 
 };  // namespace

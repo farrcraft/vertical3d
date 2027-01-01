@@ -188,7 +188,18 @@ For lane 2. `api/brep/weight` gains two things that a weld needs, and that know 
 
 **Done when** the cases pass, with no change to what the existing functions give.
 
-**State: not started.**
+**State, 2026-12-31: done.** A second `automatic()` weighs several meshes, each a `Part`, on one
+grid. The one for a single mesh calls it, and gives the bytes it gave before. `transferWithin()`
+takes weights from a mesh within a distance, by pairs of groups. Its `Taken` holds the points held,
+those that changed and those with no partner.
+
+* **The tolerance** of a sheet cut in two is 0.01, which is `SMALLEST_SHARE`. A share that small is
+  left out, and rounding can carry one past the limit in one mesh alone. A weld applied after gives
+  the seam equal lists.
+* **For step 8**: the distance is in the source's space. A held point leaves its groups that are in
+  no pair, so a group that no joint uses has to be locked to be kept. Two groups of the source that
+  follow one joint can both be paired with one group, which gets their sum. Points of the source
+  halfway along an edge of the taking mesh are not returned.
 
 ### Step 3 — Automatic weights at a bind
 

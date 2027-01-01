@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "Bones.h"
+#include "Part.h"
 #include "Spread.h"
 #include "Weighed.h"
 
@@ -51,5 +52,30 @@ inline constexpr float SMALLEST_SHARE = 0.01F;
  **/
 [[nodiscard]] std::expected<Weighed, v3d::type::Failure> automatic(BRep& mesh, const std::vector<Index>& points,
     const std::vector<Bones>& joints, const Spread& spread, const std::vector<Index>& locked);
+
+/**
+ * Weigh points of several meshes as if the meshes were one.
+ *
+ * One grid is laid over all the meshes, where Part::placed puts them. A distance runs from one
+ * mesh into another where their cells touch, so a bone in one reaches the points of the other.
+ * Meshes whose cells do not touch are weighed apart. The resolution and the least distance are
+ * measured against the longest side of all the meshes together.
+ *
+ * In every other way each mesh is weighed as the function for one mesh weighs it. Two points in
+ * one place on two meshes get the same shares when both meshes have a group for the same joints
+ * and lock none. Rounding by Part::placed can still leave a share near SMALLEST_SHARE out of one
+ * of them.
+ *
+ * @param parts the meshes, each given once
+ * @param joints the bones of each joint, in the space the meshes share
+ * @param spread how distances become weights
+ * @return what was weighed in each mesh, in the order of the parts, or why nothing was. A joint
+ *         outside every mesh is reported by its group in each. It refuses what the function for
+ *         one mesh refuses. It also refuses no mesh, a mesh given twice, a list of groups that is
+ *         not as long as the joints, and a mesh with points to change and no joint whose group
+ *         can change
+ **/
+[[nodiscard]] std::expected<std::vector<Weighed>, v3d::type::Failure> automatic(const std::vector<Part>& parts,
+    const std::vector<std::vector<Bones::Segment>>& joints, const Spread& spread);
 
 };  // namespace v3d::brep::weight
