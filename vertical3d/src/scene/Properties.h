@@ -177,6 +177,11 @@ glm::quat fromEuler(const glm::vec3& degrees, item::Item::Order order);
  * A turn of a quarter about the order's middle axis locks it: the first and last axes then turn
  * about the same line, and any split of the turn between them gives the rotation. The angle
  * about the last axis is then taken as 0.
+ *
+ * Two sets can be as close to near as each other, to within a hundredth of a degree. The one whose
+ * middle angle is within a quarter turn of 0, before whole turns are added, is then taken. An angle
+ * half a turn from near is taken as the lesser of the two. Rounding in the rotation therefore does
+ * not change which set is given at a quarter turn or a half turn.
  **/
 glm::vec3 eulerNear(const glm::quat& rotation, const glm::vec3& near, item::Item::Order order);
 

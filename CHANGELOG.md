@@ -123,6 +123,9 @@ that section to its version, and the section becomes the release's notes.
 
 - Moving or turning a mirrored item in the editor no longer flattens it, and scaling one keeps it
   mirrored.
+- In the editor, turning an item beneath a mirrored parent turns it the way the cursor goes, and its
+  local handles line up with it. Auto key no longer keys a number that a drag only rounded, and the
+  angles it keys at a quarter or a half turn no longer depend on rounding.
 - With auto key on, a drag keys only what it moved. It no longer keys another axis that a curve
   drives. Dragging an item or a lattice point to exactly the value it held before is keyed.
 - A joint no longer turns the wrong way to a target almost exactly behind it. IK, path and physics

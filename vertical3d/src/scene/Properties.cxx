@@ -122,6 +122,12 @@ const char* const AXES[3] = { "x", "y", "z" };
 constexpr float TURN = 360.0F;
 
 /**
+ * How much closer, in degrees, one reading of a rotation has to be than another to be taken for it.
+ * Rounding moves an angle by far less.
+ **/
+constexpr float CLOSER = 0.01F;
+
+/**
  * The axes an order turns about, first to last, each 0 for x, 1 for y and 2 for z.
  **/
 using Turns = std::array<glm::length_t, 3>;
@@ -144,10 +150,11 @@ std::vector<std::string> with(std::vector<std::string> paths, std::span<const Po
 }
 
 /**
- * An angle moved by whole turns to be as close to near as it can.
+ * An angle moved by whole turns to be as close to near as it can. Of the two half a turn from it,
+ * the lesser is taken.
  **/
 float closest(float angle, float near) {
-    return angle + (std::round((near - angle) / TURN) * TURN);
+    return angle + (std::ceil(((near - angle - CLOSER) / TURN) - 0.5F) * TURN);
 }
 
 Turns turns(item::Item::Order order) {
@@ -446,8 +453,9 @@ glm::vec3 eulerNear(const glm::quat& rotation, const glm::vec3& near, item::Item
     glm::vec3 radians(0.0F);
     radians[middle] = std::atan2(sine, cosine);
     // at a quarter turn about the middle axis, the first and last turn about the same line, so
-    // the first takes the whole of it and the last is 0
-    constexpr float locked = 1.0e-6F;
+    // the first takes the whole of it and the last is 0. Rounding leaves the cosine of a quarter
+    // turn some way off 0, and never as far as this
+    constexpr float locked = 1.0e-5F;
     if (cosine > locked) {
         radians[first] = std::atan2(sign * matrix[middle][last], matrix[last][last]);
     } else {
@@ -476,7 +484,8 @@ glm::vec3 eulerNear(const glm::quat& rotation, const glm::vec3& near, item::Item
         const glm::vec3 apart = glm::abs(angles - near);
         return apart.x + apart.y + apart.z;
     };
-    return distance(two) < distance(one) ? two : one;
+    // often both are as close, such as (180, 90, 0) and (0, 90, 180) to zero
+    return distance(two) + CLOSER < distance(one) ? two : one;
 }
 
 };  // namespace v3d::editor::scene

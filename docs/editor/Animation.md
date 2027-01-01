@@ -58,7 +58,12 @@ it is given.
   a glTF rotation in the order of the item it makes.
 - **A quarter turn about an order's middle axis locks it.** The first and last axes then turn
   about the same line, and the angle about the last is taken as 0. In `XYZ` a quarter turn about y
-  locks, and z is taken as 0.
+  locks, and z is taken as 0. A middle angle within about 0.0006 degrees of a quarter turn counts as
+  one.
+- **Rounding does not change which set is taken.** Two sets can be as close as each other, such as
+  (180, 90, 0) and (0, 90, 180) to zero. Of sets within a hundredth of a degree of that, the one
+  whose middle angle is within a quarter turn of 0 is taken. An angle half a turn from the one it is
+  to be close to is taken as the lesser of the two, so half a turn read closest to zero is -180.
 - **An item turns in one of six orders**, `XYZ` to `ZYX`, which `Item::ORDERS` lists. A new
   item and an imported one turn in `XYZ`. `edit::rotation_order` changes the order of items, and
   the properties editor's Order list runs it, as [Scene.md](Scene.md#the-scene) describes.

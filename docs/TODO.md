@@ -303,10 +303,6 @@ the menu has a handler. Each group below is a piece of work of its own, in any o
 [MoyaRebuild](roadmap/MoyaRebuild.md#9-interactive-rendering) holds taking an edit into a render
 that is running.
 
-[] **A painted file whose canvas grew to the left or at the top moves every layer when it is read
-again.** Places are measured from the canvas's top left corner. The console says that the size
-changed, and nothing corrects it.
-
 [] **Reading a painted file again moves every layer when its canvas grew at the left or top.**
 A layer's place is measured from the top left corner of the canvas. The console says that the size
 changed, and nothing corrects the places. Offer to keep the layers where they were.
@@ -378,10 +374,9 @@ ADR on how it relates to meshes, and moya's `NuPatch` and `TrimCurve` have empty
 [] **An undo of a weight group's new name leaves its lock behind.** The lock and the chosen group go
 by name, so both stay on the name that is gone, and the group is not locked.
 
-[] **Turning an item beneath a mirrored parent may turn it the wrong way.**
-`manipulator::Target::move()` carries a turn into the parent's axes through
-`scene::evaluation::orientation()`, which drops the mirroring. Found by reading the code, and no
-test shows it yet.
+[] **A light beneath a mirrored parent may shine backwards.** `render::Aim::of()` takes a light's +z
+from `scene::evaluation::orientation()`, which turns z round for a mirrored matrix. Found by reading
+the code, and no test shows it yet.
 
 [] **The weight brush does not smooth across a weld.** A brush that smooths averages the points of
 each mesh by themselves, so the two sides of a seam are not blended into each other.
@@ -425,10 +420,3 @@ ran the same steps. Untried by hand are the file dialogs for images, drags in th
 outliner, Draw Joints, the weight brush, and the panels for joints, skins and weights. Follow both
 pages in the editor, and take new pictures of it, since `first-scene.png` lacks two of the shelf's
 tools.
-
-[] **Rounding can change the angles the editor keys near a quarter turn.** `eulerNear()` in
-`vertical3d/src/scene/Properties.cxx` splits a turn between the first and the last axis by an exact
-comparison when the middle angle is a quarter turn. The pose on the key is the same either way, but
-the motion between keys is not. Found by reading and not reproduced. In the same file `changed()`
-compares with `!=`, so auto key may key a value that a drag only rounded. Reproduce each with a
-last-bit difference, then make the choice steady.

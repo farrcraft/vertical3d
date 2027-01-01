@@ -197,7 +197,7 @@ class Transform final : public Tool {
 
     /**
      * Record a gesture on whole items, keyed while auto key is on. Each item the gesture left where
-     * the scene showed it is given back what it held.
+     * the scene showed it is given back what it held, and so is each number of one it moved.
      *
      * @param target the items, each where the gesture left it
      * @param before what each item held when it was grabbed
@@ -206,9 +206,18 @@ class Transform final : public Tool {
     void commitItems(const manipulator::Target& target, const std::vector<command::Stand>& before, const std::vector<scene::Pose>& shown) const;
 
     /**
-     * @return whether an item stands where the scene showed it when it was grabbed
+     * Give back to an item each number a gesture left where the scene showed it, to within
+     * rounding, so that rounding alone neither moves the item nor keys it. A rotation is given back
+     * whole.
+     *
+     * @param held what the item held when it was grabbed
+     * @param travelled how far the gesture took it, as manipulator::Target::travelled() has it
+     * @param was where the scene showed the item. A number given back is what the item held here
+     *        too, so the two ends differ in the numbers the gesture moved
+     * @param after where the gesture left the item
+     * @return whether the gesture moved any number
      **/
-    static bool still(const command::Stand& after, const scene::Pose& shown);
+    static bool settle(const command::Stand& held, float travelled, command::Stand* was, command::Stand* after);
 
     /**
      * Record a gesture's edit, and the keys auto key sets with it. A gesture can end at what the

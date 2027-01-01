@@ -262,6 +262,7 @@ v3d_add_test(vertical3d
 	"tool/LatticeTest.cxx"
 	"tool/SelectTest.cxx"
 	"tool/RouterTest.cxx"
+	"tool/RoundingTest.cxx"
 	"tool/TransformTest.cxx"
 	"tool/WeightBrushTest.cxx"
 

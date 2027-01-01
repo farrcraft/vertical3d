@@ -350,7 +350,9 @@ More rules:
   is kept at 0.01 or above, and so is the factor a distance from the pivot scales by. A drag
   therefore cannot turn an object or a set inside out, and cannot mirror one. A move and a turn
   leave every scale as it is.
-- In local space, the handles line up with the first selected object's axes.
+- In local space, the handles line up with the first selected object's axes. Beneath a mirrored
+  parent, the z handle runs along the object's z the other way.
+- A turn turns an object in the world as the cursor goes, beneath a mirrored parent too.
 - `Manipulator::Space` is Global or Local and starts as Global. No command changes it yet.
 - Changing the mode ends any drag under way, and the change made so far is recorded for undo.
 
@@ -361,9 +363,15 @@ which a curve may put elsewhere than the object holds it:
   whole. A drag along one axis does not key another that a curve drives.
 - A drag that ends at the number the object holds is keyed too, when a curve showed another. With
   auto key off it changes nothing, and is not recorded.
-- An object let go where it was shown is given back what it held.
+- An object let go where it was shown is given back what it held. The same holds for each number a
+  gesture left there, such as x after a drag that went right and back while it went up. Rounding
+  alone therefore neither moves an object nor keys it.
+- A number counts as where it was shown within what a drag is off by. For a translation that is a
+  ten-thousandth of the way the drag took the object, or 0.000001 if that is more. For a turn it is
+  about a thousandth of a degree. A whole turn of an object with a 3D rotation brings it back. A 2D
+  joint counts its turns, so a whole turn changes it.
 
-The points of a lattice follow the same rules.
+The points of a lattice follow the same rules, with one fixed distance of 0.00001.
 
 Background: [ADR-0015](../adr/editor/0015-editor-manipulators-edit-the-object-transform.md),
 [ADR-0096](../adr/editor/0096-editor-handles-pivot-at-the-mean-of-the-selection.md),

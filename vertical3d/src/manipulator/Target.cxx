@@ -49,14 +49,28 @@
 #include <boost/shared_ptr.hpp>
 #include <glm/common.hpp>
 #include <glm/ext/quaternion_float.hpp>
+#include <glm/geometric.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <glm/mat3x3.hpp>
 #include <glm/mat4x4.hpp>
 #include <glm/matrix.hpp>
+#include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
 namespace v3d::editor::manipulator {
+
+namespace {
+
+/**
+ * A rotation as it is seen in a mirror across the plane z = 0. Done twice it gives the rotation
+ * back.
+ **/
+glm::quat reflected(const glm::quat& rotation) {
+    return glm::quat(rotation.w, -rotation.x, -rotation.y, rotation.z);
+}
+
+};  // namespace
 
 /**
  **/
@@ -307,6 +321,12 @@ bool Target::moved(std::size_t index) const noexcept {
 
 /**
  **/
+float Target::travelled(std::size_t index) const noexcept {
+    return index < wholes_.size() ? wholes_[index].travelled : 0.0F;
+}
+
+/**
+ **/
 void Target::imageStays(bool stays) noexcept {
     for (FigurePart& part : figures_) {
         part.imageStays = stays;
@@ -369,6 +389,29 @@ v3d::type::Transform Target::Whole::stands() const {
 
 /**
  **/
+bool Target::Whole::mirrored() const {
+    return glm::determinant(glm::mat3(parent)) < 0.0F;
+}
+
+/**
+ **/
+glm::quat Target::Whole::axes() const {
+    // orientation() keeps a mirrored matrix's x and y and turns its z round, so what is beneath the
+    // matrix is seen in a mirror across z
+    const glm::quat own = stands().rotation;
+    return glm::normalize(scene::evaluation::orientation(parent) * (mirrored() ? reflected(own) : own));
+}
+
+/**
+ **/
+glm::quat Target::Whole::beneath(const glm::quat& turn) const {
+    const glm::quat axes = scene::evaluation::orientation(parent);
+    const glm::quat carried = glm::inverse(axes) * turn * axes;
+    return mirrored() ? reflected(carried) : carried;
+}
+
+/**
+ **/
 glm::vec3 Target::Whole::origin() const {
     return flat ? flat->origin() : glm::vec3(parent * glm::vec4(stands().position, 1.0F));
 }
@@ -389,7 +432,7 @@ glm::quat Target::axes() const {
         return scene::evaluation::orientation(lattices_.empty() ? figures_.front().world : lattices_.front().world);
     }
     const Whole& first = wholes_.front();
-    return first.flat ? first.flat->axes() : glm::normalize(scene::evaluation::orientation(first.parent) * first.stands().rotation);
+    return first.flat ? first.flat->axes() : first.axes();
 }
 
 /**
@@ -436,16 +479,19 @@ void Target::move(const Motion& motion, const glm::vec3& pivot, const glm::quat&
         for (std::size_t index = 0; index < items_.size(); index++) {
             Whole& whole = wholes_[index];
             if (whole.flat) {
+                const glm::vec2 from = whole.flat->translation();
                 whole.moved = whole.flat->apply(shift(whole.flat->origin()), motion.turn, motion.stretch, minimum) || whole.moved;
+                whole.travelled += glm::distance(whole.flat->translation(), from);
                 continue;
             }
             v3d::type::Transform own = whole.placement;
             // a rest only adds to the position, so a move of the object is one of its own numbers
-            own.position += cleaned(glm::inverse(glm::mat3(whole.parent)) * shift(whole.origin()));
+            const glm::vec3 step = cleaned(glm::inverse(glm::mat3(whole.parent)) * shift(whole.origin()));
+            own.position += step;
+            whole.travelled += glm::length(step);
             if (motion.turn != glm::quat(1.0F, 0.0F, 0.0F, 0.0F)) {
                 v3d::type::Transform stood = whole.stands();
-                const glm::quat axes = scene::evaluation::orientation(whole.parent);
-                stood.rotation = glm::normalize(glm::inverse(axes) * motion.turn * axes * stood.rotation);
+                stood.rotation = glm::normalize(whole.beneath(motion.turn) * stood.rotation);
                 own.rotation = scene::item::fromRest(whole.rest, stood).rotation;
             }
             for (int axis = 0; axis < 3; axis++) {

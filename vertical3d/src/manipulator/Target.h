@@ -181,6 +181,14 @@ class Target final {
     bool moved(std::size_t index) const noexcept;
 
     /**
+     * @return how far the moves have taken one of an object target's items, by its place in
+     *         items(), in its parent's space. It is the length of the way there, so an item brought
+     *         back to where it began has travelled too. Rounding puts an item off its place by a
+     *         small share of it
+     **/
+    float travelled(std::size_t index) const noexcept;
+
+    /**
      * Say whether the image of a figure's mesh stays where it is under the points that move, or
      * else follows them, as it does until this says otherwise.
      **/
@@ -193,7 +201,8 @@ class Target final {
 
     /**
      * @return the first object's rotation in the world, which the handles follow in its own
-     *         axes. A 2D joint's x and y are in its figure's plane
+     *         axes. Beneath a mirrored parent x and y run along the object's own, and z runs the
+     *         other way along its z. A 2D joint's x and y are in its figure's plane
      **/
     glm::quat axes() const;
 
@@ -239,11 +248,29 @@ class Target final {
         std::optional<FlatJoint> flat{};
         // whether a move has written to the object
         bool moved = false;
+        // the length of the way the moves have taken its translation
+        float travelled = 0.0F;
 
         /**
          * @return where the object stands in its parent's space
          **/
         v3d::type::Transform stands() const;
+
+        /**
+         * @return whether the parent's world matrix turns what is beneath it inside out
+         **/
+        bool mirrored() const;
+
+        /**
+         * @return the object's rotation in the world, as Target::axes() gives it
+         **/
+        glm::quat axes() const;
+
+        /**
+         * @return the rotation in the parent's space that turns the object as a turn in the world
+         *         does. A mirrored parent shows a turn the other way round
+         **/
+        glm::quat beneath(const glm::quat& turn) const;
 
         /**
          * @return the object's origin in world space

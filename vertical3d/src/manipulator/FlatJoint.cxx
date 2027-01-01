@@ -70,6 +70,12 @@ glm::vec3 FlatJoint::origin() const noexcept {
 
 /**
  **/
+glm::vec2 FlatJoint::translation() const noexcept {
+    return pose_.own.translation;
+}
+
+/**
+ **/
 glm::quat FlatJoint::frame(const glm::vec3& along, const glm::vec3& beside, const glm::quat& fallback) {
     const glm::vec3 normal = glm::cross(along, beside);
     const float area = glm::length(normal);

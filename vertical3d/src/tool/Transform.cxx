@@ -6,6 +6,7 @@
 #include "Transform.h"
 
 #include <api/log/Logger.h>
+#include <api/type/Transform.h>
 #include <vertical3d/src/command/chain/Joints.h>
 #include <vertical3d/src/command/chain/Stay.h>
 #include <vertical3d/src/command/Command.h>
@@ -26,6 +27,7 @@
 #include <vertical3d/src/manipulator/Translate.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
+#include <vertical3d/src/scene/item/flat/Placement.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -33,7 +35,9 @@
 #include <vertical3d/src/view/ViewPort.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
+#include <limits>
 #include <optional>
 #include <span>
 #include <utility>
@@ -44,6 +48,7 @@
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 #include <glm/ext/quaternion_float.hpp>
+#include <glm/gtc/quaternion.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 
@@ -55,6 +60,16 @@ constexpr Transform::NamedMode NAMED[] = {
     { .mode = Transform::Mode::None, .name = "select" }, { .mode = Transform::Mode::Translate, .name = "translate" },
     { .mode = Transform::Mode::Rotate, .name = "rotate" }, { .mode = Transform::Mode::Scale, .name = "scale" },
 };
+
+/**
+ * How far rounding alone may put a number from where a gesture began. A large number holds fewer
+ * digits after its point, so it may be further off.
+ **/
+float rounding(float number) {
+    constexpr float LEAST = 1e-6F;
+    constexpr float DIGITS = 4.0F * std::numeric_limits<float>::epsilon();
+    return std::max(LEAST, std::abs(number) * DIGITS);
+}
 
 };  // namespace
 
@@ -329,13 +344,18 @@ void Transform::commitItems(const manipulator::Target& target, const std::vector
     for (std::size_t index = 0; index < target.items().size() && index < before.size() && index < shown.size(); index++) {
         const boost::shared_ptr<scene::item::Item>& item = target.items()[index];
         const command::Stand& held = before[index];
-        const command::Stand after = command::standOf(*item);
-        if (!target.moved(index) || still(after, shown[index])) {
+        command::Stand after = command::standOf(*item);
+        // a number a curve drives has changed only if it left where the curve put it
+        command::Stand was = after;
+        was.placement = shown[index].placement;
+        was.flat = shown[index].flat;
+        if (!target.moved(index) || !settle(held, target.travelled(index), &was, &after)) {
             // a motion that measured nothing still wrote the placement, from where the evaluation
             // put it
             command::stand(item.get(), held);
             continue;
         }
+        command::stand(item.get(), after);
         command::Transform::Change& change = changes.emplace_back(command::Transform::Change{ .item = item, .before = held.placement, .after = after.placement });
         if (after.flat && held.flat) {
             change.flat = command::Transform::Flat{ .before = held.flat->own, .after = after.flat->own };
@@ -344,22 +364,60 @@ void Transform::commitItems(const manipulator::Target& target, const std::vector
             written = written || after.placement.position != held.placement.position || after.placement.rotation != held.placement.rotation ||
                 after.placement.scale != held.placement.scale;
         }
-        // a number a curve drives has changed only if it left where the curve put it
-        scene::Pose was = scene::pose(*item);
-        was.placement = shown[index].placement;
-        was.flat = shown[index].flat;
-        keyed.push_back({ .item = item, .before = was, .after = scene::pose(*item) });
+        command::Keyed::Change& key = keyed.emplace_back(command::Keyed::Change{ .item = item, .before = scene::pose(*item), .after = scene::pose(*item) });
+        key.before.placement = was.placement;
+        key.before.flat = was.flat;
     }
     record(boost::make_shared<command::Transform>(changes, transformModeName(mode_)), keyed, written);
 }
 
 /**
  **/
-bool Transform::still(const command::Stand& after, const scene::Pose& shown) {
-    if (after.flat && shown.flat) {
-        return command::same(after.flat->own, shown.flat->own);
+bool Transform::settle(const command::Stand& held, float travelled, command::Stand* was, command::Stand* after) {
+    // each step of a drag is measured on the screen, and is off by up to a few parts in a hundred
+    // thousand of its length
+    constexpr float SHARE = 1e-4F;
+    // in the parts of a quaternion, and in degrees for a 2D joint
+    constexpr float TURN = 1e-5F;
+    constexpr float DEGREES = 1e-3F;
+    bool left = false;
+    const auto number = [&left](float holds, float* from, float* to, float tolerance) {
+        if (std::abs(*to - *from) <= std::max(tolerance, rounding(*from))) {
+            *from = holds;
+            *to = holds;
+        } else {
+            left = true;
+        }
+    };
+    if (held.flat && was->flat && after->flat) {
+        const scene::item::flat::Placement& own = held.flat->own;
+        scene::item::flat::Placement& from = was->flat->own;
+        scene::item::flat::Placement& to = after->flat->own;
+        for (int axis = 0; axis < 2; axis++) {
+            number(own.translation[axis], &from.translation[axis], &to.translation[axis], travelled * SHARE);
+            number(own.scale[axis], &from.scale[axis], &to.scale[axis], 0.0F);
+            number(own.shear[axis], &from.shear[axis], &to.shear[axis], 0.0F);
+        }
+        number(own.rotation, &from.rotation, &to.rotation, DEGREES);
+        return left;
     }
-    return command::same(after.placement, shown.placement);
+    const v3d::type::Transform& own = held.placement;
+    v3d::type::Transform& from = was->placement;
+    v3d::type::Transform& to = after->placement;
+    for (int axis = 0; axis < 3; axis++) {
+        number(own.position[axis], &from.position[axis], &to.position[axis], travelled * SHARE);
+        number(own.scale[axis], &from.scale[axis], &to.scale[axis], 0.0F);
+    }
+    // a quaternion and its negation are one rotation, and a whole turn ends at the negation
+    const float side = glm::dot(from.rotation, to.rotation) < 0.0F ? -1.0F : 1.0F;
+    const glm::quat apart = (side * to.rotation) - from.rotation;
+    if (std::max({ std::abs(apart.w), std::abs(apart.x), std::abs(apart.y), std::abs(apart.z) }) <= TURN) {
+        from.rotation = own.rotation;
+        to.rotation = own.rotation;
+    } else {
+        left = true;
+    }
+    return left;
 }
 
 /**
