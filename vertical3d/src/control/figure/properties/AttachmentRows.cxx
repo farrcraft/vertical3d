@@ -8,7 +8,11 @@
 #include <api/brep/BRep.h>
 #include <api/ui/Immediate.h>
 #include <vertical3d/src/command/figure/Change.h>
+#include <vertical3d/src/command/figure/mesh/Edit.h>
 #include <vertical3d/src/command/figure/mesh/Outlining.h>
+#include <vertical3d/src/command/figure/mesh/Seams.h>
+#include <vertical3d/src/command/figure/mesh/Weld.h>
+#include <vertical3d/src/command/figure/Named.h>
 #include <vertical3d/src/command/figure/Outlines.h>
 #include <vertical3d/src/command/figure/Regions.h>
 #include <vertical3d/src/command/image/Change.h>
@@ -27,6 +31,7 @@
 #include <vertical3d/src/scene/item/flat/outline/Path.h>
 #include <vertical3d/src/scene/item/flat/outline/Point.h>
 #include <vertical3d/src/scene/item/flat/Region.h>
+#include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/item/flat/Slot.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Units.h>
@@ -86,6 +91,10 @@ void AttachmentRows::draw(v3d::ui::Immediate* ui, const boost::shared_ptr<flat::
         return;
     }
     const Widgets widgets(ui, parts_.live, record);
+    // a row can put another attachment in place of this one, so what the last rows read is a copy
+    const std::int64_t id = attachment.id;
+    const auto* const shown = std::get_if<flat::Mesh>(&attachment.shape);
+    const std::optional<flat::Mesh> held = shown == nullptr ? std::nullopt : std::optional(*shown);
     std::visit([&](const auto& each) {
         shape(widgets, subject, each);
         if constexpr (requires { each.colour; }) {
@@ -97,6 +106,9 @@ void AttachmentRows::draw(v3d::ui::Immediate* ui, const boost::shared_ptr<flat::
     }
     if (std::holds_alternative<flat::Region>(attachment.shape) || std::holds_alternative<flat::Mesh>(attachment.shape)) {
         trace(ui, widgets, subject);
+    }
+    if (held) {
+        welds(ui, widgets, subject, id, *held);
     }
 }
 
@@ -132,6 +144,55 @@ void AttachmentRows::shape(const Widgets& widgets, const Subject& subject, const
     }
     if (const std::optional<std::size_t> picked = widgets.choice("Link Mesh To", 0, names)) {
         parts_.report(parts_.document->linkMesh(subject, { .slot = names[*picked] }, {}));
+    }
+}
+
+/**
+ **/
+void AttachmentRows::welds(v3d::ui::Immediate* ui, const Widgets& widgets, const Subject& subject, std::int64_t id, const flat::Mesh& mesh) const {
+    namespace figure = command::figure;
+    const flat::Setup& setup = subject.figure->setup();
+    const auto named = [&subject](const flat::Attachment& each) {
+        const Subject found = figure::mesh::subjectOf(subject.scene, subject.figure, each);
+        return figure::Named{ .slot = found.slot, .region = found.region, .skin = found.skin };
+    };
+    ui->pushId("welds");
+    for (const flat::Mesh::Weld& weld : mesh.welds) {
+        const flat::Attachment& source = *setup.attachment(weld.source);
+        const figure::Named from = named(source);
+        ui->pushId(static_cast<int>(weld.source));
+        widgets.says("Welded to " + figure::mesh::inSlot(setup, source));
+        // a drag is followed by the weld's own record, since each weld of the mesh has a distance
+        const Widgets own(ui, parts_.live, "weld " + std::to_string(id) + " " + std::to_string(weld.source));
+        Widgets::Look look = Widgets::distance(scene::symbol(subject.scene->length()));
+        look.speed = WELD_DRAG;
+        own.number("Distance", weld.distance, look,
+            [&](float value) { return LiveChange::stepOf(subject, figure::mesh::weld(subject, from, std::max(value, 0.0F))); });
+        const bool taken = ui->button("Unweld");
+        ui->popId();
+        if (taken) {
+            parts_.live->finish();
+            parts_.report(parts_.document->figure(figure::mesh::unweld(subject, from)));
+            // what is left of the list is of the mesh from before
+            break;
+        }
+    }
+    ui->popId();
+    // the first of the list is what to do, and each of the others a mesh to do it with
+    std::vector<std::string> names{ "Choose a Mesh" };
+    std::vector<figure::Named> meshes(1);
+    for (const flat::Attachment& each : setup.attachments) {
+        const auto* const other = std::get_if<flat::Mesh>(&each.shape);
+        if (other != nullptr && each.id != id && std::ranges::find(mesh.welds, each.id, &flat::Mesh::Weld::source) == mesh.welds.end()) {
+            names.push_back(figure::mesh::inSlot(setup, each));
+            meshes.push_back(named(each));
+        }
+    }
+    if (meshes.size() == 1) {
+        return;
+    }
+    if (const std::optional<std::size_t> picked = widgets.choice("Weld To", 0, names); picked && *picked > 0) {
+        parts_.report(parts_.document->figure(figure::mesh::weld(subject, meshes[*picked], std::nullopt)));
     }
 }
 

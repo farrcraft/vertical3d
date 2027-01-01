@@ -11,6 +11,7 @@
 #include <api/brep/weight/brush/Stroke.h>
 #include <api/type/Failure.h>
 #include <vertical3d/src/command/Stack.h>
+#include <vertical3d/src/command/weight/Canvas.h>
 #include <vertical3d/src/command/weight/Change.h>
 #include <vertical3d/src/command/weight/Painting.h>
 #include <vertical3d/src/scene/evaluation/Shape.h>
@@ -27,6 +28,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -58,8 +60,10 @@ namespace v3d::editor::tool {
  * faces it reaches those as well. It reaches a figure's mesh from both sides, and through the parts
  * in front of it. A stroke on a linked mesh lies where that mesh is, and changes its source.
  *
- * A stroke leaves out the points that a weld of a figure's mesh holds. One that reaches no other
- * point changes nothing, and says so when it ends.
+ * A stroke goes on from a figure's mesh over those that welds hold to it, and paints them as one.
+ * What it does is the same whichever of them is chosen. It leaves out the points that a weld holds,
+ * which take the weights of their source. One that reaches no other point changes nothing, and says
+ * so when it ends.
  *
  * motion() and button() only record where the cursor went. update() does the work once a frame, and
  * a release does what is left of it.
@@ -177,7 +181,7 @@ class WeightBrush final : public Tool {
         boost::shared_ptr<const v3d::brep::BRep> geometry;
         std::uint64_t changes = 0;          /**< a mesh item's geometry's count of changes after the brush's own last one **/
         std::optional<scene::item::flat::Setup> setup{};    /**< a figure's after the brush's own last change **/
-        std::vector<bool> held{};           /**< by vertex, whether a weld holds it, or empty for a mesh with no weld **/
+        std::optional<command::weight::Canvas> canvas{};    /**< what a stroke over a figure's mesh reaches **/
         glm::vec2 last{ 0.0F };             /**< the last place on the screen that was drawn **/
         std::vector<glm::vec2> pending{};   /**< where the cursor has been since **/
         boost::shared_ptr<command::weight::Change> change{};    /**< what the stroke has changed so far, which is done **/
@@ -190,7 +194,10 @@ class WeightBrush final : public Tool {
         scene::evaluation::Shape shape;
         glm::mat4 world{ 1.0F };
         bool figure = false;                            /**< whether it is a figure's mesh **/
-        std::vector<std::optional<glm::vec3>> places{}; /**< where the joints put each vertex of a figure's mesh **/
+        command::weight::Canvas::Places places{};       /**< where the joints put each point of the canvas **/
+        std::optional<command::weight::Canvas> canvas{};    /**< a figure's mesh, with those that welds hold to it **/
+        std::optional<scene::item::flat::Setup> setup{};    /**< the figure's, which the canvas was made from **/
+        std::set<std::int64_t> shown{};                 /**< the ids of the meshes the figure shows **/
     };
 
     /**
@@ -229,6 +236,13 @@ class WeightBrush final : public Tool {
      * size.
      **/
     void look(const Paintable& found);
+
+    /**
+     * A figure's mesh as the view shows it, with those that welds hold to it. The canvas is the one
+     * kept, when the figure is as it was.
+     * @return what is seen, without a surface, or nothing when the slot shows no mesh
+     **/
+    std::optional<Seen> seenOf(const Paintable& found) const;
 
     /**
      * @return the place on the surface kept that is under a point of the view, if the point is in

@@ -110,6 +110,16 @@ struct Bench : v3d::editor::test::CutOut {
         return { .scene = held, .figure = figure, .slot = name, .region = name };
     }
 
+    /** Put the elbow at rest and weld a cuff to the end of the sleeve, from x of 2 to 3. **/
+    void cuff() {
+        slot("cuff", *root, "cuff.png", { .size = glm::vec2(1.0F, 0.4F) });
+        elbow->pose({ .rest = { .translation = glm::vec2(1.0F, 0.0F) } });
+        done(figure::makeMesh(subject("cuff"), { .points = { { 2.0F, -0.2F }, { 2.0F, 0.2F }, { 3.0F, -0.2F }, { 3.0F, 0.2F } }, .triangles = { 0, 2, 3, 0, 3, 1 } }));
+        done(figure::bindRegion(subject("cuff"), { root, elbow }));
+        done(figure::weighRegion(subject("cuff"), { .points = { 0, 1, 2, 3 }, .joint = elbow, .weight = 1.0F }));
+        done(figure::mesh::weld(subject("cuff"), { .slot = "sleeve", .region = "sleeve" }, 0.01F));
+    }
+
     /** A view of the figure from a height above or below its plane. **/
     static boost::shared_ptr<ViewPort> from(float height) {
         v3d::type::camera::Profile profile("view");
@@ -442,16 +452,14 @@ BOOST_FIXTURE_TEST_CASE(a_stroke_that_cannot_begin_says_why, Bench) {
 }
 
 /**
- * A stroke leaves out the points that a weld holds. It goes on past them to the others. One that
- * reaches no other point changes nothing, and names the mesh that weighs them.
+ * A stroke leaves out the points that a weld holds to a mesh the figure does not show. It goes on
+ * past them to the others. One that reaches no other point changes nothing, and names that mesh.
  **/
 BOOST_FIXTURE_TEST_CASE(a_stroke_leaves_out_held_points, Bench) {
-    slot("cuff", *root, "cuff.png", { .size = glm::vec2(1.0F, 0.4F) });
-    elbow->pose({ .rest = { .translation = glm::vec2(1.0F, 0.0F) } });
-    done(figure::makeMesh(subject("cuff"), { .points = { { 2.0F, -0.2F }, { 2.0F, 0.2F }, { 3.0F, -0.2F }, { 3.0F, 0.2F } }, .triangles = { 0, 2, 3, 0, 3, 1 } }));
-    done(figure::bindRegion(subject("cuff"), { root, elbow }));
-    done(figure::weighRegion(subject("cuff"), { .points = { 0, 1, 2, 3 }, .joint = elbow, .weight = 1.0F }));
-    done(figure::mesh::weld(subject("cuff"), { .slot = "sleeve", .region = "sleeve" }, 0.01F));
+    cuff();
+    flat::Setup setup = figure->setup();
+    std::ranges::find(setup.slots, "sleeve", &flat::Slot::name)->shows.clear();
+    BOOST_REQUIRE(scene.setup(figure->id(), setup).has_value());
     choose("cuff");
     painted = "cuff";
     set([](weight::Painting* painting) { painting->brush.radius = 0.5F; });
@@ -484,6 +492,52 @@ BOOST_FIXTURE_TEST_CASE(a_stroke_leaves_out_held_points, Bench) {
     const weight::Change::Made made = weight::paint(target, painting, *shares);
     BOOST_REQUIRE(made.has_value());
     BOOST_CHECK_EQUAL((*made)->said(), "painted 2 points of cuff in root. Left out 2 points that a weld holds, since sleeve of the slot sleeve weighs them");
+}
+
+/**
+ * A stroke over the seam of a weld paints both meshes while it is drawn, and the same whichever of
+ * them is chosen. It is one change. A mirrored stroke is matched over both.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_stroke_paints_both_meshes_of_a_weld, Bench) {
+    cuff();
+    set([](weight::Painting* painting) { painting->brush.radius = 0.5F; });
+    const flat::Setup before = figure->setup();
+    std::vector<std::vector<float>> made;
+    for (const bool mirror : { false, true }) {
+        set([mirror](weight::Painting* painting) {
+            painting->mirror.reset();
+            if (mirror) {
+                // the cuff stands at the root as the sleeve does, so one plane does for both
+                painting->mirror.emplace().set(glm::vec3(1.0F, 0.0F, 0.0F), 1.5F);
+            }
+        });
+        for (const std::string name : { "sleeve", "cuff" }) {
+            BOOST_TEST_CONTEXT(name << " " << mirror) {
+                choose(name);
+                press(2.0F, 0.0F);
+                BOOST_CHECK(brush.dragging());
+                painted = "sleeve";
+                BOOST_CHECK_EQUAL(at(4, "root"), 0.5F);
+                BOOST_CHECK_EQUAL(at(2, "root"), mirror ? 1.0F : 0.5F);
+                painted = "cuff";
+                BOOST_CHECK_EQUAL(at(0, "root"), 0.5F);
+                BOOST_CHECK_EQUAL(at(2, "root"), 0.0F);
+                drag(3.0F, 0.0F);
+                BOOST_CHECK_EQUAL(at(2, "root"), 0.5F);
+                release(3.0F, 0.0F);
+                BOOST_REQUIRE_EQUAL(history->undoDepth(), 1U);
+                std::vector<float> all = weights();
+                painted = "sleeve";
+                const std::vector<float> over = weights();
+                all.insert(all.end(), over.begin(), over.end());
+                made.push_back(all);
+                BOOST_REQUIRE(history->undo());
+                BOOST_CHECK(figure->setup() == before);
+            }
+        }
+        BOOST_TEST(made[made.size() - 2] == made.back(), boost::test_tools::per_element());
+    }
+    BOOST_CHECK(refused.empty());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

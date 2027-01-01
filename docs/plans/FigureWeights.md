@@ -485,7 +485,18 @@ What an artist does to one mesh of a weld is done to the whole of it.
 
 **Done when** the arm of the roadmap's check can be made with the brush and the panel alone.
 
-**State: not started.**
+**State, 2027-01-01: done.** `mesh::joined()`, in `command/figure/mesh/Joined`, finds the meshes
+that welds join. `mesh::rebindWelded()`, in `mesh/Rebind`, binds them at one pose.
+`mesh::weighLoose()` and `mesh::automatic()` weigh them as one. `weight::Canvas` makes them
+one surface for a stroke, which `weight::paint()` and the brush share, and `weight/Crossing` paints
+it. `FigurePart`, `chain::Stay` and `image::Reread` apply the welds. When a joint goes,
+`bone::carry()` binds a mesh as the one it is joined to is. The properties editor has the rows. Most
+of the cases are in `figure_whole_test`, on the sleeve in `tests/support/figure/Halves.h`.
+
+* `mesh::automatic()` on command changes only the mesh it is given. The others take part in its
+  distances alone.
+* A mesh that the figure does not show takes no part in a stroke, unless it is the one named.
+* A brush that smooths averages each mesh's points by themselves, so it does not blend over a seam.
 
 ### Step 10 — The documents and the check
 

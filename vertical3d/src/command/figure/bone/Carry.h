@@ -39,7 +39,8 @@ struct Shift final {
  * Change a figure's setup so that everything it shows stays where it is while joints move.
  *
  * The slots on each joint go to the one that is followed afterwards, and so does whatever is bound
- * to it. Where something is bound to both, the second takes the weights of the first as well.
+ * to it. Where something is bound to both, the second takes the weights of the first as well. A
+ * mesh that a weld holds to one bound to the second follows it from where that one does.
  *
  * @param shifts one for each joint at most
  * @return as carry() of one slot

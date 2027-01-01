@@ -29,8 +29,10 @@
 #include <vertical3d/src/tool/Transform.h>
 #include <vertical3d/src/tool/WeightBrush.h>
 #include <vertical3d/tests/support/Arms.h>
+#include <vertical3d/tests/support/figure/Halves.h>
 #include <vertical3d/tests/support/Figures.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <optional>
 #include <sstream>
@@ -375,6 +377,30 @@ BOOST_FIXTURE_TEST_CASE(the_brush_is_set_by_name, Desk) {
     BOOST_CHECK_CLOSE(tools.brush->painting().brush.strength, 0.6F, 0.01F);
     BOOST_CHECK(commands.invoke(v3d::event::Event("brush::weaker")));
     BOOST_CHECK_CLOSE(tools.brush->painting().brush.strength, 0.5F, 0.01F);
+}
+
+/**
+ * A script's stroke paints both meshes of a weld, as one change. The line the journal lists paints
+ * the same.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_stroke_paints_both_meshes_of_a_weld, Desk) {
+    const v3d::editor::test::Halves halves(document->scene());
+    halves.welded();
+    document->scene()->deselect();
+    const auto before = halves.figure->setup();
+    scripting.line("weight.paint({ figure: '" + halves.figure->name() + "', slot: 'body', region: 'torso', group: 'body', stroke: [[1, 0, 0]], radius: 0.8 })");
+    BOOST_CHECK_EQUAL(table.journal()->entries().back().text, "painted 4 points of torso and 2 points of wave in body");
+    const auto after = halves.figure->setup();
+    BOOST_CHECK_GT(halves.on("wave", 2, halves.body), 0.0F);
+    BOOST_REQUIRE_EQUAL(document->history()->undoDepth(), 1U);
+    const std::string listed = line();
+    BOOST_REQUIRE(document->history()->undo());
+    BOOST_CHECK(halves.figure->setup() == before);
+    scripting.line(listed);
+    for (const std::string each : { "torso", "wave" }) {
+        const auto held = std::ranges::find(after.attachments, each, &v3d::editor::scene::item::flat::Attachment::name);
+        BOOST_CHECK(halves.geometry(each).attributes() == held->geometry()->attributes());
+    }
 }
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -7,9 +7,12 @@
 #include <api/brep/BRep.h>
 #include <api/brep/flat/Edit.h>
 #include <api/brep/Index.h>
+#include <api/brep/weight/Edit.h>
+#include <api/brep/weight/Groups.h>
 #include <api/type/camera/Camera.h>
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/command/figure/Change.h>
+#include <vertical3d/src/command/figure/mesh/Weld.h>
 #include <vertical3d/src/command/figure/Meshes.h>
 #include <vertical3d/src/command/figure/Slots.h>
 #include <vertical3d/src/command/Stack.h>
@@ -425,6 +428,51 @@ BOOST_FIXTURE_TEST_CASE(a_point_stops_at_the_outline, Sheet) {
     take(glm::vec2(0.2F, 0.0F), SelectMask::Vertex);
     drag({ 0.9F, 0.1F });
     beside(point(RIGHT), glm::vec2(0.3F, 0.0F));
+}
+
+/**
+ * A point of a mesh that is dragged along another it is welded to has the weights of the place it
+ * is at, at every move. A drag that comes back leaves everything as it was. An undo puts back the
+ * whole figure.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_drag_applies_the_welds, Sheet) {
+    done(command::bindRegion(subject("sheet"), { root, arm }));
+    done(command::weighRegion(subject("sheet"), { .points = { 0, 1, 2, 3, LEFT, RIGHT }, .joint = root, .weight = 1.0F }));
+    done(command::weighRegion(subject("sheet"), { .points = { 2 }, .joint = arm, .weight = 1.0F }));
+    // it stands on the upper side of the sheet, which goes from the root to the arm along x
+    slot("hem", *arm, "sheet.png", { .size = glm::vec2(1.0F) });
+    done(command::makeMesh(subject("hem"), { .points = { { 0.0F, 0.5F }, { 0.45F, 0.5F }, { 0.0F, 0.9F }, { 0.45F, 0.9F } }, .triangles = { 0, 1, 3, 0, 3, 2 } }));
+    done(command::bindRegion(subject("hem"), { root, arm }));
+    done(command::mesh::weld(subject("hem"), { .slot = "sheet", .region = "sheet" }, 0.01F));
+    const auto weight = [this]() {
+        const v3d::brep::BRep& hem = *figure->setup().attachments.back().geometry();
+        return v3d::brep::weight::weightOf(hem, 0, *v3d::brep::weight::groupNamed(hem, "arm"));
+    };
+    BOOST_CHECK_CLOSE(weight(), 0.5F, 0.1F);
+    scene.deselect();
+    arm->selected(true);
+    const flat::Setup before = figure->setup();
+    take(glm::vec2(0.0F, 0.5F), SelectMask::Vertex);
+    const auto follow = [&](const std::vector<float>& along) {
+        const glm::vec2 handle = screen(glm::vec2(dragger.target().pivot())) + glm::vec2(45.0F, 0.0F);
+        dragger.motion(handle);
+        dragger.button(1, true, handle);
+        BOOST_REQUIRE(dragger.dragging());
+        glm::vec2 last = handle;
+        for (const float each : along) {
+            last = handle + glm::vec2(each * 100.0F, 0.0F);
+            dragger.motion(last);
+            BOOST_CHECK_SMALL(weight() - (0.5F + each), 0.02F);
+        }
+        dragger.button(1, false, last);
+    };
+    follow({ 0.1F, -0.2F, 0.3F, 0.0F });
+    BOOST_CHECK(figure->setup() == before);
+    BOOST_CHECK_EQUAL(history->undoDepth(), 0U);
+    follow({ 0.1F, 0.2F });
+    BOOST_CHECK_EQUAL(history->undoDepth(), 1U);
+    BOOST_REQUIRE(history->undo());
+    BOOST_CHECK(figure->setup() == before);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -48,9 +48,12 @@ namespace v3d::editor::command::figure {
  * Each joint gets a weight group, but for a path, which holds its weights by joint. It is the one
  * the joint has already, or one of the joint's name in the rig, which is added when the mesh does
  * not have it. A point with a weight on any of the joints keeps its weights. The others of a mesh
- * are weighed as mesh::weighByJoints() weighs them, and the change says how many no joint reaches.
+ * are weighed as mesh::weighLoose() weighs them, and the change says how many no joint reaches.
  * The others of the rest are each given wholly to the nearest joint, whose bone runs from its
  * origin along its x axis for its length. A path's point takes both its handles with it.
+ *
+ * The meshes that welds join to a mesh are bound at the same pose, as mesh::rebindWelded() binds
+ * them, and the change names them.
  *
  * It is refused for a linked mesh, which is bound as its source is, for a region and a point, and
  * for a joint scaled to nothing. It is refused as well for a mesh with points to weigh that are all

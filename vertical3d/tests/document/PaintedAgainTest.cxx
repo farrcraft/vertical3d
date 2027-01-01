@@ -3,8 +3,12 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/brep/BRep.h>
+#include <api/brep/Index.h>
+#include <api/brep/weight/Edit.h>
 #include <api/log/Logger.h>
 #include <vertical3d/src/command/figure/Change.h>
+#include <vertical3d/src/command/figure/mesh/Weld.h>
 #include <vertical3d/src/command/figure/Meshes.h>
 #include <vertical3d/src/command/figure/Regions.h>
 #include <vertical3d/src/command/image/Change.h>
@@ -18,6 +22,7 @@
 #include <vertical3d/src/scene/item/flat/Attachment.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
+#include <vertical3d/src/scene/item/flat/Mesh.h>
 #include <vertical3d/src/scene/item/flat/Region.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/item/flat/Slot.h>
@@ -231,6 +236,33 @@ BOOST_FIXTURE_TEST_CASE(a_file_painted_over_keeps_the_rig, Desk) {
     BOOST_REQUIRE(opened.open(project / "project.json").has_value());
     BOOST_CHECK_EQUAL(look(*opened.scene()), after);
     BOOST_CHECK(*opened.scene()->images().front() == record());
+}
+
+/**
+ * A mesh that is welded to another keeps its weld and its weights when the file is read again,
+ * though the images of both grew.
+ *
+ * Passes before the change: a read moves no point, so the weights that were there still fit.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_weld_is_closed_after_a_read, Desk) {
+    const auto named = [this](const std::string& name) {
+        return figure::Change::Subject{ .scene = document->scene(), .figure = cat, .slot = name, .region = name };
+    };
+    for (const std::string name : { "Torso", "Glow" }) {
+        run(figure::makeMesh(named(name), {}));
+        run(figure::bindRegion(named(name), {}));
+    }
+    run(figure::mesh::weld(named("Glow"), { .slot = "Torso", .region = "Torso" }, 50.0F));
+    const flat::Mesh before = std::get<flat::Mesh>(attachmentOf("Glow").shape);
+    BOOST_REQUIRE_EQUAL(before.welds.size(), 1U);
+    paint("repainted.psd");
+    one("read image again", [this]() { return again(); });
+    const flat::Mesh& after = std::get<flat::Mesh>(attachmentOf("Glow").shape);
+    BOOST_CHECK(after.welds == before.welds);
+    BOOST_CHECK(after.binds == before.binds);
+    for (v3d::brep::Index point = 0; point < before.geometry->vertexCount(); point++) {
+        BOOST_CHECK_EQUAL(v3d::brep::weight::weightOf(*after.geometry, point, 0), v3d::brep::weight::weightOf(*before.geometry, point, 0));
+    }
 }
 
 /**

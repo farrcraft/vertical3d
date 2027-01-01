@@ -550,6 +550,34 @@ BOOST_FIXTURE_TEST_CASE(a_mesh_is_linked_from_its_rows, Bench) {
 }
 
 /**
+ * A mesh is welded to another from a list, and its rows then have the weld. A drag changes how far
+ * the weld reaches, and a button takes it away.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_mesh_is_welded_from_its_rows, Bench) {
+    namespace command = v3d::editor::command::figure;
+    done(command::makeMesh(subject("arm", "arm"), {}));
+    choose({ .slot = "arm" });
+    BOOST_CHECK(!wrote("Weld To"));
+    done(command::makeMesh(subject("torso", "torso"), {}));
+    for (const std::string name : { "arm", "torso" }) {
+        done(command::bindRegion(subject(name, name), {}));
+    }
+    choose({ .slot = "arm" });
+    BOOST_CHECK(!wrote("Unweld"));
+    one("weld", [this]() { pick({ .list = "Weld To", .name = "torso of the slot torso" }); });
+    BOOST_REQUIRE_EQUAL(shape<flat::Mesh>("arm").welds.size(), 1U);
+    const float reach = shape<flat::Mesh>("arm").welds.front().distance;
+    BOOST_CHECK(wrote("Welded to torso of the slot torso"));
+    // there is no other mesh to weld it to
+    BOOST_CHECK(!wrote("Weld To"));
+    one("weld", [this]() { drag(at("Distance", "Welded to torso of the slot torso"), across()); });
+    BOOST_CHECK_CLOSE(shape<flat::Mesh>("arm").welds.front().distance, reach + 0.06F, 10.0F);
+    one("unweld", [this]() { click(at("Unweld")); });
+    BOOST_CHECK(shape<flat::Mesh>("arm").welds.empty());
+    BOOST_CHECK(wrote("Weld To"));
+}
+
+/**
  * A name is typed, and is one change when the typing ends.
  **/
 BOOST_FIXTURE_TEST_CASE(a_slot_and_a_region_are_named, Bench) {

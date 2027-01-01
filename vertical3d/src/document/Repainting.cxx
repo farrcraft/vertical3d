@@ -134,7 +134,7 @@ Outcome Document::reread(const command::image::Change::Subject& subject, const s
     }
     std::string message = what + whole.filename().string() + " is as it was";
     if (!(*command)->empty()) {
-        message = (byHand ? did : "read " + whole.filename().string() + " again") + ": " + found(reading);
+        message = (byHand ? did : "read " + whole.filename().string() + " again") + ": " + found(reading) + (*command)->said();
     }
     if (!notes.empty()) {
         message += " - the console lists " + counted(notes.size(), "thing", "things") + " to know";

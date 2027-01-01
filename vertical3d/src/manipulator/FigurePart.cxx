@@ -15,6 +15,7 @@
 #include <api/brep/weight/Influence.h>
 #include <api/curve/Curve.h>
 #include <api/type/Failure.h>
+#include <vertical3d/src/command/figure/mesh/Seams.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/flat/Attachment.h>
@@ -318,6 +319,22 @@ std::expected<void, v3d::type::Failure> bend(const v3d::brep::BRep& was, const s
 }
 
 /**
+ * Give the meshes that take weights by a weld those they had when a gesture began, so that the
+ * welds are applied to them and not to what an earlier move left.
+ * @param moving the attachments whose points move, whose geometry is put where the gesture has it
+ **/
+void unsew(const flat::Setup& was, const std::map<std::size_t, std::set<std::size_t>>& moving, flat::Setup* setup) {
+    for (std::size_t each = 0; each < setup->attachments.size() && each < was.attachments.size(); each++) {
+        const auto* const before = std::get_if<flat::Mesh>(&was.attachments[each].shape);
+        auto* const mesh = std::get_if<flat::Mesh>(&setup->attachments[each].shape);
+        if (before != nullptr && mesh != nullptr && !before->welds.empty() && !moving.contains(each)) {
+            mesh->geometry = before->geometry;
+            mesh->binds = before->binds;
+        }
+    }
+}
+
+/**
  * The chosen points, edges or handles of one figure that can be moved.
  *
  * @param chosen their numbers in the figure
@@ -424,6 +441,7 @@ void FigurePart::reshape(const std::function<glm::vec3(const glm::mat4& world, c
         const outline::Spot at = *outline::pointAt(setup, point);
         chosen[at.attachment].insert(at.point);
     }
+    unsew(*was, chosen, &setup);
     for (const auto& [attachment, held] : chosen) {
         flat::Attachment& moving = setup.attachments[attachment];
         if (!std::holds_alternative<flat::Mesh>(moving.shape)) {
@@ -442,11 +460,18 @@ void FigurePart::reshape(const std::function<glm::vec3(const glm::mat4& world, c
         }
         if (const auto bent = bend(*before.geometry(), there, imageStays, &moving); !bent) {
             refused = moving.name + " cannot take that shape. " + bent.error().reason;
+        } else {
+            // the geometry has the groups it began with, and so has each bind
+            std::get<flat::Mesh>(moving.shape).binds = std::get<flat::Mesh>(before.shape).binds;
         }
     }
     for (const v3d::brep::Index handle : handles) {
         const outline::Grip grip = *outline::handleAt(setup, handle);
         outline::moveHandle(&setup.attachments[grip.at.attachment], grip.at.point, grip.side, place(grip.at.attachment));
+    }
+    if (const auto welded = command::figure::mesh::applyWelds(*was, &setup); !welded) {
+        refused = welded.error().reason;
+        return;
     }
     // points the figure refuses stay where they were
     std::ignore = figure->setup(setup);

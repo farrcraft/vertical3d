@@ -11,7 +11,9 @@
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/Scene.h>
 
+#include <cstdint>
 #include <expected>
+#include <map>
 #include <optional>
 #include <vector>
 
@@ -20,7 +22,7 @@
 #include <glm/vec3.hpp>
 
 /*
- * A figure's mesh where its joints bend it, as a geometry on the figure's plane.
+ * A figure's meshes where its joints bend them, on the figure's plane.
  */
 namespace v3d::editor::scene::figure::mesh {
 
@@ -49,5 +51,13 @@ boost::shared_ptr<v3d::brep::BRep> moved(const v3d::brep::BRep& geometry, const 
  **/
 [[nodiscard]] std::expected<boost::shared_ptr<v3d::brep::BRep>, v3d::type::Failure> bent(const Scene& scene, const item::flat::Figure& figure,
     const item::flat::Attachment& attachment);
+
+/**
+ * Where the joints bend the meshes a figure shows at the current frame, in the skin it wears.
+ *
+ * @return a place on the figure's plane for each vertex, by the id of the attachment that has the
+ *         geometry. A mesh that no slot shows has none, and neither has one of a figure with no rig
+ **/
+std::map<std::int64_t, std::vector<std::optional<glm::vec3>>> shownAt(const Scene& scene, const item::flat::Figure& figure);
 
 };  // namespace v3d::editor::scene::figure::mesh

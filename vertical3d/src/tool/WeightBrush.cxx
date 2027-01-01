@@ -5,6 +5,7 @@
 
 #include "WeightBrush.h"
 
+#include <api/animation/rig/Part.h>
 #include <api/brep/BRep.h>
 #include <api/brep/Index.h>
 #include <api/brep/weight/brush/Eye.h>
@@ -15,14 +16,12 @@
 #include <api/type/Checked.h>
 #include <api/type/Failure.h>
 #include <vertical3d/src/command/figure/mesh/Edit.h>
-#include <vertical3d/src/command/figure/mesh/Freed.h>
-#include <vertical3d/src/command/figure/mesh/Seams.h>
+#include <vertical3d/src/command/weight/Canvas.h>
 #include <vertical3d/src/command/weight/Change.h>
 #include <vertical3d/src/command/weight/Paint.h>
 #include <vertical3d/src/command/weight/Painting.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/evaluation/Shape.h>
-#include <vertical3d/src/scene/figure/mesh/Bending.h>
 #include <vertical3d/src/scene/item/flat/Attachment.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Mesh.h>
@@ -41,8 +40,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <map>
 #include <memory>
-#include <numeric>
 #include <optional>
 #include <string>
 #include <utility>
@@ -64,31 +63,7 @@ namespace v3d::editor::tool {
 
 namespace brush = v3d::brep::weight::brush;
 
-namespace {
-
 namespace flat = scene::item::flat;
-
-/**
- * Whether a weld holds each vertex of a figure's mesh, or nothing for a mesh with no weld.
- **/
-std::vector<bool> heldOf(const flat::Setup& setup, const flat::Attachment& attachment) {
-    const flat::Mesh& mesh = std::get<flat::Mesh>(attachment.shape);
-    if (mesh.welds.empty()) {
-        return {};
-    }
-    std::vector<v3d::brep::Index> every(mesh.geometry->vertexCount());
-    std::iota(every.begin(), every.end(), v3d::brep::Index{ 0 });
-    std::vector<bool> held(every.size(), true);
-    // it is refused when the welds hold every point
-    if (const auto freed = command::figure::mesh::freeOf(setup, attachment, every)) {
-        for (const v3d::brep::Index point : freed->points) {
-            held[point] = false;
-        }
-    }
-    return held;
-}
-
-};  // namespace
 
 /**
  **/
@@ -255,13 +230,11 @@ void WeightBrush::begin(const glm::vec2& position) {
     const boost::shared_ptr<const v3d::brep::BRep> geometry = seen_.shape.source.geometry;
     command::weight::Change::Subject subject{ .scene = parts_.scene, .mesh = found.mesh };
     std::optional<flat::Setup> setup;
-    std::vector<bool> held;
     if (found.posed != nullptr) {
         setup = found.posed->figure->setup();
         // a linked mesh has the geometry of its source
         const flat::Attachment& source = *std::ranges::find_if(setup->attachments, [&geometry](const flat::Attachment& each) { return each.geometry() == geometry; });
         subject.part = command::figure::mesh::subjectOf(parts_.scene, found.posed->figure, source);
-        held = heldOf(*setup, source);
     }
     const auto refuse = [this](const std::string& reason) { parts_.refuse("paint weights: " + reason); };
     const std::optional<v3d::brep::Index> group = subject.part ? parts_.shown->ofFigure(*geometry) : parts_.shown->of(*geometry);
@@ -273,11 +246,15 @@ void WeightBrush::begin(const glm::vec2& position) {
     }
     command::weight::Painting painting = painting_;
     painting.group = geometry->groups()[*group];
-    std::erase_if(painting.locked, [&geometry](const std::string& name) { return !v3d::brep::weight::groupNamed(*geometry, name); });
+    std::erase_if(painting.locked, [this, &geometry](const std::string& name) {
+        const auto has = [&name](const command::weight::Canvas::Piece& piece) { return v3d::brep::weight::groupNamed(*piece.geometry, name).has_value(); };
+        return !(seen_.canvas ? std::ranges::any_of(seen_.canvas->pieces(), has) : v3d::brep::weight::groupNamed(*geometry, name).has_value());
+    });
 
     std::optional<brush::Reflection> reflection;
     if (painting.mirror) {
-        std::expected<brush::Reflection, v3d::type::Failure> matched = brush::Reflection::of(*geometry, *painting.mirror);
+        const boost::shared_ptr<const v3d::brep::BRep> modelled = seen_.canvas ? seen_.canvas->modelled() : geometry;
+        std::expected<brush::Reflection, v3d::type::Failure> matched = brush::Reflection::of(*modelled, *painting.mirror);
         if (!matched) {
             refuse(matched.error().reason);
             return;
@@ -290,7 +267,7 @@ void WeightBrush::begin(const glm::vec2& position) {
         return;
     }
     gesture_ = std::make_unique<Gesture>(Gesture{ .subject = subject, .painting = painting, .stroke = std::move(*stroke), .reflection = std::move(reflection),
-        .geometry = geometry, .changes = geometry->changes(), .setup = std::move(setup), .held = std::move(held), .last = position, .pending = { position } });
+        .geometry = geometry, .changes = geometry->changes(), .setup = std::move(setup), .canvas = seen_.canvas, .last = position, .pending = { position } });
 }
 
 /**
@@ -336,7 +313,7 @@ void WeightBrush::paint() {
         gesture_->change.reset();
     }
     const command::weight::Change::Made made = command::weight::paint(gesture_->subject, gesture_->painting, gesture_->stroke.shares(),
-        gesture_->reflection ? &*gesture_->reflection : nullptr);
+        gesture_->reflection ? &*gesture_->reflection : nullptr, gesture_->canvas ? &*gesture_->canvas : nullptr);
     if (!made) {
         parts_.refuse(made.error().reason);
         gesture_.reset();
@@ -353,17 +330,11 @@ void WeightBrush::paint() {
 /**
  **/
 bool WeightBrush::free() const {
-    const std::vector<bool>& held = gesture_->held;
-    const auto reaches = [&held](const std::vector<float>& shares) {
-        for (std::size_t vertex = 0; vertex < shares.size(); vertex++) {
-            if (shares[vertex] > 0.0F && (held.empty() || !held[vertex])) {
-                return true;
-            }
-        }
-        return false;
-    };
     const std::vector<float>& shares = gesture_->stroke.shares();
-    return reaches(shares) || (!held.empty() && gesture_->reflection && reaches(gesture_->reflection->across(shares)));
+    if (!gesture_->canvas) {
+        return gesture_->stroke.reached() > 0;
+    }
+    return gesture_->canvas->free(shares) || (gesture_->reflection && gesture_->canvas->free(gesture_->reflection->across(shares)));
 }
 
 /**
@@ -377,7 +348,8 @@ void WeightBrush::end() {
         parts_.commands->push(gesture_->change);
     } else if (gesture_ && !gesture_->change && gesture_->stroke.reached() > 0 && undisturbed()) {
         // a weld holds every point it reached, and the refusal names the mesh that weighs them
-        if (const auto made = command::weight::paint(gesture_->subject, gesture_->painting, gesture_->stroke.shares()); !made) {
+        if (const auto made = command::weight::paint(gesture_->subject, gesture_->painting, gesture_->stroke.shares(),
+            gesture_->reflection ? &*gesture_->reflection : nullptr, gesture_->canvas ? &*gesture_->canvas : nullptr); !made) {
             parts_.refuse(made.error().reason);
         }
     }
@@ -400,23 +372,20 @@ bool WeightBrush::undisturbed() const {
 void WeightBrush::look(const Paintable& found) {
     Seen seen;
     if (found.posed != nullptr) {
-        std::optional<view::figure::Bent> bent = view::figure::bentOf(*found.posed, *found.part);
-        if (!bent) {
+        std::optional<Seen> figure = seenOf(found);
+        if (!figure) {
             surface_.reset();
             return;
         }
-        const boost::shared_ptr<const v3d::brep::BRep> source = found.posed->figure->setup().attachments[bent->source].geometry();
-        // its geometry is made below, when it is needed
-        seen = { .shape = { .geometry = {}, .source = { .geometry = source, .item = found.posed->figure->id() }, .revision = source->changes() },
-            .world = found.posed->world, .figure = true, .places = std::move(bent->points) };
+        seen = std::move(*figure);
     } else {
         const scene::evaluation::Evaluation evaluation = parts_.scene->evaluate();
         seen = { .shape = evaluation.shape(*found.mesh), .world = evaluation.placed(found.mesh->id()).world };
     }
     if (!surface_ || seen.shape.source != seen_.shape.source || seen.shape.revision != seen_.shape.revision || seen.world != seen_.world ||
-        seen.places != seen_.places) {
-        if (seen.figure) {
-            seen.shape.geometry = scene::figure::mesh::moved(*seen.shape.source.geometry, seen.places);
+        seen.places != seen_.places || seen.shown != seen_.shown || seen.setup != seen_.setup) {
+        if (seen.canvas) {
+            seen.shape.geometry = seen.canvas->at(seen.places);
         }
         surface_.emplace(*seen.shape.geometry, seen.world);
         seen_ = std::move(seen);
@@ -425,6 +394,43 @@ void WeightBrush::look(const Paintable& found) {
         painting_.brush.radius = surface_->size() * SHARE;
         sized_ = true;
     }
+}
+
+/**
+ **/
+std::optional<WeightBrush::Seen> WeightBrush::seenOf(const Paintable& found) const {
+    const view::figure::Posed& posed = *found.posed;
+    const flat::Setup& setup = posed.figure->setup();
+    std::optional<view::figure::Bent> own = view::figure::bentOf(posed, *found.part);
+    if (!own) {
+        return std::nullopt;
+    }
+    const std::int64_t painted = setup.attachments[own->source].id;
+    const boost::shared_ptr<const v3d::brep::BRep> geometry = setup.attachments[own->source].geometry();
+    Seen seen{ .shape = { .geometry = {}, .source = { .geometry = geometry, .item = posed.figure->id() }, .revision = geometry->changes() },
+        .world = posed.world, .figure = true, .setup = setup };
+    std::map<std::int64_t, command::weight::Canvas::Places> places;
+    places.emplace(painted, std::move(own->points));
+    // the meshes beside it are looked for only where there is a weld to join them
+    const bool welds = std::ranges::any_of(setup.attachments, [](const flat::Attachment& each) {
+        const auto* const mesh = std::get_if<flat::Mesh>(&each.shape);
+        return mesh != nullptr && !mesh->welds.empty();
+    });
+    for (const v3d::animation::rig::Part& part : posed.parts) {
+        if (std::optional<view::figure::Bent> bent = welds ? view::figure::bentOf(posed, part) : std::nullopt) {
+            places.try_emplace(setup.attachments[bent->source].id, std::move(bent->points));
+        }
+    }
+    for (const auto& [id, each] : places) {
+        seen.shown.insert(id);
+    }
+    const bool same = seen_.canvas && seen_.canvas->painted().attachment == painted && seen_.setup == seen.setup && seen_.shown == seen.shown;
+    seen.canvas = same ? seen_.canvas : std::optional(command::weight::Canvas(setup, painted, seen.shown));
+    for (const command::weight::Canvas::Piece& piece : seen.canvas->pieces()) {
+        const command::weight::Canvas::Places& each = places.at(piece.attachment);
+        seen.places.insert(seen.places.end(), each.begin(), each.end());
+    }
+    return seen;
 }
 
 /**

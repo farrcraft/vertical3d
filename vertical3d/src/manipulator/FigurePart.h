@@ -38,6 +38,10 @@ namespace v3d::editor::manipulator {
  * is cut from what it was before the first move, so a gesture that comes back leaves the triangles
  * it began with. A mesh that a move cannot be made of keeps the last shape it could take. Its image
  * follows the points, or stays where it is as brep::flat::slidePoints() leaves it.
+ *
+ * Each move applies the welds of the figure's meshes, to the weights from before the first move. A
+ * seam is therefore closed all the way, and a gesture that comes back leaves the weights it began
+ * with.
  **/
 struct FigurePart final {
     boost::shared_ptr<scene::item::flat::Figure> figure{};

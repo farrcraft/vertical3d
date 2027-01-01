@@ -10,11 +10,14 @@
 #include <api/brep/Index.h>
 #include <api/brep/Layer.h>
 #include <api/brep/weight/Bones.h>
+#include <api/brep/weight/Groups.h>
 #include <api/brep/weight/Influence.h>
+#include <api/brep/weight/Spread.h>
 #include <api/type/Failure.h>
 #include <vertical3d/src/command/figure/bone/Nearest.h>
 #include <vertical3d/src/command/figure/Change.h>
 #include <vertical3d/src/command/skin/Automatic.h>
+#include <vertical3d/src/command/skin/Loose.h>
 #include <vertical3d/src/command/skin/Shares.h>
 #include <vertical3d/src/command/skin/Weighed.h>
 #include <vertical3d/src/command/skin/Weighing.h>
@@ -25,16 +28,22 @@
 #include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/flat/Mesh.h>
 #include <vertical3d/src/scene/item/flat/Placement.h>
+#include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/item/flat/Slot.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <string>
+#include <variant>
 #include <vector>
 
+#include "Freed.h"
+#include "Joined.h"
+#include "Seams.h"
 #include "Weighable.h"
 
 #include <boost/make_shared.hpp>
@@ -106,21 +115,63 @@ Checked giveToNearest(brep::BRep* geometry, const std::vector<brep::Index>& poin
 
 /**
  **/
-std::expected<skin::Weighed, v3d::type::Failure> weighByJoints(brep::BRep* geometry, const scene::Scene& scene, const std::vector<flat::Mesh::Bind>& binds,
-    const skin::Weighing& weighing) {
-    const Skinning skinning = skinningOf(binds);
-    std::expected<skin::Weighed, v3d::type::Failure> done = skin::weighByJoints(geometry, scene, skinning, weighing);
-    if (!done || done->unreached.empty()) {
+std::expected<std::vector<skin::Weighed>, v3d::type::Failure> weighByJoints(const std::vector<Part>& parts, const scene::Scene& scene,
+    const brep::weight::Spread& spread) {
+    std::vector<skin::Piece> pieces;
+    pieces.reserve(parts.size());
+    for (const Part& part : parts) {
+        pieces.push_back({ .geometry = part.geometry, .skinning = skinningOf(part.binds), .weighing = part.weighing, .placed = flat::inSpace(part.placed) });
+    }
+    std::expected<std::vector<skin::Weighed>, v3d::type::Failure> done = skin::weighByJoints(pieces, scene, spread);
+    if (!done) {
         return done;
     }
-    const std::expected<skin::Shares, v3d::type::Failure> shares = skin::Shares::of(*geometry, skinning, weighing);
-    if (!shares) {
-        return std::unexpected(shares.error());
-    }
-    if (const Checked given = giveToNearest(geometry, done->unreached, bonesOf(scene, binds, *shares), *shares, weighing.locked); !given) {
-        return std::unexpected(given.error());
+    for (std::size_t each = 0; each < parts.size(); each++) {
+        const Part& part = parts[each];
+        if ((*done)[each].unreached.empty()) {
+            continue;
+        }
+        const Checked given = skin::Shares::of(*part.geometry, pieces[each].skinning, part.weighing).and_then([&](const skin::Shares& shares) {
+            return giveToNearest(part.geometry, (*done)[each].unreached, bonesOf(scene, part.binds, shares), shares, part.weighing.locked);
+        });
+        if (!given) {
+            return std::unexpected(given.error());
+        }
     }
     return done;
+}
+
+/**
+ **/
+std::expected<std::string, v3d::type::Failure> weighLoose(const scene::Scene& scene, std::int64_t mesh, flat::Setup* setup) {
+    std::vector<Part> parts;
+    std::vector<boost::shared_ptr<brep::BRep>> copies;
+    std::vector<flat::Attachment*> changed;
+    for (const Joined& each : joined(*setup, mesh)) {
+        flat::Attachment& attachment = *std::ranges::find(setup->attachments, each.attachment, &flat::Attachment::id);
+        const std::vector<flat::Mesh::Bind>& binds = std::get<flat::Mesh>(attachment.shape).binds;
+        std::vector<brep::Index> groups;
+        groups.reserve(binds.size());
+        for (const flat::Mesh::Bind& bind : binds) {
+            groups.push_back(*brep::weight::groupNamed(*attachment.geometry(), bind.group));
+        }
+        const std::vector<brep::Index> points = skin::loose(*attachment.geometry(), groups);
+        copies.push_back(points.empty() ? attachment.geometry() : boost::make_shared<brep::BRep>(*attachment.geometry()));
+        changed.push_back(&attachment);
+        parts.push_back({ .geometry = copies.back().get(), .binds = binds, .weighing = { .points = points }, .placed = each.to });
+    }
+    const bool none = std::ranges::all_of(parts, [](const Part& part) { return part.weighing.points.empty(); });
+    if (none) {
+        return std::string();
+    }
+    return weighByJoints(parts, scene, {}).transform([&](const std::vector<skin::Weighed>& weighed) {
+        skin::Weighed whole;
+        for (std::size_t each = 0; each < parts.size(); each++) {
+            changed[each]->geometry(copies[each]);
+            whole.unreached.insert(whole.unreached.end(), weighed[each].unreached.begin(), weighed[each].unreached.end());
+        }
+        return strayed(whole);
+    });
 }
 
 /**
@@ -149,13 +200,31 @@ Change::Made automatic(const Change::Subject& subject, const skin::Weighing& wei
         if (weighing.points.empty()) {
             return v3d::type::fail("there are no points to weigh");
         }
+        const std::expected<Freed, v3d::type::Failure> freed = freeOf(draft->setup, *attachment, weighing.points);
+        if (!freed) {
+            return std::unexpected(freed.error());
+        }
         const boost::shared_ptr<brep::BRep> geometry = boost::make_shared<brep::BRep>(*attachment->geometry());
-        return weighByJoints(geometry.get(), *subject.scene, binds, weighing).transform([&](const skin::Weighed& done) {
+        std::vector<Part> parts;
+        std::size_t place = 0;
+        for (const Joined& each : joined(draft->setup, attachment->id)) {
+            const flat::Attachment& other = *draft->setup.attachment(each.attachment);
+            if (other.id == attachment->id) {
+                place = parts.size();
+                parts.push_back({ .geometry = geometry.get(), .binds = binds, .weighing = weighing });
+                parts.back().weighing.points = freed->points;
+            } else {
+                // with no points to weigh, it is left as it is
+                parts.push_back({ .geometry = other.geometry().get(), .binds = std::get<flat::Mesh>(other.shape).binds, .placed = each.to });
+            }
+        }
+        return weighByJoints(parts, *subject.scene, weighing.spread).transform([&](const std::vector<skin::Weighed>& weighed) {
+            const skin::Weighed& done = weighed[place];
             if (geometry->attributes() != attachment->geometry()->attributes()) {
                 attachment->geometry(geometry);
             }
-            draft->said = "weighed " + document::counted(weighing.points.size(), "point", "points") + " of the mesh " + attachment->name + " by joints" +
-                done.missed() + strayed(done);
+            draft->said = "weighed " + document::counted(freed->points.size(), "point", "points") + " of the mesh " + attachment->name + " by joints" +
+                done.missed() + strayed(done) + freed->said;
         });
     });
 }

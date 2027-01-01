@@ -26,7 +26,8 @@ namespace v3d::editor::command::image {
  * A painted file read again: its record, and the figures that show it, as one change.
  *
  * It holds the whole record and the whole setup of each figure from before the read and from after
- * it. The poses and the keys of the figures are no part of it.
+ * it. The poses and the keys of the figures are no part of it. The welds of their meshes are
+ * applied to what the read leaves.
  **/
 class Reread final : public Command {
  public:
@@ -50,12 +51,19 @@ class Reread final : public Command {
      **/
     bool empty() const;
 
+    /**
+     * @return the sentences to follow what the read found, which say what the welds of the figures'
+     *         meshes did and lost
+     **/
+    const std::string& said() const noexcept;
+
  private:
     Reread(const boost::shared_ptr<scene::Scene>& scene, const boost::shared_ptr<const store::Project>& project, const std::string& name);
 
     boost::shared_ptr<scene::Scene> scene_;
     boost::shared_ptr<const store::Project> project_;
     std::string name_;
+    std::string said_;
     figure::Records::Change image_;
     scene::image::File between_;            // the record as it is to be, with the parts it had before as well
     std::vector<figure::Held> figures_;

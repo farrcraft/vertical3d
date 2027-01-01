@@ -7,6 +7,7 @@
 
 #include <api/type/Failure.h>
 #include <vertical3d/src/command/figure/Held.h>
+#include <vertical3d/src/command/figure/mesh/Seams.h>
 #include <vertical3d/src/command/figure/Records.h>
 #include <vertical3d/src/scene/exchange/painted/again/Reading.h>
 #include <vertical3d/src/scene/image/File.h>
@@ -56,7 +57,13 @@ std::expected<boost::shared_ptr<Reread>, v3d::type::Failure> Reread::make(const 
         if (const auto checked = setup.check(); !checked) {
             return v3d::type::fail(figure->name() + " cannot show it: " + checked.error().reason);
         }
-        made->figures_.push_back({ .figure = figure, .before = figure->setup(), .after = setup });
+        figure::Held changed{ .figure = figure, .before = figure->setup(), .after = setup };
+        const std::expected<std::string, v3d::type::Failure> welded = figure::mesh::applyWelds(changed.before, &changed.after);
+        if (!welded) {
+            return v3d::type::fail(figure->name() + " cannot show it: " + welded.error().reason);
+        }
+        made->said_ += *welded;
+        made->figures_.push_back(changed);
     }
     if (reading.next != scene->nextDocumentId()) {
         scene->nextDocumentId(reading.next);
@@ -89,6 +96,12 @@ void Reread::redo() {
  **/
 std::string Reread::name() const {
     return name_;
+}
+
+/**
+ **/
+const std::string& Reread::said() const noexcept {
+    return said_;
 }
 
 /**

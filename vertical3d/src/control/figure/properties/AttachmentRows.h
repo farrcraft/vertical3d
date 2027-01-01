@@ -42,8 +42,8 @@ class AttachmentRows final {
      *
      * A region and a point have a place, and a region a size. What shows an image has a colour, and
      * lists its images. A region and a mesh can be traced. A mesh says whether its image stays
-     * under its points, and can be linked to in another slot. A clip has its end slot and its side,
-     * and a path whether it is closed and how it is measured.
+     * under its points, and can be linked to in another slot. It lists its welds last. A clip has
+     * its end slot and its side, and a path whether it is closed and how it is measured.
      *
      * @param attachment what the skin worn gives its slot under its name
      **/
@@ -62,6 +62,13 @@ class AttachmentRows final {
     static void shape(const Widgets& widgets, const Subject& subject, const scene::item::flat::outline::BoundingBox& box);
     void shape(const Widgets& widgets, const Subject& subject, const scene::item::flat::outline::Point& point) const;
     void shape(const Widgets& widgets, const Subject& subject, const scene::item::flat::outline::Path& path) const;
+
+    /**
+     * Draw the welds of a mesh, each with its distance and a button that takes it away. Under them
+     * is a list of the figure's other meshes, which welds the mesh to the one picked.
+     * @param id the mesh's id
+     **/
+    void welds(v3d::ui::Immediate* ui, const Widgets& widgets, const Subject& subject, std::int64_t id, const scene::item::flat::Mesh& mesh) const;
 
     /**
      * Draw where it stands on its joint and which way it is turned.
@@ -104,6 +111,11 @@ class AttachmentRows final {
      * How far apart the points added inside are, in the scene's units, when they are turned on.
      **/
     static constexpr float SPACING = 0.1F;
+
+    /**
+     * How far a pixel of drag moves the distance of a weld, which is a small share of a mesh.
+     **/
+    static constexpr float WELD_DRAG = 0.001F;
 
     Parts parts_;
     Edits edits_;

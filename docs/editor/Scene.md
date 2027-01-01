@@ -455,7 +455,14 @@ slot's when none is named.
   enters the group leaves the others it has least weight in, and never a locked one.
 - **A stroke on a figure's mesh** is laid where the joints bend it, by
   `scene::figure::mesh::bent()`. That works for a mesh no slot shows at the frame too. A stroke on a
-  linked mesh paints its source, and one on a welded mesh leaves out the points the weld holds.
+  linked mesh paints its source.
+- **A stroke over a weld** paints each mesh it reaches that the figure shows, as one change, and the
+  same whichever mesh is named. `weight::Canvas` joins their surfaces, so the brush goes on from one
+  to the other. Each group is matched by the joint it follows. A mesh is bound to the joint when the
+  brush gives it weight there, and a group that follows no joint is painted on the named mesh alone.
+  A group locked in the named mesh is locked in the others. The held points take the weights of
+  their source. Where the figure does not show the source, the message counts them as left out. A
+  brush that smooths averages the points of each mesh by themselves.
 - **A mirrored stroke paints both sides at once.** The sides are matched on the mesh before its
   deformers, so the pose does not matter. The other side is painted in the group of the opposite
   name, such as `arm.R` for `arm.L`, which is added when the mesh does not have it. A group whose
@@ -1367,7 +1374,7 @@ An attachment can be a mesh that bends with the figure's joints. A `flat::Mesh` 
   there, and UVs given without points lie where the region shows them.
 - **`bindRegion()` binds at the pose shown**, and no point moves. Each point of a mesh that no bound
   group weighs yet is weighed by the joints, as below. Bound again, a mesh keeps its weights and
-  takes the new pose.
+  takes the new pose. The meshes that [welds](#welds) join to it are bound at the same pose.
 - **The joints weigh a point by the mesh's shape.** `mesh::weighByJoints()` does it as a skin does,
   with the distances, the bones and the locked groups that [Automatic weights](#automatic-weights)
   describes. A flat mesh is one layer of cells. The joints are where they stood at the bind, so
@@ -1379,6 +1386,10 @@ An attachment can be a mesh that bends with the figure's joints. A `flat::Mesh` 
 - **`mesh::automatic()` weighs points again** in the same way, and replaces the weights they had. It
   takes the resolution, the falloff and the locked groups. The message names the joints outside the
   mesh too. It is refused for a linked mesh, and for one that is bound to no joint.
+- **Meshes that welds join are weighed as one.** A joint reaches the points of each through the
+  others, so the halves of a sleeve have the weights the whole sleeve would. A bind weighs the
+  points of all of them that no joint weighs. `mesh::automatic()` changes only the mesh it is given,
+  and leaves out the points a weld holds. Each mesh keeps to the joints it is bound to.
 - **`weighRegion()` sets the weight** of points for one joint. The other joints of each point share
   what is left, unless it is told not to normalize.
 - **A slot that moves to another joint in place** keeps its meshes where they are, whatever shear
@@ -1430,12 +1441,25 @@ to what draws or exports a mesh.
 - **Every change applies the welds again.** `figure::Change::make()` does it after the change, the
   sources first, for each mesh that the change reaches. A trace, an added point and a new weight on
   either mesh therefore leave the seam closed. A change made in another way has to call
-  `mesh::applyWelds()` itself.
-- **A command that weighs points leaves the held ones out**, and its message names the source.
-  Given held points alone, it is refused. `mesh::freeOf()` tells them apart.
+  `mesh::applyWelds()` itself. A drag of points does at each of its moves, from the weights at its
+  start. The commands that move, remove and connect joints do, and so does a painted file that is
+  read again.
+- **`mesh::joined()` finds the meshes that are treated as one.** They are those joined by welds that
+  hold a point, directly or through others. It gives the matrix that takes the points of each to
+  those of the mesh asked about.
+- **A bind of one binds them all at the same pose**, by `mesh::rebindWelded()`. Each keeps the
+  joints it has, and a mesh with none stays unbound. A mesh the weld holds points of is bound where
+  the two meet, so the seam is closed though the joints are posed. Where the welds would hold more
+  points with every mesh where its slot stands, they are all bound there. The message names the
+  others whose binds changed.
+- **A joint that goes** gives its weights to the joint above it. A mesh bound to the first alone is
+  bound to the other as the mesh it is joined to is, so the two stay together at any pose.
+- **A command that weighs points changes the mesh it names.** It leaves the held points out, and its
+  message names the source. Given held points alone, it is refused. `mesh::freeOf()` tells them
+  apart. Only [a stroke of the brush](#changing-weights-in-the-editor) paints every mesh it reaches.
 - **A weld whose meshes are no longer bound at one pose** holds no point, and the message says so.
-  It holds them again once both are bound at one pose. Bind them where they meet, since a pose that
-  parts them leaves no point within the distance. The message says that too.
+  It holds them again once both are bound at one pose, which a bind of either does. Bind where they
+  meet, since a pose that parts them leaves no point within the distance. The message says that too.
 - **A source that goes takes its weld along.** The mesh keeps its weights, and the message names it.
 - **A weld never adds a point.** Its message counts the points on a shared edge that have no partner
   on the other mesh. A bend can leave a thin gap there, which a point added to the other mesh
@@ -2907,7 +2931,7 @@ shows of a [cut-out figure](#figures).
   | Kind | What is set |
   |---|---|
   | Region | Its translation, angle, scale, size, colour and images |
-  | Mesh | Its colour and images, and whether its image stays under the points a drag moves. Its points are counted. Link Mesh To adds a mesh linked to it in the slot picked from the list. Its [weights](#weights-in-the-properties-editor) have headings of their own under it |
+  | Mesh | Its colour and images, and whether its image stays under the points a drag moves. Its points are counted. Link Mesh To adds a mesh linked to it in the slot picked from the list. Its [welds](#welds) are at the end, and its [weights](#weights-in-the-properties-editor) have headings of their own under it |
   | Linked mesh | Its colour and images. Its source is named, and has the weights |
   | Clip | The slot it ends at, and whether it keeps what is inside it or outside |
   | Point | Its translation and angle |
@@ -2928,6 +2952,9 @@ shows of a [cut-out figure](#figures).
   the smallest island of paint to keep, as [`region::trace`](Scripting.md#meshes-of-a-figure)
   describes them. Points Inside turns on the spacing of points inside. None of these is a change of
   the scene, and the menus' Trace uses them too. Trace Image traces the image shown at rest.
+- **Welds** are the last rows of a mesh. Each names the mesh it takes weights from, and has the
+  weld's Distance and an Unweld button. Weld To welds the mesh to the one picked from a list of the
+  figure's other meshes, at the distance `region::weld` gives when none is named.
 - With several slots of one joint chosen, the editor says how many and shows none of them.
 - **Each change is the one a script's command makes**, with the same name in the history. A number,
   a colour or an alpha is written as it is dragged, and is one change when the drag ends.

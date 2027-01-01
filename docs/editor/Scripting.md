@@ -532,8 +532,9 @@ way fills its parameter. Naming parts or points does not select them.
 
 **Points a weld holds.** A command on a mesh that is [welded](Scene.md#welds) to another leaves out
 the points the weld holds, and the message names the mesh that weighs them. It is refused when no
-other point is given. `region::weigh` does the same. `weight::automatic` weighs every point, and the
-weld then gives the held ones back the weights of its source.
+other point is given. `region::weigh` does the same. `weight::automatic` weighs the other points as
+one with the meshes the weld joins, and changes only the mesh that is named. `weight::paint` paints
+every mesh of a weld that the stroke reaches.
 
 **What stays.** `locked` lists groups whose weights the command leaves as they are. Each point's
 weights are scaled to sum to one after the change, as
@@ -594,7 +595,8 @@ weight.limit({ figure: "Doll", slot: "sleeve", count: 4 });
 
 - **Which mesh.** It takes a mesh item or a mesh of a figure, named as for the other commands. With
   neither named, it takes the mesh a drag of the brush would paint. That can be the only mesh on the
-  selected joint. A stroke on a linked mesh paints its source.
+  selected joint. A stroke on a linked mesh paints its source. One on a mesh of a
+  [weld](Scene.md#welds) paints the others it reaches too, in the groups of the same joints.
 - **Where.** `stroke` is a list of places in the world, on or near the mesh as the current frame
   shows it. The `radius` is in the world's units too. Both have to be given.
 - **What.** The `group` left out is the one the views show the mesh by. `brush` is `add`, `remove`,
@@ -783,7 +785,8 @@ and the figure, slot and region left out are filled as above. Each is one step o
 - **`region::bind`** binds a mesh to `joints` at the current frame, and weighs each point by how far
   the joints are from it inside the mesh. A point that no joint reaches goes to the nearest one, and
   the message counts them. Left out, `joints` are those the mesh is bound to, or all of the
-  figure's. A mesh that is bound already takes the new pose and keeps its weights.
+  figure's. A mesh that is bound already takes the new pose and keeps its weights. The meshes that
+  [welds](Scene.md#welds) join to it are bound at the same pose, and the message names them.
 - **`region::unbind`** lets the mesh follow its slot's joint again. It keeps its weights for the
   next bind.
 - **`region::weigh`** sets the `weight` of `points` for a `joint` the mesh is bound to. Each point's

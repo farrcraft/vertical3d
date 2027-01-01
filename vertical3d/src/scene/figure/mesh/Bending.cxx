@@ -24,6 +24,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <map>
 #include <numeric>
 #include <optional>
 #include <string>
@@ -94,6 +95,30 @@ std::expected<boost::shared_ptr<v3d::brep::BRep>, v3d::type::Failure> bent(const
         }
     }
     return v3d::type::fail(attachment.name + " is shown with no skin of " + figure.name());
+}
+
+/**
+ **/
+std::map<std::int64_t, std::vector<std::optional<glm::vec3>>> shownAt(const Scene& scene, const item::flat::Figure& figure) {
+    namespace rig = v3d::animation::rig;
+    std::map<std::int64_t, std::vector<std::optional<glm::vec3>>> found;
+    const item::flat::Setup& setup = figure.setup();
+    const std::expected<Translation, v3d::type::Failure> made = Translation::of(Source::of(scene, figure));
+    if (!made) {
+        return found;
+    }
+    std::vector<rig::Part> parts;
+    rig::parts(made->rig, made->pose(scene, scene.evaluate()), made->skin(setup), &parts);
+    for (const rig::Part& part : parts) {
+        if (part.kind != rig::Part::Kind::Mesh) {
+            continue;
+        }
+        const item::flat::Attachment& shown = setup.attachments[part.attachment];
+        const auto* const linked = std::get_if<item::flat::LinkedMesh>(&shown.shape);
+        const item::flat::Attachment& source = linked == nullptr ? shown : *setup.attachment(linked->source);
+        found.try_emplace(source.id, placesOf(*source.geometry(), part.positions));
+    }
+    return found;
 }
 
 };  // namespace v3d::editor::scene::figure::mesh

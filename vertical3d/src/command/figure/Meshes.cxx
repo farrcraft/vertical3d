@@ -18,10 +18,10 @@
 #include <vertical3d/src/command/figure/mesh/Automatic.h>
 #include <vertical3d/src/command/figure/mesh/Built.h>
 #include <vertical3d/src/command/figure/mesh/Freed.h>
+#include <vertical3d/src/command/figure/mesh/Rebind.h>
 #include <vertical3d/src/command/figure/mesh/Seams.h>
 #include <vertical3d/src/command/figure/mesh/Source.h>
 #include <vertical3d/src/command/skin/Loose.h>
-#include <vertical3d/src/command/skin/Weighed.h>
 #include <vertical3d/src/scene/Figures.h>
 #include <vertical3d/src/scene/item/flat/Attachment.h>
 #include <vertical3d/src/scene/item/flat/Binds.h>
@@ -200,16 +200,15 @@ Checked assign(brep::BRep* geometry, const std::vector<brep::Index>& points, con
 }
 
 /**
- * Bind the geometry of a mesh, a clip or a box to joints, and weigh the points that are in none of
- * their groups.
+ * Bind the geometry of a mesh, a clip or a box to joints. The points of a clip or a box that are in
+ * none of their groups are weighed, and those of a mesh are left for mesh::weighLoose().
  *
  * @param held what it is bound to, which receives the new binds
  * @param stands one for each joint, in their order
  * @param own from the space of the points to the figure's plane
- * @return what there is to say of the points, to follow what was done
  **/
-std::expected<std::string, v3d::type::Failure> bindGeometry(const scene::Scene& scene, flat::Attachment* attachment, std::vector<flat::Mesh::Bind>* held,
-    const Joints& joints, const std::vector<Standing>& stands, const glm::mat3& own) {
+Checked bindGeometry(flat::Attachment* attachment, std::vector<flat::Mesh::Bind>* held, const Joints& joints, const std::vector<Standing>& stands,
+    const glm::mat3& own) {
     const boost::shared_ptr<brep::BRep> was = attachment->geometry();
     const boost::shared_ptr<brep::BRep> geometry = boost::make_shared<brep::BRep>(*was);
     std::expected<std::vector<flat::Mesh::Bind>, v3d::type::Failure> binds = grouped(geometry.get(), *held, joints, stands);
@@ -221,25 +220,19 @@ std::expected<std::string, v3d::type::Failure> bindGeometry(const scene::Scene& 
     for (const flat::Mesh::Bind& bind : *binds) {
         groups.push_back(*brep::weight::groupNamed(*geometry, bind.group));
     }
-    const std::vector<brep::Index> points = skin::loose(*geometry, groups);
-    std::string said;
-    Checked done;
-    if (!points.empty() && std::holds_alternative<flat::Mesh>(attachment->shape)) {
-        done = mesh::weighByJoints(geometry.get(), scene, *binds, { .points = points }).transform([&said](const skin::Weighed& weighed) {
-            said = mesh::strayed(weighed);
-        });
-    } else if (!points.empty()) {
-        done = assign(geometry.get(), points, groups, bonesOf(joints, stands), own);
-    }
-    if (!done) {
-        return std::unexpected(done.error());
+    const bool later = std::holds_alternative<flat::Mesh>(attachment->shape);
+    const std::vector<brep::Index> points = later ? std::vector<brep::Index>() : skin::loose(*geometry, groups);
+    if (!points.empty()) {
+        if (const Checked done = assign(geometry.get(), points, groups, bonesOf(joints, stands), own); !done) {
+            return done;
+        }
     }
     *held = std::move(*binds);
     // one that was bound as it is now keeps its geometry
     if (!points.empty() || geometry->groups() != was->groups()) {
         attachment->geometry(geometry);
     }
-    return said;
+    return {};
 }
 
 /**
@@ -433,7 +426,15 @@ Change::Made bindRegion(const Change::Subject& subject, const Joints& joints) {
             bindPath(path, named, *stands, own);
             return {};
         }
-        return bindGeometry(*subject.scene, attachment, *held, named, *stands, own).transform([draft](const std::string& said) { draft->said += said; });
+        const flat::Setup before = draft->setup;
+        const Checked bound = bindGeometry(attachment, *held, named, *stands, own);
+        if (!bound || !std::holds_alternative<flat::Mesh>(attachment->shape)) {
+            return bound;
+        }
+        return mesh::rebindWelded(*subject.scene, before, attachment->id, &draft->setup).and_then([&](const std::string& rebound) {
+            draft->said += rebound;
+            return mesh::weighLoose(*subject.scene, attachment->id, &draft->setup);
+        }).transform([draft](const std::string& strayed) { draft->said += strayed; });
     });
 }
 

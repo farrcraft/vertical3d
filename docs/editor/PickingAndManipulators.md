@@ -301,6 +301,8 @@ edge moves the two points it joins. A point that joints bend goes as far as the 
   a mesh that folds over itself or has several UVs at a point takes none. The mesh then keeps the
   last shape it could take while the handles go on with the cursor, and the log says why at the
   release. `transform::poly::move` is refused with the reason and moves nothing.
+- Each step applies the [welds](Scene.md#welds) of the figure's meshes, from the weights at the
+  start of the drag. A point that is dragged along a seam takes the weights of each place it passes.
 - The points of a linked mesh are its source's, so a drag of one changes both. The handles are where
   the source is shown when its joint is selected, and otherwise where the first linked mesh on a
   selected joint is.
@@ -476,8 +478,12 @@ mesh, and shows the result as it goes.
   the faces that face the view. In any other view it reaches both sides.
 - **A figure's mesh** is painted where the joints bend it, from both sides. The brush goes through
   the parts in front of it, as the colours do. A stroke on a linked mesh lies where that mesh is
-  shown, and paints its source. It leaves out the points a [weld](Scene.md#welds) holds. A stroke
-  that reached no other point changes nothing, and its release says which mesh weighs them.
+  shown, and paints its source.
+- **The meshes of a [weld](Scene.md#welds)** are one surface to the brush. A stroke goes on over the
+  seam from the chosen mesh to those the figure shows beside it, and does the same whichever of them
+  is chosen. The points a weld holds take the weights of their source. A stroke that reached only
+  points held to a mesh that is not shown changes nothing, and its release says which mesh weighs
+  them.
 - **When it paints.** `motion()` and `button()` only note where the cursor went.
   `WeightBrush::update()` runs once a frame, before the frame is drawn. It takes back what the
   stroke changed, paints the stroke again as far as it has come, and keeps the change. The release

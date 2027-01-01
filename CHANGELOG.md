@@ -94,6 +94,11 @@ that section to its version, and the section becomes the release's notes.
 - The properties editor shows the weights of a figure's mesh: its weight groups with the joint each
   follows, the weights of the selected points, and the weight brush. Make Weights weighs the points
   again by the joints.
+- Meshes of a cut-out figure that are welded are treated as one. A bind of one binds them all at the
+  same pose, and automatic weights measure through all of them. A stroke of the weight brush paints
+  each one it reaches as one change. The seam stays closed while points are dragged, when joints are
+  changed or removed, and after a painted file is read again. The properties editor lists a mesh's
+  welds with their distances, and has Weld To and Unweld.
 - The macOS release installs with Homebrew: `brew install farrcraft/tap/vertical3d`. It gives the
   commands `vertical3d`, `vertical3d-headless`, `moya`, `imagetool`, `diorama`, `odyssey`, `pong`,
   `tetris` and `voxel`.

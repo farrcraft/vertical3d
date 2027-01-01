@@ -10,6 +10,7 @@
 #include <api/brep/weight/Edit.h>
 #include <api/brep/weight/Groups.h>
 #include <api/type/Failure.h>
+#include <vertical3d/src/command/figure/mesh/Joined.h>
 #include <vertical3d/src/scene/item/flat/Attachment.h>
 #include <vertical3d/src/scene/item/flat/Binds.h>
 #include <vertical3d/src/scene/item/flat/LinkedMesh.h>
@@ -19,6 +20,7 @@
 #include <vertical3d/src/scene/item/flat/Region.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/item/flat/Slot.h>
+#include <vertical3d/src/scene/Scene.h>
 
 #include <algorithm>
 #include <cmath>
@@ -28,6 +30,7 @@
 #include <optional>
 #include <string>
 #include <tuple>
+#include <unordered_set>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -207,6 +210,42 @@ void follow(const std::vector<Shift>& shifts, flat::Attachment* attachment) {
     }
 }
 
+/**
+ * Bind each mesh that gives up a joint to the joint that is followed afterwards, where a weld holds
+ * it to a mesh that is bound to that one. The two then follow it from one place, and the seam stays
+ * closed though the joints are posed. The new group has no weight yet.
+ **/
+void bindAsJoined(const std::vector<Shift>& shifts, flat::Setup* setup) {
+    const flat::Setup before = *setup;
+    for (flat::Attachment& each : setup->attachments) {
+        auto* const mesh = std::get_if<flat::Mesh>(&each.shape);
+        if (mesh == nullptr) {
+            continue;
+        }
+        const auto has = [](const flat::Mesh& held, std::int64_t joint) { return std::ranges::find(held.binds, joint, &flat::Mesh::Bind::joint); };
+        for (const Shift& shift : shifts) {
+            if (shift.to == shift.from || has(*mesh, shift.from) == mesh->binds.end() || has(*mesh, shift.to) != mesh->binds.end()) {
+                continue;
+            }
+            for (const mesh::Joined& other : mesh::joined(before, each.id)) {
+                const auto& held = std::get<flat::Mesh>(before.attachment(other.attachment)->shape);
+                const auto bind = has(held, shift.to);
+                if (bind == held.binds.end()) {
+                    continue;
+                }
+                const boost::shared_ptr<v3d::brep::BRep> geometry = boost::make_shared<v3d::brep::BRep>(*mesh->geometry);
+                const std::unordered_set<std::string> taken(geometry->groups().begin(), geometry->groups().end());
+                const std::string group = scene::Scene::unused(bind->group, taken);
+                if (v3d::brep::weight::addGroup(*geometry, group)) {
+                    mesh->geometry = geometry;
+                    mesh->binds.push_back({ .group = group, .joint = shift.to, .matrix = bind->matrix * flat::undone(other.to) });
+                }
+                break;
+            }
+        }
+    }
+}
+
 };  // namespace
 
 /**
@@ -229,6 +268,7 @@ std::expected<bool, v3d::type::Failure> carry(flat::Setup* setup, std::int64_t s
 /**
  **/
 std::expected<bool, v3d::type::Failure> carry(flat::Setup* setup, const std::vector<Shift>& shifts) {
+    bindAsJoined(shifts, setup);
     bool exact = true;
     for (flat::Slot& slot : setup->slots) {
         const Shift* const shift = shiftOf(shifts, slot.joint);
