@@ -5,6 +5,7 @@ an animator poses a rig with: IK, constraints, drivers and a switch between FK a
 gains clips, so a walk can be blended into a turn. Everything bakes to keys, so a game plays what
 the editor animated.
 
+- **Plan**: [ConstraintsAndClips](../../plans/ConstraintsAndClips.md).
 - **Gated by**: nothing.
 - **Needs**: [M7](../completed/m07-JointsAndSkins.md).
 - **Leads to**: [CO6](../cutout/co06-ConstraintsLive.md) and
