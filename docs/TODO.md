@@ -162,6 +162,11 @@ so the stage may wait on its longest walks while most of its threads have finish
 stage's time for the paths that walk and for those that do not, and consider a stage of its own
 for the walk.
 
+[] **A render on a GPU builds the CPU's hierarchy and reads only its bounds.** The HIP and CUDA
+devices ignore the rest, which costs time and host memory. Find the bounds without building it.
+`HipDevice.cxx`, `CudaDevice.cxx` and `integrate/internal/structures/Builder.cxx` are where to
+start. Found by reading the code, and not measured.
+
 [] **A session on the GPU builds volumes for a scene with none.** `moya_bench`'s painted room has
 no medium, and on the CPU its volumes take no time. On the GPU they take about 31 milliseconds
 from nothing and after each edit that makes the surfaces again, an eighth of the time to a first
