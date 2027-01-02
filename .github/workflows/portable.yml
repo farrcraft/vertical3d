@@ -1,14 +1,15 @@
 # Builds the tree on Linux, so it keeps building with compilers other than MSVC. The clang job
 # builds the api libraries that need neither a window nor a device, and moya, with Clang and
-# under the sanitizers, through scripts/portable/build.sh. Its five stages run as a job each: the
-# libraries and their suites, moya and its suite, and moya's RGB build and its suite. The other two
-# fuzz each fuzz target, and run the editor's evaluator under the thread sanitizer. Their packages
-# are Clang's, from the feed that packages.yml fills. The arm64 job runs the moya stage on an arm64
-# runner, so moya's CPU device builds there and its suite passes against the references the x86-64
-# jobs check. The macos job runs the libraries stage on macOS, with Apple's Clang and libc++,
-# outside the image. whole.yml, one of the long checks, builds the whole tree on Linux with Clang
-# and with GCC, and on macOS with Apple's Clang. The rest of CI builds with MSVC on Windows. Every
-# job but macos runs in the image scripts/portable/Dockerfile defines.
+# under the sanitizers, through scripts/portable/build.sh. Its six stages run as a job each: the
+# libraries and their suites, api/render's suite that needs neither, moya and its suite, and moya's
+# RGB build and its suite. The other two fuzz each fuzz target, and run the editor's evaluator under
+# the thread sanitizer. Their packages are Clang's, from the feed that packages.yml fills. The
+# arm64 job runs the moya stage on an arm64 runner, so moya's CPU device builds there and its suite
+# passes against the references the x86-64 jobs check. The macos job runs the libraries stage on
+# macOS, with Apple's Clang and libc++, outside the image. whole.yml, one of the long checks, builds
+# the whole tree on Linux with Clang and with GCC, and on macOS with Apple's Clang. The rest of CI
+# builds with MSVC on Windows. Every job but macos runs in the image scripts/portable/Dockerfile
+# defines.
 # scripts\portable.cmd runs the builds locally in the same image.
 name: portable
 
@@ -44,7 +45,7 @@ jobs:
     if: github.event_name == 'pull_request'
     uses: ./.github/workflows/changes.yml
 
-  # build.sh's five stages, a job each, from Clang's packages.
+  # build.sh's six stages, a job each, from Clang's packages.
   clang:
     name: clang (${{ matrix.stage }})
     needs: changes
@@ -63,6 +64,8 @@ jobs:
         include:
           - stage: libraries
             timeout: 45
+          - stage: render
+            timeout: 30
           - stage: moya
             timeout: 75
           - stage: rgb

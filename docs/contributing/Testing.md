@@ -416,7 +416,9 @@ tree is instrumented, not the vcpkg packages, so a fault inside a package goes u
   sanitizer turns off the randomizing of addresses and Docker's default profile refuses that.
 
 - **CI** builds the Linux job's libraries with both sanitizers, and every suite there runs
-  under them. See [Build.md](Build.md#building-off-msvc) for which libraries those are.
+  under them. See [Build.md](Build.md#building-off-msvc) for which libraries those are. Of the
+  renderer's suites it runs `render` alone, through build.sh's `render` stage, since the others
+  need a device or a window. `scripts\portable.cmd render` runs that stage in the image.
 - **On Windows**, the `asan` preset builds the whole tree with MSVC's AddressSanitizer. MSVC has
   no undefined behaviour sanitizer. Run it before a change to code that only Windows builds,
   such as the renderer, the window or an app:

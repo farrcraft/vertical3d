@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# Builds and tests the api libraries that need neither a window nor a device, and moya, with
-# Clang on Linux and under the sanitizers, and fuzzes the fuzz targets. It runs inside the image
-# the Dockerfile in this directory defines, in CI and locally. On macOS it runs on the machine
-# itself, with Apple's Clang and libc++, and portable.yml's macos job runs its libraries stage
-# there.
+# Builds and tests the api libraries that need neither a window nor a device, the cases of
+# api/render that need neither, and moya, with Clang on Linux and under the sanitizers, and fuzzes
+# the fuzz targets. It runs inside the image the Dockerfile in this directory defines, in CI and
+# locally. On macOS it runs on the machine itself, with Apple's Clang and libc++, and portable.yml's
+# macos job runs its libraries stage there.
 #
 # One argument names the stage to run, so CI runs each stage in a job of its own:
 #
 #   libraries   the api libraries, built and their suites run
+#   render      the suite render of api/render, built and run
 #   moya        moya, built and its suite run
 #   rgb         moya's RGB build, built and its suite run
 #   fuzz        the fuzz targets, built alone and each one fuzzed
@@ -62,8 +63,9 @@ fi
 "${CXX:-c++}" --version
 
 # Configures a build directory under the sanitizers. The manifest's default features are moya's
-# packages, the window, the device, the audio and OpenUSD. Only moya's are used here, so the rest
-# are left out and never built. The tree is built under AddressSanitizer and the undefined
+# packages, the window, the device, the audio and OpenUSD. Most stages use only moya's, so the rest
+# are left out and never built. A stage that needs another feature names it in its options, which
+# come last and so replace moya's. The tree is built under AddressSanitizer and the undefined
 # behaviour sanitizer, so every test and fuzz target runs under both.
 #
 # @param 1 the build directory
@@ -93,6 +95,18 @@ stage_libraries() {
     configure "$work/build" -DV3D_BUILD_MOYA=OFF -DV3D_TEST_TIMEOUT=300 "-DV3D_LIBRARIES=$libraries"
     cmake --build "$work/build"
     ctest --test-dir "$work/build" --output-on-failure -j "$cores"
+}
+
+# The suite render, whose cases need no window and no device. Its library links SDL3 and Vulkan,
+# which the manifest's platform feature holds, so the stage installs that feature in place of
+# moya's. Only this suite is built, since the others of api/render need a device or a window. The
+# stage fails if ctest finds no suite of that name. The suite takes a few seconds, so one that runs
+# for five minutes has hung.
+stage_render() {
+    configure "$work/render" -DVCPKG_MANIFEST_FEATURES=platform -DV3D_BUILD_MOYA=OFF \
+        -DV3D_TEST_TIMEOUT=300 -DV3D_LIBRARIES=render
+    cmake --build "$work/render" --target v3dtest_render
+    ctest --test-dir "$work/render" -R '^render$' --no-tests=error --output-on-failure
 }
 
 # Configures a build directory for moya, which installs its vcpkg packages. The configure adds the
@@ -269,18 +283,19 @@ stage_cuda() {
 }
 
 case "$stage" in
-    libraries | moya | rgb | fuzz | threads | hip | cuda) "stage_$stage" ;;
+    libraries | render | moya | rgb | fuzz | threads | hip | cuda) "stage_$stage" ;;
     moya-packages) configure_moya "$work/moya" ;;
     hip-packages) configure_hip ;;
     cuda-packages) configure_cuda ;;
     all)
         stage_libraries
+        stage_render
         stage_moya
         stage_rgb
         stage_fuzz
         ;;
     *)
-        echo "Unknown stage $stage: give libraries, moya, rgb, fuzz, threads, hip, cuda, moya-packages, hip-packages, cuda-packages or nothing" >&2
+        echo "Unknown stage $stage: give libraries, render, moya, rgb, fuzz, threads, hip, cuda, moya-packages, hip-packages, cuda-packages or nothing" >&2
         exit 2
         ;;
 esac

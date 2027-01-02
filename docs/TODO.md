@@ -42,12 +42,6 @@ only what the Vulkan specification determines exactly. Blending, filtered sampli
 and text are therefore checked only by a silent validation log and by spot checks. Checking them
 more strongly needs a second Vulkan implementation to compare against, and this tree has none.
 
-[] **CI's sanitizers do not run the suite `render`.** It needs no device, but its library needs the
-packages of the manifest feature `platform`, so the `clang` job leaves it out. A case that wrote to
-freed memory went unseen there, and showed only as a crash on macOS. Run the suite under
-`V3D_SANITIZE` in that job. It builds in the Linux image with `V3D_LIBRARIES=render` and that
-feature.
-
 ## Known review findings
 
 Defects a review found that the change under review did not introduce.

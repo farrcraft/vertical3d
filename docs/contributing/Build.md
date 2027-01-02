@@ -256,20 +256,21 @@ says how to build on a Mac.
   cores. They open no window, and one at a time they take longer than the job's limit. The other
   suites then run one at a time on the virtual display. The Clang build leaves moya's suites out,
   with `V3D_WHOLE_MOYA=0`, since the `clang` job runs them with Clang under the sanitizers.
-- **The `clang` job builds the libraries that need neither a window nor a device, and moya**,
-  under `V3D_SANITIZE`, so their suites run under both sanitizers. See
-  [Testing.md](Testing.md#sanitizers).
-  [scripts/portable/build.sh](../../scripts/portable/build.sh) holds the list: asset,
-  asset_media, brep, curve, database, ecs, event, font, grid, image, interchange,
-  interchange_gltf, interchange_rig, log, material, material_materialx, rib and type. It configures
-  with `-DVCPKG_MANIFEST_NO_DEFAULT_FEATURES=ON`, which leaves out the manifest's `platform` and
-  `usd` features. The script has five stages, and the job runs each on a runner of its own.
-  `libraries` builds the libraries and runs their
-  suites, `moya` builds moya and runs its suite, `rgb` does the same for moya's RGB build, and
-  `fuzz` builds the fuzz targets alone and fuzzes each. `threads` runs the editor's evaluator
-  [under the thread sanitizer](Testing.md#sanitizers). A suite that hangs is stopped and fails,
-  after 5 minutes in `libraries` and 30 in `moya` and `rgb`. The five install the same packages, and
-  only `libraries` saves them to the cache. [CI.md](CI.md#the-jobs) lists each job's time.
+- **The `clang` job builds the libraries that need neither a window nor a device, and moya**, under
+  `V3D_SANITIZE`, so their suites run under both sanitizers. See
+  [Testing.md](Testing.md#sanitizers). [scripts/portable/build.sh](../../scripts/portable/build.sh)
+  holds the list: asset, asset_media, brep, curve, database, ecs, event, font, grid, image,
+  interchange, interchange_gltf, interchange_rig, log, material, material_materialx, rib and type.
+  It configures with `-DVCPKG_MANIFEST_NO_DEFAULT_FEATURES=ON`, which leaves out the manifest's
+  `platform` and `usd` features. The script has six stages, and the job runs each on a runner of its
+  own. `libraries` builds the libraries and runs their suites. `render` builds `v3dlib_render` and
+  runs the suite `render`, whose cases need neither a window nor a device. Its library links SDL3
+  and Vulkan, so the stage installs the `platform` feature and no other. `moya` builds moya and runs
+  its suite, `rgb` does the same for moya's RGB build, and `fuzz` builds the fuzz targets alone and
+  fuzzes each. `threads` runs the editor's evaluator [under the thread
+  sanitizer](Testing.md#sanitizers). A suite that hangs is stopped and fails, after 5 minutes in
+  `libraries` and `render`, and 30 in `moya` and `rgb`. Each stage reads its packages from [the
+  feed](CI.md#the-caches). [CI.md](CI.md#the-jobs) lists each job's time.
 - **whole.yml's `macos` job builds the whole tree on macOS** and runs every suite, moya's included,
   through the same whole.sh. The device suites draw with Homebrew's lavapipe, and the window suites
   open their windows on the runner's desktop. The job sets `V3D_WHOLE_SKIPS=0`, with which whole.sh
@@ -295,17 +296,16 @@ says how to build on a Mac.
 - **A test that needs a device or a window starts in two ways.** Boost.Test is a DLL on Windows,
   where the suite's `main` probes and then calls `unit_test_main`. On Linux it is static and
   brings its own `main`, and the probe runs in `init_unit_test_suite`, which that `main` calls.
-- **`scripts\portable.cmd` runs a job locally**, with Docker Desktop running. With no argument
-  it runs every stage of the `clang` job, and `libraries`, `moya`, `rgb` or `fuzz` runs one.
-  `whole` builds the whole tree with Clang, and `whole gcc` with GCC. It builds the same image
-  and runs the same script, with the tree mounted read-only. The builds, the vcpkg
+- **`scripts\portable.cmd` runs a job locally**, with Docker Desktop running. With no argument it
+  runs every stage of the `clang` job but `threads`. `libraries`, `render`, `moya`, `rgb`, `fuzz` or
+  `threads` runs one. `whole` builds the whole tree with Clang, and `whole gcc` with GCC. It builds
+  the same image and runs the same script, with the tree mounted read-only. The builds, the vcpkg
   checkout and the binary cache live in the Docker volume `v3d-portable`, apart from the Windows
   build, so a second run reuses them. The first run of each compiler builds every dependency from
   source. `docker volume rm v3d-portable` starts again from cold. The container is given 10 GB of
-  memory and no swap, and builds and runs suites with 6 jobs at once. `V3D_PORTABLE_MEMORY`, such
-  as `20g`, and `V3D_PORTABLE_JOBS` set others. A compiler that needs more memory than there is left
-  is killed, and the build fails, so raise the one or lower
-  the other.
+  memory and no swap, and builds and runs suites with 6 jobs at once. `V3D_PORTABLE_MEMORY`, such as
+  `20g`, and `V3D_PORTABLE_JOBS` set others. A compiler that needs more memory than there is left is
+  killed, and the build fails, so raise the one or lower the other.
 - **`scripts\portable.cmd syntax` checks the C++ files a branch changes with GCC and Clang**,
   without building them. Under `-Werror` each refuses code that MSVC and the other accept. GCC
   refuses a loop over string literals by reference to a `std::string`, and Clang a lambda that

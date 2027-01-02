@@ -21,7 +21,7 @@ the label `long-checks`.** A push to `main` runs both, and so does Monday's sche
 - **The core checks** are the review gates, cpplint, the documentation, CodeQL, ctest's Windows
   Debug and Release builds with their suites, and portable's Clang stages under the sanitizers,
   with brief fuzzing. portable runs moya's stage on an arm64 runner too, and the libraries stage
-  on macOS with Apple's Clang. A push of a pull request without the label takes 17 jobs that
+  on macOS with Apple's Clang. A push of a pull request without the label takes 18 jobs that
   check, which fit the 20 that run at once, and six short ones that [the required
   checks](#the-required-checks) need. packages.yml adds eleven when the push changes what a
   package is built from.
@@ -116,6 +116,7 @@ hosted job may run.
 | ctest `test (ci-release, build)` | Windows | The Release build, every suite, the install and the installer | 83 min | 120 |
 | ctest `test (ci, beside)` | Windows | The starter example, and on a pull request the fails-first harness | 73 min | 90 |
 | portable `clang (libraries)` | Ubuntu | The libraries without a window or a device, their suites under both sanitizers | 14 min | 45 |
+| portable `clang (render)` | Ubuntu | The suite `render`, whose cases need no window or device, under both sanitizers | not run yet | 30 |
 | portable `clang (moya)` | Ubuntu | moya and its suite under both sanitizers | 39 min | 75 |
 | portable `clang (rgb)` | Ubuntu | moya's RGB build and its suite under both sanitizers | 38 min | 75 |
 | portable `clang (fuzz)` | Ubuntu | Each fuzz target, fuzzed for 60 seconds | 8 min | 20 |

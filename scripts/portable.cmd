@@ -3,7 +3,7 @@ rem Run a portable CI job locally, in the image it builds in, from scripts\porta
 rem Docker Desktop has to be running.
 rem
 rem   scripts\portable.cmd              Every stage of the clang job but threads.
-rem   scripts\portable.cmd <stage>      One stage: libraries, moya, rgb, fuzz or threads.
+rem   scripts\portable.cmd <stage>      One stage: libraries, render, moya, rgb, fuzz or threads.
 rem   scripts\portable.cmd hip          hip.yml's Linux job: moya's HIP back end.
 rem   scripts\portable.cmd whole        The whole tree with Clang, and every suite.
 rem   scripts\portable.cmd whole gcc    The whole tree with GCC, and every suite.
@@ -12,8 +12,8 @@ rem                                     Clang. A second argument names the branc
 rem                                     compare against.
 rem
 rem The clang job builds the libraries that need no window or device, and moya, with Clang
-rem under the sanitizers. Its stages build and test the libraries, then moya, then
-rem moya's RGB build, then fuzz the fuzz targets. The threads stage runs the editor's evaluator
+rem under the sanitizers. Its stages build and test the libraries, then the suite render, then moya,
+rem then moya's RGB build, then fuzz the fuzz targets. The threads stage runs the editor's evaluator
 rem under the thread sanitizer, in a container without Docker's default seccomp profile, which
 rem refuses a system call the sanitizer makes.
 rem
