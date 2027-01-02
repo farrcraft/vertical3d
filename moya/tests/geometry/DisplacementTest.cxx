@@ -3,6 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <moya/libmoya/geometry/Cache.h>
 #include <moya/libmoya/geometry/Prototypes.h>
 #include <moya/libmoya/scene/Declaration.h>
 #include <moya/libmoya/scene/Handle.h>
@@ -147,6 +148,35 @@ BOOST_AUTO_TEST_CASE(moya_displacement_a_float_moves_along_the_normal_test) {
     const scene::Handle raise =
         node(scene, "raise", "ND_displacement_float", { { "displacement", scene::Value::number(0.25F) }, { "scale", scene::Value::number(2.0F) } });
     BOOST_TEST(apart(pointsOf(scene, square(scene), displacing(scene, "raised", raise)), undisplaced(), glm::vec3 { 0.0F, 0.0F, 0.5F }) < 1.0e-5F);
+}
+
+// a kept surface is cut again when its height changes by a float's last digit, and is placed from
+// the cache when its displacement is compiled again with the same height
+BOOST_AUTO_TEST_CASE(moya_displacement_a_change_in_the_last_digit_cuts_again_test) {
+    scene::Scene scene(scene::kinds());
+    const scene::Handle raise = node(scene, "raise", "ND_displacement_float", { { "displacement", scene::Value::number(0.25F) } });
+    const scene::Handle material = displacing(scene, "raised", raise);
+    const scene::Handle surface = square(scene);
+    geometry::Cache cache;
+    const std::vector<glm::vec3> first = pointsOf(scene, surface, material);
+    geometry::gather(scene, {}, cache);
+    const auto regathered = [&](float height) {
+        scene.set(raise, "displacement", scene::Value::number(height));
+        scene.commit();
+        scene.apply();
+        cache.forget(raise.index);
+        return geometry::gather(scene, {}, cache).points;
+    };
+
+    const std::vector<glm::vec3> same = regathered(0.25F);
+    BOOST_TEST(cache.compiled().contains(material.index));
+    BOOST_TEST(!cache.made().contains(surface.index));
+    BOOST_TEST((same == first));
+
+    const std::vector<glm::vec3> higher = regathered(std::nextafter(0.25F, 1.0F));
+    BOOST_TEST(cache.made().contains(surface.index));
+    BOOST_TEST((higher == geometry::gather(scene, {}).points));
+    BOOST_TEST((higher != first));
 }
 
 // a displacement of a vector3 moves each point along the tangent, the bitangent and the normal

@@ -552,6 +552,8 @@ The gather appends each material's instructions and values after the one before.
 - **The registers start from the program's values.** The first `kParameterRegisters` hold
   OpenPBR's parameters, at the offsets `kernel/program/Parameters.h` names. Each constant and each
   node's output takes registers of its own after them. A value of n components takes n registers.
+- **A value keeps every digit its float holds.** The network holds values as MaterialX's text, and
+  each is written there in digits that read back as the same float.
 - **Each input of the surface that is not connected is a constant** in its parameter's
   registers: the value its node holds, or the definition's default. A geometry normal or tangent
   given no value is zero, the shading point's own, as [A material's normals](Surfaces.md#a-materials-normals)

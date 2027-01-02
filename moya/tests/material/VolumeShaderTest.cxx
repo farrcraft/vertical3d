@@ -104,6 +104,18 @@ BOOST_AUTO_TEST_CASE(moya_volume_shader_one_vdf_gives_the_medium_it_names_test) 
     BOOST_TEST(close(made.medium.emission, glm::vec3(0.0F)));
 }
 
+// a volume's values reach its medium with every digit their floats hold
+BOOST_AUTO_TEST_CASE(moya_volume_shader_a_medium_keeps_every_digit_test) {
+    const glm::vec3 absorption { 0.123456789F, 0.987654321F, 1.0F / 3.0F };
+    scene::Scene scene(scene::kinds());
+    const material::Compiled made = compiled(scene, volumeOf(scene, anisotropic(scene, "fog", absorption, glm::vec3(1.2345678F), 0.7654321F)));
+    for (glm::length_t i = 0; i < 3; ++i) {
+        BOOST_TEST(made.medium.absorption[i] == absorption[i]);
+        BOOST_TEST(made.medium.lobes[0].scattering[i] == 1.2345678F);
+    }
+    BOOST_TEST(made.medium.lobes[0].anisotropy == 0.7654321F);
+}
+
 // a mix weighs what its fg gives by its mix and what its bg gives by the rest. Each anisotropic
 // VDF scatters as a lobe of its own, in the tree's order, fg first
 BOOST_AUTO_TEST_CASE(moya_volume_shader_a_mix_weighs_each_vdf_and_each_scatters_as_its_own_lobe_test) {

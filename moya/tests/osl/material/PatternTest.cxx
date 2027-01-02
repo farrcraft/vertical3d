@@ -172,6 +172,23 @@ void rampedColour(scene::Scene & scene) {
     stage(scene, held);
 }
 
+// OSL nodes that feed one another in a loop are not run, and give their output's default with every
+// digit its float holds
+BOOST_AUTO_TEST_CASE(moya_osl_pattern_a_default_keeps_every_digit_test) {
+    scene::Scene scene(scene::kinds());
+    scene::Handle surface;
+    const scene::Handle held = surfaced(scene, surface);
+    const scene::Handle one = osl(scene, "one", V3D_MOYA_OSL_RESTING);
+    const scene::Handle other = osl(scene, "other", V3D_MOYA_OSL_RESTING);
+    connect(scene, one, "gave", other, "given");
+    connect(scene, other, "gave", one, "given");
+    connect(scene, one, "gave", surface, "specular_roughness");
+    std::vector<std::string> primvars;
+    const material::Compiled made = compiled(scene, held, primvars);
+    BOOST_TEST(mentioning(made.reports, "feed one another in a loop") == 1U);
+    BOOST_TEST(std::ranges::count(made.values, 0.123456789F) > 0);
+}
+
 // an OSL pattern that feeds OpenPBR's base colour renders the picture the same pattern in
 // MaterialX renders
 BOOST_AUTO_TEST_CASE(moya_osl_pattern_renders_as_its_twin_in_materialx_test) {

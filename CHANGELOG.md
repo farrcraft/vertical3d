@@ -132,6 +132,8 @@ that section to its version, and the section becomes the release's notes.
 - A new scene in the editor renders with 4 samples along each side of a pixel, where it took 2, and
   a render view shows the denoised picture unless another channel was chosen. A saved scene keeps
   its samples.
+- Reading a MaterialX surface notes an input that differs from its default only in a late digit,
+  where the translation onto OpenPBR has no use for it.
 - `moya_bench` writes a low rate to two significant digits, so a slow rate is not printed as zero.
 - `LitScene` throws for a colour format that is neither an `_SRGB` one nor `R16G16B16A16_SFLOAT`.
   It drew a wrong picture before.
@@ -150,6 +152,8 @@ that section to its version, and the section becomes the release's notes.
 - A project's manifest and a painted layer's image are held to the project's directory alike on
   every platform. A path with a drive letter was accepted on macOS and Linux, and a manifest's path
   that starts with `/` on Windows.
+- moya: a shader input keeps every digit its float holds. It kept six, so an edit in a later digit
+  changed nothing in a render.
 - moya: an image saved while a render makes its texture no longer leaves the new picture's texture
   under the old picture's name. The image is read again.
 - A PSD or PSB file with a layer group reads as an image. `v3d::image::production::read()` and

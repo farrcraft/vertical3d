@@ -158,7 +158,7 @@ std::vector<std::string> untranslated(const MaterialX::NodePtr& surface) {
         const mx::InputPtr declared = def->getActiveInput(name);
         const mx::ValuePtr value = input->getValue();
         const mx::ValuePtr rest = declared ? declared->getValue() : nullptr;
-        const bool atRest = value && rest && value->getValueString() == rest->getValueString();
+        const bool atRest = value && value->isEqual(rest);
         if (!taken && !atRest) {
             names.push_back(name);
         }
