@@ -16,6 +16,8 @@ The plan follows these records:
   source compiles for every device.
   [ADR-0345](../adr/offline/0345-offline-kernel-code-compiles-as-metal-4-1-source.md) adds Metal to
   them.
+* [ADR-0346](../adr/offline/0346-offline-metal-kernels-are-compiled-ahead-of-time.md): the
+  Metal kernels are compiled ahead of time, and the library that calls Metal is Objective-C++.
 * [ADR-0197](../adr/offline/0197-offline-kernel-code-uses-glm-for-vectors-and-matrices.md): kernel
   code uses glm's vectors and matrices.
 * [ADR-0193](../adr/offline/0193-offline-moya-owns-its-ray-acceleration-structure.md): a GPU's
@@ -137,13 +139,33 @@ as a number with no record, as the ADR index requires.
 
 ---
 
+## Waiting on the owner
+
+Step 4 needs both of these.
+
+* **Do the M1 and the M2 trace with Metal's ray tracing, or with moya's own?** Recommended: Metal's,
+  as on every newer Mac. Those two have no ray tracing hardware, and Blender's renderer uses its own
+  code on them because it is faster. Metal's keeps one way to trace, and the M1 then checks what
+  newer Macs run. Step 17 times both, so moya's own can still be added.
+* **Does a turning object move the same way on every Mac, or by Apple's newer method on the M3 and
+  later?** Recommended: the same way on every Mac. Many closely spaced positions follow moya's own
+  motion and can be checked on the M1. The newer method needs far fewer, but Apple does not say how
+  it turns an object, and there is no M3 here to check it on.
+
+Step 5 is researched, and its record is ready to accept or refuse:
+
+* **Does a Mac's GPU read a copy of the scene, or the host's own arrays?** Recommended: a copy, as
+  on every other device. The CPU and the GPU share one memory on a Mac, so a large scene fills it
+  sooner. Cycles holds one copy there, as Apple advises. Holding one can be added later, for the CPU
+  device too, without changing a call.
+
 ## The steps
 
 | | What | Where | ADR | State |
 |---|---|---|---|---|
 | [1](#step-1--the-trial-a-kernel-stage-on-an-apple-gpu) | The trial: a kernel stage on an Apple GPU | `scripts/portable` | — | done |
 | [2](#step-2--the-record-how-kernel-code-reaches-metal) | The record: how kernel code reaches Metal | `docs/adr` | **0345** | done |
-| [3](#step-3--the-record-the-build-and-the-library) | The record: the build and the library | `docs/adr` | **0346** | open |
+| [3](#step-3--the-record-the-build-and-the-library) | The record: the build and the library | `docs/adr` | **0346** | done |
 | [4](#step-4--the-record-the-scene-and-its-traversal) | The record: the scene and its traversal | `docs/adr` | **0347**, **0348** | open |
 | [5](#step-5--the-record-memory-shared-with-the-cpu) | The record: memory shared with the CPU | `docs/adr` | **0349** | open |
 | [6](#step-6--the-record-what-checks-the-back-end) | The record: what checks the back end | `docs/adr` | **0350** | open |
@@ -511,17 +533,39 @@ side alone and none met another shape. Distances and weights agree as closely as
   more places where the compiler cannot find the space.
 * **The count of the whole kernel is not the work left.** One error can hide others or cause them.
 
+#### What GitHub's macOS 27 runner measured
+
+[metal.yml](../../.github/workflows/metal.yml) ran the script on GitHub's `xcode-27` runner on
+2027-01-02, run 53264267802, at `f120ff214` with the runner's label changed. It took under three
+minutes. The machine is an "Apple M1 (Virtual)" on macOS 27.0.1 with Xcode 27.1, and its GPU is an
+"Apple Paravirtual device" of family Apple5, as on `macos-26`.
+
+* **It compiles Metal 4.1**, by the device's compiler and ahead of time by the command line. The
+  image has the Metal toolchain.
+* **Its GPU has no ray tracing**, no motion of vertices and no function pointers. Every case of the
+  trace was passed over.
+* **It runs a plain pointer wrongly.** The BSDF in 4.1 as it is compiles and runs, and none of its
+  values is the CPU's, with precise maths, with fast maths or compiled ahead. Nothing reports an
+  error. Where a buffer holds the pointers, making the pipeline fails instead. Apple lists pointers
+  with no address space from Apple7, and this GPU is an Apple5.
+* **With `kernel::Array`'s pointer marked `device`** the same BSDF gives the M1 Pro's counts:
+  99.30% of the values have the CPU's bits, and the furthest is 4 units in the last place away. It
+  is right only while no plain pointer is left that matters, so a pass there proves little of a
+  whole stage.
+* **Compiled ahead, 4.1 gave the same wrong values** as from the device's compiler, so this run does
+  not say whether the two agree on a GPU that has the feature. 4.0 and 3.2 gave the right ones both
+  ways.
+
 #### What stays unknown
 
 * **What a plain pointer costs in a whole stage**, once `kernel::Array`'s is marked. Apple's article
   says that a pointer whose space the compiler cannot find branches at run time.
-* **Whether 4.1 compiled ahead runs as it does from the device's compiler.** No run has compiled 4.1
-  ahead and then run it.
+* **Whether 4.1 compiled ahead runs as it does from the device's compiler**, on a GPU that has
+  every feature the kernel needs. Only the virtual GPU has run it, and wrongly both ways.
 * **How long a compile takes**, ahead of time or on the device, and for a stage of full size.
 * **Whether a query takes motion.** Apple's documents say not, and no case tried it.
 * **Motion at uneven keys, and curves.** No case has either.
 * **Any GPU but the M1 Pro's** and CI's virtual one.
-* **When a runner of GitHub's has macOS 27**, which 4.1 needs there.
 * **Whether the M1 runs a 64-bit maximum.** The feature tables say not.
 
 #### What was read and checked without a Mac
@@ -684,6 +728,87 @@ The macOS release needs macOS 26 already, by
 [ADR-0305](../adr/rendering/0305-vulkan-kosmickrisp-is-the-driver-on-macos.md), so Metal 4.0 is on
 every Mac it runs on. Metal 4.1 needs macOS 27.
 
+**State, 2027-01-01: done.** The owner chose kernels compiled ahead of time, when a release is
+built, and a library in Objective-C++. The oldest GPU is the M1's, and nothing is compiled apart for
+a newer one.
+[ADR-0346](../adr/offline/0346-offline-metal-kernels-are-compiled-ahead-of-time.md) is written,
+and amends ADR-0304. [Devices.md](../offline/Devices.md#the-metal-back-end) states the rules, and
+says that the back end is not built yet. ADR-0345 now says that a runner needs Xcode 27 to compile
+the kernel, where it said macOS 27. No code, build file or workflow is changed. That is steps
+[7](#step-7--the-kernel-compiles-for-metal), [8](#step-8--the-metal-device) and
+[16](#step-16--ci-and-the-release).
+
+#### What was read for this step
+
+Read on 2027-01-01. Nothing here was run.
+
+* **GitHub has a free runner with macOS 27.** Its label is `xcode-27`, and it was declared generally
+  available on 2026-10-15. Its image of 2026-12-16 holds macOS 27.0.1 and Xcode 27.0 to 27.3, with
+  27.1 the default. GitHub lists it among the standard runners that cost a public repository
+  nothing, with 3 cores, 7 GB of memory and 14 GB of disk. `macos-26` has no Xcode newer than 26.6,
+  so step 1's run there was refused Metal 4.1.
+  ([runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners),
+  [image](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md))
+* **That image should hold the Metal toolchain.** The script that builds it downloads the component
+  for Xcode 26 and later, by a fix merged on 2026-10-25. The image's own list does not name it.
+  ([fix](https://github.com/actions/runner-images/pull/15066))
+* **Compiling Metal 4.1 needs Xcode 27, not macOS 27.** Xcode 27 runs from macOS 26.6, and step 1's
+  second run compiled 4.1 on macOS 26.6.2. Loading it needs macOS 27. ([Xcode's
+  versions](https://developer.apple.com/support/xcode/))
+* **A Metal library holds code for no one GPU.** macOS compiles it for the GPU present, and keeps
+  the result. Compiling from source on the machine does both halves there.
+  ([libraries](https://developer.apple.com/documentation/metal/metal-libraries))
+* **Source compiled on the machine cannot include a file**, and the compiler's `-I` option is for
+  the command line alone.
+  ([source](https://developer.apple.com/documentation/metal/mtldevice/makelibrary(source:options:)),
+  [specification 4.1](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf),
+  section 1.6)
+* **`-fno-fast-math` still allows contraction within a statement.** `-ffp-contract=off` turns it
+  off. (The same section.)
+* **Machine code for named GPUs can be made ahead**, by `metal-tt`. macOS may invalidate it at an
+  upgrade, and then compiles the library again.
+  (Apple's page "Creating binary archives from device-built pipeline state objects".)
+* **What the GPU families have**, from Apple's feature tables of 2026-10-23. Ray tracing and
+  function pointers in compute are from Apple6. The generic address space, float atomics and Metal
+  4's calls are from Apple7. Every 64-bit atomic, intersection function buffers and motion by
+  component are from Apple9.
+  ([tables](https://developer.apple.com/metal/Metal-Feature-Set-Tables.pdf))
+* **OIDN's Metal device** takes the GPU from Apple6, a command queue of the older kind and a buffer.
+  It compiles its own kernels ahead and embeds them, so its port needs the Metal toolchain too.
+  Metal 3.0 is enough for it.
+  ([source](https://github.com/RenderKit/oidn/tree/master/devices/metal))
+
+How others do it, read from their sources:
+
+| | Kernels | Calls Metal through |
+|---|---|---|
+| Cycles | Source, compiled on the machine and archived from macOS 15.4 | Objective-C++ |
+| Open Image Denoise | Ahead, embedded in its library | Objective-C++ |
+| Dr.Jit, Mitsuba 3 | Made for each scene. Fixed helpers are embedded | Objective-C++ |
+| OpenUSD's Metal renderer | Not read | Objective-C++ |
+| MLX | Ahead, in a file beside it. An option compiles most on the machine | metal-cpp |
+| llama.cpp | Ahead, or source embedded and compiled on the machine, by an option | Objective-C |
+
+#### What only the Mac can answer
+
+One script can ask all of it: `scripts/portable/metal.sh`, with a part added. It needs the Metal
+toolchain first, which the M1 Pro lacked in the run on macOS 27. With that installed, the script as
+it is answers the first question.
+
+1. **Does 4.1 compiled ahead give the values and the speed of 4.1 compiled on the device?** The part
+   "a real stage" compares both once the toolchain is there.
+2. **How long is each half of a compile?** Time the command line, the compile from source, and the
+   first use of a kernel. Time that first use again in a second process, to see whether macOS keeps
+   the result for a program that is in no bundle. Ask it of the BSDF and of the largest trace now,
+   and of a whole stage in step 8.
+3. **Does a library embedded in another load as one from a file does**, and does the signature hold?
+4. **Does a library from Xcode 27.3 load on macOS 27.0?** The M1 Pro has 27.3.1, so only the runner
+   can say.
+5. **Does machine code made ahead spare the first wait**, for a kernel with an intersection function
+   too, and how large is it?
+
+The `macos-26` runner can check, with no GPU, that `moya_metal` loads there and says what it needs.
+
 ### Step 4 — The record: the scene and its traversal
 
 Two records.
@@ -697,6 +822,88 @@ Two records.
   query, whose candidates the stage tests itself. The record chooses between them for curves,
   points, quadrics, cut-outs and the filters a stage takes. It weighs their speed on an M1 and on
   an M3, and how each fits `nearest()` and `any()`.
+
+**State, 2027-01-01: researched, and waiting on the owner.** Two records are drafted. Metal nests
+groups as moya's scene does, and moves instances by closely spaced matrices on every GPU. A stage
+traces by an intersector that calls moya's tests. Nothing in the tree is changed, and nothing was
+run. Left: the owner's two answers, then the records, the section in Traversal.md and the index.
+
+#### What was read for this step
+
+Read on 2027-01-01. "The specification" is Apple's [Metal Shading Language Specification
+4.1](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf), and "the tables"
+are its [feature tables](https://developer.apple.com/metal/Metal-Feature-Set-Tables.pdf) of
+2026-10-23.
+
+* **A query traces no motion.** The tags it may carry leave out both kinds of motion.
+  (Specification, section 2.17.8)
+* **Nesting fits.** An intersector passes 32 levels on the M1 and the M2, and 16 from the M3. A
+  query passes 16. moya needs five: four of instances, and one for the primitives. (Tables)
+* **Motion keys are evenly spaced**, and Metal interpolates the elements of two matrices. Each
+  instance and each geometry has its own start, end and number of keys, and either holds still or
+  vanishes outside them. (WWDC21, "Enhance your app with Metal ray tracing", and the page
+  [MTLMotionBorderMode](https://developer.apple.com/documentation/metal/mtlmotionbordermode))
+* **Motion by component is from Apple9, the M3.** The page of
+  [MTLComponentTransform](https://developer.apple.com/documentation/metal/mtlcomponenttransform)
+  gives a quaternion and does not say how it is interpolated. (Tables)
+* **A payload is copied in and out.** It may hold pointers to device and constant memory, and not
+  to the stage's own variables. (Specification, section 5.2.3.7)
+* **An intersection function cannot start a ray**, and a box it accepts returns no `uv`. The
+  distance has to lie in the ray's range and in the primitive's box. (Sections 5.1.6 and 5.2.3.8)
+* **Metal may call a function twice for one primitive** unless the geometry forbids it, by
+  `allowDuplicateIntersectionFunctionInvocation`. A shadow ray's filter needs that off.
+* **An opaque triangle calls no function.** An instance's flag overrides its geometry's, so one mesh
+  serves solid and cut-out chains. (Section 6.19.3)
+* **Apple advises the intersector from the M3 on.** A query there uses more memory and turns off the
+  stage that groups rays. It also advises a small payload, and a function for each routine.
+  ([Tech Talk 111375](https://developer.apple.com/videos/play/tech-talks/111375/))
+
+How others do it, read from their sources:
+
+| | Traces by | Nesting | A moving instance |
+|---|---|---|---|
+| Cycles | Intersector and functions from the M3. Its own hierarchy by default before it | One level | By component from the M3, and matrices at its motion steps before it |
+| MoonRay | Intersector and functions | Up to 16 levels | 64 matrices over the shutter, from its own motion |
+| LuisaCompute | Intersector, and a query for its query calls | Not read | Matrices or components, as the caller chooses |
+
+Cycles had [a report](https://projects.blender.org/blender/blender/issues/135659) of wrong blur on a
+turning object, which matrices at too few steps caused. MoonRay's source gives the same reason for
+its 64.
+
+How far apart the matrices may be was worked out, not measured. Halfway between two keys an object
+that turns shrinks by one less the cosine of half the turn:
+
+| Turn between keys | Shrinks by | Keys for a full turn | Memory |
+|---|---|---|---|
+| 20 degrees | 1.5% | 19 | 0.9 KB |
+| 5 degrees | 0.1% | 73 | 3.4 KB |
+| 1 degree | 0.004% | 361 | 17 KB |
+| 0.5 degrees | 0.001% | 721 | 34 KB |
+
+A ray leaves a surface about 0.0015% to 0.003% of its coordinate away. An object as large as its
+distance from the origin needs about 0.6 degrees between keys, and a smaller or farther one needs
+fewer keys. The errors of nested instances add up, so each level takes a share.
+
+#### What only the Mac can answer
+
+One script can ask all of it: `scripts/portable/metal.sh`, with cases added to its trace part. The
+M1 Pro answers all but the last.
+
+1. **Do closely spaced matrices match `transformAt()`** to the bound above, with uneven samples and
+   with motion at two levels?
+2. **What do many keys cost?** Time the moving instances with 2, 8, 64 and 512 keys.
+3. **Do four nested levels trace**, and name the chain of instances in order?
+4. **Is a function called once for each primitive** with duplicates off? Count the calls for stacked
+   cut-out triangles and for boxes, and compare the light a shadow ray keeps with the CPU's.
+5. **What does the payload's size cost?** Time the filters as they would be carried, and a figure's
+   front, against an empty one.
+6. **Can kernel code use the payload where it lies**, or is it copied to the stage's memory first?
+   The specification does not say. Cycles copies.
+7. **Is a hit at exactly the ray's end left out**, as moya's rays need? Metal's range includes it.
+8. **What do the motion tags cost a still scene?** This decides whether a stage is compiled twice.
+9. **Is a query refused** when it carries a motion tag, as the specification says?
+10. **On an M3 or newer alone:** the speed of the intersector against a query, and how the rotation
+    is interpolated. The project has no such Mac.
 
 ### Step 5 — The record: memory shared with the CPU
 
@@ -712,7 +919,12 @@ a paid runner, and whatever step 1 finds CI's virtual GPU can do. The record say
 request checks, what is checked before a release, and by whom. It amends
 [ADR-0310](../adr/project/0310-ci-macos-builds-on-the-standard-runner-renders-on-lavapipe.md) if
 CI's part changes, and stays within the free plan. [CI's run](#what-cis-mac-measured) found that the
-`macos-26` runner cannot compile Metal 4.1, and that its GPU shades and does not trace.
+`macos-26` runner cannot compile Metal 4.1, and that its GPU shades and does not trace. That holds
+for `macos-26` alone. [The `xcode-27` runner](#what-githubs-macos-27-runner-measured) compiles 4.1,
+ahead of time too. Its GPU does not trace either, and it runs a plain pointer wrongly without an
+error. No picture can therefore be checked on a free runner, and the owner's Mac checks them.
+Compiling the kernels needs no GPU, so a job on `xcode-27` can compile every one with warnings as
+errors.
 
 ### Step 7 — The kernel compiles for Metal
 
@@ -720,15 +932,24 @@ Every kernel header compiles for Metal under ADR-0345's rules, with warnings as 
 contraction or fast maths. `Vendor.h` gains Metal's names. moya's reader of NanoVDB's bytes takes
 the place of NanoVDB's header on every device, and a case checks it against that header on the CPU.
 The volume renders are timed before and after. `Triangle.h` gains a form with no `double` for Metal.
-The gate and [Kernel.md](../offline/Kernel.md) state the new rules. A suite of kernel values gives
-the CPU's results on the GPU, within the rounding each function allows.
+The gate and [Kernel.md](../offline/Kernel.md) state the new rules.
+
+The option `V3D_MOYA_METAL` and the compile are this step's, by ADR-0346. Xcode's Metal compiler
+makes one Metal library ahead of time, and the configure stops with the reason when it cannot. The
+configure can also be given a library that another machine compiled.
+
+A suite of kernel values gives the CPU's results on the GPU, within the rounding each function
+allows.
 
 ### Step 8 — The Metal device
 
 `gpu::MetalDevice` in libmoya and the library it loads at run time, with no Metal type in libmoya.
-It allocates, copies, loads kernels and launches over a `gpu::Region` in blocks. It opens on a GPU
-of a family the record takes, or says why not. macOS can end a launch that holds the GPU too long,
-so the step measures how large a block may be. The device suite's cases for HIP run here too.
+The library is `moya_metal`, in Objective-C++ with automatic reference counting, and holds the
+compiled kernels inside itself. The gates and cpplint learn to read `.mm` files. The device
+allocates, copies, loads kernels and launches over a `gpu::Region` in blocks. It opens from
+macOS 27, on a GPU of the M1's family or newer that traces rays, or says why not. On macOS 26 the
+library loads and gives that reason. macOS can end a launch that holds the GPU too long, so the step
+measures how large a block may be. The device suite's cases for HIP run here too.
 
 ### Step 9 — Traversal through Metal
 
@@ -766,7 +987,8 @@ names it.
 
 ### Step 14 — Denoising on the device
 
-OIDN's port builds its Metal device on macOS. The denoiser reads the film's buffers with no copy,
+OIDN's port builds its Metal device on macOS. OIDN compiles its own kernels ahead of time, so the
+port needs Xcode's Metal toolchain as well. The denoiser reads the film's buffers with no copy,
 on the queue the library made. Where OIDN cannot open the device, the CPU denoises, and the log
 says why.
 
@@ -780,10 +1002,16 @@ for HIP.
 
 ### Step 16 — CI and the release
 
-CI compiles the kernels and the library on its macOS runner, with whatever cases ADR-0350 gives it.
-The bundles of [MacosHomebrew](MacosHomebrew.md) carry the library and its kernels, signed as the
-rest is. A release's checklist gains a render on an Apple GPU. The time and the space the Metal
-compiler takes on a runner are recorded.
+A small job on GitHub's `xcode-27` runner compiles the Metal library and hands it on, as ctest's
+`release-packages` job hands on packages. CI's macOS job and the release stay on `macos-26`. They
+build `moya_metal` with that library inside it, and check that it loads there and says what it
+needs. Moving the whole release to `xcode-27` would leave macOS 26, the oldest version it supports,
+with no run of the suites. The new job takes one of the five macOS jobs that run at once. CI also
+runs whatever cases ADR-0350 gives it.
+
+The bundles of [MacosHomebrew](MacosHomebrew.md) carry `moya_metal`, signed as the rest is. A
+release's checklist gains a render on an Apple GPU. The time and the space the Metal compiler takes
+on a runner are recorded.
 
 ### Step 17 — Speed
 

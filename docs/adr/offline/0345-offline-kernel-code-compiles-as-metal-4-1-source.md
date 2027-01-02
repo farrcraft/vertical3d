@@ -64,6 +64,6 @@ through a short reader of moya's own in place of NanoVDB's header.
   - A plain pointer that a buffer holds can cost a branch, so the one in `kernel::Array` is marked.
     What the rest cost in a whole stage is not measured.
   - moya maintains a patch to glm and a reader that follows NanoVDB's layout.
-  - A CI runner without macOS 27 cannot compile the kernel for Metal.
+  - A CI runner without Xcode 27 cannot compile the kernel for Metal.
 - **Revisit when**: a whole stage is much slower for its plain pointers, or Metal accepts derived
   classes.

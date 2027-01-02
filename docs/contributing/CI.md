@@ -189,8 +189,8 @@ hosted job may run.
 packages.yml builds the macOS packages, portable's `macos` job is the core check, and whole.yml's
 `macos` job is the long one. macos.yml builds the release.
 
-- **Every macOS job runs on GitHub's standard `macos-26` runner**, an arm64 VM with 3 cores. The
-  Free plan runs at most five macOS jobs at once, across every workflow.
+- **Every macOS job but metal.yml's runs on GitHub's standard `macos-26` runner**, an arm64 VM with
+  3 cores. The Free plan runs at most five macOS jobs at once, across every workflow.
 - **A pull request's core checks build the api libraries that need neither a window nor a
   device with Apple's Clang and libc++**, and run their suites, as portable's `clang (libraries)`
   stage does on Linux. The Linux job uses libstdc++, so it misses what Apple's library lacks.
@@ -225,11 +225,13 @@ packages.yml builds the macOS packages, portable's `macos` job is the core check
   [release.sh](../../scripts/portable/release.sh)'s, and [Releasing.md](Releasing.md#the-macos-archive)
   describes them. No other run builds moya with OSL on macOS, or the tree in Release there. When the
   job fails it uploads what the suites and the apps drew, as the artifact `data-out-macos-release`.
-- **metal.yml tries moya's kernel on the runner's virtual GPU**, through
-  [metal.sh](../../scripts/portable/metal.sh). It runs only when a tag whose name begins with
-  `metal-trial` is pushed. A run started by hand needs its workflow on `main`, and one started by a
-  tag reads the workflow at the commit the tag names, so a branch can start it before it is merged.
-  The command names the branch, here `some-branch`, and leaves no tag in the checkout:
+- **metal.yml tries moya's kernel on GitHub's `xcode-27` runner**, through
+  [metal.sh](../../scripts/portable/metal.sh). That runner has macOS 27 and Xcode 27, and compiles
+  Metal 4.1, which `macos-26` refuses. Its virtual GPU traces no rays. The workflow runs only when
+  a tag whose name begins with `metal-trial` is pushed. A run started by hand needs its workflow on
+  `main`, and one started by a tag reads the workflow at the commit the tag names, so a branch can
+  start it before it is merged. The command names the branch, here `some-branch`, and leaves no tag
+  in the checkout:
 
   ```
   git push origin some-branch:refs/tags/metal-trial-1

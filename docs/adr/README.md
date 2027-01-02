@@ -248,6 +248,7 @@ The next record is ADR-0366.
 | [0342](offline/0342-offline-a-figures-parts-are-ordered-by-number.md) | Offline: a figure's parts are ordered by number | accepted | offline, editor, interchange |
 | [0344](offline/0344-offline-a-blend-mode-adds-light-and-passes-each-colour.md) | Offline: a blend mode adds light and passes each colour | accepted | offline, materials, interchange |
 | [0345](offline/0345-offline-kernel-code-compiles-as-metal-4-1-source.md) | Offline: kernel code compiles as Metal 4.1 source | accepted | offline, build, code, volumes |
+| [0346](offline/0346-offline-metal-kernels-are-compiled-ahead-of-time.md) | Offline: Metal kernels are compiled ahead of time | accepted | offline, build, releases |
 
 ### User interface
 
@@ -445,7 +446,7 @@ The next record is ADR-0366.
 | [0260](project/0260-code-a-public-header-never-includes-an-internal-one.md) | Code: a public header never includes an internal one | accepted | code, build |
 | [0261](project/0261-code-expected-failures-are-values-bugs-throw.md) | Code: expected failures are values, bugs throw | accepted | code |
 | [0272](project/0272-build-debug-builds-compile-optimised.md) | Build: Debug builds compile optimised | accepted | build, testing, offline |
-| [0304](project/0304-releases-macos-on-apple-silicon-from-the-oldest-patched-version.md) | Releases: macOS on Apple Silicon, from the oldest patched version | amended by 0305 | releases, build |
+| [0304](project/0304-releases-macos-on-apple-silicon-from-the-oldest-patched-version.md) | Releases: macOS on Apple Silicon, from the oldest patched version | amended by 0305, 0346 | releases, build |
 | [0306](project/0306-ci-vcpkg-packages-come-from-a-nuget-feed.md) | CI: vcpkg packages come from a NuGet feed | accepted | ci, build |
 | [0307](project/0307-ci-a-pull-request-runs-the-long-checks-on-a-label.md) | CI: a pull request runs the long checks on a label | accepted | ci, testing, review |
 | [0308](project/0308-build-vcpkg-packages-are-keyed-by-compiler-version.md) | Build: vcpkg packages are keyed by compiler version | accepted | build, ci |

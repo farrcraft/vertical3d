@@ -1,4 +1,4 @@
-# Tries moya's kernel on the virtual GPU of GitHub's macOS runner, by scripts/portable/metal.sh.
+# Tries moya's kernel on the virtual GPU of GitHub's macOS 27 runner, by scripts/portable/metal.sh.
 # A person runs the same script on a Mac. Its findings say what that GPU can check of a renderer.
 #
 # A tag whose name begins with metal-trial starts it, and nothing else does: no push of a branch, no
@@ -23,7 +23,7 @@ jobs:
   # What the GPU lacks or refuses is printed as a finding, and the script still succeeds. The job
   # fails when the script stops, or when it reaches its limit.
   trial:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 75
 
     steps:
