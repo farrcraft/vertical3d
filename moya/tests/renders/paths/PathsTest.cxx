@@ -438,6 +438,19 @@ BOOST_AUTO_TEST_CASE(moya_paths_a_resume_against_a_changed_scene_is_refused_test
     boost::filesystem::remove(path, ignored);
 }
 
+// a surface's grey changed to the next float above it is another scene, so its resume is refused
+BOOST_AUTO_TEST_CASE(moya_paths_a_resume_against_a_scene_changed_in_its_last_bit_is_refused_test) {
+    constexpr float kGrey = 0.7F;
+    const float next = std::nextafter(kGrey, 1.0F);
+    const std::string path = checkpointNamed("last_bit");
+    checkpointed(0.0F, 0, { .path = path, .stop = [](std::uint32_t passes) { return passes == 1U; } }, kGrey);
+    const integrate::Rendered refused = rendered(0.0F, 0, { .path = path, .resume = true }, next);
+    BOOST_TEST_REQUIRE(!refused.has_value());
+    BOOST_TEST(refused.error().reason == path + " is a checkpoint of another scene or film");
+    boost::system::error_code ignored;
+    boost::filesystem::remove(path, ignored);
+}
+
 // a counted render gives the same picture as one that is not. Under the dome alone every camera
 // ray leaves the scene, so each sample traces one ray for its nearest hit and no shadow ray
 BOOST_AUTO_TEST_CASE(moya_paths_a_counted_render_counts_its_rays_test) {

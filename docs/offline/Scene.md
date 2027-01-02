@@ -372,7 +372,9 @@ whatever order they were made in.
   A parameter with samples gives each one as `@ time = value`.
 - **A float** is written to six significant digits, and a negative zero as zero. Two compilers'
   mathematics round a sine or an inverse differently in the last bits a float holds, and six
-  digits leave those bits out, so a description is the same on every platform. A colour, point,
+  digits leave those bits out, so a description is the same on every platform.
+  `describe(scene, Floats::Exact)` writes each float's bits in hexadecimal instead, and a
+  checkpoint's fingerprint is made from that. A colour, point,
   vector or normal is three floats in parentheses, and a colour with a space names it after
   `in`. A matrix is sixteen floats in square brackets, column by column. A string is quoted,
   with a quote or a backslash inside it escaped, and a string with a space names it after `in`.
