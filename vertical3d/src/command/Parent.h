@@ -57,13 +57,13 @@ class Parent final : public Command {
     /**
      * @return whether the command changes nothing. The item or the parent is not in the scene, the
      *         item already has that parent, or the parent is the item or beneath it. Or the joint's
-     *         slots cannot go there
+     *         slots cannot go there, or a constraint does not allow it
      **/
     bool empty() const noexcept;
 
     /**
-     * @return why the slots on a joint cannot go to the other figure, or nothing when they can or
-     *         there are none
+     * @return why the slots on a joint cannot go to the other figure, or why a constraint does not
+     *         allow the move, or nothing when neither stops it
      **/
     const std::string& refused() const noexcept;
 

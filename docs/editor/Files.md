@@ -52,9 +52,9 @@ A scene document is a SQLite database, read and written by `v3d::editor::store::
 
 **The header.** The database's `application_id` is `0x56334453` ("V3DS"), so a database another
 program wrote is refused. Its `user_version` is the version of the tables,
-`store::Scene::SCHEMA_VERSION`, which is 10.
+`store::Scene::SCHEMA_VERSION`, which is 11.
 
-**The tables.** All fourteen are `STRICT`, so a value of the wrong type is refused as it is written.
+**The tables.** All fifteen are `STRICT`, so a value of the wrong type is refused as it is written.
 
 | Table | Column | Holds |
 |---|---|---|
@@ -100,6 +100,13 @@ program wrote is refused. Its `user_version` is the version of the tables,
 | | `role` | `rest`, where each vertex of the surface was, three floats each, or `places`, one for each point of the mesh: three 32 bit vertex numbers and the share of each as a float |
 | | `count` | How many entries `data` holds |
 | | `data` | The entries, little-endian |
+| `constraints` | `id` | The [constraint](Scene.md#constraints)'s id, which nothing else of the document has, the primary key |
+| | `position` | Its place in the order, from 0 for the first to be solved |
+| | `name` | What the constraint is called, which no other is |
+| | `kind` | The name of its kind: `ik`, `aim` or `parent` |
+| | `enabled` | 1 when it is on, and 0 when it is off |
+| | `type_version` | The version of its payload, `store::Scene::CONSTRAINT_VERSION`, which is 1 |
+| | `payload` | `items`, a list of the document ids of the items it poses, in order. `target` and `pole`, each the document id of an item, or 0 for none, which the document need not hold. `numbers`, an object with one number for each of its kind's settings, by the setting's name. The table checks that it is JSON |
 | `images` | `id` | The image file's id, a UUID as text in lower case, the primary key |
 | | `name` | What the image file is called |
 | | `type_version` | The version of its payload, which is 1, as is that of each table below but `image_parts` and `skins`, which are 2 |
@@ -258,6 +265,9 @@ caller's bug and throws `std::invalid_argument`.
   [wrap](Scene.md#wraps) follows one that is not a mesh
 - a wrap's binding is not whole, has a place on a vertex it does not hold, or has a number that is
   not finite. One that no longer fits its meshes is read
+- a constraint's kind is not one this build has, its name is empty or another's, its id is not one
+  the document has given, or it breaks one of [the rules of a constraint](Scene.md#constraints). A
+  target or a pole the document does not hold is read, and the constraint is idle
 - an image file's id is not a UUID in lower case, or its path is empty
 - an image file's size or its pixels to a unit are not above zero, or a part's rectangle is not
   within the size
@@ -309,6 +319,9 @@ write to that document:
 - writes the row of each material that is new or differs from the one saved, and deletes the row of
   each the scene no longer holds
 - does the same for each image file, whose parts are written with it
+- writes the row of each constraint that is new, differs from the one saved or has another place in
+  the order, and deletes the row of each the scene no longer holds. The first item a constraint
+  poses holds its numbers, so a changed number writes that item's row too
 - writes `next_id`, the timeline, the render settings and the unit of length
 
 An item's material is written only for a slot its geometry has, and only when the scene holds the
@@ -334,33 +347,32 @@ that does not move it is not saved.
   field its version does not define, so an older build refuses a newer document rather than
   dropping the fields it cannot read.
 
-Schema version 1 has no `parent` column, and versions 1 and 2 have no `curves` table. Versions
-1 to 3 have no `name` column, and versions 1 to 4 have no `views` or `renders` column.
-Versions 1 to 5 have no `geometry` or `geometry_buffers` table, and versions 1 to 6 have no
-`materials` table. Versions 1 to 7 have no `deformers` table. Versions 1 to 8 have none of the
-tables from `images` to `skins`, and so hold no figure. Versions 1 to 9 have no `deformer_buffers`
-table, and so hold no wrap. A read takes an older document
-as it is. Every item of a version 1 document is at the top of the scene, and nothing in a
-version 1 or 2 document is animated. Every item of a version 1 to 3 document has an empty name,
-and every item of a version 1 to 4 document is shown in the views and in renders. A version 1 to 6
-document has no materials, and no mesh of a version 1 to 7 document is deformed. The first
-write to it adds what it lacks and sets the version to 10, in the same transaction as the rest of
+Schema version 1 has no `parent` column, and versions 1 and 2 have no `curves` table. Versions 1 to
+3 have no `name` column, and versions 1 to 4 have no `views` or `renders` column. Versions 1 to 5
+have no `geometry` or `geometry_buffers` table, and versions 1 to 6 have no `materials` table.
+Versions 1 to 7 have no `deformers` table. Versions 1 to 8 have none of the tables from `images` to
+`skins`, and so hold no figure. Versions 1 to 9 have no `deformer_buffers` table, and so hold no
+wrap. Versions 1 to 10 have no `constraints` table, and so hold no constraint. A read takes an
+older document as it is. Every item of a version 1 document is at the top of the scene, and nothing
+in a version 1 or 2 document is animated. Every item of a version 1 to 3 document has an empty
+name, and every item of a version 1 to 4 document is shown in the views and in renders. A version 1
+to 6 document has no materials, and no mesh of a version 1 to 7 document is deformed. The first
+write to it adds what it lacks and sets the version to 11, in the same transaction as the rest of
 the write.
 
 The geometry is at version 4, and a mesh and a figure at version 3. The other kinds, the materials,
 the deformers, the image parts, and a figure's attachments and skins are at version 2. The curves,
-the image files and the slots are at version 1. A mesh of a figure at version 1 has no `welds`, and
-reads as one with no weld. The other kinds of attachment have the same fields at both versions. An
-image part at version 1 has no
-`layer`, and its row is written at version 2 when its image file changes. A skin at version 1 has no
-`skinning`, and reads as one that follows no joint. A material
-at version 1 has no `position` on its shaders and nodes, and reads with none. Its row is written at
-version 2 when the material changes. A geometry at version 1 has its three blobs alone, and reads
-with no attributes, so every face is flat. One at version 2 has no `slots` blob, and reads with no
-material slots. One at version 3 has no `groups` blob and no weights, and reads with no weight
-groups. A mesh at version 2 has no `materials`, and reads with none on any slot. A figure at version
-2 has no `lit`, and reads as one that is not lit. The first write to
-the document writes every geometry at an older version again at version 4, under its id, whether it
+the constraints, the image files and the slots are at version 1. A mesh of a figure at version 1
+has no `welds`, and reads as one with no weld. The other kinds of attachment have the same fields
+at both versions. An image part at version 1 has no `layer`, and its row is written at version 2
+when its image file changes. A skin at version 1 has no `skinning`, and reads as one that follows
+no joint. A material at version 1 has no `position` on its shaders and nodes, and reads with none.
+Its row is written at version 2 when the material changes. A geometry at version 1 has its three
+blobs alone, and reads with no attributes, so every face is flat. One at version 2 has no `slots`
+blob, and reads with no material slots. One at version 3 has no `groups` blob and no weights, and
+reads with no weight groups. A mesh at version 2 has no `materials`, and reads with none on any
+slot. A figure at version 2 has no `lit`, and reads as one that is not lit. The first write to the
+document writes every geometry at an older version again at version 4, under its id, whether it
 changed or not. A row at version 1 of its kind has no `order` in its payload, and its item turns in
 `XYZ`. A mesh at version 1 has an empty payload and holds its geometry's three blobs in `buffers`,
 so each one reads back with geometry of its own. A read takes such a row as it is. The first write

@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <expected>
 #include <optional>
 #include <string>
 #include <vector>
@@ -53,6 +54,13 @@ Group::Group(const boost::shared_ptr<scene::Scene>& scene, const scene::Items& i
         [&](const boost::shared_ptr<scene::item::Item>& item) { return scene_->parent(item->id()) == first; });
     if (shared) {
         parent_ = first;
+    }
+    // the new group poses nothing, so what may go where it goes may go beneath it
+    for (const boost::shared_ptr<scene::item::Item>& item : gathered) {
+        if (const auto allowed = scene_->parentable(item->id(), parent_ ? parent_->id() : 0); !allowed) {
+            refused_ = allowed.error().reason;
+            return;
+        }
     }
 
     // the centre is in the space of the group's parent. An item already beneath that parent
@@ -140,6 +148,12 @@ const boost::shared_ptr<scene::item::Group>& Group::group() const noexcept {
  **/
 bool Group::empty() const noexcept {
     return members_.empty();
+}
+
+/**
+ **/
+const std::string& Group::refused() const noexcept {
+    return refused_;
 }
 
 };  // namespace v3d::editor::command

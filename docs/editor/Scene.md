@@ -561,7 +561,8 @@ do the work are in `src/command/Attribute.h`, and the projection is in `src/comm
 
 `v3d::editor::scene::Scene` is the document being edited. It belongs to the editor, not to the api.
 It holds scene items of every kind in one list, finds them by id, and keeps them in insertion
-order. `Scene::add` appends. It also holds the hierarchy, which [Hierarchy](#hierarchy) describes.
+order. `Scene::add` appends. It also holds the hierarchy, which [Hierarchy](#hierarchy) describes,
+and the [constraints](#constraints).
 
 **Items.** A scene item is a `v3d::editor::scene::item::Item`. It has an id unique within one run
 of the editor, a placement that is a `type::Transform`, and the object selection flag. There are
@@ -1029,7 +1030,7 @@ now turns it about another place.
 | Command | What it does |
 |---|---|
 | `joint::insert` | Puts a joint between `item` and the joint above it, `at` a share of the way down, a half when left out. The bones meet at it. |
-| `joint::remove` | Takes `items` away. What was beneath one goes beneath its parent and stays, and what followed it follows the nearest joint above. |
+| `joint::remove` | Takes `items` away. What was beneath one goes beneath its parent and stays, and what followed it follows the nearest joint above. A constraint that poses one goes with it. |
 | `joint::connect` | Puts `item` beneath the joint `to`, where it stands. With `to_tip`, it moves to the end of that joint's bone, with what is beneath it. |
 | `joint::orient` | Turns each of `items` so that its bone runs to the joint beneath it, and is as long. |
 | `joint::mirror` | Makes the other side of `items` and all beneath them, `across` x, y or z. |
@@ -1076,6 +1077,62 @@ skeleton.
 - `joint::to_bind` is refused, since the bind pose of a figure is its rest.
 
 Background: [ADR-0334](../adr/editor/0334-editor-a-joint-is-keyed-from-its-rest-each-skin-keeps-its-bind.md)
+
+### Constraints
+
+A constraint poses items from where other items are, such as a leg from where its foot is to stand.
+The scene holds its constraints in one ordered list, a `constraint::List`, whatever kinds of item
+they pose. The list's order is the order they are to be solved in, so a later one starts from what
+an earlier one left. Nothing solves them yet, so a constraint is held, keyed and saved, and every
+item stays where its own numbers put it.
+
+- **A constraint** is a `constraint::Constraint`: an id, a name no other constraint of the scene
+  has, a kind, a switch, and a number for each setting of its kind. It names by document id the
+  items it poses, its target and its pole. Its id comes from the scene's next document id, so it is
+  never reused. One that is off keeps its place, its numbers and its curves.
+- **A kind** is a class derived from `constraint::Kind`. It names itself and its settings, each with
+  an initial value and a range, and says what a constraint of it can pose. `constraint::kinds()`
+  lists the three:
+
+  | Kind | Poses | Pole | Settings |
+  |---|---|---|---|
+  | `ik` | Joints that are a chain, each beneath the one before | Yes | `weight` and `softness`, from 0 to 1 |
+  | `aim` | One item | Yes | `weight`, and the directions `axis` and `up`, each of `.x`, `.y` and `.z` |
+  | `parent` | One item or more | No | `weight`, `weight.rotation`, and `weight.translation` and `weight.scale` for each axis, from 0 to 1. `offset.translation`, `offset.rotation` in degrees and `offset.scale`, for each axis |
+
+- **The numbers are properties of the first item it poses.** Each has a path there, as
+  [Animation.md](Animation.md#what-is-keyed) gives, so a curve, a pending edit and auto key work on
+  it as on any number of the item. `Item::constraints()` holds them with their ranges, and an
+  evaluation holds each within its range. When another item becomes the first, the numbers go to it
+  with their curves and the edits pending on them.
+- **`Scene::constraints(list)` gives the scene its constraints.** It refuses a list that breaks a
+  rule and leaves the scene as it was. `Scene::constrainable()` gives the reason, which names the
+  items. The rules are in `constraint::Rules`:
+  - Each item it poses is in the scene, and is there once.
+  - It does not follow an item it poses, nor one beneath it. That is so of its target and its pole.
+  - The joints of a chain are in order, each beneath the one before. Other items can be between
+    them.
+  - It neither poses nor follows a 2D joint.
+  - Each number is there, and within its range.
+- **A target or a pole that is not in the scene is allowed.** The constraint is then idle. It
+  follows the item again when an undo puts the item back.
+- **A parent that would break a rule is refused**, with the same reason. `Scene::parentable()` asks
+  first. A group is refused when it would take a joint out of a chain.
+- **An item that goes takes the constraints that pose it**, as
+  [Copying and deleting](#copying-and-deleting) describes.
+- **A change is a command**, which [CommandsAndUndo.md](CommandsAndUndo.md) describes.
+
+**A mirrored chain takes its constraints along.** `joint::mirror` makes the mirror image of each
+constraint that poses only joints it mirrors. The image comes straight after its original, and the
+side in its name is turned.
+
+- It poses the images of the joints. It follows the image of what the original follows, when that
+  was mirrored too. Otherwise it follows the item of the same kind whose name has the other side,
+  such as `Goal.R` for `Goal.L`, and the same item as the original when there is none.
+- It has the numbers of the original and no keys. An aim's directions and a parent's offset are
+  mirrored, so the images are posed as the mirror image.
+
+Background: [ADR-0361](../adr/editor/0361-editor-constraints-are-one-ordered-list-in-the-scene.md)
 
 ### Figures
 
@@ -1707,6 +1764,10 @@ cannot call a function named `delete`, so the command is `remove`.
 - **A copied mesh that bends by a lattice** bends by the copy of the lattice when that was copied
   with it, and by the original when it was not. A copied mesh that [wraps](#wraps) another follows
   the copy or the original in the same way.
+- **A copied item that a constraint poses** has a copy of the constraint when every item it poses
+  was copied. The copy comes straight after its original, with its numbers and its curves. It
+  follows the copy of what the original follows, or the original's own target when that was not
+  copied.
 - **A deleted joint** takes the slots on it and beneath it out of its figure, with their attachments
   and what the skins hold of them. The message counts them, and names
   [the meshes that were linked or bound](#meshes-of-a-figure) to what went.
@@ -1714,9 +1775,11 @@ cannot call a function named `delete`, so the command is `remove`.
   and the message names the skins.
 - **A deleted lattice that a mesh bends by** leaves the deformer with none. The deformer stays, and
   bends nothing. The message names it. A deleted mesh that another wraps does the same.
+- **A deleted item that a [constraint](#constraints) poses** takes the constraint with it. A
+  constraint that only follows the item stays, and is idle. The message names both.
 - **An undo of a deletion** puts every item back in its place in the scene's order, with its parent,
-  its curves, its slots, what its skins follow and what its deformers bend by. Materials and image
-  files stay in the scene all along.
+  its curves, its slots, what its skins follow and what its deformers bend by. The constraints come
+  back in their order, with their curves. Materials and image files stay in the scene all along.
 
 ### Deformers
 

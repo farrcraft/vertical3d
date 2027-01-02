@@ -24,6 +24,10 @@ A [lattice](Scene.md#lattices) has a path for each number of each of its points'
 every one of them with its placement. A change of its counts would number the points again, so it is
 refused while one of these paths has a curve.
 
+The first item a [constraint](Scene.md#constraints) poses has a path for each of the constraint's
+numbers. It is `constraint.`, the constraint's id, a dot and the setting's name, such as
+`constraint.12.weight`. Set Key on that item keys them with its placement.
+
 `properties(item)` in `src/scene/Properties.h` lists an item's paths, and `declares(item, path)`
 checks one. `properties(kind)` lists those every item of a kind has, which are the ones in the
 table.

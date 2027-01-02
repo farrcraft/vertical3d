@@ -173,7 +173,7 @@ BOOST_AUTO_TEST_CASE(store_reads_and_migrates_version_9_test) {
     written->nextDocumentId(21);
     BOOST_REQUIRE(written->deformers(written->items()[0]->id(), v3d::editor::test::offset(20, 2.0F)));
     BOOST_REQUIRE(boost::make_shared<v3d::editor::store::Scene>(logger())->write(scratch.path(), *written).has_value());
-    alter(scratch, "DROP TABLE deformer_buffers; PRAGMA user_version = 9");
+    alter(scratch, "DROP TABLE constraints; DROP TABLE deformer_buffers; PRAGMA user_version = 9");
 
     v3d::editor::store::Scene store(logger());
     const boost::shared_ptr<v3d::editor::scene::Scene> scene = boost::make_shared<v3d::editor::scene::Scene>();

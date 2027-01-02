@@ -6,6 +6,7 @@
 #include "Links.h"
 
 #include <api/type/Failure.h>
+#include <vertical3d/src/command/constraint/Change.h>
 #include <vertical3d/src/command/Create.h>
 #include <vertical3d/src/command/figure/bone/Length.h>
 #include <vertical3d/src/command/Parent.h>
@@ -96,6 +97,11 @@ std::expected<void, v3d::type::Failure> takeOut(const boost::shared_ptr<scene::S
             return std::unexpected(handed.error());
         }
         steps->make(*handed);
+    }
+    // a chain that a constraint bends does not hang together without the joint, so it goes first
+    if (const boost::shared_ptr<constraint::Change> released = constraint::Change::release(scene, *joint); !released->empty()) {
+        steps->make(released);
+        *said += released->said();
     }
     const boost::shared_ptr<Item> parent = scene->parent(joint->id());
     for (const boost::shared_ptr<Item>& child : scene->children(joint->id())) {

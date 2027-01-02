@@ -182,6 +182,9 @@ Outcome Document::group(const scene::Items& items) {
         }
     }
     const boost::shared_ptr<command::Group> command = boost::make_shared<command::Group>(scene_, items);
+    if (!command->refused().empty()) {
+        return v3d::type::fail("group: " + command->refused());
+    }
     if (command->empty()) {
         return v3d::type::fail("a group gathers items, and none was given");
     }
@@ -397,7 +400,7 @@ Outcome Document::reparent(const boost::shared_ptr<scene::item::Item>& item, con
     }
     const boost::shared_ptr<command::Parent> command = boost::make_shared<command::Parent>(scene_, command::Parent::Move{ .item = item, .parent = parent });
     if (!command->refused().empty()) {
-        return v3d::type::fail("parent: " + item->name() + " cannot go to another figure, since " + command->refused());
+        return v3d::type::fail("parent: " + item->name() + " cannot go " + (cut.empty() ? "there" : "to another figure") + ", since " + command->refused());
     }
     if (command->empty()) {
         return v3d::type::fail("parent: " + item->name() + " cannot go there, or is there already");

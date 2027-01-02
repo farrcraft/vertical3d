@@ -188,6 +188,19 @@ void Item::shown(const Shown& shown) noexcept {
 
 /**
  **/
+const Item::Numbers& Item::constraints() const noexcept {
+    return constraints_;
+}
+
+/**
+ **/
+void Item::constraints(const Numbers& numbers) {
+    constraints_ = numbers;
+    changed();
+}
+
+/**
+ **/
 bool Item::selected() const noexcept {
     return selected_;
 }

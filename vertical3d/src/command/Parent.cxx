@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <expected>
 #include <optional>
 #include <set>
 #include <string>
@@ -50,6 +51,10 @@ Parent::Parent(const boost::shared_ptr<scene::Scene>& scene, const Move& move) :
         if (after_ == item_ || std::ranges::find(above, item_) != above.end()) {
             return;
         }
+    }
+    if (const auto allowed = scene_->parentable(item_->id(), after_ ? after_->id() : 0); !allowed) {
+        refused_ = allowed.error().reason;
+        return;
     }
     if (!scene::cutOff(*scene_, item_, after_).empty() && !carry()) {
         return;

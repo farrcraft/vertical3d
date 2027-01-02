@@ -7,6 +7,7 @@
 
 #include <api/animation/Curve.h>
 #include <vertical3d/src/store/Records.h>
+#include <vertical3d/src/scene/constraint/List.h>
 #include <vertical3d/src/scene/RenderSettings.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Timeline.h>
@@ -32,6 +33,7 @@ struct Loaded {
 
     scene::Items items;
     std::vector<Animated> curves;
+    scene::constraint::List constraints;
     scene::Materials materials;
     scene::Images images;
     scene::Timeline timeline;

@@ -31,7 +31,8 @@ namespace v3d::editor::command {
  *
  * A 2D joint in the group lies in the plane at z = 0 of the group, so a group of items of one
  * parent with a 2D joint among them is placed on that plane. The joint is then in no figure, so
- * nothing is grouped when a slot stands on one of the joints.
+ * nothing is grouped when a slot stands on one of the joints. Nor is anything when an item leaves
+ * its place in a chain that a constraint bends, as scene::Scene::parentable() says.
  *
  * Everything is worked out when the command is made, from the scene as it stands then, and
  * redo() and undo() only apply it.
@@ -58,6 +59,11 @@ class Group final : public Command {
      **/
     bool empty() const noexcept;
 
+    /**
+     * @return why a constraint does not allow the group, or nothing when none stops it
+     **/
+    const std::string& refused() const noexcept;
+
  private:
     /** One item grouped, its parent before, and where it stands before and after. **/
     struct Member {
@@ -72,6 +78,7 @@ class Group final : public Command {
     // the group's own parent, or empty when it has none
     boost::shared_ptr<scene::item::Item> parent_;
     std::vector<Member> members_;
+    std::string refused_;
 };
 
 };  // namespace v3d::editor::command

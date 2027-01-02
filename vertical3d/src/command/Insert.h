@@ -6,9 +6,11 @@
 #pragma once
 
 #include <vertical3d/src/command/figure/Held.h>
+#include <vertical3d/src/scene/constraint/List.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -19,8 +21,9 @@
 namespace v3d::editor::command {
 
 /**
- * Several items put into the scene as one change, with their hierarchy and their curves, and with
- * the slots that stand on new joints of a figure already there.
+ * Several items put into the scene as one change, with their hierarchy, their curves and the
+ * constraints that pose them, and with the slots that stand on new joints of a figure already
+ * there.
  *
  * Removing an item takes its links and its curves with it, so the command holds both and puts them
  * back each time it is redone. A 2D joint whose name another joint of its figure has in the rig is
@@ -38,13 +41,31 @@ class Insert final : public Command {
     };
 
     /**
+     * What the new items bring to the rest of the scene.
+     **/
+    struct Others final {
+        std::vector<figure::Held> figures{};     /**< each figure already in the scene that takes slots on the new joints **/
+
+        /**
+         * The scene's constraints with those that pose the new items, or nothing when none does. A
+         * curve of an entry can drive a number of one.
+         **/
+        std::optional<scene::constraint::List> constraints{};
+    };
+
+    /**
      * @param entries the items, which are in no scene, each after what it goes beneath
      * @param selection which of them become the selection
      * @param name what the command is called
-     * @param figures each figure already in the scene that takes slots on the new joints
      **/
     Insert(const boost::shared_ptr<scene::Scene>& scene, const std::vector<Entry>& entries, const scene::Items& selection,
-        const std::string& name, const std::vector<figure::Held>& figures = {});
+        const std::string& name, const Others& others);
+
+    /**
+     * Items that bring nothing else to the scene.
+     **/
+    Insert(const boost::shared_ptr<scene::Scene>& scene, const std::vector<Entry>& entries, const scene::Items& selection,
+        const std::string& name);
 
     void undo() override;
     void redo() override;
@@ -55,7 +76,7 @@ class Insert final : public Command {
     std::vector<Entry> entries_;
     scene::Items selection_;
     std::string name_;
-    std::vector<figure::Held> figures_;
+    Others others_;
 };
 
 };  // namespace v3d::editor::command

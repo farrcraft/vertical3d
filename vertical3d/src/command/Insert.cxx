@@ -5,6 +5,7 @@
 
 #include "Insert.h"
 
+#include <vertical3d/src/command/constraint/Held.h>
 #include <vertical3d/src/command/figure/Held.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/Item.h>
@@ -21,12 +22,19 @@ namespace v3d::editor::command {
 /**
  **/
 Insert::Insert(const boost::shared_ptr<scene::Scene>& scene, const std::vector<Entry>& entries, const scene::Items& selection,
-    const std::string& name, const std::vector<figure::Held>& figures) :
+    const std::string& name, const Others& others) :
     scene_(scene),
     entries_(entries),
     selection_(selection),
     name_(name),
-    figures_(figures) {
+    others_(others) {
+}
+
+/**
+ **/
+Insert::Insert(const boost::shared_ptr<scene::Scene>& scene, const std::vector<Entry>& entries, const scene::Items& selection,
+    const std::string& name) :
+    Insert(scene, entries, selection, name, Others()) {
 }
 
 /**
@@ -43,11 +51,17 @@ void Insert::redo() {
                 name.joint->givenName(name.after);
             }
         }
+    }
+    // the items hold the constraints' numbers from here, which their curves drive
+    if (others_.constraints) {
+        constraint::Held::give(scene_.get(), *others_.constraints);
+    }
+    for (const Entry& entry : entries_) {
         for (const auto& [path, curve] : entry.curves) {
             scene_->curve(entry.item->id(), path, curve);
         }
     }
-    for (const figure::Held& each : figures_) {
+    for (const figure::Held& each : others_.figures) {
         figure::give(scene_.get(), *each.figure, each.after);
     }
     for (const boost::shared_ptr<scene::item::Item>& item : selection_) {
@@ -58,7 +72,8 @@ void Insert::redo() {
 /**
  **/
 void Insert::undo() {
-    for (const figure::Held& each : figures_) {
+    // the constraints that pose the items go with them
+    for (const figure::Held& each : others_.figures) {
         figure::give(scene_.get(), *each.figure, each.before);
     }
     // an item takes those beneath it along, so some are gone by their turn

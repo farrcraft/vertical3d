@@ -51,6 +51,7 @@ graph::Value PoseNode::compute(const graph::Reads& reads) const {
     Pose pose = posed(kind_, authored, values);
     pose.lens = pose.lens.clamped();
     pose.emission = pose.emission.clamped();
+    pose.constraints = clamped(pose.constraints);
     return graph::Value::of(pose);
 }
 

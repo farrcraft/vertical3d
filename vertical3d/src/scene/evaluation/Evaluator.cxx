@@ -117,12 +117,21 @@ bool same(const std::optional<item::lattice::Cage>& first, const std::optional<i
 }
 
 /**
+ * Whether two items hold the same numbers of the same constraints.
+ **/
+bool same(const item::Item::Numbers& first, const item::Item::Numbers& second) {
+    return std::ranges::equal(first, second, [](const auto& one, const auto& other) {
+        return one.first == other.first && same(one.second.value, other.second.value) && one.second == other.second;
+    });
+}
+
+/**
  * Whether two poses of one kind of item hold the same values.
  **/
 bool same(item::Item::Kind kind, const Pose& first, const Pose& second) {
     return first.order == second.order && first.lens == second.lens && first.emission == second.emission &&
         same(first.placement, second.placement) && same(first.rest, second.rest) && same(first.flat, second.flat) &&
-        same(first.cage, second.cage) &&
+        same(first.cage, second.cage) && same(first.constraints, second.constraints) &&
         std::ranges::all_of(added(kind), [&](const Pose::Property& property) { return same(property.read(first), property.read(second)); });
 }
 

@@ -125,6 +125,14 @@ attributes from before the change and from after it, and the whole stack of each
 removal keeps the curves of the blend shapes that go, and undo puts them back.
 [Scene.md](Scene.md#blend-shapes) says what each does.
 
+A change to the scene's constraints records one `command::constraint::Change`. Its functions
+`add()`, `remove()`, `rename()`, `enable()`, `reorder()` and `set()` each make one, and refuse and
+report no change in the same way. The command holds the whole list from before the change and from
+after it, and the curves of every constraint's numbers, which undo puts back.
+`Document::constrain()` does the change and records it. A number alone is set as any other is, by
+its path on the first item the constraint poses. [Scene.md](Scene.md#constraints) says what a
+constraint is.
+
 The functions of `command::lattice`, `fit()`, `use()`, `resize()` and `interpolate()`, each make a
 change to a lattice or to what bends by one, and refuse and report no change in the same way. Two
 commands serve them. `command::lattice::Bend` holds the whole stack of each mesh item it changes,

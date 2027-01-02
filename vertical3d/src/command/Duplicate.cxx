@@ -5,7 +5,9 @@
 
 #include "Duplicate.h"
 
+#include <vertical3d/src/command/constraint/Copies.h>
 #include <vertical3d/src/command/figure/Held.h>
+#include <vertical3d/src/scene/constraint/List.h>
 #include <vertical3d/src/scene/deform/Deformer.h>
 #include <vertical3d/src/scene/deform/Skinning.h>
 #include <vertical3d/src/scene/deform/Stack.h>
@@ -181,13 +183,14 @@ boost::shared_ptr<Insert> duplicate(const boost::shared_ptr<scene::Scene>& scene
             figures.push_back(*held);
         }
     }
+    const scene::constraint::List constraints = constraint::copies(scene->constraints(), &copied, &entries);
     scene->nextDocumentId(copied.next);
 
     scene::Items selection;
     for (const boost::shared_ptr<scene::item::Item>& item : tops) {
         selection.push_back(copied.copies.at(item->id()));
     }
-    return boost::make_shared<Insert>(scene, entries, selection, "duplicate", figures);
+    return boost::make_shared<Insert>(scene, entries, selection, "duplicate", Insert::Others{ .figures = figures, .constraints = constraints });
 }
 
 };  // namespace v3d::editor::command

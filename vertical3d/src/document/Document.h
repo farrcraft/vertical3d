@@ -14,6 +14,7 @@
 #include <vertical3d/src/command/Attribute.h>
 #include <vertical3d/src/command/Command.h>
 #include <vertical3d/src/command/blend/Change.h>
+#include <vertical3d/src/command/constraint/Change.h>
 #include <vertical3d/src/command/Deform.h>
 #include <vertical3d/src/command/figure/Change.h>
 #include <vertical3d/src/command/figure/mesh/Outlining.h>
@@ -479,6 +480,13 @@ class Document final {
      * change. set() sets a deformer's number, by its path.
      **/
     Outcome deform(const command::Deform::Made& made);
+
+    /**
+     * Do a change to the scene's constraints, which one of command::constraint::Change's functions
+     * made, as one change. set() sets a constraint's number, by its path, on the first item it
+     * poses.
+     **/
+    Outcome constrain(const command::constraint::Change::Made& made);
 
     /**
      * Add a deformer of a kind to each of some mesh items, as one change. Each is where

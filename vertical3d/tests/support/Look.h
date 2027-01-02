@@ -11,6 +11,8 @@
 #include <api/brep/weight/Influence.h>
 #include <api/curve/Bezier.h>
 #include <api/curve/BezierPoint.h>
+#include <vertical3d/src/scene/constraint/Constraint.h>
+#include <vertical3d/src/scene/constraint/List.h>
 #include <vertical3d/src/scene/image/File.h>
 #include <vertical3d/src/scene/image/Part.h>
 #include <vertical3d/src/scene/item/flat/Attachment.h>
@@ -160,7 +162,7 @@ inline void look(const v3d::editor::scene::item::flat::Setup& setup, std::ostrin
 /**
  * Everything a command of a figure can change of a scene, in words. That is each item with its id,
  * its parent, its name in the rig and its curves. Then come each figure's records in their order,
- * and the image files. Two scenes that read the same hold the same.
+ * the constraints in theirs, and the image files. Two scenes that read the same hold the same.
  **/
 inline std::string look(const v3d::editor::scene::Scene& scene) {
     namespace flat = v3d::editor::scene::item::flat;
@@ -180,6 +182,17 @@ inline std::string look(const v3d::editor::scene::Scene& scene) {
             made << (figure->lit() ? "lit by the scene\n" : "");
             look(figure->setup(), &made);
         }
+    }
+    for (const v3d::editor::scene::constraint::Constraint& each : scene.constraints().constraints()) {
+        made << "constraint " << each.id << " " << each.name << " " << each.kind->name() << (each.on ? " on" : " off");
+        for (const auto& [setting, number] : each.numbers) {
+            made << " " << setting << " " << number;
+        }
+        made << " poses";
+        for (const std::int64_t item : each.items) {
+            made << " " << item;
+        }
+        made << " follows " << each.target << " and " << each.pole << "\n";
     }
     for (const boost::shared_ptr<const v3d::editor::scene::image::File>& file : scene.images()) {
         made << "image " << file->name << " " << file->path << " " << file->size.x << " " << file->size.y << " at " << file->pixelsPerUnit;

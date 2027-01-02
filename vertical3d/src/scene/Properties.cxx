@@ -262,12 +262,18 @@ std::vector<std::string> properties(const item::Item& item) {
             }
         }
     }
+    for (const auto& [path, number] : item.constraints()) {
+        paths.push_back(path);
+    }
     return paths;
 }
 
 /**
  **/
 bool declares(const item::Item& item, const std::string& path) {
+    if (item.constraints().contains(path)) {
+        return true;
+    }
     if (item.kind() == item::Item::Kind::Lattice) {
         // a lattice has thousands of paths, and each is one its path alone can tell
         const std::optional<item::lattice::Cage::Part> part = item::lattice::Cage::partAt(path);
@@ -295,7 +301,7 @@ v3d::type::Transform Pose::stands() const {
 /**
  **/
 Pose pose(const item::Item& item) {
-    Pose found{ .placement = item.placement(), .order = item.order() };
+    Pose found{ .placement = item.placement(), .order = item.order(), .constraints = item.constraints() };
     if (item.kind() == item::Item::Kind::Camera) {
         found.lens = static_cast<const item::Camera&>(item).lens();
     } else if (item.kind() == item::Item::Kind::Light) {
@@ -326,8 +332,32 @@ deform::Stack deformers(const item::Mesh& mesh, const Pose& pose) {
 
 /**
  **/
+item::Item::Numbers constraints(const item::Item& item, const Pose& pose) {
+    item::Item::Numbers numbers = item.constraints();
+    for (auto& [path, number] : numbers) {
+        const auto found = pose.constraints.find(path);
+        number.value = found == pose.constraints.end() ? number.value : found->second.value;
+    }
+    return numbers;
+}
+
+/**
+ **/
+item::Item::Numbers clamped(item::Item::Numbers numbers) {
+    for (auto& [path, number] : numbers) {
+        number.value = std::clamp(number.value, number.minimum, number.maximum);
+    }
+    return numbers;
+}
+
+/**
+ **/
 bool valid(const item::Item& item, const Pose& pose) {
-    return pose.lens.valid() && pose.emission.valid() && (!pose.cage || pose.cage->valid()) &&
+    const bool constrained = std::ranges::all_of(pose.constraints, [](const auto& held) {
+        const item::Item::Number& number = held.second;
+        return std::isfinite(number.value) && number.value >= number.minimum && number.value <= number.maximum;
+    });
+    return constrained && pose.lens.valid() && pose.emission.valid() && (!pose.cage || pose.cage->valid()) &&
         (item.kind() != item::Item::Kind::Mesh || deformers(static_cast<const item::Mesh&>(item), pose).valid());
 }
 
@@ -353,6 +383,9 @@ std::map<std::string, float> values(item::Item::Kind kind, const Pose& pose, con
         for (int axis = 0; axis < 3; axis++) {
             found[item::lattice::Cage::path({ .point = point, .axis = axis })] = pose.cage->offset(point)[axis];
         }
+    }
+    for (const auto& [path, number] : pose.constraints) {
+        found[path] = number.value;
     }
     return found;
 }
@@ -406,6 +439,9 @@ Pose posed(item::Item::Kind kind, Pose pose, const std::map<std::string, float>&
     }
     for (Pose::Setting& setting : pose.deformers) {
         setting.value = either(values, setting.path, setting.value);
+    }
+    for (auto& [path, number] : pose.constraints) {
+        number.value = either(values, path, number.value);
     }
     if (pose.cage) {
         // the values given are read, and not every point's path, since few points are often named

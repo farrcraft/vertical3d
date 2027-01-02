@@ -171,7 +171,7 @@ Lane 1 is the editor, and lane 2 is the libraries.
 | [3](#step-3--clips-in-the-neutral-scene) | Clips in the neutral scene and glTF | 2 | `api/interchange` | done |
 | [4](#step-4--a-skeletons-constraints-in-the-neutral-scene) | A skeleton's constraints in the neutral scene and glTF | 2 | `api/interchange` | done |
 | [5](#step-5--expressions) | Expressions | 2 | `api/script` | open |
-| [6](#step-6--constraints-in-the-scene-and-the-document) | Constraints in the scene and the document | 1 | `vertical3d/src` | open |
+| [6](#step-6--constraints-in-the-scene-and-the-document) | Constraints in the scene and the document | 1 | `vertical3d/src` | done |
 | [7](#step-7--constraints-solved) | Constraints solved in the evaluation | 1 | `vertical3d/src` | open |
 | [8](#step-8--constraints-by-command-and-in-the-panels) | Constraints by command and in the panels | 1 | `vertical3d/src` | open |
 | [9](#step-9--ik-in-the-views) | IK in the views | 1 | `vertical3d/src` | open |
@@ -434,6 +434,24 @@ and the kinds: IK, aim and parent. Nothing solves yet.
 * Each refusal names the items.
 
 **Done when** the cases pass, with no change to what any view shows.
+
+**State, 2027-01-01: done.** `scene/constraint/` has the record, the list, the rules and the kinds,
+and `scene/Constraints.cxx` has what `Scene` does with them. `command/constraint/` has the changes,
+and `store/internal/Constraints` saves them.
+
+* **The numbers are on the item.** `Item::constraints()` holds them with their ranges, so the
+  evaluation reads them and uses nothing of `scene/constraint/`.
+* **A parent that would break a rule is refused**, and so is a group. `Scene::parentable()` says
+  why.
+* **Other items can stand between the joints of a chain**, since a rule asks only that each joint is
+  beneath the one before.
+* **A mirrored constraint follows the item of the other side**, such as `Goal.R` for `Goal.L`, when
+  there is one.
+* **For step 7**: a target of 0, or one the scene does not have, leaves a constraint idle. `on` is
+  in the list and not on the item. No rule refuses a cycle yet.
+* **For step 8**: `Document::constrain()` does each change of `command::constraint::Change`. No
+  command of the app runs one yet, so no case runs one from a script.
+* **Full now**: `scene/Scene.cxx` has 996 lines, and `store/Scene.cxx` 935.
 
 ### Step 7 — Constraints solved
 

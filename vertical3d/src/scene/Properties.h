@@ -39,15 +39,15 @@ namespace v3d::editor::scene {
  * emission.intensity, emission.red, emission.green, emission.blue, emission.cone and
  * emission.delta.
  *
- * @return the paths of one kind, in that order. A mesh's deformers and a lattice's points add more,
- *         which depend on the item
+ * @return the paths of one kind, in that order. A mesh's deformers, a lattice's points and the
+ *         constraints that pose an item add more, which depend on the item
  **/
 const std::vector<std::string>& properties(item::Item::Kind kind);
 
 /**
  * @return the paths of one item: those of its kind, then those of its deformers' numbers in the
  *         order the deformers run, or those of its points' offsets in the order the points are
- *         numbered
+ *         numbered. Those of its constraints' numbers come last
  **/
 std::vector<std::string> properties(const item::Item& item);
 
@@ -58,8 +58,9 @@ bool declares(const item::Item& item, const std::string& path);
 
 /**
  * The values of one item that a curve can drive: its placement, a camera's lens, a light's
- * emission, the numbers of a mesh's deformers, and the points of a lattice. A kind that has no lens
- * or no emission leaves that one at its default.
+ * emission, the numbers of a mesh's deformers, and the points of a lattice. The numbers of the
+ * constraints that pose it first are among them. A kind that has no lens or no emission leaves
+ * that one at its default.
  *
  * A 2D joint has numbers of its own in place of a placement, and flat holds them. Its placement is
  * that of a new item, and values() and posed() leave it out.
@@ -105,6 +106,7 @@ struct Pose {
     std::optional<v3d::type::Transform> rest{};     /**< a joint's rest, and nothing for any other item **/
     std::optional<item::flat::Pose> flat{};     /**< a 2D joint's numbers, rest and inheritance, and nothing for any other item **/
     std::optional<item::lattice::Cage> cage{};      /**< a lattice's points, and nothing for any other item **/
+    item::Item::Numbers constraints{};     /**< the numbers of the constraints that pose the item first **/
 
     /**
      * @return where the item stands in its parent's space: a joint's placement taken from its rest,
@@ -132,8 +134,20 @@ Pose pose(const item::Item& item);
 deform::Stack deformers(const item::Mesh& mesh, const Pose& pose);
 
 /**
+ * @return an item's constraints' numbers with the values a pose holds. A number the pose does not
+ *         hold keeps its value, and one the item does not hold is left out
+ **/
+item::Item::Numbers constraints(const item::Item& item, const Pose& pose);
+
+/**
+ * @return the numbers of a pose's constraints, each held within its range
+ **/
+item::Item::Numbers clamped(item::Item::Numbers numbers);
+
+/**
  * @return whether an item can hold a pose: its lens and its emission are valid, each number of its
- *         deformers is within its setting's range, and each of its points is finite
+ *         deformers and its constraints is within its setting's range, and each of its points is
+ *         finite
  **/
 bool valid(const item::Item& item, const Pose& pose);
 
