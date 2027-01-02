@@ -531,7 +531,8 @@ boost::program_options::options_description optionsOf() {
         ("resume", "continue the render the --checkpoint file holds, at the pass after its last; needs --checkpoint")
         ("threads", boost::program_options::value<std::string>(),
             "the most threads the render runs on, a whole number above 0; default as many as oneTBB gives; not with --scene")
-        ("denoise", "write the path tracer's beauty denoised beside it, as beauty_denoised; not with --scene or --hits")
+        ("denoise", "denoise the path tracer's beauty: a PNG holds it in place of the noisy beauty, and an EXR file beside it, as beauty_denoised; "
+            "not with --scene or --hits")
         ("device", boost::program_options::value<std::string>(),
             "the device that renders: cpu or gpu, in place of the scene's Option \"moya\" \"device\"; the CPU renders when no GPU opens; "
             "default the scene's, or cpu; not with --scene")

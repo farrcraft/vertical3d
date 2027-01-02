@@ -115,13 +115,18 @@ std::vector<Output> withDenoised(const scene::Scene & scene, std::vector<Output>
     return outputs;
 }
 
+/** The offset of a snapshot's denoised beauty, or nothing when it holds none. **/
+std::optional<std::uint32_t> denoisedBeautyOf(const film::Snapshot & snapshot) {
+    const std::string denoised = channel::denoisedOf(std::string(channel::kBeauty));
+    const bool held = std::any_of(snapshot.channels.begin(), snapshot.channels.end(), [&denoised](const film::Channel & channel) { return channel.name == denoised; });
+    return held ? std::optional<std::uint32_t>(snapshot.offset(denoised)) : std::nullopt;
+}
+
 };  // namespace
 
 film::Snapshot composited(const film::Snapshot & snapshot, const glm::vec3 & background) {
     film::Snapshot out = snapshot;
-    const std::string denoised = channel::denoisedOf(std::string(channel::kBeauty));
-    const bool cleaned = std::any_of(out.channels.begin(), out.channels.end(), [&denoised](const film::Channel & channel) { return channel.name == denoised; });
-    const std::uint32_t cleanAt = cleaned ? out.offset(denoised) : 0U;
+    const std::optional<std::uint32_t> cleaned = denoisedBeautyOf(out);
     const std::size_t pixels = static_cast<std::size_t>(out.resolution.x) * out.resolution.y;
     for (std::size_t pixel = 0; pixel < pixels && out.stride >= 4U; ++pixel) {
         const std::size_t first = pixel * out.stride;
@@ -130,7 +135,7 @@ film::Snapshot composited(const film::Snapshot & snapshot, const glm::vec3 & bac
             const float added = uncovered * background[static_cast<glm::length_t>(i)];
             out.values[first + i] += added;
             if (cleaned) {
-                out.values[first + cleanAt + i] += added;
+                out.values[first + *cleaned + i] += added;
             }
         }
         out.values[first + 3U] = 1.0F;
@@ -204,7 +209,8 @@ std::expected<void, v3d::type::Failure> write(const Output & output, const film:
         if (!shown) {
             return std::unexpected(shown.error());
         }
-        return writePng(output.file, written, *shown);
+        // a PNG has room for one picture, and the denoised one is what the render was asked for
+        return writePng(output.file, written, denoisedBeautyOf(written).value_or(0U), *shown);
     }
     case Format::Framebuffer:
         logger->get()->info("skipping output {}: framebuffer display is not supported", output.file);

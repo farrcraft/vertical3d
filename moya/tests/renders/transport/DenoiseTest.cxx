@@ -3,11 +3,16 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/colour/Config.h>
+#include <api/colour/Transform.h>
+#include <api/image/Factory.h>
+#include <api/image/Image.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/channel/Channel.h>
 #include <moya/libmoya/channel/Channels.h>
 #include <moya/libmoya/output/Output.h>
 #include <moya/libmoya/output/Outputs.h>
+#include <moya/libmoya/output/Png.h>
 #include <moya/libmoya/channel/Raw.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Scene.h>
@@ -19,9 +24,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <optional>
 #include <string>
 #include <vector>
 
+#include <boost/filesystem/operations.hpp>
+#include <boost/filesystem/path.hpp>
+#include <boost/shared_ptr.hpp>
 #include <boost/test/unit_test.hpp>
 
 #include <glm/ext/matrix_transform.hpp>
@@ -150,6 +159,44 @@ BOOST_AUTO_TEST_CASE(moya_denoise_a_render_that_denoises_adds_its_guides_test) {
     plain.staged.made.commit();
     plain.staged.made.apply();
     BOOST_TEST(v3d::moya::channel::channelsOf(plain.staged.made).empty());
+}
+
+/** The bytes of the PNG file a picture is written to, red, green and blue for each pixel. **/
+std::vector<std::uint8_t> writtenPng(const film::Snapshot & picture, const std::optional<glm::vec3> & background) {
+    const boost::filesystem::path file = boost::filesystem::temp_directory_path() / boost::filesystem::unique_path("v3d_moya_denoise_%%%%%%%%.png");
+    output::Output png;
+    png.file = file.string();
+    png.format = output::Format::Png;
+    png.background = background;
+    png.backgroundSpace = "ACEScg";
+    BOOST_TEST_REQUIRE(output::write(png, picture, v3d::colour::Config(), {}).has_value());
+    const boost::shared_ptr<v3d::image::Image> read = v3d::image::Factory().read(file.string()).value_or(nullptr);
+    boost::filesystem::remove(file);
+    BOOST_TEST_REQUIRE(read != nullptr);
+    BOOST_TEST_REQUIRE(read->bpp() == 24U);
+    const std::size_t size = static_cast<std::size_t>(read->width()) * read->height() * 3U;
+    return { read->data(), read->data() + size };
+}
+
+// a PNG of a render that denoises its beauty shows the denoised beauty, over the background when
+// the output has one. A PNG of a render that does not shows the beauty
+BOOST_AUTO_TEST_CASE(moya_denoise_a_png_holds_the_denoised_beauty_test) {
+    const v3d::colour::Config config;
+    const std::string display = config.defaultDisplay();
+    const v3d::colour::Transform shown = config.display(display, config.defaultView(display)).value();
+    Lit lit(kNoisy, true, false);
+    const film::Snapshot picture = lit.staged.render(nullptr);
+    const std::vector<std::uint8_t> clean = output::displayed(picture, denoisedBeauty(picture), shown);
+    BOOST_TEST((clean != output::displayed(picture, shown)));
+    BOOST_TEST((writtenPng(picture, std::nullopt) == clean));
+
+    const glm::vec3 blue { 0.1F, 0.2F, 0.6F };
+    const film::Snapshot over = output::composited(picture, blue);
+    BOOST_TEST((writtenPng(picture, blue) == output::displayed(over, denoisedBeauty(over), shown)));
+
+    Lit plain(kNoisy, false, false);
+    const film::Snapshot noisy = plain.staged.render(nullptr);
+    BOOST_TEST((writtenPng(noisy, std::nullopt) == output::displayed(noisy, shown)));
 }
 
 };  // namespace

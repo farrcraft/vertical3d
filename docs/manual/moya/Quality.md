@@ -97,9 +97,9 @@ Option "moya" "int denoise" [1]
 moya can remove the grain from the picture after its last pass, through Intel's Open Image
 Denoise. `--denoise` on the command line does the same.
 
-- The denoised picture is the channel `beauty_denoised` of each EXR file, beside the grainy
+- A PNG holds the denoised picture in place of the grainy one.
+- An EXR file holds both. The denoised picture is its channel `beauty_denoised`, beside the grainy
   picture. Open it in a compositor or an EXR viewer.
-- A PNG holds the grainy picture alone. Write an EXR file to keep the denoised one.
 - moya guides the denoiser by each pixel's surface colour and normal, so edges and textures stay
   sharp.
 - A denoised picture smooths fine detail that too few samples left unclear. Denoise a render
