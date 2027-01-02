@@ -11,6 +11,7 @@
 #include <api/ui/shell/Prompt.h>
 #include <vertical3d/src/app/AreaCommands.h>
 #include <vertical3d/src/app/CommandTable.h>
+#include <vertical3d/src/app/constraint/ConstraintCommands.h>
 #include <vertical3d/src/app/deform/BlendCommands.h>
 #include <vertical3d/src/app/deform/DeformerCommands.h>
 #include <vertical3d/src/app/deform/LatticeCommands.h>
@@ -135,6 +136,7 @@ class CommandSet final {
     deform::BlendCommands blends_;
     deform::LatticeCommands lattices_;
     deform::WrapCommands wraps_;
+    constraint::ConstraintCommands constraints_;
     rig::JointCommands joints_;
     rig::ChainCommands chains_;
     rig::WeightCommands weights_;

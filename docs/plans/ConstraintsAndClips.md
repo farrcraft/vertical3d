@@ -173,7 +173,7 @@ Lane 1 is the editor, and lane 2 is the libraries.
 | [5](#step-5--expressions) | Expressions | 2 | `api/script` | done |
 | [6](#step-6--constraints-in-the-scene-and-the-document) | Constraints in the scene and the document | 1 | `vertical3d/src` | done |
 | [7](#step-7--constraints-solved) | Constraints solved in the evaluation | 1 | `vertical3d/src` | done |
-| [8](#step-8--constraints-by-command-and-in-the-panels) | Constraints by command and in the panels | 1 | `vertical3d/src` | open |
+| [8](#step-8--constraints-by-command-and-in-the-panels) | Constraints by command and in the panels | 1 | `vertical3d/src` | done |
 | [9](#step-9--ik-in-the-views) | IK in the views | 1 | `vertical3d/src` | open |
 | [10](#step-10--the-switch-between-fk-and-ik) | The switch between FK and IK | 1 | `vertical3d/src` | open |
 | [11](#step-11--drivers-by-a-curve) | Drivers by a curve | 1 | `vertical3d/src` | open |
@@ -552,6 +552,27 @@ the engine's constraint.
 * A constraint made by the menu and by a script is the same.
 
 **Done when** a script and a test that drives the panel each put an arm on IK and a cup in its hand.
+
+**State, 2027-01-02: done.** `command/constraint/Make` works out what the four commands, the menu
+and the panel make. `app/constraint/ConstraintCommands` has the commands,
+`control/constraint/ConstraintRows` the panel's rows, and `scene/constraint/Order` the order and
+what is late.
+
+* **The last of the selection is the last in the scene's order**, since the scene keeps no order of
+  clicks. `joint::connect` reads the selection the same way.
+* **An aim, a parent and a point are one constraint for each item**, since each item has an offset
+  of its own. They are made as one change.
+* **An IK that leaves its chain in place follows a new group** at the chain's end, beneath the
+  target, when the end is not on the target. An offset would be a new setting of the kind, which a
+  saved constraint does not have. With `snap` it follows the target itself.
+* **A constraint's numbers can be edited from another item**, such as its target. They stay on the
+  first item it poses, and the properties editor keeps the edit under way while either is shown.
+* **`Document::set()` gives an item only the number it is asked to set.** It wrote an item's angles
+  back as it read them, so auto key keyed a turned item's rotation with the weight.
+* **For step 9**: `command::constraint::make()` is where a missing target and a pole are to be made,
+  and it makes the group at the chain's end already. Its IK takes every joint of the chain.
+* **Tests**: `OrderTest`, `MakeTest`, `ConstraintCommandsTest` and
+  `control/constraint/PropertiesTest` are new, with `support/constraint/Reach.h`.
 
 ### Step 9 — IK in the views
 

@@ -1120,13 +1120,17 @@ an earlier one left.
     such a circle, since nothing is placed from a mesh's shape.
   - It neither poses nor follows a 2D joint.
   - Each number is there, and within its range.
+- **`constraint::Order` finds what is solved too early**: a constraint that reads what a later one
+  writes. It also gives an order that has none, and leaves the constraints with no order between
+  them as they are listed. One that is off counts.
 - **A target or a pole that is not in the scene is allowed.** The constraint is then idle. It
   follows the item again when an undo puts the item back.
 - **A parent that would break a rule is refused**, with the same reason. `Scene::parentable()` asks
   first. A group is refused when it would take a joint out of a chain.
 - **An item that goes takes the constraints that pose it**, as
   [Copying and deleting](#copying-and-deleting) describes.
-- **A change is a command**, which [CommandsAndUndo.md](CommandsAndUndo.md) describes.
+- **A change is a command**, which [CommandsAndUndo.md](CommandsAndUndo.md) describes. The commands
+  a script runs are in [Scripting.md](Scripting.md#constraints).
 
 **Where the items are.** `Scene::evaluate()` solves the constraints, so the views, the picker, a
 render and the preview of a game all show the solved places.
@@ -2813,6 +2817,9 @@ in `src/control/` draws it.
   it. Each has a pink icon for its kind, and they are filtered, folded and renamed as an item's row
   is. The eye of one is open while it is on, and a click on the eye switches it as one change. One
   that is off is dimmed. A click on its row selects the mesh.
+- An item that constraints pose says so after its name, as in `Cup (posed by Held)`, or by how many
+  they are. One that is off, or has no target in the scene, is not counted. The filter does not read
+  this.
 - A row with children has a mark before its label. A click on the mark folds the row, hiding
   everything beneath it, or opens it.
 - Each item's row ends in an eye, open while the item itself is shown in the views and closed
@@ -2875,7 +2882,8 @@ settings, and edits them. `PropertiesEditor` in `src/control/` draws it.
   zeros it does not need.
 - The Mesh tab, for a mesh, counts its vertices and faces. The Keys tab lists each curve the
   item has, by the property it drives, with its count of keys. A deformer's number is listed under
-  the deformer's name, and one of a lattice's point under the point's number.
+  the deformer's name, and one of a lattice's point under the point's number. A
+  constraint's number is listed under the constraint's name.
 - Under its counts, the Mesh tab shows the mesh's selected parts, each kind under a line that
   counts them: an edge's Crease, a vertex's Crease and Colour, and a face's Colour. Each value is
   the mean of the parts, and Colour is its linear Red, Green and Blue. A drag sets every selected
@@ -2906,6 +2914,29 @@ settings, and edits them. `PropertiesEditor` in `src/control/` draws it.
 - A change of parent, of what renders or of the unit of length is one of the document's
   operations: `Document::reparent()`, `renders()` and `units()`. The editor reports what each
   said, as it does for the timeline's and the graph's.
+
+#### Constraints in the properties editor
+
+`ConstraintRows` in `src/control/constraint/` draws the heading Constraints, which comes last in the
+Item tab of every item but a 2D joint. Each change is the one a script's command makes, with the
+same name in the history.
+
+- **The constraints that pose the item** come first, in the order they are solved. Those whose
+  target or pole it is come under Followed By, and start folded.
+- **A row** has the icon of the constraint's kind, its name, and an eye that switches it on and off.
+  A click on the row folds what is under it.
+- **Its name** is a field. Under it is its place among all of the scene's constraints. Move Up and
+  Move Down move it one place, and Remove takes it out.
+- **One that is solved too early says so**, with the later constraint and the item that one poses.
+  Put in Order then does what `constraint::order` does.
+- **Target** and **Pole** list None and every item that the posed ones can follow, apart from the
+  scene's rule on circles, which refuses a choice and says why. An ik has From as well, which
+  chooses the joint its chain starts at.
+- **Its numbers** are dragged, typed and keyed as the item's others are, each group with a count of
+  its keys. They belong to the first item the constraint poses, whichever item is shown.
+- **Add** has the lists IK to, Aim at, Parent to and Point to. A choice has the item follow the one
+  chosen. It stays where it is, or goes to the target while Snap to Target is checked. IK to is
+  there for a 3D joint, and bends that joint and the nearest joint above it.
 
 #### Deformers in the properties editor
 

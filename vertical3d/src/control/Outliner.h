@@ -58,6 +58,9 @@ namespace v3d::editor::control {
  * A mesh item whose geometry other items show as well is shared, and its row says by how many
  * items, itself among them, since an edit of the geometry changes each of them.
  *
+ * An item that constraints pose says so after its name, by the constraint's name or by how many
+ * there are.
+ *
  * A mesh item holds its deformers, in the order they run and before the items beneath it. The eye
  * of one is open while it is on, and a click on the eye switches it. A click on its row selects
  * the mesh.
@@ -104,6 +107,7 @@ class Outliner final : public Panel {
         std::optional<deform::Record> deformer{};  /**< the deformer, or nothing for another row **/
         bool hidden = false;  /**< whether the views do not show what it names, or show nothing of what it does **/
         std::size_t sharing = 0;  /**< how many items show a mesh item's geometry, itself among them, or 0 for another kind **/
+        std::vector<std::string> posing{};  /**< the constraints that pose an item, in their order, without those that are off or idle **/
     };
 
     /**
@@ -113,7 +117,8 @@ class Outliner final : public Panel {
 
     /**
      * @return what a row shows: its record's or its deformer's name, or its item's label. For a
-     *         shared mesh that has how many items share it, as "Cube (shared by 3)"
+     *         shared mesh that has how many items share it, as "Cube (shared by 3)". For an item
+     *         that constraints pose it has which one, as "Cup (posed by Held)", or how many
      **/
     static std::string text(const Row& row);
 
@@ -274,6 +279,8 @@ class Outliner final : public Panel {
         const std::set<std::int64_t>& folded;
         // how many mesh items show each geometry
         const std::map<const v3d::brep::BRep*, std::size_t>& sharing;
+        // the names of the constraints that pose each item, by its document id
+        const std::map<std::int64_t, std::vector<std::string>>& posing;
     };
 
     /**

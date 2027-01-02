@@ -8,6 +8,7 @@
 #include <api/brep/Attributes.h>
 #include <api/brep/BRep.h>
 #include <api/ui/Immediate.h>
+#include <vertical3d/src/control/constraint/ConstraintRows.h>
 #include <vertical3d/src/control/deform/LatticeRows.h>
 #include <vertical3d/src/control/deform/Parts.h>
 #include <vertical3d/src/control/deform/StackRows.h>
@@ -62,7 +63,8 @@ namespace v3d::editor::control {
  * the slot and what it shows come first. A mesh adds its deformers, and a lattice its counts of
  * points, how it blends between them, and the offset of a selected point. A 3D joint adds its rest,
  * its length and its axis. A mesh adds its weight groups, the weights of its selected points
- * and the brush that paints them.
+ * and the brush that paints them. Every item but a 2D joint adds the constraints that pose it and
+ * those that follow it.
  *
  * An edit is written into the item as it happens, so the views follow a drag of a number. When
  * the edit ends, or its item stops being the one shown, it is recorded in the history as one
@@ -95,7 +97,8 @@ class PropertiesEditor final : public Panel {
     /**
      * @return how a property path of one item is shown and dragged. A number of a deformer is
      *         grouped under the deformer's name, and one of a lattice's point under the point's
-     *         number
+     *         number. One of a constraint along an axis is grouped with those along the others, and
+     *         any other under "Constraint"
      **/
     static Field field(const scene::item::Item& item, const std::string& path);
 
@@ -135,8 +138,9 @@ class PropertiesEditor final : public Panel {
     void meshes(const boost::shared_ptr<tool::MeshSettings>& settings);
 
     /**
-     * Resolve the icons of the deformers' rows and the locks of the weight groups through this.
-     * Without it none shows an icon, no deformer can be switched and no group locked.
+     * Resolve the icons of the deformers' and the constraints' rows and the locks of the weight
+     * groups through this. Without it none shows an icon, no deformer or constraint can be switched
+     * and no group locked.
      **/
     void icons(const deform::StackRows::Icons& resolve);
 
@@ -157,7 +161,8 @@ class PropertiesEditor final : public Panel {
      * slot is chosen. Transform holds the item's placement and its rotation order. The kind's name
      * holds what a camera, a light, a curve or a figure has of its own, and Rest what a joint of
      * either kind has. Deformers holds what bends a mesh. Item holds its name, its parent and
-     * whether it is shown in renders. Mesh, for a mesh, counts its vertices and faces and
+     * whether it is shown in renders. Constraints holds what makes the item follow others, and what
+     * follows it. Mesh, for a mesh, counts its vertices and faces and
      * has its weight groups. Keys lists the item's curves. A group of numbers along x, y and z is
      * one row of three, each led by its axis's letter and edged on its left in the axis's colour.
      * Each editor keeps its own folds while the editor runs.
@@ -246,6 +251,17 @@ class PropertiesEditor final : public Panel {
     bool heading(v3d::ui::Immediate* ui, const std::string& title);
 
     /**
+     * @return the numbers of another item than the one shown, as the current frame shows them
+     **/
+    static Seen other(const scene::Scene& scene, const scene::item::Item& item);
+
+    /**
+     * @return whether an edit of an item's numbers can be under way while another is shown: it is
+     *         that item, or it holds the numbers of a constraint shown for it
+     **/
+    static bool edits(const scene::Scene& scene, const scene::item::Item& shown, const scene::item::Item& edited);
+
+    /**
      * Draw the item's name, the combo of what it can go beneath and whether it is shown in
      * renders, and write and record a change to any of them.
      **/
@@ -255,7 +271,8 @@ class PropertiesEditor final : public Panel {
      * Draw numbers a curve can drive, and write what is dragged or typed.
      *
      * @param paths the property paths to draw, in order. Consecutive paths of one group are drawn
-     *        under its name. A deformer's are drawn with no name, since its row has it
+     *        under its name. A deformer's are drawn with no name, since its row has it, and so are
+     *        those of a constraint that are not along an axis
      **/
     void numbers(v3d::ui::Immediate* ui, const boost::shared_ptr<scene::item::Item>& item, const Seen& seen, const std::vector<std::string>& paths);
 
@@ -361,6 +378,8 @@ class PropertiesEditor final : public Panel {
     // the rows of a mesh's deformers, and of a lattice
     deform::StackRows stack_;
     deform::LatticeRows lattice_;
+    // the rows of what joins the item to others
+    constraint::ConstraintRows constraints_;
     // the rows of a 3D joint, and of a mesh's weights
     rig::Sections rig_;
     // the rows of a figure, of a 2D joint, and of the slot chosen on one

@@ -11,6 +11,9 @@
 #include <api/ui/Immediate.h>
 #include <api/ui/tests/support/Typeset.h>
 #include <vertical3d/src/control/Outliner.h>
+#include <vertical3d/src/scene/constraint/Constraint.h>
+#include <vertical3d/src/scene/constraint/Kinds.h>
+#include <vertical3d/src/scene/constraint/List.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
@@ -409,6 +412,34 @@ BOOST_FIXTURE_TEST_CASE(a_shared_mesh_says_how_many_share_it, Drawn) {
 
     frame({});
     BOOST_CHECK(at("Cube (shared by 2)").has_value());
+}
+
+/**
+ * An item that constraints pose says which one, or how many, until they are off or have no target.
+ * The filter reads only the name.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_posed_item_says_what_poses_it, Drawn) {
+    using v3d::editor::scene::constraint::List;
+    List list;
+    const auto add = [this, &list](const std::string& name, std::int64_t target) {
+        list.add({ .id = scene.nextDocumentId() + static_cast<std::int64_t>(list.constraints().size()), .name = name,
+            .kind = v3d::editor::scene::constraint::kindNamed("parent"), .items = { cube->documentId() }, .target = target });
+        BOOST_REQUIRE(scene.constraints(list).has_value());
+    };
+    add("Held", hand->documentId());
+    BOOST_TEST((rowTexts("") == std::vector<std::string>{ "Rig", "Arm", "Hand", "Cube (posed by Held)", "Lamp" }));
+    BOOST_TEST(rowTexts("posed").empty());
+    frame({});
+    BOOST_CHECK(at("Cube (posed by Held)").has_value());
+    add("Idle", 0);
+    BOOST_TEST((rowTexts("cube") == std::vector<std::string>{ "Cube (posed by Held)" }));
+    add("Lit", lamp->documentId());
+    BOOST_TEST((rowTexts("cube") == std::vector<std::string>{ "Cube (posed by 2 constraints)" }));
+    v3d::editor::scene::constraint::Constraint off = *list.named("Held");
+    off.on = false;
+    list.replace(off);
+    BOOST_REQUIRE(scene.constraints(list).has_value());
+    BOOST_TEST((rowTexts("cube") == std::vector<std::string>{ "Cube (posed by Lit)" }));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

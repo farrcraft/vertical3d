@@ -116,8 +116,12 @@ that section to its version, and the section becomes the release's notes.
   and how to allow the archive's apps in System Settings. It needs Apple Silicon and macOS 26.
 - A scene document can hold constraints of three kinds, IK, aim and parent, in one ordered list.
   The views, renders and the game preview show where they put the items, and the status bar names
-  those of the selected item. Duplicate, Delete and the mirror commands carry them along. No command
-  makes one yet. An older build cannot open a scene saved by this one.
+  those of the selected item. Duplicate, Delete and the mirror commands carry them along. An older
+  build cannot open a scene saved by this one.
+- Constraints can be made and changed in the editor. Animate > Constrain and the `constraint::`
+  commands put a chain on IK, or have items aim at, follow or stay on another, in place or snapped
+  to it. The properties editor lists an item's constraints with their switch, weight, target, pole,
+  offset and order, and marks one that is solved too early. The outliner says what poses an item.
 - `v3d::interchange::Scene` holds the constraints of its nodes, and the glTF reader and writer keep
   them with each clip's keys. A target in no skin is added to the skin's joints. `V3D_rig` gains the
   constraint type `chainIk` and the `ik` field `side`, which both loaders read. The USD writer
@@ -151,6 +155,8 @@ that section to its version, and the section becomes the release's notes.
   angles it keys at a quarter or a half turn no longer depend on rounding.
 - With auto key on, a drag keys only what it moved. It no longer keys another axis that a curve
   drives. Dragging an item or a lattice point to exactly the value it held before is keyed.
+- With auto key on, setting one number of a turned item by a command no longer keys its rotation as
+  well.
 - A joint no longer turns the wrong way to a target almost exactly behind it. IK, path and physics
   constraints share the fix.
 - A project's manifest and a painted layer's image are held to the project's directory alike on

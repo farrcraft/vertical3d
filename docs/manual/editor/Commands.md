@@ -48,6 +48,7 @@ A command's script name is its name with dots between the parts. Each one is a f
 | Create > Group | `create.group({ items: ["Cube", "Cone"] })` |
 | Animate > Set Key | `timeline.set({ items: ["Cube"], frame: 24 })` |
 | Animate > Auto Key | `timeline.auto_key({ on: true })` |
+| Animate > Constrain > Parent | `constraint.parent({ items: ["Cup"], target: "Hand" })` |
 | Modify > Extrude Face | `transform.poly.extrude_face({ parts: ["Cube.f[2]"] })` |
 | Modify > Shade Smooth | `transform.poly.shade_smooth({ parts: ["Cube.f[0:5]"] })` |
 | New, in the materials panel | `material.create({ name: "Paint" })` |
@@ -303,6 +304,30 @@ deform.set({ item: "Face", deformer: "Smile", setting: "weight", value: 0.5 });
 | `blend.use()` | Has the blend shape `deformer` add a `target`, or adds a new blend shape for it |
 | `blend.rename()` | Gives a `target` another `name` |
 | `blend.remove()` | Removes a `target` and the blend shapes that add it |
+
+## Make items follow others
+
+[Animation.md](Animation.md#make-an-item-follow-another) says what a constraint does. These commands
+make one. Each has the `items` follow the `target`, and `snap` puts them on it:
+
+| Command | What it does |
+|---|---|
+| `constraint.ik()` | Bends the joints `items`, which are a chain, so that the chain's end follows the target |
+| `constraint.aim()` | Turns each item to face the target |
+| `constraint.parent()` | Has each item move, turn and scale with the target |
+| `constraint.point()` | Has each item move with the target |
+
+These change the `constraint` named, or the only one that poses a selected item:
+
+| Command | What it does |
+|---|---|
+| `constraint.set()` | Gives a `setting` a `value`, such as `"weight"`, or gives it other `items`, another `target` or another `pole` |
+| `constraint.enable()` | Switches it on or off, as `on` says |
+| `constraint.move()` | Moves it to a `place` in the order, 0 for the first to be solved |
+| `constraint.rename()` | Gives it another `name` |
+| `constraint.remove()` | Takes it out |
+
+`constraint.order()` puts every constraint after those it depends on.
 
 ## Add and change deformers
 

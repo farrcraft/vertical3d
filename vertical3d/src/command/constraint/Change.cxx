@@ -8,6 +8,7 @@
 #include <api/type/Failure.h>
 #include <vertical3d/src/scene/constraint/Constraint.h>
 #include <vertical3d/src/scene/constraint/List.h>
+#include <vertical3d/src/scene/constraint/Order.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
 
@@ -16,6 +17,7 @@
 #include <cstdint>
 #include <expected>
 #include <string>
+#include <vector>
 
 #include "Held.h"
 #include "Names.h"
@@ -63,18 +65,30 @@ Change::Made Change::checked(const boost::shared_ptr<Change>& made) {
 /**
  **/
 Change::Made Change::add(const boost::shared_ptr<scene::Scene>& scene, const scene::constraint::Constraint& wanted) {
+    return add(scene, std::vector<scene::constraint::Constraint>{ wanted });
+}
+
+/**
+ **/
+Change::Made Change::add(const boost::shared_ptr<scene::Scene>& scene, const std::vector<scene::constraint::Constraint>& wanted) {
     const std::string name = "add constraint";
-    if (!scene || !wanted.kind) {
+    const bool kinds = std::ranges::all_of(wanted, [](const scene::constraint::Constraint& each) { return each.kind != nullptr; });
+    if (!scene || wanted.empty() || !kinds) {
         return v3d::type::fail(name + ": a scene and a kind are given");
     }
     const boost::shared_ptr<Change> made(new Change({ .scene = scene, .constraint = {} }, name));
-    scene::constraint::Constraint added = wanted;
-    added.id = scene->nextDocumentId();
-    added.name = available(made->after_, wanted.name.empty() ? wanted.kind->title() : wanted.name);
-    made->after_.add(added);
-    made->said_ = "added the constraint " + added.name;
+    std::int64_t next = scene->nextDocumentId();
+    std::string names;
+    for (const scene::constraint::Constraint& each : wanted) {
+        scene::constraint::Constraint added = each;
+        added.id = next++;
+        added.name = available(made->after_, each.name.empty() ? each.kind->title() : each.name);
+        made->after_.add(added);
+        names += (names.empty() ? "" : ", ") + added.name;
+    }
+    made->said_ = (wanted.size() == 1 ? "added the constraint " : "added the constraints ") + names;
     return checked(made).transform([&](const boost::shared_ptr<Change>& ready) {
-        scene->nextDocumentId(added.id + 1);
+        scene->nextDocumentId(next);
         return ready;
     });
 }
@@ -148,6 +162,18 @@ Change::Made Change::reorder(const Subject& subject, std::size_t place) {
             "moved " + subject.constraint + " to place " + std::to_string(place);
         return made;
     });
+}
+
+/**
+ **/
+Change::Made Change::order(const boost::shared_ptr<scene::Scene>& scene) {
+    boost::shared_ptr<Change> made(new Change({ .scene = scene, .constraint = {} }, "order constraints"));
+    made->after_ = scene::constraint::List();
+    for (const std::int64_t id : scene::constraint::Order(*scene).suggested()) {
+        made->after_.add(*made->before_.list().at(id));
+    }
+    made->said_ = made->empty() ? "order constraints: each one is after those it reads already" : "put each constraint after those it reads";
+    return made;
 }
 
 /**

@@ -84,6 +84,29 @@ BOOST_AUTO_TEST_CASE(constraint_changes_undo_test) {
 }
 
 /**
+ * Several constraints are added as one change, and the list is put in order as one.
+ **/
+BOOST_AUTO_TEST_CASE(constraint_several_changes_test) {
+    const v3d::editor::test::Leg leg;
+    const std::string before = look(*leg.scene);
+    const Change::Made added = Change::add(leg.scene, std::vector<scene::constraint::Constraint>{ leg.aim(), leg.parent(), leg.parent(), leg.ik() });
+    BOOST_REQUIRE(added.has_value());
+    BOOST_CHECK_EQUAL((*added)->said(), "added the constraints Look, Held, Held.001, Leg.L");
+    (*added)->redo();
+    const std::string unordered = look(*leg.scene);
+    const Change::Made ordered = Change::order(leg.scene);
+    BOOST_REQUIRE(ordered.has_value());
+    BOOST_CHECK_EQUAL((*ordered)->name(), "order constraints");
+    (*ordered)->redo();
+    BOOST_CHECK((leg.names() == Names{ "Leg.L", "Look", "Held", "Held.001" }));
+    BOOST_CHECK((*Change::order(leg.scene))->empty());
+    (*ordered)->undo();
+    BOOST_CHECK_EQUAL(look(*leg.scene), unordered);
+    (*added)->undo();
+    BOOST_CHECK_EQUAL(look(*leg.scene), before);
+}
+
+/**
  * A change that changes nothing is empty and says so, and one the scene refuses says why.
  **/
 BOOST_AUTO_TEST_CASE(constraint_changes_refused_test) {
@@ -106,7 +129,7 @@ BOOST_AUTO_TEST_CASE(constraint_changes_refused_test) {
     };
     const std::vector<Refused> refusals = {
         { Change::add(leg.scene, twice), "add constraint: Leg.L.001 poses Shin.L twice" },
-        { Change::add(leg.scene, {}), "add constraint: a scene and a kind are given" },
+        { Change::add(leg.scene, scene::constraint::Constraint()), "add constraint: a scene and a kind are given" },
         { Change::set(subject, twice), "set constraint: Leg.L poses Shin.L twice" },
         { Change::reorder(subject, 1), "reorder constraint: there is no place 1, and the last is 0" },
         { Change::rename(subject, ""), "rename constraint: a name is given" },

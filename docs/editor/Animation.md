@@ -229,6 +229,7 @@ The Animate menu:
 | Set Key | `timeline::set` | Key every property of each selected item at the current frame, through the history, so one undo takes the keys away |
 | Auto Key | `timeline::auto_key` | Turn auto key on or off. The item is checked while it is on |
 | Delete Keys | `timeline::delete_keys`, Delete | Delete the keys chosen in the timeline editor, as one change, and choose none |
+| Constrain | `constraint::ik`, `aim`, `parent`, `point`, `order` | Have the selected items follow the last of them in the scene's order, or put the constraints in order. [Scripting.md](Scripting.md#constraints) says what each does |
 | Play, Stop | `timeline::playback::play`, `stop` | Start and stop playback. While playing, `simulate()` steps the frame at the frame rate and starts again from the first frame after the last. `timeline::playback::toggle`, Space, stops playback while it runs and starts it otherwise |
 | Next Frame, Previous Frame | `timeline::playback::next`, `previous` | Step one frame, held within the range |
 | First Frame, Last Frame | `timeline::playback::first`, `last`, Shift+Left and Shift+Right | Go to either end of the range |

@@ -23,6 +23,19 @@ declare namespace console {
     function log(...values: unknown[]): void;
 }
 
+declare namespace constraint {
+    function aim(args?: { items?: string[]; target?: string; snap?: boolean; name?: string }): void;
+    function enable(args?: { constraint?: string; on?: boolean }): void;
+    function ik(args?: { items?: string[]; target?: string; snap?: boolean; name?: string }): void;
+    function move(args?: { constraint?: string; place?: number }): void;
+    function order(): void;
+    function parent(args?: { items?: string[]; target?: string; snap?: boolean; name?: string }): void;
+    function point(args?: { items?: string[]; target?: string; snap?: boolean; name?: string }): void;
+    function remove(args?: { constraint?: string }): void;
+    function rename(args?: { constraint?: string; name?: string }): void;
+    function set(args?: { constraint?: string; setting?: string; value?: number; items?: string[]; target?: string; pole?: string }): void;
+}
+
 declare namespace create {
     function figure(args?: { name?: string }): void;
     function figure_from_psd(args?: { file?: string; name?: string; pixels?: number }): void;

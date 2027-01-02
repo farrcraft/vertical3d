@@ -399,6 +399,19 @@
                 { "label": "Auto Key", "type": "check", "context": "timeline", "command": "auto_key" },
                 { "label": "Delete Keys", "type": "action", "context": "timeline", "command": "delete_keys" },
                 { "type": "separator" },
+                {
+                  "label": "Constrain",
+                  "type": "submenu",
+                  "items": [
+                    { "label": "IK", "type": "action", "context": "constraint", "command": "ik" },
+                    { "label": "Aim", "type": "action", "context": "constraint", "command": "aim" },
+                    { "label": "Parent", "type": "action", "context": "constraint", "command": "parent" },
+                    { "label": "Point", "type": "action", "context": "constraint", "command": "point" },
+                    { "type": "separator" },
+                    { "label": "Put in Order", "type": "action", "context": "constraint", "command": "order" }
+                  ]
+                },
+                { "type": "separator" },
                 { "label": "Play", "type": "action", "context": "timeline", "command": "playback::play" },
                 { "label": "Stop", "type": "action", "context": "timeline", "command": "playback::stop" },
                 { "type": "separator" },

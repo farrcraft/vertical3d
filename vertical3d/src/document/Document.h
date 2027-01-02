@@ -15,6 +15,7 @@
 #include <vertical3d/src/command/Command.h>
 #include <vertical3d/src/command/blend/Change.h>
 #include <vertical3d/src/command/constraint/Change.h>
+#include <vertical3d/src/command/constraint/Ready.h>
 #include <vertical3d/src/command/Deform.h>
 #include <vertical3d/src/command/figure/Change.h>
 #include <vertical3d/src/command/figure/mesh/Outlining.h>
@@ -487,6 +488,11 @@ class Document final {
      * poses.
      **/
     Outcome constrain(const command::constraint::Change::Made& made);
+
+    /**
+     * Have items follow another, as command::constraint::make() worked out, as one change.
+     **/
+    Outcome constrain(const std::expected<command::constraint::Ready, v3d::type::Failure>& made);
 
     /**
      * Add a deformer of a kind to each of some mesh items, as one change. Each is where

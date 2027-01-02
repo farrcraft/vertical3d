@@ -15,6 +15,7 @@
 #include <cstddef>
 #include <expected>
 #include <string>
+#include <vector>
 
 #include "Held.h"
 
@@ -23,8 +24,9 @@
 namespace v3d::editor::command::constraint {
 
 /**
- * A change to a scene's constraints: one added, taken out, renamed, switched on or off, moved in
- * the order they are solved, or given other items, another target, another pole or other numbers.
+ * A change to a scene's constraints. Some are added, or all of them are put in order. Or one is
+ * taken out, renamed, switched on or off, moved in the order they are solved, or given other items,
+ * another target, another pole or other numbers.
  *
  * It holds the whole list from before the change and from after it, and undo and redo give the
  * scene either. A constraint taken out takes the curves of its numbers with it, and undo puts them
@@ -59,6 +61,11 @@ class Change final : public Command {
      **/
     [[nodiscard]] static Made add(const boost::shared_ptr<scene::Scene>& scene, const scene::constraint::Constraint& wanted);
 
+    /**
+     * Add several constraints as one change, in the order given, each as one alone is added.
+     **/
+    [[nodiscard]] static Made add(const boost::shared_ptr<scene::Scene>& scene, const std::vector<scene::constraint::Constraint>& wanted);
+
     [[nodiscard]] static Made remove(const Subject& subject);
 
     /**
@@ -85,6 +92,11 @@ class Change final : public Command {
      * @return the change, or why there is none: the scene has no such place
      **/
     [[nodiscard]] static Made reorder(const Subject& subject, std::size_t place);
+
+    /**
+     * Put every constraint after those it reads, as scene::constraint::Order suggests.
+     **/
+    [[nodiscard]] static Made order(const boost::shared_ptr<scene::Scene>& scene);
 
     /**
      * Give a constraint other items, another target, another pole or other numbers.

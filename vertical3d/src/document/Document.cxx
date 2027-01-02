@@ -516,9 +516,8 @@ Outcome Document::set(const scene::Items& items, const std::string& path, float 
         }
         const scene::Pose from = shown.pose(*item);
         const std::map<std::string, float> was = scene::values(item->kind(), from, glm::vec3(0.0F));
-        std::map<std::string, float> wanted = was;
-        wanted[path] = value;
-        const scene::Pose to = scene::posed(item->kind(), from, wanted);
+        // the others are left out, since an angle written back as it was read has other bits
+        const scene::Pose to = scene::posed(item->kind(), from, { { path, value } });
         if (!scene::valid(*item, to)) {
             return v3d::type::fail("set: " + std::format("{}", value) + " is not a " + path + " " + item->name() + " can take");
         }

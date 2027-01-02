@@ -80,6 +80,13 @@ whole event, such as a held camera move or an area's command, is not one, nor is
 | `material::rename_slot` | `item`, `slot`, `name` | [Materials](#materials) |
 | `material::remove_slot` | `item`, `slot` | [Materials](#materials) |
 | `material::read_textures` | `file`, `preset`, `set`, `material`, `items` | [Materials](#materials) |
+| `constraint::ik`, `constraint::aim`, `constraint::parent`, `constraint::point` | `items`, `target`, `snap`, `name` | [Constraints](#constraints) |
+| `constraint::set` | `constraint`, `setting`, `value`, `items`, `target`, `pole` | [Constraints](#constraints) |
+| `constraint::enable` | `constraint`, `on` | [Constraints](#constraints) |
+| `constraint::move` | `constraint`, `place` | [Constraints](#constraints) |
+| `constraint::rename` | `constraint`, `name` | [Constraints](#constraints) |
+| `constraint::remove` | `constraint` | [Constraints](#constraints) |
+| `constraint::order` | | [Constraints](#constraints) |
 | `deform::add` | `item`, `kind`, `name` | [Deformers](#deformers) |
 | `deform::add_blend_shape`, `deform::add_skin`, `deform::add_wrap` | `items` | [Deformers](#deformers) |
 | `deform::remove` | `item`, `deformer` | [Deformers](#deformers) |
@@ -394,6 +401,56 @@ of the set, as [Files.md](Files.md#texture-sets) describes. `preset` names the p
 and `set` one set of a folder that holds several. The set goes into the `material` named, or into a
 new one named for the set. The `items` then wear it, the selected meshes by default. An empty list
 gives it to none.
+
+## Constraints
+
+Each `constraint::*` command changes the scene's constraints, which
+[Scene.md](Scene.md#constraints) describes, as one change. The properties editor makes the same
+changes from [an item's list of them](Scene.md#constraints-in-the-properties-editor).
+
+**Four commands make one**, and Animate > Constrain has them. `constraint::ik` bends the chain of
+joints `items` so that its end reaches the `target`. `constraint::aim` turns each of the `items` to
+face it. `constraint::parent` has each follow it as if beneath it, and `constraint::point` has each
+follow its position alone.
+
+- **The selection fills what is left out.** With neither `items` nor a `target`, the last selected
+  item in the scene's order is the target, and the others follow it. With a `target` alone, the
+  other selected items follow it. The order of the clicks does not matter. A refusal names what is
+  missing.
+- **The items stay where they are**, as the current frame shows them. A parent or a point holds the
+  item's place from the target as its offset, and an aim points the direction that faces the target
+  already. An ik whose chain does not end on the target follows a new group at the chain's end,
+  beneath the target. That group is then the selection.
+- **With `snap` they go to the target.** A parent takes its place, turn and scale, and a point its
+  position. An aim points a joint's bone at it, or the -z axis of any other item. An ik puts the
+  chain's end on it.
+- **An ik is one constraint** over all its joints, which can be given in any order. The others are
+  one for each item, since each has an offset of its own.
+- **`name`** is what it is called, or its kind's title when left out. A name another constraint has
+  is made unique.
+- Without `snap`, a target scaled to nothing is refused, and an aim refuses an item scaled to
+  nothing. What breaks one of the scene's rules is refused either way.
+
+**The others change one**, named by `constraint`. Left out, it is the only one that poses a selected
+item.
+
+- **`constraint::set`** gives a `setting` a `value`, as `edit::set` does with the number's path, so
+  auto key keys it. Or it gives the constraint other `items`, another `target` or another `pole`. An
+  empty name takes the target or the pole away. A number and what the constraint joins are set one
+  at a time.
+- **`constraint::enable`** switches one on or off, as `on` says, and flips it when `on` is left out.
+- **`constraint::move`** moves one to a `place` in the order, 0 for the first to be solved.
+- **`constraint::rename`** gives one a `name`, and **`constraint::remove`** takes one out with its
+  curves.
+- **`constraint::order`** acts on the whole list. It puts each constraint after those whose result
+  it reads, and leaves the rest in the order they had.
+
+These lines put an arm on IK and a cup in its hand:
+
+```ts
+constraint.ik({ items: ["UpperArm", "Forearm"], target: "Goal", snap: true });
+constraint.parent({ items: ["Cup"], target: "Hand" });
+```
 
 ## Deformers
 

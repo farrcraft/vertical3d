@@ -27,6 +27,8 @@ selects nothing.
 Each row has an icon for its item's kind. A mesh is orange, a curve green, a camera grey, a light
 yellow, a figure violet, a joint blue, a lattice teal and a group a darker grey. A mesh that shares
 its shape with other items says how many share it, counting itself, as in `Cube (shared by 3)`.
+An item that a [constraint](Animation.md#make-an-item-follow-another) poses says which, as in
+`Cup (posed by Held)`.
 
 A mesh's [deformers](Deformers.md) are listed beneath it, before its child items, in the order they
 run. Their icons are pink. A click on one selects the mesh.
@@ -77,6 +79,8 @@ Select one item. The properties editor shows it under three tabs:
   - **Deformers**, for a mesh, and **Lattice**, for a lattice, are described in
     [Deformers.md](Deformers.md#change-a-meshs-deformers).
   - **Item** holds its name, its parent and **Shown in renders**.
+  - **Constraints**, for every item but a 2D joint, holds what makes it follow others, as
+    [Animation.md](Animation.md#make-an-item-follow-another) describes.
 - **Mesh**, for a mesh, counts its vertices and faces. For a mesh that shares its shape with
   other items, it says how many share it and has a **Make Unique** button, which gives the mesh
   a copy of its own. Under the counts it shows the crease and the colour of the selected parts,

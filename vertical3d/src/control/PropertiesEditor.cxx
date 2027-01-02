@@ -18,6 +18,7 @@
 #include <vertical3d/src/command/Keyed.h>
 #include <vertical3d/src/command/Reorder.h>
 #include <vertical3d/src/command/Stack.h>
+#include <vertical3d/src/control/constraint/ConstraintRows.h>
 #include <vertical3d/src/control/deform/Parts.h>
 #include <vertical3d/src/control/deform/StackRows.h>
 #include <vertical3d/src/control/figure/properties/Widgets.h>
@@ -27,6 +28,8 @@
 #include <vertical3d/src/document/Counted.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/document/Outcome.h>
+#include <vertical3d/src/scene/constraint/Constraint.h>
+#include <vertical3d/src/scene/constraint/List.h>
 #include <vertical3d/src/scene/deform/Deformer.h>
 #include <vertical3d/src/scene/deform/Stack.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
@@ -75,6 +78,41 @@ namespace {
  **/
 constexpr std::array<glm::vec4, 3> AXES = { view::OverlayLook::X_AXIS, view::OverlayLook::Y_AXIS, view::OverlayLook::Z_AXIS };
 
+/**
+ * The group of a constraint's numbers that are not along an axis.
+ **/
+constexpr const char* CONSTRAINT = "Constraint";
+
+/**
+ * The name of a constraint's setting, without the constraint's id.
+ **/
+std::string settingOf(const std::string& path) {
+    return path.substr(path.find('.', path.find('.') + 1) + 1);
+}
+
+/**
+ * A setting's name as a person reads it, such as "Offset Scale" for offset.scale.
+ **/
+std::string titled(std::string setting) {
+    std::ranges::replace(setting, '.', '_');
+    return figure::properties::Widgets::titled(setting);
+}
+
+/**
+ * How one number of a constraint is shown. One along an axis has the axis's letter.
+ **/
+PropertiesEditor::Field constrained(const std::string& path, float speed) {
+    const std::string setting = settingOf(path);
+    // a turn is dragged as an item's own is
+    constexpr float TURN = 0.5F;
+    for (const auto& [end, label] : { std::pair{ ".x", "X" }, std::pair{ ".y", "Y" }, std::pair{ ".z", "Z" } }) {
+        if (setting.ends_with(end)) {
+            return { .group = titled(setting.substr(0, setting.size() - 2)), .label = label, .speed = setting.starts_with("offset.rotation") ? TURN : speed };
+        }
+    }
+    return { .group = CONSTRAINT, .label = titled(setting), .speed = speed };
+}
+
 };  // namespace
 
 /**
@@ -102,7 +140,7 @@ PropertiesEditor::Field PropertiesEditor::field(const scene::item::Item& item, c
             }
         }
     }
-    return field(path);
+    return scene::constraint::List::owns(path) ? constrained(path, DEFAULT_SPEED) : field(path);
 }
 
 /**
@@ -113,6 +151,7 @@ PropertiesEditor::PropertiesEditor(const boost::shared_ptr<document::Document>& 
     history_(document->history()),
     stack_(deforming()),
     lattice_(deforming()),
+    constraints_(deforming()),
     rig_(deforming()),
     sections_(document, [this](const document::Outcome& outcome) { run(outcome); }) {
 }
@@ -158,6 +197,7 @@ void PropertiesEditor::meshes(const boost::shared_ptr<tool::MeshSettings>& setti
  **/
 void PropertiesEditor::icons(const deform::StackRows::Icons& resolve) {
     stack_.icons(resolve);
+    constraints_.icons(resolve);
     rig::Parts shared = rig_.parts();
     shared.icons = resolve;
     rig_.share(shared);
@@ -184,7 +224,7 @@ void PropertiesEditor::draw(v3d::ui::Immediate* ui, std::size_t editor, const gl
     rig_.begin(editor);
     const scene::Items selected = scene->selection();
     // an edit whose item is no longer shown cannot end at its field, so it ends here
-    if (pending_ && (selected.size() != 1 || selected.front() != pending_->item)) {
+    if (pending_ && (selected.size() != 1 || !edits(*scene, *selected.front(), *pending_->item))) {
         finish();
     }
     if (painting_) {
@@ -232,6 +272,20 @@ PropertiesEditor::Seen PropertiesEditor::see(const scene::Scene& scene, const bo
         angles_ = glm::vec3(seen.values.at("rotation.x"), seen.values.at("rotation.y"), seen.values.at("rotation.z"));
     }
     return seen;
+}
+
+/**
+ **/
+PropertiesEditor::Seen PropertiesEditor::other(const scene::Scene& scene, const scene::item::Item& item) {
+    Seen seen{ .pose = scene.evaluate().pose(item), .length = scene.length() };
+    seen.values = values(item.kind(), seen.pose, glm::vec3(0.0F));
+    return seen;
+}
+
+/**
+ **/
+bool PropertiesEditor::edits(const scene::Scene& scene, const scene::item::Item& shown, const scene::item::Item& edited) {
+    return &shown == &edited || constraint::ConstraintRows::holders(scene, shown).contains(edited.documentId());
 }
 
 /**
@@ -284,6 +338,16 @@ void PropertiesEditor::itemTab(v3d::ui::Immediate* ui, const boost::shared_ptr<s
     ui->separator();
     if (heading(ui, "Item")) {
         itemSettings(ui, scene, item);
+    }
+    // no constraint can pose or follow a 2D joint
+    if (kind == scene::item::Item::Kind::Joint2D) {
+        return;
+    }
+    ui->separator();
+    if (heading(ui, "Constraints")) {
+        constraints_.draw(ui, editor_, item, [&](const boost::shared_ptr<scene::item::Item>& holder, const std::vector<std::string>& paths) {
+            numbers(ui, holder, holder == item ? seen : other(*scene, *holder), paths);
+        });
     }
 }
 
@@ -354,7 +418,7 @@ void PropertiesEditor::numbers(v3d::ui::Immediate* ui, const boost::shared_ptr<s
         while (end < paths.size() && field(*item, paths[end]).group == group) {
             end++;
         }
-        if (!scene::deform::Stack::owns(paths[at])) {
+        if (!scene::deform::Stack::owns(paths[at]) && group != CONSTRAINT) {
             ui->text(group);
         }
         // a group along x and y, or along x, y and z, shares one row, each field an equal part of
@@ -391,8 +455,11 @@ void PropertiesEditor::number(v3d::ui::Immediate* ui, const boost::shared_ptr<sc
     float value = seen.values.at(path);
     if (ui->dragFloat(named.label, &value, named.speed, look)) {
         begin(item, "edit " + lower(named.group));
-        // a rotation is set whole, so the angles not dragged are given as they are shown
-        std::map<std::string, float> set{ { "rotation.x", angles_.x }, { "rotation.y", angles_.y }, { "rotation.z", angles_.z } };
+        std::map<std::string, float> set;
+        if (path.starts_with("rotation.")) {
+            // a rotation is set whole, so the angles not dragged are given as they are shown
+            set = { { "rotation.x", angles_.x }, { "rotation.y", angles_.y }, { "rotation.z", angles_.z } };
+        }
         set[path] = value;
         command::Edit::Values wanted = command::Edit::of(*item);
         wanted.pose = posed(item->kind(), seen.pose, set);
@@ -527,8 +594,14 @@ void PropertiesEditor::keys(v3d::ui::Immediate* ui, const scene::Scene& scene, c
         ui->textDisabled("No keys");
         return;
     }
+    const scene::constraint::List constraints = scene.constraints();
     for (const auto& [path, curve] : curves) {
-        const Field named = field(item, path);
+        Field named = field(item, path);
+        for (const scene::constraint::Constraint& each : constraints.constraints()) {
+            if (path == scene::constraint::List::path(each.id, settingOf(path))) {
+                named.group = named.group == CONSTRAINT ? each.name : each.name + " " + named.group;
+            }
+        }
         const std::size_t count = curve.keys().size();
         ui->text(named.group + " " + named.label + "  " + document::counted(count, "key", "keys"));
     }
@@ -537,6 +610,13 @@ void PropertiesEditor::keys(v3d::ui::Immediate* ui, const scene::Scene& scene, c
 /**
  **/
 std::string PropertiesEditor::unit(const std::string& path, scene::Length length) {
+    if (scene::constraint::List::owns(path)) {
+        const std::string setting = settingOf(path);
+        if (setting.starts_with("offset.translation.")) {
+            return " " + std::string(scene::symbol(length));
+        }
+        return setting.starts_with("offset.rotation.") ? "°" : "";
+    }
     if (path.starts_with("translation.") || path == "lens.near" || path == "lens.far" || path == "lens.extent") {
         return " " + std::string(scene::symbol(length));
     }
@@ -713,6 +793,7 @@ void PropertiesEditor::forget(std::size_t editor) {
     sections_.forget(editor);
     rig_.forget(editor);
     stack_.forget(editor);
+    constraints_.forget(editor);
 }
 
 };  // namespace v3d::editor::control

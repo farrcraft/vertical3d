@@ -170,6 +170,47 @@ To move around the graph:
 
 To show a graph editor in an area, move the cursor over it and press Shift+F6.
 
+## Make an item follow another
+
+A **constraint** has one item follow another, its **target**. There are four:
+
+| Constraint | What the item does |
+|---|---|
+| IK | A chain of joints bends so that its end stays on the target, such as a leg whose foot stays on the floor |
+| Aim | Turns to face the target, such as a camera that looks at a character |
+| Parent | Moves, turns and scales with the target, such as a cup in a hand |
+| Point | Moves with the target and does not turn |
+
+To make one:
+
+1. Select the item that is to follow.
+2. In the properties editor, open the **Constraints** heading at the end of the **Item** tab.
+3. Check **Snap to Target** if the item is to go to the target. Leave it clear for the item to stay
+   where it is and follow from there.
+4. Choose the target from **Parent to**, **Aim at** or **Point to**. For IK, select the last joint
+   of the chain, and choose from **IK to**. The chain is that joint and the one above it. Choose
+   another joint in **From** for a longer chain.
+
+**Animate > Constrain** does the same for several items at once. The target is the
+selected item that was made last, whatever order you click in.
+
+When an IK chain is to stay where it is and does not end on the target, the editor adds a group at
+the chain's end, beneath the target. The chain follows the group.
+
+To change one, select an item it poses, or its target:
+
+- **Drag Weight** to have the item follow less. At 0 it does not follow. Key the weight, as any
+  other number, to pick a thing up or put it down.
+- **Click the eye** at the end of the row to turn the constraint off or on.
+- **Choose a Pole** for an IK chain or an aim. A knee bends towards it.
+- **Click Remove** to take the constraint out.
+
+You can still move an item that a constraint poses. What you change is the item's own place, which
+shows as far as the weight lets it.
+
+Constraints are solved in order. When one is solved before another that it depends on, its row says
+so. Click **Put in Order** to mend it.
+
 ## See an item's keys
 
 Select the item, and click the **Keys** tab in the properties editor. It lists each property

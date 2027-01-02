@@ -236,6 +236,11 @@ Every item acts on one view, and each view keeps its own settings.
 | Set Key | | Keys every property of each selected item at the current frame |
 | Auto Key | | Turns auto key on or off. Checked while it is on |
 | Delete Keys | Delete | Deletes the keys chosen in the timeline |
+| Constrain > IK | | Bends the selected chain of joints so that its end follows the last selected item |
+| Constrain > Aim | | Turns the selected items to face the last of them |
+| Constrain > Parent | | Has the selected items follow the last of them, as if they were beneath it |
+| Constrain > Point | | Has the selected items follow the position of the last of them |
+| Constrain > Put in Order | | Solves each constraint after those it depends on |
 | Play | Space | Plays the frame range at the frame rate, starting again after the last frame |
 | Stop | Space | Stops playback |
 | Next Frame, Previous Frame | | Steps one frame, staying within the range |
@@ -244,6 +249,9 @@ Every item acts on one view, and each view keeps its own settings.
 | First Key, Last Key | | Goes to the earliest or the latest keyed frame |
 
 The key items use the keys of the selected items, or of every item when nothing is selected.
+
+For the Constrain items, the last of the selected items is the one that was made last, whatever
+order you click in. [Animation.md](Animation.md#make-an-item-follow-another) describes them.
 
 ### Render
 
