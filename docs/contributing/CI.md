@@ -124,7 +124,7 @@ hosted job may run.
 | portable `macos` | macOS | The libraries without a window or a device, with Apple's Clang and libc++, their suites under both sanitizers | 13 min | 60 |
 | long `whole / whole (gcc)` | Ubuntu | The whole tree with GCC, and every suite | 45 min | 90 |
 | long `whole / whole (clang)` | Ubuntu | The whole tree with Clang, and every suite but moya's | 51 min | 90 |
-| long `whole / macos` | macOS | The whole tree with Apple's Clang and libc++, and every suite, moya's included | 66 min | 120 |
+| long `whole / macos` | macOS | The whole tree with Apple's Clang and libc++, every suite, moya's included, and every app from its bundle | 66 min | 120 |
 | long `hip / windows` | Windows | moya with its HIP back end for three GPUs, the HIP suite's skip and a render asked of the GPU | 36 min | 120 |
 | long `hip / linux` | Ubuntu | The same with Clang under both sanitizers, through build.sh's `hip` stage | 32 min | 90 |
 | long `blender / windows` | Windows | moya's add-on for Blender against Blender's libraries, the delegate's suite, and Blender rendering through the add-on | 25 min | 90 |
@@ -222,7 +222,8 @@ packages.yml builds the macOS packages, portable's `macos` job is the core check
   took from source, its packages need about two and a half of the job's six hours, and the tree and
   its suites about one and a half. One job also has one compiler for both. Its stages are
   [release.sh](../../scripts/portable/release.sh)'s, and [Releasing.md](Releasing.md#the-macos-archive)
-  describes them. No other run builds moya with OSL on macOS, or the tree in Release there.
+  describes them. No other run builds moya with OSL on macOS, or the tree in Release there. When the
+  job fails it uploads what the suites and the apps drew, as the artifact `data-out-macos-release`.
 - **metal.yml tries moya's kernel on the runner's virtual GPU**, through
   [metal.sh](../../scripts/portable/metal.sh). It runs only when a tag whose name begins with
   `metal-trial` is pushed. A run started by hand needs its workflow on `main`, and one started by a

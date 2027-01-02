@@ -112,6 +112,8 @@ that section to its version, and the section becomes the release's notes.
 - The macOS release installs with Homebrew: `brew install farrcraft/tap/vertical3d`. It gives the
   commands `vertical3d`, `vertical3d-headless`, `moya`, `imagetool`, `diorama`, `odyssey`, `pong`,
   `tetris` and `voxel`.
+- The manual says how to install Vertical|3D on a Mac, with Homebrew or from the release's archive,
+  and how to allow the archive's apps in System Settings. It needs Apple Silicon and macOS 26.
 
 ### Changed
 

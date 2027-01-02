@@ -18,7 +18,8 @@ another repository against the api is covered in [UsingTheApi.md](../api/UsingTh
 
 ## Configure and build
 
-The tree builds with MSVC on Windows, using CMake and Ninja.
+Everyday work is done on Windows, where the tree builds with MSVC, CMake and Ninja. It also builds
+[on Linux](#building-off-msvc) and [on macOS](#building-on-macos), through scripts of their own.
 [CMakePresets.json](../../CMakePresets.json) names every build directory and the options it is
 configured with. Each preset builds into `out/build/<preset name>`:
 
@@ -241,7 +242,8 @@ every pull request that changes more than documents.
 long checks, on a pull request with the label `long-checks` and on every push to `main`, as
 [CI.md](CI.md#what-runs-when) describes. Each job is a matrix, and both build in the same Ubuntu
 26.04 image, [scripts/portable/Dockerfile](../../scripts/portable/Dockerfile). Each workflow also
-has a `macos` job, which runs on macOS, outside the image.
+has a `macos` job, which runs on macOS, outside the image. [Building on macOS](#building-on-macos)
+says how to build on a Mac.
 
 - **The `whole` job builds the whole tree, once with Clang and once with GCC.**
   [scripts/portable/whole.sh](../../scripts/portable/whole.sh) configures, builds and runs every
@@ -323,20 +325,56 @@ has a `macos` job, which runs on macOS, outside the image.
   Windows, of OSL or of a GPU's toolkit, or it is code for a GPU's compiler. It does not find what a
   compiler warns of only while it optimises, or an include whose case differs from its file's. A
   changed header is checked, and the unchanged files that include it are not.
-- **`scripts/portable/mac.sh` runs one library's suite on a Mac**, under the same sanitizers as
-  portable.yml's `macos` job. It builds the packages the suite needs on the Mac, so it needs no
-  account, no feed and no particular version of Xcode. Name the library, then the vcpkg ports it
-  needs besides Boost and glm: `bash scripts/portable/mac.sh material_materialx materialx`. It
-  needs Homebrew's `cmake` and `ninja`, writes under `out/mac`, and ends by printing what the
-  sanitizers reported, with the functions named.
-- **`scripts/portable/whole.sh` builds the whole tree on a Mac** and runs every suite, with
-  Apple's Clang: `bash scripts/portable/whole.sh`. It names the Homebrew packages it lacks, builds
-  every vcpkg package from source the first time, and writes under `out/mac`. The build goes on
-  past a source that fails, and the script ends by printing what failed. It prints what each
-  skipped suite wrote, which says why it was skipped. The full output is in `out/mac/whole.log`.
-  The device suites draw with Homebrew's lavapipe, and `VK_DRIVER_FILES` names another driver. The
-  window suites open their windows on the desktop, so leave the Mac unlocked while they run.
-  `build` or `test` as an argument runs that stage alone.
+- Clang's GNU driver on Windows is no substitute. It rejects MSVC's flag spellings, but it
+  compiles against MSVC's standard library and the Windows headers, so it misses what only Linux
+  shows.
+
+Background: [ADR-0107](../adr/project/0107-build-the-api-libraries-build-with-clang-off-windows.md),
+[ADR-0159](../adr/project/0159-build-the-portable-job-runs-in-an-image-built-locally-too.md),
+[ADR-0160](../adr/project/0160-build-the-portable-job-uses-the-oldest-supported-clang.md),
+[ADR-0181](../adr/project/0181-build-linux-builds-with-clang-and-gcc.md)
+
+### Building on macOS
+
+The tree builds on a Mac with Apple Silicon and macOS 26 or later, with Apple's Clang. No preset is
+for macOS. [scripts/portable/whole.sh](../../scripts/portable/whole.sh) configures the tree, builds
+it and runs every suite.
+
+1. Install Xcode's command line tools, with `xcode-select --install`, and
+   [Homebrew](https://brew.sh).
+2. Install the tools the build needs:
+
+   ```
+   brew install autoconf autoconf-archive automake cmake jq libtool mesa ninja node pkgconf \
+     python shaderc vulkan-validationlayers
+   ```
+
+   `release.sh` also needs `bison` and `flex`. whole.sh names each package it lacks.
+3. Build the tree and run every suite:
+
+   ```
+   bash scripts/portable/whole.sh
+   ```
+
+`build` or `test` as an argument runs that stage alone.
+
+- **Everything is written under `out/mac`**, and the build directory is `out/mac/whole-cc`. vcpkg is
+  cloned there too, at the manifest's baseline, so `vendor/vcpkg` is not needed.
+- **The first build takes hours**, since vcpkg builds every package from source. The packages are
+  kept in `out/mac/vcpkg-cache`, and a later build takes them from there.
+- **Build again with `whole.sh build`, not with `ninja`.** It compiles only what changed. It also
+  gives vcpkg the compilers' versions. A configure without them builds every package again.
+- **The build goes on past a source that fails**, and the script ends by printing what failed. It
+  prints what each skipped suite wrote, which says why it was skipped. The full output is in
+  `out/mac/whole.log`.
+- **The device suites draw with Homebrew's lavapipe**, and `VK_DRIVER_FILES` names another driver.
+  The window suites open their windows on the desktop, so leave the Mac unlocked while they run.
+- **The tree is built for macOS 26 or later.** The root CMakeLists.txt sets
+  `CMAKE_OSX_DEPLOYMENT_TARGET` to the version the macOS triplets build for, and the three change
+  together.
+
+The other scripts for a Mac are beside whole.sh:
+
 - **`scripts/portable/apps.sh` starts each app on a Mac** for a person to look at, once `whole.sh`
   has built them: `bash scripts/portable/apps.sh`. They draw with KosmicKrisp, from Homebrew's
   `mesa`, under the validation layer. The script starts the next app when one is quit, asks whether
@@ -367,17 +405,15 @@ has a `macos` job, which runs on macOS, outside the image.
   names each tool it lacks and goes on without it. The findings are in
   `out/mac/metal/findings.txt`, beside every compiler's full output. The run before is kept in
   `out/mac/metal-previous`.
-- **The tree is built for macOS 26 or later.** The root CMakeLists.txt sets
-  `CMAKE_OSX_DEPLOYMENT_TARGET` to the version the macOS triplets build for, and the three change
-  together.
-- Clang's GNU driver on Windows is no substitute. It rejects MSVC's flag spellings, but it
-  compiles against MSVC's standard library and the Windows headers, so it misses what only Linux
-  shows.
+- **`scripts/portable/mac.sh` runs one library's suite on a Mac**, under the same sanitizers as
+  portable.yml's `macos` job. It builds the packages the suite needs on the Mac, so it needs no
+  account, no feed and no particular version of Xcode. Name the library, then the vcpkg ports it
+  needs besides Boost and glm: `bash scripts/portable/mac.sh material_materialx materialx`. It
+  needs Homebrew's `cmake` and `ninja`, writes under `out/mac`, and ends by printing what the
+  sanitizers reported, with the functions named.
 
-Background: [ADR-0107](../adr/project/0107-build-the-api-libraries-build-with-clang-off-windows.md),
-[ADR-0159](../adr/project/0159-build-the-portable-job-runs-in-an-image-built-locally-too.md),
-[ADR-0160](../adr/project/0160-build-the-portable-job-uses-the-oldest-supported-clang.md),
-[ADR-0181](../adr/project/0181-build-linux-builds-with-clang-and-gcc.md)
+Background: [ADR-0304](../adr/project/0304-releases-macos-on-apple-silicon-from-the-oldest-patched-version.md),
+[ADR-0310](../adr/project/0310-ci-macos-builds-on-the-standard-runner-renders-on-lavapipe.md)
 
 ### The manifest is checked on every configure
 
@@ -642,7 +678,7 @@ The rules differ from the other platforms' in these ways:
   [Releasing.md](Releasing.md#the-macos-signature) describes.
 
 `bash scripts/portable/bundles.sh` installs the bundles on a Mac and checks them, as
-[Building off MSVC](#building-off-msvc) describes.
+[Building on macOS](#building-on-macos) describes.
 
 Background: [ADR-0309](../adr/project/0309-releases-an-unnotarized-macos-release-installed-by-a-homebrew-formula.md),
 [ADR-0176](../adr/project/0176-releases-the-windows-release-links-its-libraries-as-dlls.md),

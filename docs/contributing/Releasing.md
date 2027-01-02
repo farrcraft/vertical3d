@@ -35,7 +35,8 @@ built from one commit, and ship together.
   `brew install farrcraft/tap/vertical3d`. The formula downloads the release's archive, checks
   its checksum, and links each app's command into Homebrew's path. Homebrew does not quarantine
   what a formula downloads, so the apps open without a Gatekeeper prompt. An archive downloaded
-  directly is quarantined, and the user allows each app once in System Settings. The release
+  directly is quarantined, and the user allows each app once in System Settings.
+  [Install.md](../manual/Install.md#on-macos) gives users the steps for both. The release
   workflow generates [the formula](#the-homebrew-formula) and pushes it to the tap with each
   release. No release has a macOS file yet.
 - **The api is not shipped as a binary.** A release's tag gives a project that uses the api a
@@ -92,9 +93,13 @@ A release is made from `main`, after the pull request that holds its last change
    add an empty `## [Unreleased]` above it. Check that `project()` in the root `CMakeLists.txt`
    names `X.Y.Z`, and add a `<release>` for it to the Flatpak's metainfo. Merge the branch.
 2. For a candidate, push the tag `vX.Y.Z-rc.N` on that commit of `main`. The workflow publishes it
-   as a pre-release.
+   as a pre-release. Check on a Mac that the apps in its macOS archive draw correctly, since
+   [CI does not render through their driver](CI.md#macos).
 3. When a candidate is good, or with no candidate, push the tag `vX.Y.Z` on the commit to release.
 4. On the next branch, move `project()`'s number to the next release.
+
+**Set up [the tap's key](#setting-up-the-taps-key) before the first release with a macOS file.**
+Without the key, the release is published and its job `formula` then fails.
 
 A tag starts the workflow, and only the maintainer pushes one. A published release cannot be
 changed: a mistake is fixed by the next patch release.
