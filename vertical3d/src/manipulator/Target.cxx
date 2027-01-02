@@ -175,7 +175,8 @@ Target Target::objects(const scene::Items& items, const scene::evaluation::Evalu
         }
         target.items_.push_back(item);
         const scene::Pose pose = evaluation.pose(*item);
-        Whole whole{ .parent = evaluation.placed(item->id()).parent, .placement = pose.placement, .rest = pose.rest.value_or(v3d::type::Transform()) };
+        Whole whole{ .parent = evaluation.placed(item->id()).parent, .placement = pose.placement, .rest = pose.rest.value_or(v3d::type::Transform()),
+            .solved = evaluation.placed(item->id()).solved };
         if (const boost::shared_ptr<scene::item::flat::Joint> joint = scene::item::as<scene::item::flat::Joint>(item)) {
             whole.flat.emplace(joint, evaluation);
         }
@@ -383,8 +384,14 @@ glm::vec3 Target::pivot() const {
 
 /**
  **/
-v3d::type::Transform Target::Whole::stands() const {
+v3d::type::Transform Target::Whole::own() const {
     return scene::item::posed(rest, placement);
+}
+
+/**
+ **/
+v3d::type::Transform Target::Whole::stands() const {
+    return solved ? *solved : own();
 }
 
 /**
@@ -488,11 +495,18 @@ void Target::move(const Motion& motion, const glm::vec3& pivot, const glm::quat&
             // a rest only adds to the position, so a move of the object is one of its own numbers
             const glm::vec3 step = cleaned(glm::inverse(glm::mat3(whole.parent)) * shift(whole.origin()));
             own.position += step;
+            if (whole.solved) {
+                whole.solved->position += step;
+            }
             whole.travelled += glm::length(step);
             if (motion.turn != glm::quat(1.0F, 0.0F, 0.0F, 0.0F)) {
-                v3d::type::Transform stood = whole.stands();
-                stood.rotation = glm::normalize(whole.beneath(motion.turn) * stood.rotation);
+                const glm::quat turn = whole.beneath(motion.turn);
+                v3d::type::Transform stood = whole.own();
+                stood.rotation = glm::normalize(turn * stood.rotation);
                 own.rotation = scene::item::fromRest(whole.rest, stood).rotation;
+                if (whole.solved) {
+                    whole.solved->rotation = glm::normalize(turn * whole.solved->rotation);
+                }
             }
             for (int axis = 0; axis < 3; axis++) {
                 own.scale[axis] = stretched(own.scale[axis], motion.stretch[axis], minimum);

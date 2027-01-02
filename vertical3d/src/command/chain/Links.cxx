@@ -12,6 +12,7 @@
 #include <vertical3d/src/command/Parent.h>
 #include <vertical3d/src/command/Remove.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
+#include <vertical3d/src/scene/evaluation/Unsolved.h>
 #include <vertical3d/src/scene/item/Bone.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/Item.h>
@@ -199,7 +200,7 @@ Made connect(const boost::shared_ptr<scene::Scene>& scene, const Link& link) {
     }
     bool stands = true;
     if (link.tip) {
-        const scene::evaluation::Evaluation shown = scene->evaluate();
+        const scene::evaluation::Evaluation shown = scene::evaluation::unsolved(*scene, scene->evaluate());
         glm::mat4 world = shown.placed(link.joint->id()).world;
         world[3] = shown.placed(link.to->id()).world * glm::vec4(figure::bone::Length::boneOf(link.to)->tip(), 1.0F);
         const Stay::Made put = Stay::displace(scene, { { .item = link.joint, .world = world, .beneath = true } }, what);

@@ -17,6 +17,9 @@
 #include <vertical3d/src/document/Counted.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Joint.h>
+#include <vertical3d/src/scene/constraint/Constraint.h>
+#include <vertical3d/src/scene/constraint/Kinds.h>
+#include <vertical3d/src/scene/constraint/List.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -29,8 +32,10 @@
 #include <vertical3d/src/tool/Transform.h>
 #include <vertical3d/src/tool/WeightBrush.h>
 #include <vertical3d/src/view/weight/Shown.h>
+#include <vertical3d/tests/support/constraint/Hold.h>
 #include <vertical3d/tests/support/CutOut.h>
 
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -249,6 +254,34 @@ BOOST_AUTO_TEST_CASE(the_frame_and_the_rates_health_read_plainly) {
     BOOST_CHECK(StatusBar::health({ .mean = 8'333'333, .refresh = 144.0 }) == Status::Health::Low);
     BOOST_CHECK(StatusBar::health({ .mean = 25'000'000, .refresh = 0.0 }) == Status::Health::Low);
     BOOST_CHECK(StatusBar::health({ .mean = 0, .refresh = 60.0 }) == Status::Health::Good);
+}
+
+/**
+ * One selected item is shown with the constraints that pose it, in order. A constraint that is off,
+ * or whose target is not there, is not named, and neither is one that only reads the item.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_posed_item_names_its_constraints, Tools) {
+    using v3d::editor::selection::SelectMask;
+    const boost::shared_ptr<v3d::editor::scene::item::Light> light = boost::make_shared<v3d::editor::scene::item::Light>();
+    scene->add(light);
+    const auto parented = [this](const std::string& name, std::int64_t target) {
+        return v3d::editor::test::constrain(scene.get(), { .name = name, .kind = v3d::editor::scene::constraint::kindNamed("parent"),
+            .items = { cube->documentId() }, .target = target });
+    };
+    const std::int64_t held = parented("Held", light->documentId());
+    parented("Lost", 999);
+    parented("Carried", light->documentId());
+    v3d::editor::scene::constraint::List list = scene->constraints();
+    light->selected(true);
+    BOOST_CHECK_EQUAL(StatusBar::selection(*scene, SelectMask::Object).find("Posed"), std::string::npos);
+    light->selected(false);
+    cube->selected(true);
+    BOOST_CHECK_EQUAL(StatusBar::selection(*scene, SelectMask::Object), "Mesh · Vertices 8 · Faces 6 · Posed by Held and Carried");
+    v3d::editor::scene::constraint::Constraint off = *list.at(held);
+    off.on = false;
+    BOOST_REQUIRE(list.replace(off));
+    BOOST_REQUIRE(scene->constraints(list).has_value());
+    BOOST_CHECK_EQUAL(StatusBar::selection(*scene, SelectMask::Object), "Mesh · Vertices 8 · Faces 6 · Posed by Carried");
 }
 
 /**

@@ -22,6 +22,8 @@
 #include <vertical3d/src/command/Command.h>
 #include <vertical3d/src/command/Placement.h>
 #include <vertical3d/src/command/Stack.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
+#include <vertical3d/src/scene/evaluation/Unsolved.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
@@ -35,6 +37,7 @@
 #include <vertical3d/src/selection/SelectMask.h>
 #include <vertical3d/src/tool/Transform.h>
 #include <vertical3d/src/view/ViewPort.h>
+#include <vertical3d/tests/support/constraint/Hold.h>
 #include <vertical3d/tests/support/Limb.h>
 
 #include <algorithm>
@@ -952,6 +955,39 @@ BOOST_AUTO_TEST_CASE(transform_tool_moves_joints_alone_test) {
     transformTool->motion(screen(*transformTool->view(), transformTool->target().pivot()) + glm::vec2(95.0F, 0.0F));
     transformTool->button(1, false, handle);
     BOOST_CHECK(!v3d::editor::command::same(limb.elbow->placement(), own));
+}
+
+/**
+ * A drag of a joint alone moves the rest of one that a constraint holds by as much as the cursor
+ * goes, though the joint is shown where the constraint holds it.
+ **/
+BOOST_AUTO_TEST_CASE(transform_tool_moves_a_posed_joint_alone_test) {
+    const boost::shared_ptr<v3d::editor::scene::Scene> scene = boost::make_shared<v3d::editor::scene::Scene>();
+    const v3d::editor::test::Limb limb(scene);
+    const boost::shared_ptr<v3d::editor::scene::item::Group> goal = boost::make_shared<v3d::editor::scene::item::Group>();
+    scene->add(goal);
+    v3d::editor::test::hold(scene.get(), *limb.elbow, *goal);
+    limb.elbow->selected(true);
+    const auto own = [&]() {
+        return glm::vec3(v3d::editor::scene::evaluation::unsolved(*scene, scene->evaluate()).placed(limb.elbow->id()).world[3]);
+    };
+    const glm::vec3 before = own();
+    const v3d::type::Transform rest = limb.elbow->rest();
+    const boost::shared_ptr<v3d::editor::command::Stack> history = boost::make_shared<v3d::editor::command::Stack>();
+    const boost::shared_ptr<v3d::editor::tool::Transform> transformTool = tool(scene);
+    transformTool->commands(history);
+    transformTool->mode(v3d::editor::tool::Transform::Mode::Translate);
+    transformTool->alone(true);
+    const glm::vec2 handle = centre + glm::vec2(45.0F, 0.0F);
+    transformTool->motion(handle);
+    transformTool->button(1, true, handle);
+    transformTool->motion(handle + glm::vec2(100.0F, 0.0F));
+    transformTool->button(1, false, handle + glm::vec2(100.0F, 0.0F));
+    BOOST_REQUIRE_EQUAL(history->undoDepth(), 1U);
+    BOOST_CHECK_SMALL(glm::distance(own(), before + glm::vec3(0.5F, 0.0F, 0.0F)), 0.01F);
+    BOOST_CHECK_SMALL(glm::distance(limb.at(*limb.elbow), glm::vec3(0.0F)), 1e-5F);
+    history->undo();
+    BOOST_CHECK(v3d::editor::command::same(limb.elbow->rest(), rest));
 }
 
 };  // namespace

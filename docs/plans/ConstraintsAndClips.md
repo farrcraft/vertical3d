@@ -172,7 +172,7 @@ Lane 1 is the editor, and lane 2 is the libraries.
 | [4](#step-4--a-skeletons-constraints-in-the-neutral-scene) | A skeleton's constraints in the neutral scene and glTF | 2 | `api/interchange` | done |
 | [5](#step-5--expressions) | Expressions | 2 | `api/script` | done |
 | [6](#step-6--constraints-in-the-scene-and-the-document) | Constraints in the scene and the document | 1 | `vertical3d/src` | done |
-| [7](#step-7--constraints-solved) | Constraints solved in the evaluation | 1 | `vertical3d/src` | open |
+| [7](#step-7--constraints-solved) | Constraints solved in the evaluation | 1 | `vertical3d/src` | done |
 | [8](#step-8--constraints-by-command-and-in-the-panels) | Constraints by command and in the panels | 1 | `vertical3d/src` | open |
 | [9](#step-9--ik-in-the-views) | IK in the views | 1 | `vertical3d/src` | open |
 | [10](#step-10--the-switch-between-fk-and-ik) | The switch between FK and IK | 1 | `vertical3d/src` | open |
@@ -500,6 +500,34 @@ items that constraints join, and `PlacedNode` reads them.
 
 **Done when** the cases pass, and the cost of a frame of the cat with four legs on IK is in the
 state note.
+
+**State, 2027-01-01: done.** `scene/node/SolveNode` solves a group, `scene/evaluation/Groups`
+finds the groups, and `Evaluator::constrain()` takes the list. `constraint::Kind::solver()` makes
+the engine's constraint.
+
+* **A frame of the cat with four legs on IK takes 2.04 ms, and 1.72 ms with none.** Its places alone
+  take 0.24 ms, and 0.18 ms with none. That is the mean of frames 2 to 73, each computed for the
+  first time, in the x64-Release build. Each leg is one group, and so one result more.
+* **Where the items are**: `Placed::solved` and `Evaluation::stands()` give the solved place, and
+  `evaluation::unsolved()` gives the place of the items' own values.
+* **The groups are finer than the plan's words.** Two constraints that only read the same item are
+  solved apart, since neither changes what the other gives.
+* **`SolveNode` makes its own skeleton**, and not through `game::Translation`. A node cannot read
+  the scene, and the translation folds the items between joints, which loses a shear.
+  `game::Translation` takes the solved places for the preview of a game.
+* **A cycle is refused by `constraint::Rules`**, for the list and for a new parent. A deformer
+  cannot be in one, since nothing is placed from a shape.
+* **Readers moved to the solved place**: `game/Translation`, `manipulator/Target`, `command/Place`,
+  `command/Group` and `command/lattice/Change`. `command/Parent`, `command/Group`,
+  `command/chain/Walk`, `Turns`, `Links` and `Extend`, and `moveAlone()` of `tool/Transform` work on
+  the items' own places.
+* **Readers left on the items' own values**: `exchange/Exporter`, which writes no constraint until
+  steps 15 and 16, `command/Rest`, `command/chain/Returns` and `Images`, and the 2D joints, which no
+  constraint poses.
+* **The status bar**: `StatusBar::selection()` names the constraints that pose the item selected.
+* **Tests**: `SolvedTest`, `GroupsTest` and `PosedTest` are new, with
+  `support/constraint/Hold.h`. The case of step 6 that held that nothing solves is now
+  `constraints_change_places_and_no_values_test`.
 
 ### Step 8 — Constraints by command and in the panels
 

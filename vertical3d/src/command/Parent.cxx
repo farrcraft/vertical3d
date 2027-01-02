@@ -13,6 +13,7 @@
 #include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/RigNames.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Slots.h>
@@ -63,7 +64,8 @@ Parent::Parent(const boost::shared_ptr<scene::Scene>& scene, const Move& move) :
     placedBefore_ = standOf(*item_);
     const scene::evaluation::Evaluation evaluation = scene_->evaluate();
     const std::optional<scene::evaluation::Placed> above = after_ ? std::optional(evaluation.placed(after_->id())) : std::nullopt;
-    placedAfter_ = movedUnder(*item_, evaluation.pose(*item_), evaluation.placed(item_->id()).world, above ? &*above : nullptr);
+    const scene::Pose pose = evaluation.pose(*item_);
+    placedAfter_ = movedUnder(*item_, pose, heldAt(pose, evaluation.placed(item_->id())), above ? &*above : nullptr);
     if (item_->kind() == scene::item::Item::Kind::Joint2D && scene::figureWith(*scene_, after_)) {
         names_ = scene::settle({ .joining = scene::flatJoints(*scene_, item_), .there = scene::figureOf(*scene_, after_) });
     }

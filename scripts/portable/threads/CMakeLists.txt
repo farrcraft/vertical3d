@@ -41,6 +41,8 @@ add_executable(v3dtest_threads
 	"${tests}/scene/evaluation/ThreadsTest.cxx"
 
 	"${scene}/Properties.cxx"
+	"${scene}/constraint/Kind.cxx"
+	"${scene}/constraint/List.cxx"
 	"${scene}/deform/Kind.cxx"
 	"${scene}/deform/Points.cxx"
 	"${scene}/deform/Skinning.cxx"
@@ -49,6 +51,9 @@ add_executable(v3dtest_threads
 	"${scene}/deform/Targets.cxx"
 	"${scene}/evaluation/Evaluation.cxx"
 	"${scene}/evaluation/Evaluator.cxx"
+	"${scene}/evaluation/Groups.cxx"
+	"${scene}/evaluation/Joints.cxx"
+	"${scene}/evaluation/Lookup.cxx"
 	"${scene}/evaluation/Placed.cxx"
 	"${scene}/graph/Cache.cxx"
 	"${scene}/graph/Graph.cxx"
@@ -72,7 +77,9 @@ add_executable(v3dtest_threads
 	"${scene}/node/PlacedNode.cxx"
 	"${scene}/node/PoseNode.cxx"
 	"${scene}/node/ShapeNode.cxx"
-	"${scene}/node/StackNode.cxx")
+	"${scene}/node/SolveNode.cxx"
+	"${scene}/node/StackNode.cxx"
+	"${scene}/node/Standing.cxx")
 target_include_directories(v3dtest_threads PRIVATE "${V3D_TREE}")
 target_link_libraries(v3dtest_threads PRIVATE v3dlib_animation v3dlib_brep v3dlib_material v3dlib_type Boost::unit_test_framework)
 

@@ -14,8 +14,11 @@
 #include <cstdint>
 #include <expected>
 #include <functional>
+#include <ranges>
 #include <set>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "Constraint.h"
 #include "Kind.h"
@@ -45,6 +48,11 @@ std::expected<void, v3d::type::Failure> Rules::check(const List& list) const {
             return v3d::type::fail("another constraint has the name or the id of " + constraint.name);
         }
         if (auto checked = check(constraint); !checked) {
+            return checked;
+        }
+    }
+    for (const Constraint& constraint : list.constraints()) {
+        if (auto checked = acyclic(constraint, list); !checked) {
             return checked;
         }
     }
@@ -164,6 +172,55 @@ std::expected<void, v3d::type::Failure> Rules::followed(const Constraint& constr
         return v3d::type::fail(constraint.name + " cannot follow " + found->name() + ", which is beneath " + called(*above) + ", an item it poses");
     }
     return {};
+}
+
+/**
+ **/
+std::expected<void, v3d::type::Failure> Rules::acyclic(const Constraint& constraint, const List& list) const {
+    for (const std::int64_t read : { constraint.target, constraint.pole }) {
+        // the item read, then each that places it, with the place here of the one that led to it
+        std::vector<std::pair<std::int64_t, std::size_t>> reached{ { read, 0 } };
+        for (std::size_t at = 0; at < reached.size(); at++) {
+            if (std::ranges::contains(constraint.items, reached[at].first)) {
+                return v3d::type::fail(constraint.name + " cannot follow " + called(read) + ", whose place depends on " + called(reached[at].first) +
+                    ", an item it poses" + through(reached, at));
+            }
+            for (const std::int64_t to : placing(reached[at].first, list)) {
+                if (!std::ranges::contains(reached, to, &std::pair<std::int64_t, std::size_t>::first)) {
+                    reached.emplace_back(to, at);
+                }
+            }
+        }
+    }
+    return {};
+}
+
+/**
+ **/
+std::vector<std::int64_t> Rules::placing(std::int64_t item, const List& list) const {
+    std::vector<std::int64_t> found{ parent_(item) };
+    for (const Constraint& each : list.constraints()) {
+        if (std::ranges::contains(each.items, item)) {
+            found.insert(found.end(), { each.target, each.pole });
+        }
+    }
+    std::erase_if(found, [this](std::int64_t each) { return each == 0 || !item_(each); });
+    return found;
+}
+
+/**
+ **/
+std::string Rules::through(const std::vector<std::pair<std::int64_t, std::size_t>>& reached, std::size_t at) const {
+    std::vector<std::string> names;
+    for (std::size_t each = reached[at].second; each != 0; each = reached[each].second) {
+        names.push_back(called(reached[each].first));
+    }
+    std::string said;
+    for (const std::string& name : std::views::reverse(names)) {
+        said += said.empty() ? ", through " : " and ";
+        said += name;
+    }
+    return said;
 }
 
 };  // namespace v3d::editor::scene::constraint

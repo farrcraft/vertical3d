@@ -101,6 +101,7 @@ void Scene::constrain(const constraint::List& list) {
         }
     }
     constraints_ = list;
+    evaluator_.constrain(list);
     for (const boost::shared_ptr<item::Item>& each : items_) {
         const auto found = numbers.find(each->documentId());
         const item::Item::Numbers held = found == numbers.end() ? item::Item::Numbers() : found->second;

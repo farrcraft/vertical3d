@@ -9,6 +9,7 @@
 #include <vertical3d/src/command/Placement.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/evaluation/Placed.h>
+#include <vertical3d/src/scene/evaluation/Unsolved.h>
 #include <vertical3d/src/scene/item/Bone.h>
 #include <vertical3d/src/scene/item/flat/Placement.h>
 #include <vertical3d/src/scene/item/Item.h>
@@ -103,7 +104,7 @@ Walk::Shape shaped(const Walk::Shape& was, const Walk::Move& move) {
 Walk::Walk(const scene::Scene& scene, const std::vector<Move>& moves) :
     scene_(scene),
     moves_(moves),
-    shown_(scene.evaluate()) {
+    shown_(scene::evaluation::unsolved(scene, scene.evaluate())) {
 }
 
 /**

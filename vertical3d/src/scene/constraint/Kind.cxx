@@ -8,6 +8,8 @@
 #include <limits>
 #include <string>
 
+#include <glm/vec3.hpp>
+
 namespace v3d::editor::scene::constraint {
 
 /**
@@ -38,6 +40,12 @@ Kind::Setting Kind::share(const std::string& name, float initial) {
  **/
 Kind::Setting Kind::any(const std::string& name, float initial) {
     return { .name = name, .initial = initial, .minimum = std::numeric_limits<float>::lowest(), .maximum = std::numeric_limits<float>::max() };
+}
+
+/**
+ **/
+glm::vec3 Kind::three(const Numbers& numbers, const std::string& group) {
+    return { numbers.at(group + ".x"), numbers.at(group + ".y"), numbers.at(group + ".z") };
 }
 
 };  // namespace v3d::editor::scene::constraint

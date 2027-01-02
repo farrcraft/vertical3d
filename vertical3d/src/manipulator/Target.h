@@ -63,6 +63,9 @@ namespace v3d::editor::manipulator {
  * its placement put it, and writes the placement that puts it where it goes. The rest is left as
  * it is.
  *
+ * An object that a constraint poses has its handles where it is shown. A move changes the object's
+ * own values, which show as far as the constraint's weight lets them.
+ *
  * A 2D joint takes the part of a motion that lies in its figure's plane, as FlatJoint says, and
  * nothing moves it out of that plane.
  *
@@ -250,9 +253,16 @@ class Target final {
         bool moved = false;
         // the length of the way the moves have taken its translation
         float travelled = 0.0F;
+        // where constraints had the object stand, moved as its own values are since
+        std::optional<v3d::type::Transform> solved{};
 
         /**
-         * @return where the object stands in its parent's space
+         * @return where the object stands in its parent's space by its own values
+         **/
+        v3d::type::Transform own() const;
+
+        /**
+         * @return where the object is shown in its parent's space
          **/
         v3d::type::Transform stands() const;
 

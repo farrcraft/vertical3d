@@ -4,6 +4,7 @@
  */
 
 #include <api/type/Failure.h>
+#include <vertical3d/src/command/constraint/Change.h>
 #include <vertical3d/src/scene/constraint/Constraint.h>
 #include <vertical3d/src/scene/constraint/Kind.h>
 #include <vertical3d/src/scene/constraint/Kinds.h>
@@ -11,6 +12,7 @@
 #include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/tests/support/constraint/Leg.h>
 
+#include <cstdint>
 #include <functional>
 #include <limits>
 #include <set>
@@ -103,6 +105,37 @@ BOOST_AUTO_TEST_CASE(constraint_refusals_name_the_items_test) {
     Constraint allowed = ik;
     allowed.pole = 0;
     BOOST_CHECK_EQUAL(refusal(leg, allowed), "");
+}
+
+/**
+ * A constraint cannot follow an item whose place depends on one it poses, whether through parents,
+ * through other constraints or both, and whichever of them is made last. One that is off counts.
+ **/
+BOOST_AUTO_TEST_CASE(constraint_cycles_are_refused_test) {
+    const v3d::editor::test::Leg leg;
+    BOOST_REQUIRE(leg.scene->parent(leg.goal->id(), leg.prop->id()));
+    Constraint ik = leg.ik();
+    ik.on = false;
+    const std::int64_t bent = leg.add(ik);
+    const auto held = v3d::editor::command::constraint::Change::add(leg.scene, leg.parent());
+    BOOST_REQUIRE(!held.has_value());
+    BOOST_CHECK_NE(held.error().reason.find("Leg.L cannot follow Goal.L, whose place depends on Shin.L, an item it poses, through Prop and Foot.L"), std::string::npos);
+
+    // with the goal apart both are allowed, and it cannot then be put beneath the prop
+    BOOST_REQUIRE(leg.scene->parent(leg.goal->id(), 0));
+    leg.add(leg.parent());
+    BOOST_CHECK(!leg.scene->parentable(leg.goal->id(), leg.prop->id()).has_value());
+    BOOST_CHECK(!leg.scene->parent(leg.goal->id(), leg.prop->id()));
+    List list = leg.scene->constraints();
+    Constraint round = *list.at(bent);
+    round.pole = leg.prop->documentId();
+    BOOST_REQUIRE(list.replace(round));
+    BOOST_CHECK(!leg.scene->constrainable(list).has_value());
+
+    // the same item read by both makes no circle
+    round.pole = leg.hip->documentId();
+    BOOST_REQUIRE(list.replace(round));
+    BOOST_CHECK(leg.scene->constrainable(list).has_value());
 }
 
 /**

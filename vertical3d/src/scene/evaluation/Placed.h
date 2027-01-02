@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <api/type/Transform.h>
 #include <vertical3d/src/scene/Properties.h>
 
 #include <optional>
@@ -38,10 +39,18 @@ struct Placed {
     glm::mat4 local{ 1.0F };
     glm::mat4 world{ 1.0F };
     std::optional<Flat> flat{};     /**< nothing for an item that is not a 2D joint **/
+
+    /**
+     * Where constraints made the item stand in its parent's space, in place of where its own values
+     * put it. Any shear the local matrix has is left out. It is nothing for an item that no
+     * constraint poses, or only ones of no weight.
+     **/
+    std::optional<v3d::type::Transform> solved{};
 };
 
 /**
- * Where an item is, from its pose and where the item above it is.
+ * Where an item's own values put it, from its pose and where the item above it is. No constraint is
+ * counted.
  * @param above where its parent is, or null for an item with none
  **/
 Placed under(const Pose& pose, const Placed* above);

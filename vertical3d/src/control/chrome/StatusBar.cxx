@@ -16,6 +16,8 @@
 #include <vertical3d/src/control/Outliner.h>
 #include <vertical3d/src/control/Text.h>
 #include <vertical3d/src/document/Counted.h>
+#include <vertical3d/src/scene/constraint/Constraint.h>
+#include <vertical3d/src/scene/constraint/List.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
@@ -92,7 +94,8 @@ std::vector<Status::Button> StatusBar::buttons(const tool::CameraControl& camera
 std::string StatusBar::selection(const scene::Scene& scene, selection::SelectMask mask) {
     const std::optional<scene::item::Component> kind = componentOf(mask);
     if (!kind) {
-        return items(scene.selection());
+        const scene::Items& selected = scene.selection();
+        return items(selected) + (selected.size() == 1 ? posing(scene, *selected.front()) : std::string());
     }
     std::size_t number = 0;
     for (const boost::shared_ptr<scene::item::Item>& item : scene.items()) {
@@ -112,6 +115,20 @@ std::string StatusBar::selection(const scene::Scene& scene, selection::SelectMas
             break;
     }
     return document::counted(number, "handle", "handles");
+}
+
+/**
+ **/
+std::string StatusBar::posing(const scene::Scene& scene, const scene::item::Item& item) {
+    std::string made;
+    const scene::constraint::List list = scene.constraints();
+    for (const scene::constraint::Constraint& each : list.constraints()) {
+        const auto there = [&each](const boost::shared_ptr<scene::item::Item>& other) { return other->documentId() == each.target; };
+        if (each.on && std::ranges::contains(each.items, item.documentId()) && std::ranges::any_of(scene.items(), there)) {
+            made += (made.empty() ? std::string(PART_GAP) + "Posed by " : " and ") + each.name;
+        }
+    }
+    return made;
 }
 
 /**

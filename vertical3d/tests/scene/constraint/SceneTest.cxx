@@ -16,6 +16,7 @@
 #include <vertical3d/tests/support/constraint/Leg.h>
 
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <string>
 #include <vector>
@@ -78,18 +79,45 @@ BOOST_AUTO_TEST_CASE(constraint_numbers_are_properties_test) {
 }
 
 /**
- * Constraints, one keyed and one pending, place every item where it was.
+ * A constraint changes where the items it poses are, and not their own values, as they hold them or
+ * as the evaluation does. One that is off, has no weight or has no target places every item where
+ * it was, to the bit.
  **/
-BOOST_AUTO_TEST_CASE(constraints_place_nothing_test) {
+BOOST_AUTO_TEST_CASE(constraints_change_places_and_no_values_test) {
     const v3d::editor::test::Leg leg;
-    leg.goal->translation({ 4.0F, 1.0F, 0.0F });
+    leg.goal->translation({ 2.0F, 1.0F, 0.0F });
     leg.key(*leg.shin, "rotation.z");
     const std::vector<glm::mat4> before = places(*leg.scene, 4.5F);
-    const std::int64_t id = leg.add(leg.ik());
-    leg.add(leg.aim());
-    leg.add(leg.parent());
-    leg.key(*leg.thigh, v3d::editor::test::Leg::weight(id));
-    BOOST_CHECK(places(*leg.scene, 4.5F) == before);
+    const std::map<std::string, float> thigh = values(leg.thigh->kind(), leg.scene->evaluate(4.5F).pose(*leg.thigh), glm::vec3(0.0F));
+    for (const Constraint& wanted : { leg.ik(), leg.aim(), leg.parent() }) {
+        leg.add(wanted);
+    }
+    const List working = leg.scene->constraints();
+    const auto changed = [&](const std::function<void(Constraint*)>& change) {
+        List list = working;
+        for (Constraint each : working.constraints()) {
+            change(&each);
+            BOOST_REQUIRE(list.replace(each));
+        }
+        BOOST_REQUIRE(leg.scene->constraints(list).has_value());
+        return places(*leg.scene, 4.5F);
+    };
+    BOOST_CHECK(changed([](Constraint* each) { each->on = false; }) == before);
+    BOOST_CHECK(changed([](Constraint* each) { each->numbers.at("weight") = 0.0F; }) == before);
+    BOOST_CHECK(changed([](Constraint* each) { each->target = 900; }) == before);
+
+    BOOST_CHECK(changed([](Constraint*) {}) != before);
+    const evaluation::Evaluation shown = leg.scene->evaluate(4.5F);
+    for (const boost::shared_ptr<item::Item>& posed : Items{ leg.thigh, leg.shin, leg.camera, leg.prop }) {
+        BOOST_TEST_CONTEXT(posed->name()) {
+            BOOST_REQUIRE(shown.placed(posed->id()).solved.has_value());
+            BOOST_CHECK(shown.stands(*posed).matrix() != shown.pose(*posed).stands().matrix());
+        }
+    }
+    for (const auto& [path, value] : thigh) {
+        BOOST_CHECK_EQUAL(values(leg.thigh->kind(), shown.pose(*leg.thigh), glm::vec3(0.0F)).at(path), value);
+    }
+    BOOST_CHECK(leg.prop->translation() == glm::vec3(0.0F));
 }
 
 /**

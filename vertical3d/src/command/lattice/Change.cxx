@@ -23,7 +23,6 @@
 #include <vertical3d/src/scene/item/lattice/Cage.h>
 #include <vertical3d/src/scene/item/lattice/Lattice.h>
 #include <vertical3d/src/scene/item/Mesh.h>
-#include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/Scene.h>
 
 #include <algorithm>
@@ -114,7 +113,7 @@ Made fit(const boost::shared_ptr<scene::Scene>& scene, const scene::Meshes& mesh
     lattice->name(TITLE);
     lattice->cage(cage);
     const glm::vec3 middle = (box.min() + box.max()) * 0.5F;
-    const v3d::type::Transform stands = alone ? shown.pose(*meshes.front()).stands() : v3d::type::Transform();
+    const v3d::type::Transform stands = alone ? shown.stands(*meshes.front()) : v3d::type::Transform();
     lattice->placement({ .position = glm::vec3(stands.matrix() * glm::vec4(middle, 1.0F)), .rotation = stands.rotation, .scale = stands.scale * sizeOf(box) });
     lattice->documentId(scene->nextDocumentId());
     scene->nextDocumentId(lattice->documentId() + 1);

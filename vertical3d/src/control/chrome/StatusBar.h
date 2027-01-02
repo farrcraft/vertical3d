@@ -63,8 +63,9 @@ class StatusBar final {
 
     /**
      * @return what is selected under a mask, or "Nothing selected". Under a mask that selects
-     *         whole items, one item is named, with a mesh's vertices and faces, and several are
-     *         counted by kind. Under one that selects parts, the parts are counted
+     *         whole items, one item is named, with a mesh's vertices and faces and the constraints
+     *         that pose it, and several are counted by kind. Under one that selects parts, the
+     *         parts are counted
      **/
     static std::string selection(const scene::Scene& scene, selection::SelectMask mask);
 
@@ -139,6 +140,12 @@ class StatusBar final {
      *         for several
      **/
     static std::string items(const scene::Items& selected);
+
+    /**
+     * @return the constraints that pose an item, after a gap, or nothing when none does. One that
+     *         is off or has no target is left out
+     **/
+    static std::string posing(const scene::Scene& scene, const scene::item::Item& item);
 
     /**
      * @return what a camera move is called on the status bar, or nothing for no move

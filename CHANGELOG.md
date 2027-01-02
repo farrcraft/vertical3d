@@ -115,8 +115,9 @@ that section to its version, and the section becomes the release's notes.
 - The manual says how to install Vertical|3D on a Mac, with Homebrew or from the release's archive,
   and how to allow the archive's apps in System Settings. It needs Apple Silicon and macOS 26.
 - A scene document can hold constraints of three kinds, IK, aim and parent, in one ordered list.
-  Duplicate, Delete and the mirror commands carry them along. Nothing solves them yet. An older
-  build cannot open a scene saved by this one.
+  The views, renders and the game preview show where they put the items, and the status bar names
+  those of the selected item. Duplicate, Delete and the mirror commands carry them along. No command
+  makes one yet. An older build cannot open a scene saved by this one.
 - `v3d::interchange::Scene` holds the constraints of its nodes, and the glTF reader and writer keep
   them with each clip's keys. A target in no skin is added to the skin's joints. `V3D_rig` gains the
   constraint type `chainIk` and the `ik` field `side`, which both loaders read. The USD writer

@@ -26,6 +26,7 @@
 #include <vertical3d/src/manipulator/Target.h>
 #include <vertical3d/src/manipulator/Translate.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
+#include <vertical3d/src/scene/evaluation/Unsolved.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Placement.h>
 #include <vertical3d/src/scene/item/Item.h>
@@ -466,7 +467,7 @@ void Transform::moveAlone(const manipulator::Manipulator& current, const glm::ve
     }
     current.apply(&dragged_, screen(), last_, position);
     std::vector<command::chain::Stay::Move> moves;
-    const scene::evaluation::Evaluation handled = scene_->evaluate();
+    const scene::evaluation::Evaluation handled = scene::evaluation::unsolved(*scene_, scene_->evaluate());
     for (const boost::shared_ptr<scene::item::Item>& item : scene_->selection()) {
         moves.push_back({ .item = item, .world = handled.placed(item->id()).world });
     }

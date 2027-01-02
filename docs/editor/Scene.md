@@ -790,11 +790,13 @@ share one `BRep`.
   A joint's is that placement measured from its rest, which `Pose::stands()` gives. A 2D joint's
   comes from what it inherits, as [2D joints](#2d-joints) describes. Its world matrix is its
   parent's world matrix times its local matrix, and an item with no parent has the identity as its
-  parent's. The result is an `Evaluation`, which gives each item's `Placed`: the parent's world
+  parent's. An item that [a constraint](#constraints) poses stands where the constraint puts it
+  instead. The result is an `Evaluation`, which gives each item's `Placed`: the parent's world
   matrix, the local matrix and the world matrix. It also gives each item's `Pose`: its placement, a
   joint's rest, a 2D joint's numbers, a camera's lens, a light's emission and the numbers of a
-  mesh's deformers. For a mesh it gives the `Shape` too, as [Deformers](#deformers) describes. It is
-  a copy, so an edit made after it shows only in a later evaluation.
+  mesh's deformers and constraints. For a mesh it gives the `Shape` too, as
+  [Deformers](#deformers) describes. It is a copy, so an edit made after it shows only in a later
+  evaluation.
 - **The scene keeps its latest evaluation.** It is kept with its frame, whether it shows the
   pending edits, and the revision it was made at. An evaluation of the same frame, the same way,
   at the same revision is that one again, so the views, the passes and the tools of one frame
@@ -804,6 +806,8 @@ share one `BRep`.
   its `Placed`, made from its pose and its parent's `Placed`. Moving an item computes that item
   and everything beneath it. A new frame computes the keyed items and everything beneath them. A
   rename computes nothing, and neither does an edit of the geometry of a mesh with no deformers.
+- **A group of constraints has one result more**, the places of the items they pose. The `Placed` of
+  each of those items is made from it, as [Constraints](#constraints) describes.
 - **A mesh with deformers has two results more**: its stack at the frame, and its shape. A change to
   its deformers places nothing again. The shape is computed again when the geometry, the stack or
   [anything a deformer reads](#deformers) changes. Moving a mesh that only blend shapes bend
@@ -811,10 +815,10 @@ share one `BRep`.
   again, since each reads where the mesh is.
 - **The results of many frames are kept**, so playing a range again computes nothing.
   [Animation.md](Animation.md#kept-frames) says what an edit drops and how much is kept.
-- **The scene tells the evaluator of each item added or removed, each link and each curve.** An
-  item changes without the scene being told, so every evaluation at a new revision compares each
-  item's values with those the evaluator last took. `Evaluator::computed()` names what the last
-  evaluation computed.
+- **The scene tells the evaluator of each item added or removed, each link, each curve and the list
+  of constraints.** An item changes without the scene being told, so every evaluation at a new
+  revision compares each item's values with those the evaluator last took. `Evaluator::computed()`
+  names what the last evaluation computed.
 - **The scene finds an item by its id or its document id in a table.** `item(id)` and
   `parent(id)` each look up a table rather than search the items.
 - **Every reader takes placement from an evaluation.** The wireframe, the shaded pass, the
@@ -1083,8 +1087,7 @@ Background: [ADR-0334](../adr/editor/0334-editor-a-joint-is-keyed-from-its-rest-
 A constraint poses items from where other items are, such as a leg from where its foot is to stand.
 The scene holds its constraints in one ordered list, a `constraint::List`, whatever kinds of item
 they pose. The list's order is the order they are to be solved in, so a later one starts from what
-an earlier one left. Nothing solves them yet, so a constraint is held, keyed and saved, and every
-item stays where its own numbers put it.
+an earlier one left.
 
 - **A constraint** is a `constraint::Constraint`: an id, a name no other constraint of the scene
   has, a kind, a switch, and a number for each setting of its kind. It names by document id the
@@ -1112,6 +1115,9 @@ item stays where its own numbers put it.
   - It does not follow an item it poses, nor one beneath it. That is so of its target and its pole.
   - The joints of a chain are in order, each beneath the one before. Other items can be between
     them.
+  - Where an item it follows is does not depend on an item it poses, through any number of parents
+    and other constraints. One that is off counts, since it can be turned on. No deformer can be in
+    such a circle, since nothing is placed from a mesh's shape.
   - It neither poses nor follows a 2D joint.
   - Each number is there, and within its range.
 - **A target or a pole that is not in the scene is allowed.** The constraint is then idle. It
@@ -1121,6 +1127,42 @@ item stays where its own numbers put it.
 - **An item that goes takes the constraints that pose it**, as
   [Copying and deleting](#copying-and-deleting) describes.
 - **A change is a command**, which [CommandsAndUndo.md](CommandsAndUndo.md) describes.
+
+**Where the items are.** `Scene::evaluate()` solves the constraints, so the views, the picker, a
+render and the preview of a game all show the solved places.
+
+- **`Evaluation::placed()` is the solved place, and `pose()` is the item's own values.** A
+  constraint changes no value of an item. `Placed::solved` holds where constraints made the item
+  stand in its parent's space, and nothing when none poses it. `Evaluation::stands()` gives that, or
+  `Pose::stands()` for an item with none. A reader that asks where an item is takes one of these,
+  and never `Pose::stands()`.
+- **A constraint that is off, idle or of no weight changes nothing**, to the bit.
+- **A group is solved at once.** Two constraints are in one group when one poses an item that the
+  other poses or reads, or an item above such a one. `evaluation::groupsOf()` finds the groups when
+  the list, a parent or an item changes. Two that only read the same item are in two groups. A
+  change to an item computes its own group again, and no other. Groups are solved on threads, as any
+  other node is.
+- **`node::SolveNode` solves one.** It makes an `animation::Skeleton` of the items the group moves,
+  with what stands between them, and of those it reads. An item that nothing in the group moves is
+  a joint with no parent, at its world matrix. The engine's constraints then run on it in order.
+  `constraint::Kind::solver()` makes each one, with its numbers at the frame. An `ik` of one joint
+  or two is the engine's `Ik`, and a longer one its `ChainIk`. An `aim` is its `Ik` on one joint,
+  and a `parent` its `Transform`. A chain's tip is the end of its last joint's bone.
+- **A parent's shear is kept**, since an item the group only reads is put at its matrix. What each
+  constraint does is the engine's, as [Animation.md](../api/Animation.md) describes.
+
+**Editing a posed item changes its own values.** They show as far as the weight lets them.
+
+- **A manipulator's handles are where the item is shown.** A drag adds to the item's own values what
+  it would add with no constraint. The status bar says `Posed by` and the names of the constraints,
+  when the item alone is selected.
+- **An item placed in the scene's space** beneath a posed one ends where the values say.
+- **Parenting and grouping** keep an item's own place in the world rather than the one shown, so the
+  constraint gives what it gave.
+- **A change to a rig works on the items' own places**, which `evaluation::unsolved()` gives. A
+  joint moved alone, oriented or connected therefore changes its rest whatever poses it.
+- **An export writes the items' own values and keys**, and no constraint. A mesh it bakes has the
+  shape that is shown.
 
 **A mirrored chain takes its constraints along.** `joint::mirror` makes the mirror image of each
 constraint that poses only joints it mirrors. The image comes straight after its original, and the
@@ -2143,8 +2185,8 @@ Background: [ADR-0332](../adr/editor/0332-editor-rigs-are-scene-items-translated
 
 `src/scene/graph/` holds `graph::Graph`, which computes values from other values and computes one
 again only when something it was made from changes. It holds no kind of item. The scene's
-`Evaluator` puts the items' poses and placements in one, and the shapes of the meshes, and
-`Scene::evaluate()` reads them from it.
+`Evaluator` puts the items' poses and placements in one, with what the constraints solve and the
+shapes of the meshes, and `Scene::evaluate()` reads them from it.
 
 - **Values.** A `graph::Name` names a value by an item's id and a word, such as its pose. A value
   is of any type and never changes. `Graph::set()` gives the graph a value from outside, such as
@@ -2673,6 +2715,7 @@ with a `hairline` along its top. `StatusBar` in `src/control/chrome/` says what 
   orthographic one, where it does nothing.
 - On the right, what is selected, the frame and the frame rate. Under a mask that selects whole
   items, one item is named with a mesh's vertices and faces, as in "Cube · Vertices 8 · Faces 6".
+  The constraints that pose it follow, as in "Thigh.L · Posed by Leg.L".
   Several are counted by kind, as in "2 meshes · 1 light". Under a part mask the
   count is of the parts of every item, and an edge counts once whichever of its halves are
   selected. Nothing selected says so. The frame is given of the timeline's last, as in "Frame 24

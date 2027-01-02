@@ -5,9 +5,16 @@
 
 #pragma once
 
+#include <api/animation/constraint/Solver.h>
+
+#include <cstdint>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
+
+#include <boost/shared_ptr.hpp>
+#include <glm/vec3.hpp>
 
 /**
  * The constraints of a scene, which pose items by others.
@@ -35,6 +42,18 @@ class Kind {
      * The numbers a constraint holds, by their settings' names, with one for each setting.
      **/
     using Numbers = std::map<std::string, float>;
+
+    /**
+     * What one constraint joins, each item by the number of its joint in the engine's skeleton.
+     **/
+    struct Joined final {
+        std::vector<std::uint16_t> joints{};    /**< what it poses. A chain's are in order from its start **/
+        std::uint16_t target = 0;               /**< what those follow **/
+        std::optional<std::uint16_t> pole{};    /**< nothing for a constraint with none **/
+        glm::vec3 tip{ 0.0F };                  /**< where the last joint's bone ends, in its own space. Only a chain reads it **/
+
+        bool operator==(const Joined& other) const = default;
+    };
 
     Kind() = default;
     virtual ~Kind() = default;
@@ -77,6 +96,13 @@ class Kind {
      **/
     virtual bool poled() const noexcept;
 
+    /**
+     * Make the engine's constraint that does what one of the kind does. It is on.
+     *
+     * @param numbers one for each setting of the kind
+     **/
+    virtual boost::shared_ptr<const v3d::animation::constraint::Solver> solver(const Joined& joined, const Numbers& numbers) const = 0;
+
  protected:
     /**
      * A setting from 0 to 1, such as a weight.
@@ -87,6 +113,11 @@ class Kind {
      * A setting that can be any finite number.
      **/
     static Setting any(const std::string& name, float initial);
+
+    /**
+     * Three numbers of one group, those whose names end in .x, .y and .z.
+     **/
+    static glm::vec3 three(const Numbers& numbers, const std::string& group);
 };
 
 };  // namespace v3d::editor::scene::constraint

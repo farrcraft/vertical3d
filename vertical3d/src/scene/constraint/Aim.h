@@ -5,10 +5,14 @@
 
 #pragma once
 
+#include <api/animation/constraint/Solver.h>
+
 #include <string>
 #include <vector>
 
 #include "Kind.h"
+
+#include <boost/shared_ptr.hpp>
 
 namespace v3d::editor::scene::constraint {
 
@@ -28,6 +32,7 @@ class Aim final : public Kind {
     const std::vector<Setting>& settings() const noexcept override;
     bool single() const noexcept override;
     bool poled() const noexcept override;
+    boost::shared_ptr<const v3d::animation::constraint::Solver> solver(const Joined& joined, const Numbers& numbers) const override;
 
  private:
     const std::string name_ = NAME;

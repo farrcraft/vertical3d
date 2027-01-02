@@ -9,6 +9,7 @@
 #include <api/brep/Index.h>
 #include <api/type/Failure.h>
 #include <api/type/Transform.h>
+#include <vertical3d/src/scene/constraint/List.h>
 #include <vertical3d/src/scene/deform/Deformer.h>
 #include <vertical3d/src/scene/deform/Reference.h>
 #include <vertical3d/src/scene/deform/Stack.h>
@@ -18,16 +19,19 @@
 #include <vertical3d/src/scene/item/flat/Placement.h>
 #include <vertical3d/src/scene/item/flat/Pose.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/item/lattice/Cage.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/node/PlacedNode.h>
 #include <vertical3d/src/scene/node/PoseNode.h>
 #include <vertical3d/src/scene/node/ShapeNode.h>
+#include <vertical3d/src/scene/node/SolveNode.h>
 #include <vertical3d/src/scene/node/StackNode.h>
 #include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/Timeline.h>
 
 #include "Evaluation.h"
+#include "Groups.h"
 #include "Placed.h"
 #include "Shape.h"
 
@@ -42,6 +46,7 @@
 #include <set>
 #include <string>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 #include <boost/make_shared.hpp>
@@ -146,6 +151,13 @@ Pose placing(const item::Item& item) {
 }
 
 /**
+ * Where a joint's bone ends in the joint's own space, or the origin for any other item.
+ **/
+glm::vec3 tipOf(const item::Item& item) {
+    return item.kind() == item::Item::Kind::Joint ? static_cast<const item::Joint&>(item).tip() : glm::vec3(0.0F);
+}
+
+/**
  * A pose or a stack with every number a curve drives put to 0. An edit that leaves it the same
  * changes nothing the curves let show.
  *
@@ -205,7 +217,7 @@ Evaluator::Evaluator(std::size_t threads) : graph_(threads) {
  **/
 void Evaluator::add(const item::Item& item) {
     const unsigned int id = item.id();
-    const auto [at, fresh] = held_.try_emplace(id, Held{ .kind = item.kind(), .document = item.documentId(), .authored = placing(item) });
+    const auto [at, fresh] = held_.try_emplace(id, Held{ .kind = item.kind(), .document = item.documentId(), .tip = tipOf(item), .authored = placing(item) });
     if (!fresh) {
         return;
     }
@@ -219,6 +231,7 @@ void Evaluator::add(const item::Item& item) {
         documents_[item.documentId()] = id;
         putReferrers(item.documentId());
     }
+    std::ignore = regroup();
 }
 
 /**
@@ -237,6 +250,7 @@ void Evaluator::remove(unsigned int id) {
         documents_.erase(document);
         putReferrers(document);
     }
+    std::ignore = regroup();
 }
 
 /**
@@ -246,17 +260,99 @@ void Evaluator::clear() noexcept {
     held_.clear();
     documents_.clear();
     referrers_.clear();
+    constraints_ = constraint::List();
+    groups_.clear();
     resting_.reset();
 }
 
 /**
  **/
 std::expected<void, v3d::type::Failure> Evaluator::parent(unsigned int child, unsigned int parent) {
-    std::ignore = held_.at(child);
+    Held& held = held_.at(child);
     if (parent != 0) {
         std::ignore = held_.at(parent);
     }
-    return graph_.put({ boost::make_shared<node::PlacedNode>(node::PlacedNode::Link{ .item = child, .parent = parent }) });
+    // the groups are found by following the parents up, so they make no circle
+    for (auto at = held_.find(parent); at != held_.end(); at = held_.find(at->second.parent)) {
+        if (at->first == child) {
+            return v3d::type::fail("an item cannot be placed by itself");
+        }
+    }
+    const unsigned int before = held.parent;
+    held.parent = parent;
+    std::expected<void, v3d::type::Failure> put = regroup(child);
+    if (!put) {
+        held.parent = before;
+    }
+    return put;
+}
+
+/**
+ **/
+void Evaluator::constrain(const constraint::List& list) {
+    constraints_ = list;
+    std::ignore = regroup();
+}
+
+/**
+ **/
+Groups Evaluator::grouped() const {
+    if (constraints_.empty()) {
+        return {};
+    }
+    return groupsOf(constraints_, {
+        .item = [this](std::int64_t document) {
+            const auto found = documents_.find(document);
+            return found == documents_.end() ? 0U : found->second;
+        },
+        .parent = [this](unsigned int id) {
+            const unsigned int parent = held_.at(id).parent;
+            return held_.contains(parent) ? parent : 0U;
+        },
+        .tip = [this](unsigned int id) { return held_.at(id).tip; } });
+}
+
+/**
+ **/
+std::expected<void, v3d::type::Failure> Evaluator::regroup(unsigned int linked) {
+    Groups groups = grouped();
+    // the group that poses each item which one poses now or did
+    std::map<unsigned int, unsigned int> solves = posedBy(groups);
+    for (const auto& [id, group] : posedBy(groups_)) {
+        solves.try_emplace(id, 0U);
+    }
+    if (linked != 0) {
+        solves.try_emplace(linked, 0U);
+    }
+    graph::Graph::Nodes nodes;
+    for (const auto& [name, group] : groups) {
+        const auto found = groups_.find(name);
+        if (found == groups_.end() || found->second != group) {
+            nodes.push_back(boost::make_shared<node::SolveNode>(name, group));
+        }
+    }
+    std::erase_if(solves, [this, linked](const auto& each) {
+        const auto found = held_.find(each.first);
+        return found == held_.end() || (found->second.solve == each.second && each.first != linked);
+    });
+    for (const auto& [id, solve] : solves) {
+        nodes.push_back(boost::make_shared<node::PlacedNode>(node::PlacedNode::Link{ .item = id, .parent = held_.at(id).parent, .solve = solve }));
+    }
+    if (!nodes.empty()) {
+        if (std::expected<void, v3d::type::Failure> put = graph_.put(nodes); !put) {
+            return put;
+        }
+    }
+    for (const auto& [id, solve] : solves) {
+        held_.at(id).solve = solve;
+    }
+    for (const auto& [name, group] : groups_) {
+        if (!groups.contains(name)) {
+            graph_.remove({ .item = name, .value = node::SolveNode::OUTPUT });
+        }
+    }
+    groups_ = std::move(groups);
+    return {};
 }
 
 /**
@@ -321,6 +417,11 @@ void Evaluator::update(const item::Item& item, const std::set<std::string>& pend
     if (moved || held.pending != placed) {
         held.pending = placed;
         coverPose(id, held);
+    }
+
+    if (const glm::vec3 tip = tipOf(item); tip != held.tip) {
+        held.tip = tip;
+        std::ignore = regroup();
     }
 
     const bool edited = held.stackPending != bent;

@@ -14,7 +14,7 @@ namespace v3d::editor::scene::node {
 
 /**
  * Makes an item's Placed: where its pose stands, as a matrix in the space of its parent, or of the
- * world when it has none.
+ * world when it has none. An item that constraints pose stands where a SolveNode put it.
  **/
 class PlacedNode final : public graph::Node {
  public:
@@ -24,6 +24,7 @@ class PlacedNode final : public graph::Node {
     struct Link final {
         unsigned int item;
         unsigned int parent = 0;    /**< or 0 for an item with no parent **/
+        unsigned int solve = 0;     /**< the item whose SolveNode poses this one, or 0 for none **/
     };
 
     static constexpr const char* OUTPUT = "placed";     /**< the Placed the node makes **/
@@ -34,6 +35,8 @@ class PlacedNode final : public graph::Node {
 
  private:
     static graph::Declaration declare(const Link& link);
+
+    Link link_;
 };
 
 };  // namespace v3d::editor::scene::node
