@@ -47,7 +47,8 @@ out/build/x64-Debug/api/image/tests/v3dtest_image.exe --run_test=compare_identic
 ```
 
 CI runs every suite on each pull request and on each push to `main`: in a Debug and a Release
-build on Windows, with Clang and with GCC on Linux, and under the sanitizers.
+build on Windows, with Clang and with GCC on Linux, and under the sanitizers. The Debug build runs
+the editor's suites in a job of their own.
 [CI.md](CI.md#the-jobs) lists the jobs and how long each takes, and
 [Build.md](Build.md#building-off-msvc) says how the Linux builds are made.
 

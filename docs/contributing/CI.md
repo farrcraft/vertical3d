@@ -21,7 +21,7 @@ the label `long-checks`.** A push to `main` runs both, and so does Monday's sche
 - **The core checks** are the review gates, cpplint, the documentation, CodeQL, ctest's Windows
   Debug and Release builds with their suites, and portable's Clang stages under the sanitizers,
   with brief fuzzing. portable runs moya's stage on an arm64 runner too, and the libraries stage
-  on macOS with Apple's Clang. A push of a pull request without the label takes 18 jobs that
+  on macOS with Apple's Clang. A push of a pull request without the label takes 19 jobs that
   check, which fit the 20 that run at once, and six short ones that [the required
   checks](#the-required-checks) need. packages.yml adds eleven when the push changes what a
   package is built from.
@@ -112,9 +112,10 @@ hosted job may run.
 | packages `linux-arm64` | Ubuntu on arm64 | moya's packages on `arm64-linux`, with Clang | 4 min | 360 |
 | packages `macos (default)` | macOS | The manifest's default features on `arm64-osx` | 2 min | 360 |
 | packages `macos (osl)` | macOS | moya's packages with OSL's, LLVM among them, in Release alone | 3 min | 360 |
-| ctest `test (ci, build)` | Windows | The Debug build and every suite | 87 min | 120 |
-| ctest `test (ci-release, build)` | Windows | The Release build, every suite, the install and the installer | 83 min | 120 |
-| ctest `test (ci, beside)` | Windows | The starter example, and on a pull request the fails-first harness | 73 min | 90 |
+| ctest `test (ci, build)` | Windows | The Debug build of everything but the editor, and its suites | not run yet | 120 |
+| ctest `test (ci, editor)` | Windows | The Debug build of the editor with all it needs, and the editor's suites | not run yet | 120 |
+| ctest `test (ci-release, build)` | Windows | The Release build, every suite, the install and the installer | 67 to 112 min | 120 |
+| ctest `test (ci, beside)` | Windows | The starter example, and on a pull request the fails-first harness | 52 to 79 min | 90 |
 | portable `clang (libraries)` | Ubuntu | The libraries without a window or a device, their suites under both sanitizers | 14 min | 45 |
 | portable `clang (render)` | Ubuntu | The suite `render`, whose cases need no window or device, under both sanitizers | not run yet | 30 |
 | portable `clang (moya)` | Ubuntu | moya and its suite under both sanitizers | 39 min | 75 |
@@ -150,9 +151,22 @@ hosted job may run.
   Hydra that it needs, since the manifest's `moya` feature asks for both. The delegate's suite
   runs with moya's. The Release build's job renders a USD file through it from the install, and
   checks the installer ships it. The Flatpak builds OpenUSD's imaging and ships it too.
-- **A run of a dozen jobs takes its longest job's time.** The Windows Debug build sets it. A
-  job that grows past its limit is made faster or split. The clang job runs a stage per runner,
-  and moya's suite runs in parts at once.
+- **A run takes its longest job's time**, and one of ctest's jobs sets it. A job that grows past its
+  limit is made faster or split. The clang job runs a stage per runner, and moya's suite runs in
+  parts at once.
+- **GitHub's slowest Windows runners take almost twice as long as its fastest.** A Windows job's
+  limit has to fit a slow one. A time in the table that is a range is from a fast runner to a slow
+  one.
+- **The Debug build is split between two runners.** The part `editor` builds what is in
+  `vertical3d/`, with the libraries and the moya it needs, and runs the editor's suites. The part
+  `build` builds everything else and runs every other suite. Both build the libraries they share,
+  since a runner has nothing of another's.
+- **No part has a list of targets or suites.** [scripts/treepart.ts](../../scripts/treepart.ts)
+  reads both from the configured tree, and `build` has all that `editor` leaves. A new directory or
+  suite is therefore in one of the two. The script's tests, which the check `gates` runs, fail when
+  ctest.yml leaves a part out.
+- **The Release build is not split.** Its install and its installer hold every app, so its job
+  needs the editor built too.
 - **A release's or a scheduled run's Windows job has six hours**, the longest a hosted job may
   run, since it builds every package from source.
 - **A release's or a scheduled run's Release build ships moya with OSL and its HIP back end.** It
@@ -346,8 +360,8 @@ Thursday, and can be started by hand once it is on `main`.
   flatpak.yml and macos.yml with nothing restored from the cache. A package that stops building from
   source is then found before a release is. The other long checks run too, with the packages from
   the feed, as a push to `main` runs them.
-- **Monday's run has 15 jobs at once at most**, of the 20 the Free plan runs, and CodeQL's run that
-  morning has three more. Two of the 15 are macOS jobs, of the five that run at once: macos.yml's,
+- **Monday's run has 16 jobs at once at most**, of the 20 the Free plan runs, and CodeQL's run that
+  morning has three more. Two of the 16 are macOS jobs, of the five that run at once: macos.yml's,
   which may take six hours, and whole.yml's. packages.yml's daily run starts 37 minutes before, and
   its two macOS jobs make four while they last. A job past either limit waits for one to end.
 - **A run that fails opens an issue**, "The scheduled run failed", or comments on it while it is
