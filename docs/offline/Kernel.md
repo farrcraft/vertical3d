@@ -52,6 +52,46 @@ SIMD traversal are moya's own types.
 Background: [ADR-0191](../adr/offline/0191-offline-one-c-kernel-source-for-every-device.md),
 [ADR-0197](../adr/offline/0197-offline-kernel-code-uses-glm-for-vectors-and-matrices.md)
 
+## The rules for Metal
+
+moya has no Metal back end. Nothing compiles kernel code for Metal, no gate checks these rules, and
+some kernel code breaks them. They are the rules a Metal back end compiles kernel code under, so new
+kernel code follows them beside [the rules above](#the-rules).
+
+Metal compiles the same kernel source as every other device, as Metal 4.1, which runs from macOS 27.
+On an older macOS, moya renders on the CPU. Metal's language is based on C++17 and has no standard
+library. It sorts memory into address spaces: `thread` for a function's own values, `device` for
+buffers and `constant` for values at program scope.
+
+| Rule | Why |
+|---|---|
+| A pointer or a reference names no address space. The two exceptions are the pointer that `kernel::Array` holds, which is marked `device` on Metal, and code that Metal alone compiles | In Metal 4.1 a plain one reaches `thread` and `device` values. One read from a buffer can cost a branch where it is used, and the mark removes it |
+| An `Array` refers to device memory alone, never to a function's own values | Its pointer is marked `device` |
+| A table at namespace scope is read by its name. It is passed by reference only to a template | A plain reference to a `constant` value is refused, but for a template's parameter |
+| A call whose arguments share one template parameter names that parameter where one argument is in device memory and another is not | Metal deduces a different type from each, and refuses the call |
+| Every value at namespace scope and every static member is marked as constant memory, a single `constexpr` value as well as a table | Metal refuses one that is not |
+| No `concept` and no `requires`. A structure that C++17's type traits choose asks the same question | Metal's language has neither |
+| No derived structure. A structure holds the other as a member | Metal refuses a derived structure |
+| No `double`, but behind a switch that gives Metal another form, and no `long long` | Metal has neither type |
+| No `cbrt`, `erf` or `hypot` | Metal's library lacks them, and `expm1` and `log1p`. A kernel header gives Metal those last two, and the names of `cmath` that kernel code calls |
+| No multiply and add fused into one rounding, and no fast maths | Metal's results then stay close to the CPU's |
+
+Kernel code is still C++20 on the other devices. Designated initializers, `if constexpr` and lambdas
+compile for Metal too. `kernel` and `vertex` are words of Metal's language. A Metal build defines
+them away, so the source keeps them as names.
+
+Metal has no atomic addition to 64 bits. `addAtomic` needs a form for Metal that adds in two halves
+of 32 bits.
+
+Vectors and matrices are glm's on Metal too. glm's overlay port is to patch its constants, and a
+Metal build defines `noexcept` away.
+
+NanoVDB's header does not compile for Metal, because each level of its tree is a derived class. A
+short reader of moya's own, which reads the same bytes, is to take the header's place in kernel code
+on every device. Host code keeps NanoVDB's tools.
+
+Background: [ADR-0345](../adr/offline/0345-offline-kernel-code-compiles-as-metal-4-1-source.md)
+
 ## Reading a grid
 
 Kernel code reads a volume's grids through NanoVDB's own header, by way of

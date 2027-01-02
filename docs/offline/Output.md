@@ -22,9 +22,10 @@ both read them.
 - **`outputsOf(scene)` gives the outputs**, in the order the scene holds them, with each one's
   name, file, format, channels, precision and compression.
 - **`write(output, snapshot, config, logger)` writes one.** An EXR output is one part of the
-  beauty followed by its channels, at its precision and compression. A PNG output is the beauty
-  through the configuration's default display and view. A framebuffer is logged and not written,
-  since moya has no window. A file that cannot be written, or a PNG that does not encode, is
+  beauty followed by its channels, at its precision and compression. A PNG output is one
+  picture through the configuration's default display and view: the denoised beauty where the
+  snapshot holds one, and the beauty otherwise. A framebuffer is logged and not written, since
+  moya has no window. A file that cannot be written, or a PNG that does not encode, is
   returned as a failure that names the file and says why.
 - **`outputsWritten(scene, file, fallback)` gives the outputs a render writes.** A file given
   replaces the first output's file, and the file's name gives its format. A scene with no output
@@ -111,6 +112,8 @@ each `picture()` it gives.
   `beauty_denoised`, and a channel's is its name followed by `_denoised`, both of ACEScg's three
   components. An EXR output starts with the denoised beauty, and follows each marked channel it
   names with its copy.
+- **A PNG holds the denoised beauty alone**, in place of the noisy one, since it has room for one
+  picture. An EXR output of the same render keeps both.
 - **One albedo and one normal guide every copy**: the scene's raw `albedo` and `denoisingNormal`
   channels of three components, or `denoiseAlbedo` and `denoiseNormal`, which a render that
   denoises adds when the scene names neither. OIDN filters each guide first, and then every copy
@@ -153,7 +156,8 @@ Background: [ADR-0238](../adr/offline/0238-offline-a-background-is-composited-wh
 ## 8-bit pictures
 
 `displayed(snapshot, display)` gives a snapshot's beauty as a display shows it, for a PNG or the
-editor's render view. `writePng(path, snapshot, display)` writes it to a PNG file.
+editor's render view. `writePng(path, snapshot, display)` writes it to a PNG file. Given
+a channel's offset too, each shows that channel, such as the denoised beauty.
 
 - **The display is a `colour::Transform`** from [`colour::Config::display()`](Colour.md), from the
   film's ACEScg through a display's view.

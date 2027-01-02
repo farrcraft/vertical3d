@@ -8,9 +8,11 @@
 #include <api/brep/Index.h>
 #include <vertical3d/src/command/Keyed.h>
 #include <vertical3d/src/manipulator/LatticePart.h>
+#include <vertical3d/src/scene/item/lattice/Cage.h>
 #include <vertical3d/src/scene/Properties.h>
 
 #include <cmath>
+#include <optional>
 
 #include <glm/vec3.hpp>
 
@@ -34,41 +36,32 @@ Held Held::of(const manipulator::LatticePart& part) {
 
 /**
  **/
-bool Held::finish() {
-    after = lattice->cage();
+std::optional<Keyed::Change> Held::finish(const manipulator::LatticePart& part) {
+    scene::item::lattice::Cage was = before;
+    after = before;
     bool moved = false;
     for (const v3d::brep::Index point : points) {
-        glm::vec3 offset = after.offset(point);
+        glm::vec3 from = before.offset(point);
+        glm::vec3 to = from;
         for (int axis = 0; axis < 3; axis++) {
-            if (std::abs(offset[axis] - shown.offset(point)[axis]) > TOLERANCE) {
+            // what the lattice held is not compared, since a curve may have shown another number
+            const float reached = part.shown.offset(point)[axis];
+            if (std::abs(reached - shown.offset(point)[axis]) > TOLERANCE) {
+                from[axis] = shown.offset(point)[axis];
+                to[axis] = reached;
                 moved = true;
-            } else {
-                offset[axis] = before.offset(point)[axis];
             }
         }
-        after.offset(point, offset);
+        was.offset(point, from);
+        after.offset(point, to);
     }
     lattice->cage(after);
-    return moved;
-}
-
-/**
- **/
-Keyed::Change Held::keyed() const {
-    scene::Pose now = scene::pose(*lattice);
-    now.cage = after;
-    scene::Pose was = now;
-    for (const v3d::brep::Index point : points) {
-        glm::vec3 offset = after.offset(point);
-        for (int axis = 0; axis < 3; axis++) {
-            // a number a curve drives has changed only if it left where the curve put it
-            if (offset[axis] != before.offset(point)[axis]) {
-                offset[axis] = shown.offset(point)[axis];
-            }
-        }
-        was.cage->offset(point, offset);
+    if (!moved) {
+        return std::nullopt;
     }
-    return { .item = lattice, .before = was, .after = now };
+    Keyed::Change change{ .item = lattice, .before = scene::pose(*lattice), .after = scene::pose(*lattice) };
+    change.before.cage = was;
+    return change;
 }
 
 };  // namespace v3d::editor::command::lattice

@@ -23,6 +23,7 @@ import {
     missingDataNotices,
     missingDriverNotice,
     missingPackages,
+    packageNotice,
     shipsCode,
     unlicensedFonts,
 } from '../notices.ts';
@@ -167,4 +168,12 @@ test('notices reports the Vulkan driver when its notice is not in the tree', () 
     assert.deepEqual(missingDriverNotice(['LICENSE']).map(formatFinding), [
         'scripts/notices/KosmicKrisp.txt: no-code-notice: the Vulkan driver needs this notice, and it is not in the tree',
     ]);
+});
+
+test('notices says where the source of a package is when its licence asks for that', () => {
+    assert.deepEqual(packageNotice({ name: 'cdt', version: '2.0.2', triplet: 'x64-windows' }, 'MPL'), {
+        heading: 'cdt 2.0.2',
+        text: 'The source of version 2.0.2 is at https://github.com/artem-ogre/CDT\n\nMPL',
+    });
+    assert.deepEqual(packageNotice({ name: 'zlib', version: '1.3.2', triplet: 'x64-windows' }, 'z'), { heading: 'zlib 1.3.2', text: 'z' });
 });

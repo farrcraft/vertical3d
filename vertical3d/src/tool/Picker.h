@@ -26,6 +26,7 @@
 #include <vertical3d/src/selection/SelectMask.h>
 #include <vertical3d/src/view/bone/Figures.h>
 #include <vertical3d/src/view/figure/Figures.h>
+#include <vertical3d/src/view/figure/Meshed.h>
 #include <vertical3d/src/view/ViewPort.h>
 
 #include <cstdint>
@@ -59,9 +60,10 @@ namespace v3d::editor::tool {
  * front by the order they are drawn in. What is before it hides it, as in the view. Only a click
  * finds a part, and a rectangle takes a joint by its ball and its bones.
  *
- * The points of a figure's clips, bounding boxes, points and paths are found as a curve's control
- * points are, and the handles of its paths as a curve's. The figure has to be selected, or the
- * joint they stand on. The hit then names the figure.
+ * The points of a figure's meshes, clips, bounding boxes, points and paths are found by a click
+ * near them, and so are the edges of its meshes and the handles of its paths. The figure has to be
+ * selected, or the joint they stand on. The hit then names the figure. Of the parts of one figure
+ * near the click, it is the nearest to the cursor.
  *
  * A joint the view draws in front wins over everything that is not one, as it is drawn. Of the rest
  * a click hits, the nearest wins. Every candidate is measured by its depth in the view, so a mesh
@@ -91,9 +93,9 @@ class Picker final : public scene::Visitor {
          **/
         selection::SelectMask kind;
         /**
-         * The index of the vertex, half edge or face within that mesh, or the part number of the
-         * control point or handle of a curve, a lattice or a figure. Zero and meaningless when the
-         * mask selects whole items.
+         * The index of the vertex, half edge or face within that mesh. For a curve, a lattice or a
+         * figure it is the part number of the control point, the handle or the edge. Zero and
+         * meaningless when the mask selects whole items.
          **/
         unsigned int component;
         /**
@@ -195,10 +197,19 @@ class Picker final : public scene::Visitor {
     void parts(const scene::Scene& scene);
 
     /**
-     * Find the points or the handles of the figures, under a mask that names them, once the scene
-     * has been walked.
+     * Find the points, the edges or the handles of the figures, under a mask that names them, once
+     * the scene has been walked.
      **/
     void outlines(const scene::Scene& scene);
+
+    /**
+     * Parts that lie in the plane of the figure being traversed. All of them are at about one
+     * depth, so the one nearest the cursor within tolerance is hit, and the last of several at one
+     * distance. A part is inside a rectangle when both its ends are.
+     *
+     * @param parts each as a segment in the plane. One with no length is a point
+     **/
+    void inPlane(const std::vector<view::figure::Wire>& parts);
 
     /**
      * Ray against every triangle of the mesh, the nearest hit winning.

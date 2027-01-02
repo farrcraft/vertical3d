@@ -20,7 +20,6 @@
 #include <map>
 #include <span>
 #include <string>
-#include <utility>
 #include <vector>
 
 #include <boost/json.hpp>
@@ -28,7 +27,6 @@
 
 #include "Fields.h"
 #include "Joints.h"
-#include "Kind.h"
 #include "Listed.h"
 
 namespace v3d::interchange::rig::constraint {
@@ -68,9 +66,9 @@ class SkeletonConstraints final {
     SkeletonConstraints(const cgltf_data& data, const Joints& joints, v3d::animation::Skeleton* skeleton);
 
     /**
-     * Each kind's fields that can be keyed, and what reads one, by its type.
+     * What reads each kind, by its type.
      **/
-    static const std::map<std::string, std::pair<Kind, Reader>, std::less<>>& readers();
+    static const std::map<std::string, Reader, std::less<>>& readers();
 
     /**
      * Read one constraint and put it after those already read.
@@ -78,6 +76,7 @@ class SkeletonConstraints final {
     std::expected<void, v3d::type::Failure> readOne(const boost::json::object& object);
 
     void readIk(Fields* fields);
+    void readChainIk(Fields* fields);
     void readTransform(Fields* fields);
     void readMapping(Fields* fields);
     void readPath(Fields* fields);

@@ -24,6 +24,10 @@ A [lattice](Scene.md#lattices) has a path for each number of each of its points'
 every one of them with its placement. A change of its counts would number the points again, so it is
 refused while one of these paths has a curve.
 
+The first item a [constraint](Scene.md#constraints) poses has a path for each of the constraint's
+numbers. It is `constraint.`, the constraint's id, a dot and the setting's name, such as
+`constraint.12.weight`. Set Key on that item keys them with its placement.
+
 `properties(item)` in `src/scene/Properties.h` lists an item's paths, and `declares(item, path)`
 checks one. `properties(kind)` lists those every item of a kind has, which are the ones in the
 table.
@@ -58,7 +62,12 @@ it is given.
   a glTF rotation in the order of the item it makes.
 - **A quarter turn about an order's middle axis locks it.** The first and last axes then turn
   about the same line, and the angle about the last is taken as 0. In `XYZ` a quarter turn about y
-  locks, and z is taken as 0.
+  locks, and z is taken as 0. A middle angle within about 0.0006 degrees of a quarter turn counts as
+  one.
+- **Rounding does not change which set is taken.** Two sets can be as close as each other, such as
+  (180, 90, 0) and (0, 90, 180) to zero. Of sets within a hundredth of a degree of that, the one
+  whose middle angle is within a quarter turn of 0 is taken. An angle half a turn from the one it is
+  to be close to is taken as the lesser of the two, so half a turn read closest to zero is -180.
 - **An item turns in one of six orders**, `XYZ` to `ZYX`, which `Item::ORDERS` lists. A new
   item and an imported one turn in `XYZ`. `edit::rotation_order` changes the order of items, and
   the properties editor's Order list runs it, as [Scene.md](Scene.md#the-scene) describes.
@@ -220,6 +229,7 @@ The Animate menu:
 | Set Key | `timeline::set` | Key every property of each selected item at the current frame, through the history, so one undo takes the keys away |
 | Auto Key | `timeline::auto_key` | Turn auto key on or off. The item is checked while it is on |
 | Delete Keys | `timeline::delete_keys`, Delete | Delete the keys chosen in the timeline editor, as one change, and choose none |
+| Constrain | `constraint::ik`, `aim`, `parent`, `point`, `order` | Have the selected items follow the last of them in the scene's order, or put the constraints in order. [Scripting.md](Scripting.md#constraints) says what each does |
 | Play, Stop | `timeline::playback::play`, `stop` | Start and stop playback. While playing, `simulate()` steps the frame at the frame rate and starts again from the first frame after the last. `timeline::playback::toggle`, Space, stops playback while it runs and starts it otherwise |
 | Next Frame, Previous Frame | `timeline::playback::next`, `previous` | Step one frame, held within the range |
 | First Frame, Last Frame | `timeline::playback::first`, `last`, Shift+Left and Shift+Right | Go to either end of the range |
@@ -320,6 +330,8 @@ undo takes back.
   `transform::place` and a number set by `edit::set` are keyed. A gesture on a mesh's or a curve's
   components, and `transform::poly::move` on them, move geometry, which no curve drives, so they set
   no key. On a lattice's points either keys the numbers it changed.
+- A manipulator's gesture changed a number if it left where the frame showed it, whatever the item
+  holds. [PickingAndManipulators.md](PickingAndManipulators.md#manipulators) has the rule.
 - `command::Keyed::record()` makes the key when an edit is recorded, and returns the edit alone
   when auto key is off. The key takes the value the edit left. A new key takes the interpolation
   of new keys, as Set Key's does.

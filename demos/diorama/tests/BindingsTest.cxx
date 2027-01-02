@@ -3,6 +3,8 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/event/Context.h>
+#include <api/event/Event.h>
 #include <demos/diorama/src/Diorama.h>
 
 #include <algorithm>
@@ -13,6 +15,7 @@
 
 #include <boost/algorithm/string/join.hpp>
 #include <boost/json.hpp>
+#include <boost/make_shared.hpp>
 #include <boost/test/unit_test.hpp>
 
 namespace {
@@ -72,6 +75,35 @@ BOOST_AUTO_TEST_CASE(every_menu_item_sends_a_handled_command) {
         BOOST_TEST(engine.commands().has(command), "nothing handles " << command);
     }
     BOOST_TEST((std::find(commands.begin(), commands.end(), "ui::quit") != commands.end()));
+}
+
+/**
+ * The village is drawn into an sRGB scene until the player asks for a float one, and only a float
+ * scene's exposure moves, by half a stop a press and no further than 8 stops.
+ **/
+BOOST_AUTO_TEST_CASE(the_exposure_moves_only_in_a_float_scene) {
+    diorama::Diorama engine("");
+    const auto send = [&engine](const std::string& command) {
+        BOOST_TEST(engine.commands().invoke(v3d::event::Event(command, boost::make_shared<v3d::event::Context>("diorama"))));
+    };
+    BOOST_TEST(!engine.display().floating);
+    BOOST_TEST(engine.display().exposure == 0.0F);
+    send("raiseExposure");
+    BOOST_TEST(engine.display().exposure == 0.0F);
+
+    send("toggleFloatScene");
+    BOOST_TEST(engine.display().floating);
+    send("raiseExposure");
+    BOOST_TEST(engine.display().exposure == 0.5F);
+    for (int press = 0; press < 40; press++) {
+        send("lowerExposure");
+    }
+    BOOST_TEST(engine.display().exposure == -8.0F);
+
+    // the exposure is kept for the next time the scene is a float one
+    send("toggleFloatScene");
+    BOOST_TEST(!engine.display().floating);
+    BOOST_TEST(engine.display().exposure == -8.0F);
 }
 
 };  // namespace

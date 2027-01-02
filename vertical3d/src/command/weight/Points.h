@@ -6,7 +6,6 @@
 #pragma once
 
 #include <api/brep/Index.h>
-#include <vertical3d/src/scene/item/Mesh.h>
 
 #include <cstddef>
 #include <string>
@@ -15,12 +14,14 @@
 #include "Change.h"
 #include "Mirroring.h"
 
-#include <boost/shared_ptr.hpp>
-
 /*
- * Each function here makes a change to the weights of some points of a mesh item's geometry. A
- * group is named by its name. A point, or a group, that the geometry does not have is refused, and
- * so is a change to a group that is locked.
+ * Each function here makes a change to the weights of some points of a mesh item's geometry, or of
+ * a mesh of a figure. A group is named by its name. A point, or a group, that the geometry does not
+ * have is refused, and so is a change to a group that is locked. A linked mesh is refused, since
+ * its weights are its source's.
+ *
+ * The points that a weld holds are left out, and the message names the mesh that weighs them. A
+ * change is refused when a weld holds every point it is given.
  */
 namespace v3d::editor::command::weight {
 
@@ -85,13 +86,13 @@ struct Points final {
 [[nodiscard]] Change::Made mirror(const Change::Subject& subject, const Points& points, const Mirroring& mirroring);
 
 /**
- * Give the points the weights that another item's surface has at the place nearest to each, with
- * both items where the current frame shows them.
+ * Give the points the weights that another mesh's surface has at the place nearest to each, with
+ * both where Target::world() has them. Either can be an item or a figure's mesh.
  *
- * Groups are matched by name, and one the geometry does not have is added. Neither item's deformers
- * are applied. It is refused when the other item is the same one, has no weight groups, or is
+ * Groups are matched by name, and one the geometry does not have is added. No joint follows a group
+ * that was added. It is refused when the other mesh is the same one, has no weight groups, or is
  * scaled to nothing.
  **/
-[[nodiscard]] Change::Made copyFrom(const Change::Subject& subject, const Points& points, const boost::shared_ptr<scene::item::Mesh>& from);
+[[nodiscard]] Change::Made copyFrom(const Change::Subject& subject, const Points& points, const Change::Subject& from);
 
 };  // namespace v3d::editor::command::weight

@@ -14,11 +14,15 @@
 #include <vertical3d/src/command/Attribute.h>
 #include <vertical3d/src/command/Command.h>
 #include <vertical3d/src/command/blend/Change.h>
+#include <vertical3d/src/command/constraint/Change.h>
+#include <vertical3d/src/command/constraint/Ready.h>
 #include <vertical3d/src/command/Deform.h>
 #include <vertical3d/src/command/figure/Change.h>
+#include <vertical3d/src/command/figure/mesh/Outlining.h>
 #include <vertical3d/src/command/figure/Meshes.h>
 #include <vertical3d/src/command/figure/order/Order.h>
 #include <vertical3d/src/command/figure/Picture.h>
+#include <vertical3d/src/command/image/Change.h>
 #include <vertical3d/src/command/lattice/Change.h>
 #include <vertical3d/src/command/Look.h>
 #include <vertical3d/src/command/Material.h>
@@ -34,6 +38,7 @@
 #include <vertical3d/src/command/Topology.h>
 #include <vertical3d/src/command/Uvs.h>
 #include <vertical3d/src/command/weight/Change.h>
+#include <vertical3d/src/scene/exchange/painted/again/ByHand.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
@@ -174,10 +179,78 @@ class Document final {
     Outcome createFigure(const std::string& name);
 
     /**
+     * Make a cut-out figure from the layers of a PSD or a PSB, as one change: a slot and a region
+     * for each on one joint, as scene::exchange::painted::figureOf() makes them. The figure becomes
+     * the selection. Each layer is written as a PNG among the project's layers, where it stays when
+     * the figure is undone. What the figure does not show as it was painted is logged as a warning,
+     * and is in the outcome's notes.
+     *
+     * It is refused when a figure shows a layer of the file already. Layers that nothing shows any
+     * more are replaced in the file's record.
+     *
+     * @param file the painted file, whole or from the project's directory
+     * @param name what the figure is called, or empty for the file's name
+     * @param pixelsPerUnit how many pixels make a unit, or nothing for the number the file's record
+     *        has, or 100 without one
+     **/
+    Outcome createFigureFrom(const std::string& file, const std::string& name, std::optional<float> pixelsPerUnit);
+
+    /**
      * Do a change to a figure's slots or regions, which one of the functions of command::figure
      * made, as one change.
      **/
     Outcome figure(const command::figure::Change::Made& made);
+
+    /**
+     * Do a change to the record of an image file, which one of the functions of command::image
+     * made, as one change.
+     **/
+    Outcome image(const command::image::Change::Made& made);
+
+    /**
+     * Have an image file's record name another file, as one change. A relative one is from the
+     * project's directory. The file is read for its size, but for a record with layers. That file
+     * only has to be there, and the record keeps the size of the painting its layers were read
+     * from.
+     **/
+    Outcome moveImage(const command::image::Change::Subject& subject, const std::string& file);
+
+    /**
+     * Read the painted file of a record again, as one change to the record and to the figures that
+     * show it, as scene::exchange::painted::again::Reading has it. Each layer that was painted over
+     * is written as a PNG among the project's layers, where it stays when the change is undone. The
+     * outcome's notes, which are logged as warnings too, say what is new, what is missing and what
+     * is not shown as it was painted.
+     *
+     * It is refused for a record with no layers, and for a file whose layers cannot be read.
+     *
+     * @param subject the record. Its part is not read
+     **/
+    Outcome readAgain(const command::image::Change::Subject& subject);
+
+    /**
+     * Read the painted file of a record again, and give a part the layer that another part has. The
+     * other part takes the layer this one had. When this one had none, the other is marked missing.
+     * It is taken out instead, with what shows it, when
+     * scene::exchange::painted::again::supersedes() says that this one takes its place.
+     *
+     * It is refused as readAgain() is, and when either part is no layer or the file has none for
+     * the other.
+     *
+     * @param subject the record, and the part that takes the layer
+     * @param from the name of the part that has the layer
+     **/
+    Outcome matchLayer(const command::image::Change::Subject& subject, const std::string& from);
+
+    /**
+     * Read the painted file of a record again, and take the layer of a part for a new one. The part
+     * is marked missing, and keeps what shows it and the picture it has.
+     *
+     * It is refused as readAgain() is, and when the file has no layer for the part.
+     *
+     * @param subject the record, and the part that loses its layer
+     **/
+    Outcome splitLayer(const command::image::Change::Subject& subject);
 
     /**
      * Set whether the scene's lights light a figure in a render, as one change.
@@ -208,6 +281,11 @@ class Document final {
      * Set the images a region shows, which of them is shown at rest, or its size from it.
      **/
     Outcome showImages(const command::figure::Change::Subject& subject, const Shown& shown);
+
+    /**
+     * Trace what a region or a mesh shows, from its image file as it is now.
+     **/
+    Outcome traceMesh(const command::figure::Change::Subject& subject, const command::figure::mesh::Outlining& outlining);
 
     /**
      * Add a mesh linked to one of a figure.
@@ -403,6 +481,18 @@ class Document final {
      * change. set() sets a deformer's number, by its path.
      **/
     Outcome deform(const command::Deform::Made& made);
+
+    /**
+     * Do a change to the scene's constraints, which one of command::constraint::Change's functions
+     * made, as one change. set() sets a constraint's number, by its path, on the first item it
+     * poses.
+     **/
+    Outcome constrain(const command::constraint::Change::Made& made);
+
+    /**
+     * Have items follow another, as command::constraint::make() worked out, as one change.
+     **/
+    Outcome constrain(const std::expected<command::constraint::Ready, v3d::type::Failure>& made);
 
     /**
      * Add a deformer of a kind to each of some mesh items, as one change. Each is where
@@ -611,6 +701,13 @@ class Document final {
     Outcome exportScene(const boost::filesystem::path& file);
 
  private:
+    /**
+     * Read the painted file of a record again, as readAgain() describes.
+     * @param name what the change is called, which begins a refusal
+     * @param byHand what the artist says of one layer, or none to match every layer alone
+     **/
+    Outcome reread(const command::image::Change::Subject& subject, const std::string& name,
+        const std::optional<scene::exchange::painted::again::ByHand>& byHand);
     /**
      * What an operation is called, which begins what it says when there was nothing to change,
      * and what it says when it made the change.

@@ -611,3 +611,37 @@ library, and a CUDA device never opens there.
 
 Background: [ADR-0266](../adr/offline/0266-offline-each-device-brings-its-traversal-textures-and-schedule.md),
 [ADR-0274](../adr/offline/0274-offline-cuda-kernels-are-compiled-ahead-of-time-by-nvcc.md)
+
+## The Metal back end
+
+moya has no Metal back end yet. The tree has no `V3D_MOYA_METAL` option, no `moya_metal` library
+and no kernel compiled for Metal, and moya renders on the CPU on every Mac. The rest of this section
+gives the rules the back end is to be built under.
+
+The back end renders on the GPU of an Apple Silicon Mac, and is built only when the CMake option
+`V3D_MOYA_METAL` is on. A build without the option, and a Mac on macOS 26, render on the CPU.
+
+- **The kernels are compiled ahead of time**, by the Metal compiler of Xcode 27 or later, as Metal
+  4.1 for macOS 27. They form one Metal library, which names no GPU. macOS compiles it for the GPU
+  present the first time a kernel is used. [Kernel.md](Kernel.md#the-rules-for-metal) has the rules
+  the kernel code follows.
+- **Warnings are errors, fast maths is off and contraction is off.** With fast maths off, the
+  compiler may still fuse a multiply and an add within a statement. Contraction has an option of its
+  own, `-ffp-contract=off`.
+- **The compiler is part of Xcode, not of the command line tools**, and is downloaded with
+  `xcodebuild -downloadComponent MetalToolchain`. The configure stops when it is missing or refuses
+  Metal 4.1, and gives the reason.
+- **The build can take a Metal library that another machine compiled**, since a Mac with Xcode 26
+  builds everything else. The configure names the file.
+- **The device is the library `moya_metal`**, loaded at run time as the HIP and CUDA devices are. It
+  exports `moya_metal_module`, which gives the layer's `gpu::Module`. It is written in Objective-C++
+  with automatic reference counting, and no other library of the tree is. libmoya holds no Metal
+  type.
+- **The compiled kernels are inside `moya_metal`**, not in a file beside it. An app bundle keeps
+  only code in `MacOS/` and `Frameworks/`. A suite's own kernels are loaded from a file.
+- **`moya_metal` is built for macOS 26, and opens the GPU from macOS 27.** On an older macOS it
+  loads, and says that the GPU needs macOS 27.
+- **The oldest GPU is the M1's**, of family Apple7. The device asks for that family and for ray
+  tracing, and says which is missing. No code is compiled apart for a newer family.
+
+Background: [ADR-0346](../adr/offline/0346-offline-metal-kernels-are-compiled-ahead-of-time.md)

@@ -13,6 +13,7 @@
 #include <vertical3d/src/selection/SelectMask.h>
 #include <vertical3d/src/tool/CameraControl.h>
 #include <vertical3d/src/tool/JointDraw.h>
+#include <vertical3d/src/tool/MeshEdit.h>
 #include <vertical3d/src/tool/Select.h>
 #include <vertical3d/src/tool/Transform.h>
 #include <vertical3d/src/tool/WeightBrush.h>
@@ -48,17 +49,23 @@ class StatusBar final {
      * While the tool that draws joints is on, the button places a joint. It is said which joint the
      * new one goes beneath.
      *
+     * While the tool that edits a figure's meshes is on, it is said what the button does to a
+     * mesh, or that one has to be selected first.
+     *
      * @param perspective whether the active view has a perspective camera
      * @param brush the brush, or null for none
      * @param joints the tool that draws joints, or null for none
+     * @param mesh the tool that edits a figure's meshes, or null for none
      **/
     static std::vector<Status::Button> buttons(const tool::CameraControl& camera, const tool::Transform& transform, const tool::Select& select,
-        bool perspective, const tool::WeightBrush* brush = nullptr, const tool::JointDraw* joints = nullptr);
+        bool perspective, const tool::WeightBrush* brush = nullptr, const tool::JointDraw* joints = nullptr,
+        const tool::MeshEdit* mesh = nullptr);
 
     /**
      * @return what is selected under a mask, or "Nothing selected". Under a mask that selects
-     *         whole items, one item is named, with a mesh's vertices and faces, and several are
-     *         counted by kind. Under one that selects parts, the parts are counted
+     *         whole items, one item is named, with a mesh's vertices and faces and the constraints
+     *         that pose it, and several are counted by kind. Under one that selects parts, the
+     *         parts are counted
      **/
     static std::string selection(const scene::Scene& scene, selection::SelectMask mask);
 
@@ -135,6 +142,12 @@ class StatusBar final {
     static std::string items(const scene::Items& selected);
 
     /**
+     * @return the constraints that pose an item, after a gap, or nothing when none does. One that
+     *         is off or has no target is left out
+     **/
+    static std::string posing(const scene::Scene& scene, const scene::item::Item& item);
+
+    /**
      * @return what a camera move is called on the status bar, or nothing for no move
      **/
     static std::optional<std::string> cameraMove(tool::CameraControl::CameraMode mode);
@@ -148,6 +161,11 @@ class StatusBar final {
      * @return what a press does while joints are drawn
      **/
     static std::string drawing(const tool::JointDraw& joints);
+
+    /**
+     * @return what a press does while a figure's mesh is edited
+     **/
+    static std::string editing(const tool::MeshEdit& mesh);
 
     /**
      * @return what a transform mode's handles do to the selection, or nothing for no handles

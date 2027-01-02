@@ -11,6 +11,7 @@
 #include <api/ui/shell/Prompt.h>
 #include <vertical3d/src/app/AreaCommands.h>
 #include <vertical3d/src/app/CommandTable.h>
+#include <vertical3d/src/app/constraint/ConstraintCommands.h>
 #include <vertical3d/src/app/deform/BlendCommands.h>
 #include <vertical3d/src/app/deform/DeformerCommands.h>
 #include <vertical3d/src/app/deform/LatticeCommands.h>
@@ -28,6 +29,7 @@
 #include <vertical3d/src/app/rig/ChainCommands.h>
 #include <vertical3d/src/app/rig/FigureCommands.h>
 #include <vertical3d/src/app/rig/FigureSkinCommands.h>
+#include <vertical3d/src/app/rig/ImageCommands.h>
 #include <vertical3d/src/app/rig/JointCommands.h>
 #include <vertical3d/src/app/rig/MeshCommands.h>
 #include <vertical3d/src/app/rig/OrderCommands.h>
@@ -134,6 +136,7 @@ class CommandSet final {
     deform::BlendCommands blends_;
     deform::LatticeCommands lattices_;
     deform::WrapCommands wraps_;
+    constraint::ConstraintCommands constraints_;
     rig::JointCommands joints_;
     rig::ChainCommands chains_;
     rig::WeightCommands weights_;
@@ -147,6 +150,7 @@ class CommandSet final {
     rig::OutlineCommands outlines_;
     rig::FigureSkinCommands figureSkins_;
     rig::OrderCommands orders_;
+    rig::ImageCommands images_;
     project::WorkspaceSwitcher workspaces_;
     project::Files files_;
     PlaybackCommands playback_;

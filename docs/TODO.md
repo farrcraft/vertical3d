@@ -21,11 +21,6 @@ this file, and the section the entry left names the plan or roadmap that now hol
 
 ## Build
 
-[] **`moya_osl` may run partly in moya's copies of its libraries on macOS.** `hdMoya` did,
-because it exported the symbols of the static libraries it links. `v3d_private_symbols()` stops
-that, but `moya_osl` has to export its entry point, so it needs a list that keeps it. No build
-with OSL has run on a Mac.
-
 [] **`ports/hiprt` leaves an empty directory on a release-only triplet.** vcpkg warns of
 `debug/lib` and installs the port. Remove the directory in `portfile.cmake`.
 
@@ -46,18 +41,6 @@ locals and lines as in an unoptimised build. Only a person at Visual Studio can 
 only what the Vulkan specification determines exactly. Blending, filtered sampling, multisampling
 and text are therefore checked only by a silent validation log and by spot checks. Checking them
 more strongly needs a second Vulkan implementation to compare against, and this tree has none.
-
-[] **`moya_bench_a_short_pass_times_every_scene_test` fails on a busy machine.** It checks that
-each scene's rates in `moya_bench`'s short pass are above 0. A short pass traces 1024 coherent
-rays, and the table prints a rate in millions of rays a second to two places. A trace that takes
-longer than about 0.2 s prints `0.00`, and the case fails. It failed for "large triangles" in a
-Debug run of every suite at once, and passed when `moya_tools` ran alone. The case reads the
-rounded cell, so it cannot tell a slow trace from one that traced nothing.
-
-[] **The `render` suite crashed once on macOS.** In `whole.yml`'s macOS job on `3dd69a773` it ended
-with SIGTRAP after 0.7 seconds and printed nothing, so the case is not known. It had passed on the
-commit before in CI, and nothing under `api/render` had changed. Run it many times on a Mac to find
-the case, and have the job keep a crash report.
 
 ## Known review findings
 
@@ -85,9 +68,8 @@ and reports that moya, the importers and the exporters collect, by
 many, so change each with its test. `scripts/prose.ts` reads only the messages passed to a logging
 call. Have it read these too once they are rewritten.
 
-[] **Two classes find the nearest place on a mesh.** `api/brep/weight/internal/Surface` and the
-editor's `scene/deform/wrap/Nearest` each do it with a tree of boxes. Make one public class in
-`api/brep`, and use it in both.
+[] **Two classes find the nearest place on a mesh.** `brep::Surface` in `api/brep/Surface.h` and the
+editor's `scene/deform/wrap/Nearest` each do it with a tree of boxes. Use the first in the editor.
 
 ## Animation
 
@@ -112,12 +94,6 @@ Open work on moya. [offline/](offline/README.md) describes it.
 [] **`out/build/cuda` does not link `hdMoya`.** The tree reads the headers of x64-Debug's dynamic
 OIDN before those of the static OIDN it links, so `v3dtest_moya_cuda` cannot be built there. Give
 the static headers the first place.
-
-[] **An image saved while a render makes its texture can leave a wrong texture.** Found by reading
-the code, and no test shows it yet. `Textures::madeFrom()` hashes the image, and `make()` then
-reads it again. If the image changes between the two, the new picture's texture is kept under the
-old picture's name, and a later render of the old picture reads it. Hash the bytes that are read,
-or hash again before the texture is moved into place.
 
 [] **moya's Blender add-on renders a cut-out figure without its marks.** Blender's USD import drops
 the `moya:` primvars and MaterialX. The add-on then has the order of the parts only from the gap
@@ -186,17 +162,16 @@ so the stage may wait on its longest walks while most of its threads have finish
 stage's time for the paths that walk and for those that do not, and consider a stage of its own
 for the walk.
 
+[] **A render on a GPU builds the CPU's hierarchy and reads only its bounds.** The HIP and CUDA
+devices ignore the rest, which costs time and host memory. Find the bounds without building it.
+`HipDevice.cxx`, `CudaDevice.cxx` and `integrate/internal/structures/Builder.cxx` are where to
+start. Found by reading the code, and not measured.
+
 [] **A session on the GPU builds volumes for a scene with none.** `moya_bench`'s painted room has
 no medium, and on the CPU its volumes take no time. On the GPU they take about 31 milliseconds
 from nothing and after each edit that makes the surfaces again, an eighth of the time to a first
 picture after an instance move. Find what the build makes on the GPU for no volume, and make
 nothing.
-
-[] **A shader input keeps six significant digits.** `material::compile()` writes each input of a
-node to MaterialX through `mx::toValueString()`, whose default precision is six digits, and the
-program reads the value back from that text. An edit in a later digit changes nothing a render
-shows. Write the inputs at `max_digits10`, through MaterialX's `ScopedFloatFormatting`, and
-check the reference renders, whose values then change in their seventh digit.
 
 [] **A camera move gathers the prototypes again.** `moya_bench`'s painted room, a million
 triangles, takes 310 to 580 milliseconds from a camera move to its first picture in the Release
@@ -254,6 +229,11 @@ tiledimage, or any node that scales its coordinate, reads more texels than that 
 and aliases by the scale. The fix is the one a split's step needs: the program carrying each
 value's change across the footprint, or running again at its edges.
 [Textures.md](offline/Textures.md#looking-up-a-texture) states the rule.
+
+[] **An OSL texture read at a MaterialX coordinate takes the finest level.** moya gives an OSL
+group its inputs without derivatives, so a `texture()` in the group has no footprint to filter
+over, and aliases at a distance. Found by reading the code, and no test shows it yet. The two
+entries above need the same change of each value across the footprint.
 
 [] **A pass's records of what its samples cover grow with the picture.** A render of a
 Cryptomatte layer or a deep file gives each camera sample of a pass a record of 32 bytes, in one
@@ -322,23 +302,13 @@ the menu has a handler. Each group below is a piece of work of its own, in any o
 [MoyaRebuild](roadmap/MoyaRebuild.md#9-interactive-rendering) holds taking an edit into a render
 that is running.
 
-[] **Moving a mirrored item flattens it.** `manipulator::Target::move()` holds each scale at 0.01 or
-above, on every move and turn. An item with a scale of -1 on an axis therefore gets 0.01 there when
-it is moved. Found by reading the code, and no test shows it yet.
+[] **Reading a painted file again moves every layer when its canvas grew at the left or top.**
+A layer's place is measured from the top left corner of the canvas. The console says that the size
+changed, and nothing corrects the places. Offer to keep the layers where they were.
 
-[] **Auto key may miss a lattice point dragged back to where it was held.**
-`command/lattice/Held.cxx` takes a point that ends exactly at the value the lattice holds as
-unmoved, so a drag there from a keyed value would set no key. Found by reading the code, and no
-test shows it yet.
-
-[] **Auto key can key an axis a drag did not move.** `tool::Transform` compares a dragged item with
-the placement it holds, not with the one shown. Where a curve drives one axis, dragging another can
-key both. A 2D joint is compared with its shown pose, and is right. Found by reading the code. Write
-a case that fails, and compare every item with what is shown.
-
-[] **No command changes an image file's record.** A figure's regions show image files the scene
-keeps a record of. No command changes a record's name, path, pixels to a unit or parts, or
-removes one that no region shows. Add both, with undo.
+[] **No command shows a rectangle of an image in a region.** `image::add_part` gives a record a part
+that is a rectangle, and `region::images` makes regions of whole files only. Add a command that
+sets the part a region shows, with undo.
 
 [] **The editor once did not exit after its window closed.** One of 66 scripted runs that asked for
 the platform's file dialog was still running 15 seconds after it logged "Shutting down engine...".
@@ -403,6 +373,16 @@ ADR on how it relates to meshes, and moya's `NuPatch` and `TrimCurve` have empty
 [] **An undo of a weight group's new name leaves its lock behind.** The lock and the chosen group go
 by name, so both stay on the name that is gone, and the group is not locked.
 
+[] **A light beneath a mirrored parent may shine backwards.** `render::Aim::of()` takes a light's +z
+from `scene::evaluation::orientation()`, which turns z round for a mirrored matrix. Found by reading
+the code, and no test shows it yet.
+
+[] **The weight brush does not smooth across a weld.** A brush that smooths averages the points of
+each mesh by themselves, so the two sides of a seam are not blended into each other.
+
+[] **The manual has no picture of the welded arm.** Render the example `arm.ts` with moya for
+`docs/manual/editor/CutOutFigures.md`, as `lamplighter.png` was made.
+
 [] **The weight brush's Radius reads 1 until the brush meets a mesh.** Its first size comes from the
 first mesh it is used on, and the properties editor shows it before that.
 
@@ -439,10 +419,3 @@ ran the same steps. Untried by hand are the file dialogs for images, drags in th
 outliner, Draw Joints, the weight brush, and the panels for joints, skins and weights. Follow both
 pages in the editor, and take new pictures of it, since `first-scene.png` lacks two of the shelf's
 tools.
-
-[] **Rounding can change the angles the editor keys near a quarter turn.** `eulerNear()` in
-`vertical3d/src/scene/Properties.cxx` splits a turn between the first and the last axis by an exact
-comparison when the middle angle is a quarter turn. The pose on the key is the same either way, but
-the motion between keys is not. Found by reading and not reproduced. In the same file `changed()`
-compares with `!=`, so auto key may key a value that a drag only rounded. Reproduce each with a
-last-bit difference, then make the choice steady.

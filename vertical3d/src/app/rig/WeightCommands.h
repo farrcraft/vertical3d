@@ -14,7 +14,6 @@
 #include <vertical3d/src/command/weight/Points.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/document/Outcome.h>
-#include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/script/Arguments.h>
 
 #include <expected>
@@ -30,9 +29,13 @@ namespace v3d::editor::app::rig {
  * The commands that change a mesh's weight groups and the weights of its points, and those that
  * select points by their groups.
  *
- * Each acts on one mesh item, which is the one named, or the one selected mesh. A change to weights
- * acts on the points of the parts it names. With none named it takes those of the selected parts,
- * and with none selected every point of the mesh.
+ * Each acts on one mesh: a mesh item, or a mesh of a figure. A figure's is named as a command of a
+ * region names one. With neither named it is the one selected mesh item, or the mesh of the chosen
+ * slot, and with both of those one has to be named.
+ *
+ * A change to weights acts on the points it names, which are those of parts of a mesh item, or
+ * numbers of a figure's mesh. With none named it takes those of the selected parts, and with none
+ * selected every point of the mesh.
  **/
 class WeightCommands final {
  public:
@@ -54,8 +57,8 @@ class WeightCommands final {
     void registerCommands(CommandTable* table) const;
 
  private:
-    using Meshed = std::expected<boost::shared_ptr<scene::item::Mesh>, v3d::type::Failure>;
     using Subject = command::weight::Change::Subject;
+    using Aimed = std::expected<Subject, v3d::type::Failure>;
     using Made = command::weight::Change::Made;
 
     /**
@@ -78,10 +81,7 @@ class WeightCommands final {
      **/
     using Number = std::function<Made(const Subject& subject, const command::weight::Points& points, const std::string& group, float number)>;
 
-    /**
-     * Whether a point is one a command selects.
-     **/
-    using Wanted = std::function<bool(const v3d::brep::BRep& mesh, v3d::brep::Index point)>;
+    using Points = std::vector<v3d::brep::Index>;
 
     void registerGroups(CommandTable* table) const;
     void registerWeights(CommandTable* table) const;
@@ -111,23 +111,47 @@ class WeightCommands final {
     [[nodiscard]] Ran weighed(script::Arguments* arguments, const std::string& what, const Weigh& edit) const;
 
     /**
-     * Select the points of a mesh that are wanted, and nothing else, under the vertex mask.
+     * Weigh points by the joints a mesh follows, as a command asks.
+     **/
+    [[nodiscard]] static Made automatic(const Subject& subject, const command::weight::Points& points, script::Arguments* arguments);
+
+    /**
+     * Select points of a mesh, and nothing else, under the vertex mask. The slot of a figure's mesh
+     * is chosen with it.
      * @param where what they are said to be, such as "in arm"
      **/
-    [[nodiscard]] document::Outcome select(const boost::shared_ptr<scene::item::Mesh>& mesh, const std::string& where, const Wanted& wanted) const;
+    [[nodiscard]] document::Outcome select(const Subject& subject, const std::string& where, const Points& wanted) const;
+
+    /**
+     * The mesh a command acts on, which has a geometry. What it was not given then fills the
+     * parameters that name it.
+     **/
+    [[nodiscard]] Aimed target(script::Arguments* arguments, const std::string& what) const;
 
     /**
      * The mesh item a command names, or that its parts are of, or the one selected mesh, which then
      * fills the parameter.
      **/
-    [[nodiscard]] Meshed mesh(script::Arguments* arguments, const std::string& what) const;
+    [[nodiscard]] Aimed item(script::Arguments* arguments, const std::string& what) const;
+
+    /**
+     * The mesh a command copies weights from: a mesh item, or a mesh of the figure it names. The
+     * slot and the region left out are the figure's only ones, and then fill the parameters.
+     **/
+    [[nodiscard]] Aimed source(script::Arguments* arguments, const std::string& what) const;
 
     /**
      * The points a command names, rising, each once, with the groups it locks and whether it keeps
      * the points' weights whole.
      **/
-    [[nodiscard]] std::expected<command::weight::Points, v3d::type::Failure> points(const scene::item::Mesh& mesh, script::Arguments* arguments,
+    [[nodiscard]] std::expected<command::weight::Points, v3d::type::Failure> points(const Subject& subject, script::Arguments* arguments,
         const std::string& what) const;
+
+    /**
+     * The points of a mesh item's parts that a command names, and the numbers of a figure's mesh.
+     **/
+    [[nodiscard]] std::expected<Points, v3d::type::Failure> partsOf(const Subject& subject, script::Arguments* arguments) const;
+    [[nodiscard]] static std::expected<Points, v3d::type::Failure> numbersOf(const Subject& subject, script::Arguments* arguments);
 
     Parts parts_;
 };

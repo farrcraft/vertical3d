@@ -17,6 +17,7 @@
 #include <vertical3d/src/app/project/Files.h>
 #include <vertical3d/src/app/RenderCommands.h>
 #include <vertical3d/src/app/rig/FigureCommands.h>
+#include <vertical3d/src/app/rig/ImageCommands.h>
 #include <vertical3d/src/app/rig/JointCommands.h>
 #include <vertical3d/src/app/rig/WeightCommands.h>
 #include <vertical3d/src/app/ToolCommands.h>
@@ -36,6 +37,7 @@ skins_({ .reporter = parts.reporter, .document = parts.document }),
 blends_({ .reporter = parts.reporter, .document = parts.document }),
 lattices_({ .reporter = parts.reporter, .document = parts.document }),
 wraps_({ .reporter = parts.reporter, .document = parts.document }),
+constraints_({ .reporter = parts.reporter, .document = parts.document }),
 joints_({ .reporter = parts.reporter, .document = parts.document }),
 chains_({ .reporter = parts.reporter, .tools = parts.tools, .document = parts.document }),
 weights_({ .reporter = parts.reporter, .tools = parts.tools, .document = parts.document }),
@@ -45,10 +47,11 @@ views_({ .reporter = parts.reporter, .places = parts.places, .profiles = parts.p
 areas_(parts.places),
 choice_({ .reporter = parts.reporter, .dialog = parts.dialog, .prompt = parts.prompt }),
 figures_({ .reporter = parts.reporter, .document = parts.document, .slots = parts.tools.slots, .choice = choice_ }),
-meshes_({ .reporter = parts.reporter, .document = parts.document, .slots = parts.tools.slots }),
+meshes_({ .reporter = parts.reporter, .document = parts.document, .tools = parts.tools }),
 outlines_({ .reporter = parts.reporter, .document = parts.document, .slots = parts.tools.slots }),
 figureSkins_({ .reporter = parts.reporter, .document = parts.document, .slots = parts.tools.slots }),
 orders_({ .reporter = parts.reporter, .document = parts.document, .slots = parts.tools.slots }),
+images_({ .reporter = parts.reporter, .document = parts.document, .slots = parts.tools.slots }),
 workspaces_({ .reporter = parts.reporter, .places = parts.places, .document = parts.document, .choice = choice_ }),
 files_({ .reporter = parts.reporter, .places = parts.places, .document = parts.document, .tools = parts.tools, .choice = choice_, .prompt = parts.prompt },
     &workspaces_),
@@ -67,6 +70,7 @@ void CommandSet::registerCommands(CommandTable* table) {
     blends_.registerCommands(table);
     lattices_.registerCommands(table);
     wraps_.registerCommands(table);
+    constraints_.registerCommands(table);
     joints_.registerCommands(table);
     chains_.registerCommands(table);
     weights_.registerCommands(table);
@@ -76,6 +80,7 @@ void CommandSet::registerCommands(CommandTable* table) {
     outlines_.registerCommands(table);
     figureSkins_.registerCommands(table);
     orders_.registerCommands(table);
+    images_.registerCommands(table);
     tools_.registerCommands(table);
     views_.registerCommands(table);
     areas_.registerCommands(table);

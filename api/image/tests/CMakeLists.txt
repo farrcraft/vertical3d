@@ -10,7 +10,8 @@ v3d_add_test(image
 	"CropTest.cxx"
 	"PackTest.cxx"
 	"SvgReaderTest.cxx"
-	"IconTest.cxx")
+	"IconTest.cxx"
+	"outline/TraceTest.cxx")
 
 target_link_libraries(v3dtest_image PRIVATE v3dlib_image v3dlib_log v3dlib_type ${Boost_LIBRARIES} ${PNG_LIBRARIES} JPEG::JPEG)
 

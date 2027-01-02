@@ -6,6 +6,7 @@ self-hosted-runner:
   labels:
     - ubuntu-26.04
     - ubuntu-26.04-arm
+    - xcode-27
 paths:
   # GitHub's cache-mode, which a release and the scheduled build set to none on each job that
   # calls a workflow, is missing from actionlint's schema

@@ -132,7 +132,8 @@ A vertex whose `glyph` has its high bit set names a colour glyph's program among
 inside their clips, with their gradients and composites, in the colours the font gives. Its
 colours are as they are displayed, as a quad's are. The vertex's colour gives its red, green
 and blue to any layer in the text's colour, and its alpha fades the whole glyph. A world glyph
-names a program the same way, and in an _SRGB target its colours are given in linear light.
+names a program the same way, and in an _SRGB or floating-point target its colours are given in
+linear light.
 
 `Canvas::text(vertices, indices, atlas)` copies text that has already been laid out against an
 atlas of signed distances, as vertices and the triangles over them. A vertex whose `glyph` is 0
@@ -152,10 +153,11 @@ else is touched. Text's coverage is changed in the shader in two steps:
   changes, and at 1 half coverage becomes three quarters. Light text on a dark ground looks
   lighter than dark text on a light ground, and a style raises its contrast to make up for it.
 - **The target.** A UNORM target blends in display space and keeps the coverage as it is. An
-  _SRGB target blends in linear light, which would make dark text on a light ground thin and light
-  text on a dark ground bold. There the coverage is changed so that the linear blend gives the
-  colour a display space blend would, over a ground of the opposite luminance. Text then looks
-  one weight in either target. Over a mid-tone or busy ground the match is close, not exact.
+  _SRGB or floating-point target blends in linear light, which would make dark text on a light
+  ground thin and light text on a dark ground bold. There the coverage is changed so that the linear
+  blend gives the colour a display space blend would, over a ground of the opposite luminance. Text
+  then looks one weight in every target. Over a mid-tone or busy ground the match is close, not
+  exact.
 
 Coverage, curve and distance field glyphs are corrected alike, on the screen and in the world.
 

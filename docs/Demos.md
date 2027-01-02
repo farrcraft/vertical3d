@@ -12,7 +12,7 @@ the best example of.
 | [Tetris](#tetris) | The smallest complete game: an app command on the menu, a text asset, and textures loaded by name |
 | [Voxel](#voxel) | `tick()` beside `simulate()`, mouse look, an app's own pipeline and shaders, timing a frame, and the immediate-mode ui |
 | [Odyssey](#odyssey) | `api/grid`, regions loaded on a worker thread, an app's own document kind, an `ecs::System`, and a game the engine pauses with nothing of its own |
-| [Diorama](#diorama) | A lit scene of glTF models with a shadow map, a skinned cat that plays its clip, the isometric camera controller, and a voice placed in the world |
+| [Diorama](#diorama) | A lit scene of glTF models with a shadow map, in an sRGB target or a floating-point one with an exposure, a skinned cat that plays its clip, the isometric camera controller, and a voice placed in the world |
 
 The editor in `vertical3d/` has its own document, [editor/](editor/README.md). The offline renderer
 `moya` is covered in [offline/](offline/README.md), and the image tool in
@@ -62,9 +62,10 @@ Every demo follows the same pattern:
 | Tetris | `tetris` | 800 × 600 | `binding`, `ui`, `window` | `tetris` suite: board, tetrad, bindings |
 | Voxel | `voxel` | 800 × 600 | `binding`, `ui`, `window` | `voxel` suite: chunks, culling, mesh cache, Morton codes, camera, player, bindings |
 | Odyssey | `odyssey` | 1280 × 768 | `binding`, `ui`, `window`, and the demo's own `world` | `odyssey` suite: map, world, bindings |
-| Diorama | `diorama` | 1280 × 720 | `binding`, `sound`, `ui`, `window` | `diorama` suite: layout, models, the cat's clip, sun, bindings |
+| Diorama | `diorama` | 1280 × 720 | `binding`, `sound`, `ui`, `window` | `diorama` suite: layout, models, the cat's clip, sun, bindings, exposure. `diorama_device` suite: the village drawn in both kinds of scene |
 
-No suite needs a window or a GPU. The renderers are not covered.
+No suite needs a window, and `diorama_device` alone needs a GPU. It skips where there is none. The
+other renderers are not covered.
 
 ## Where the demo assets come from
 
@@ -369,8 +370,14 @@ glyphs' distance fields, keep it readable against the grass. There is no game. S
 | Mouse wheel | (no binding) | Zoom a step a notch |
 | Escape | `ui::showGameMenu` | Show or hide the menu (Resume, Quit), which pauses the sun, the cat and the camera |
 | Up, Down, Return | `ui::menuPrevious`, `ui::menuNext`, `ui::selectMenu` | Navigate the menu |
+| L | `diorama::toggleFloatScene` | Draw the village into a floating-point scene, or back into an sRGB one |
+| =, - | `diorama::raiseExposure`, `diorama::lowerExposure` | Move a floating-point scene's exposure by half a stop, up to 8 either way |
 | F3 | `diorama::toggleStatistics` | Show or hide the frame statistics |
 | F1 | `ui::fullscreen` | Switch between full screen and a window |
+
+The diorama starts with an sRGB scene and an exposure of 0. The choice of scene and the exposure are
+kept in the [player's settings](api/engine/Files.md#settings), as `floatScene` and `exposure`, and
+the next run starts with them.
 
 **Data files** (`demos/diorama/data/`):
 
@@ -402,10 +409,19 @@ cat's skeleton, clip and influences.
 
 **What the diorama is the reference for:**
 
-- **A lit scene.** `Renderer` builds a `LitScene` at the first frame, once the window's size is
-  known, and resizes it when the window changes. Each frame it draws the scene into the window's
-  colour pass first, because the grade covers the whole pass, and the menu and the statistics
-  after it. See [api/rendering/Lighting.md](api/rendering/Lighting.md#a-lit-scene).
+- **A lit scene.** `Village` holds a `LitScene`, which `Renderer` has it build at the first frame,
+  once the window's size is known, and resize when the window changes. Each frame the scene is drawn
+  into the window's colour pass first, because the grade covers the whole pass, and the menu and
+  the statistics after it. See [api/rendering/Lighting.md](api/rendering/Lighting.md#a-lit-scene).
+- **Light brighter than white.** `Village::show()` changes between an sRGB scene and a
+  floating-point one while the diorama runs. It builds the `LitScene` and the sign's `World` again
+  in the other format, and removes the frame's passes, which would keep the old target. The
+  exposure goes into each `Shot`. The village's own light stays below white, so a floating-point
+  scene shows it darker at an exposure of 0. See
+  [api/rendering/Lighting.md](api/rendering/Lighting.md#light-brighter-than-white).
+- **Drawing without a window.** `Village` takes a `DeviceContext` and the pass to draw into, and
+  `Renderer` adds the window and the shell. The `diorama_device` suite draws the same village into
+  a target of its own.
 - **glTF models as entities.** `Layout.cxx` lists what stands where. Each placement's model is
   loaded once with `MeshRegistry::load()`, and each placement is an entity with an
   `ecs::component::Transform` and a `component::Mesh`. The nine trees draw one model, so they

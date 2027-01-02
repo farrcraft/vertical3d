@@ -7,7 +7,6 @@
 
 #include <api/animation/Channel.h>
 #include <api/animation/Event.h>
-#include <api/animation/constraint/Keys.h>
 #include <api/animation/rig/Clip.h>
 #include <api/animation/rig/Joint.h>
 #include <api/animation/rig/Rig.h>
@@ -15,14 +14,12 @@
 #include <api/animation/rig/attachment/Mesh.h>
 #include <api/interchange/Node.h>
 #include <api/interchange/rig/Events.h>
-#include <api/interchange/rig/constraint/Kind.h>
-#include <api/interchange/rig/constraint/RigKinds.h>
+#include <api/interchange/rig/write/internal/solver/Keyed.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <functional>
 #include <optional>
 #include <set>
 #include <string>
@@ -38,6 +35,7 @@
 #include "Constraints.h"
 #include "Part.h"
 #include "Played.h"
+#include "Reading.h"
 #include "Setup.h"
 #include "Track.h"
 #include "Turns.h"
@@ -48,27 +46,6 @@ namespace {
 
 namespace rig = v3d::animation::rig;
 using Interpolation = v3d::animation::Channel::Interpolation;
-using Number = v3d::animation::constraint::Keys::Number;
-
-constexpr const char* UNEVEN = "since their times do not rise from 0 with a value for each";
-
-bool finite(const std::vector<float>& values) {
-    return std::ranges::all_of(values, [](float value) { return std::isfinite(value); });
-}
-
-/**
- * Whether times are ones a file can hold: there are some, and each comes after the one before.
- **/
-bool rising(const std::vector<float>& times) {
-    if (times.empty() || times.front() < 0.0F || !finite(times)) {
-        return false;
-    }
-    return std::ranges::adjacent_find(times, std::ranges::greater_equal{}) == times.end();
-}
-
-std::size_t perKey(Interpolation interpolation) {
-    return interpolation == Interpolation::CubicSpline ? 3 : 1;
-}
 
 /**
  * Whether keys have rising times and the count of values their interpolation has.
@@ -81,17 +58,6 @@ bool even(const rig::Clip::Keys<T>& keys) {
 template <typename T>
 bool even(const rig::Clip::Steps<T>& keys) {
     return rising(keys.times) && keys.values.size() == keys.times.size();
-}
-
-bool even(const Number& keys) {
-    return rising(keys.times) && keys.values.size() == keys.times.size() * perKey(keys.interpolation);
-}
-
-/**
- * A track of values that are held, with nothing in it yet but its times.
- **/
-Track steps(Track::Target target, const std::vector<float>& times, bool whole) {
-    return { .target = std::move(target), .interpolation = Interpolation::Step, .times = times, .whole = whole };
 }
 
 /**
@@ -145,45 +111,9 @@ Track placed(const rig::Clip::JointChannel& channel, std::size_t index, const No
     return track;
 }
 
-/**
- * The keys of one number of a constraint, as values of the field that holds it. A number of the
- * field with no keys of its own stays as the constraint is set up.
- *
- * @param rest the constraint's numbers as it is set up
- **/
-std::vector<float> spread(const Number& number, const constraint::Kind::Value& field, const std::vector<float>& rest) {
-    std::vector<float> values;
-    values.reserve(number.values.size() * field.width);
-    for (std::size_t value = 0; value < number.values.size(); value++) {
-        const bool tangent = number.interpolation == Interpolation::CubicSpline && value % 3 != 1;
-        for (std::size_t each = field.index; each < field.index + field.width; each++) {
-            const float held = tangent ? 0.0F : rest[each];
-            values.push_back(each == number.index ? number.values[value] : held);
-        }
-    }
-    return values;
-}
-
 };  // namespace
 
 Clips::Clips(const Source& source) : source_(source) {
-}
-
-void Clips::Reading::leaveOut(const std::string& keys, const std::string& why) const {
-    notes->push_back("the clip " + clip + "'s keys of " + keys + " are left out, " + why);
-}
-
-void Clips::Reading::add(Track track) const {
-    if (!finite(track.values)) {
-        leaveOut(track.target.path, "since a value of them is not finite");
-        return;
-    }
-    const auto same = std::ranges::find(*tracks, track.target, &Track::target);
-    if (same != tracks->end()) {
-        *same = std::move(track);
-    } else {
-        tracks->push_back(std::move(track));
-    }
 }
 
 std::string Clips::pointer(const std::string& path) const {
@@ -196,7 +126,7 @@ std::string Clips::slotNamed(std::uint16_t slot) const {
 
 Played Clips::played(const rig::Clip& clip, const Constraints& constraints, std::vector<std::string>* notes) const {
     Played made;
-    const Reading reading{ .clip = clip.name, .tracks = &made.tracks, .notes = notes };
+    const Reading reading{ .keys = "the clip " + clip.name + "'s keys", .tracks = &made.tracks, .notes = notes };
     joints(clip, reading);
     inherits(clip, reading);
     colours(clip, reading);
@@ -204,9 +134,9 @@ Played Clips::played(const rig::Clip& clip, const Constraints& constraints, std:
     deforms(clip, reading);
     sequences(clip, reading);
     order(clip, reading);
-    this->constraints(clip, constraints, reading);
-    switches(clip, constraints, reading);
-    made.fields = moments(clip, constraints, reading);
+    const solver::Keyed keyed(constraints.listed(), pointer("constraints"));
+    keyed.add(clip.constraints, reading);
+    made.fields = moments(clip, keyed, reading);
     return made;
 }
 
@@ -220,7 +150,7 @@ void Clips::joints(const rig::Clip& clip, const Reading& reading) const {
         const std::string named = "the joint " + source_.rig.joints[channel.joint].name;
         const std::size_t node = source_.setup.nodes[channel.joint];
         if (!even(channel.keys)) {
-            reading.leaveOut(named, UNEVEN);
+            reading.leaveOut(named, Reading::UNEVEN);
             continue;
         }
         if (channel.path == Path::Shear) {
@@ -249,7 +179,7 @@ void Clips::joints(const rig::Clip& clip, const Reading& reading) const {
 void Clips::inherits(const rig::Clip& clip, const Reading& reading) const {
     for (const rig::Clip::InheritTrack& keyed : clip.inherits) {
         if (keyed.joint >= source_.rig.joints.size() || !even(keyed.keys)) {
-            reading.leaveOut("what a joint inherits", UNEVEN);
+            reading.leaveOut("what a joint inherits", Reading::UNEVEN);
             continue;
         }
         Track track = steps({ .path = onNode(source_.setup.nodes[keyed.joint], "V3D_rig/inherit") }, keyed.keys.times, true);
@@ -264,7 +194,7 @@ void Clips::colours(const rig::Clip& clip, const Reading& reading) const {
     for (const rig::Clip::ColourChannel& channel : clip.colours) {
         const bool dark = channel.path == rig::Clip::ColourChannel::Path::Dark;
         if (channel.slot >= source_.rig.slots.size() || !even(channel.keys)) {
-            reading.leaveOut("the colour of " + slotNamed(channel.slot), UNEVEN);
+            reading.leaveOut("the colour of " + slotNamed(channel.slot), Reading::UNEVEN);
             continue;
         }
         if (dark && !source_.rig.slots[channel.slot].dark) {
@@ -288,7 +218,7 @@ void Clips::attachments(const rig::Clip& clip, const Reading& reading) const {
         const rig::Clip::AttachmentTrack& track = clip.attachments[index];
         const std::string named = "what " + slotNamed(track.slot) + " shows";
         if (track.slot >= source_.rig.slots.size() || !even(track.keys)) {
-            reading.leaveOut(named, UNEVEN);
+            reading.leaveOut(named, Reading::UNEVEN);
             continue;
         }
         const auto rest = clip.attachments.begin() + static_cast<std::ptrdiff_t>(index) + 1;
@@ -385,7 +315,7 @@ void Clips::sequences(const rig::Clip& clip, const Reading& reading) const {
         const auto part = std::ranges::find_if(source_.parts,
             [&keyed](const Part& each) { return each.attachment == keyed.attachment && each.slot == keyed.slot; });
         if (part == source_.parts.end() || !even(keyed.keys)) {
-            reading.leaveOut("a sequence of " + slotNamed(keyed.slot), part == source_.parts.end() ? "since no skin gives the slot the attachment" : UNEVEN);
+            reading.leaveOut("a sequence of " + slotNamed(keyed.slot), part == source_.parts.end() ? "since no skin gives the slot the attachment" : Reading::UNEVEN);
             continue;
         }
         const std::string sequence = onNode(part->node, "V3D_rig/sequence/");
@@ -409,7 +339,7 @@ void Clips::order(const rig::Clip& clip, const Reading& reading) const {
         return;
     }
     if (slots == 0 || !even(clip.order)) {
-        reading.leaveOut("the draw order", UNEVEN);
+        reading.leaveOut("the draw order", Reading::UNEVEN);
         return;
     }
     // each slot's place in the order at each key
@@ -443,61 +373,7 @@ void Clips::order(const rig::Clip& clip, const Reading& reading) const {
     }
 }
 
-void Clips::constraints(const rig::Clip& clip, const Constraints& written, const Reading& reading) const {
-    const std::vector<Number>& numbers = clip.constraints.numbers;
-    for (const Number& number : numbers) {
-        const std::optional<std::size_t> place = written.placeOf(number.constraint);
-        if (!place) {
-            continue;  // a constraint that is left out has a note
-        }
-        const auto& solver = *source_.rig.constraints[number.constraint];
-        const std::optional<constraint::Kind::Value> field = constraint::rigKind(solver)->number(number.index);
-        const std::string named = "the constraint " + solver.constraint().name;
-        if (!field || !even(number)) {
-            reading.leaveOut(named, field ? UNEVEN : "since they key none of its numbers");
-            continue;
-        }
-        const std::string path = pointer("constraints/" + std::to_string(*place) + "/" + std::string(field->field));
-        Track track{ .target = { .path = path }, .interpolation = number.interpolation, .times = number.times, .width = field->width };
-        const auto known = std::ranges::find(*reading.tracks, track.target, &Track::target);
-        const std::size_t part = number.index - field->index;
-        if (field->width > 1 && known != reading.tracks->end()) {
-            // the other number of the field has a track already, and one channel holds the two
-            if (known->times != number.times || known->interpolation != number.interpolation) {
-                reading.leaveOut(named, "since the numbers of its " + std::string(field->field) + " are not keyed at the same times");
-                continue;
-            }
-            for (std::size_t value = 0; value < number.values.size(); value++) {
-                known->values[(value * field->width) + part] = number.values[value];
-            }
-            continue;
-        }
-        track.values = spread(number, *field, solver.constraint().numbers);
-        reading.add(std::move(track));
-    }
-}
-
-void Clips::switches(const rig::Clip& clip, const Constraints& written, const Reading& reading) const {
-    for (const v3d::animation::constraint::Keys::Switch& keyed : clip.constraints.switches) {
-        const std::optional<std::size_t> place = written.placeOf(keyed.constraint);
-        if (!place) {
-            continue;  // a constraint that is left out has a note
-        }
-        const auto& solver = *source_.rig.constraints[keyed.constraint];
-        const std::optional<constraint::Kind::Value> field = constraint::rigKind(solver)->toggle(keyed.index);
-        if (!field || !rising(keyed.times) || keyed.values.size() != keyed.times.size()) {
-            reading.leaveOut("the constraint " + solver.constraint().name, field ? UNEVEN : "since they key none of its switches");
-            continue;
-        }
-        Track track = steps({ .path = pointer("constraints/" + std::to_string(*place) + "/" + std::string(field->field)) }, keyed.times, true);
-        for (const bool value : keyed.values) {
-            track.values.push_back(value ? 1.0F : 0.0F);
-        }
-        reading.add(std::move(track));
-    }
-}
-
-boost::json::object Clips::moments(const rig::Clip& clip, const Constraints& written, const Reading& reading) const {
+boost::json::object Clips::moments(const rig::Clip& clip, const solver::Keyed& constraints, const Reading& reading) const {
     boost::json::object fields;
     if (!clip.events.empty() && source_.events) {
         if (const auto valid = v3d::animation::Event::validate(clip.events, source_.rig.events); !valid) {
@@ -506,23 +382,7 @@ boost::json::object Clips::moments(const rig::Clip& clip, const Constraints& wri
             writeEventKeys(clip.events, &fields);
         }
     }
-    boost::json::array resets;
-    float before = 0.0F;
-    for (const v3d::animation::constraint::Keys::Reset& reset : clip.constraints.resets) {
-        const std::optional<std::size_t> place = reset.constraint ? written.placeOf(*reset.constraint) : std::nullopt;
-        const bool springs = !reset.constraint || (place && constraint::rigKind(*source_.rig.constraints[*reset.constraint])->springs);
-        if (!springs || !std::isfinite(reset.time) || reset.time < before) {
-            reading.leaveOut("a reset", springs ? "since its time comes before that of the one before it" : "since it resets a constraint that does not spring");
-            continue;
-        }
-        before = reset.time;
-        boost::json::object made{ { "time", reset.time } };
-        if (place) {
-            made["constraint"] = *place;
-        }
-        resets.push_back(std::move(made));
-    }
-    if (!resets.empty()) {
+    if (boost::json::array resets = constraints.resets(clip.constraints, reading); !resets.empty()) {
         fields["resets"] = std::move(resets);
     }
     return fields;

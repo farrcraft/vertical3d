@@ -93,6 +93,12 @@ Stand moved(const scene::item::Item& item, const scene::Pose& pose, const v3d::t
 
 /**
  **/
+glm::mat4 heldAt(const scene::Pose& pose, const scene::evaluation::Placed& placed) {
+    return placed.solved ? placed.parent * pose.stands().matrix() : placed.world;
+}
+
+/**
+ **/
 Stand movedUnder(const scene::item::Item& item, const scene::Pose& pose, const glm::mat4& world, const scene::evaluation::Placed* above) {
     namespace flat = scene::item::flat;
     if (!pose.flat) {

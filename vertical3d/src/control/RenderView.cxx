@@ -167,7 +167,7 @@ RenderView::Channel RenderView::channelOf(const boost::json::object& state) {
             return static_cast<Channel>(at);
         }
     }
-    return Channel::Beauty;
+    return Channel::Denoised;
 }
 
 glm::vec2 RenderView::fit(const glm::uvec2& picture, const glm::vec2& room) {

@@ -82,19 +82,22 @@ v3d_add_api_library(render
 	"realtime/vulkan/memory/internal/Transition.h"
 	"realtime/vulkan/memory/TextureFactory.h" "realtime/vulkan/memory/TextureFactory.cxx"
 	"realtime/renderer/Clip.h"
-	"realtime/renderer/internal/TextModes.h"
+	"realtime/renderer/internal/TextModes.h" "realtime/renderer/internal/ToneLayout.h"
+	"realtime/renderer/internal/MeterLayout.h"
 	"realtime/renderer/Quad.h" "realtime/renderer/Quad.cxx"
 	"realtime/renderer/Line.h" "realtime/renderer/Line.cxx"
 	"realtime/renderer/World.h" "realtime/renderer/World.cxx"
 	"realtime/renderer/Lit.h" "realtime/renderer/Lit.cxx"
-	"realtime/renderer/FullScreen.h" "realtime/renderer/FullScreen.cxx")
+	"realtime/renderer/FullScreen.h" "realtime/renderer/FullScreen.cxx"
+	"realtime/renderer/ToneTable.h" "realtime/renderer/ToneTable.cxx"
+	"realtime/renderer/Meter.h" "realtime/renderer/Meter.cpp")
 
 # The batched quad primitive. Every shader is compiled to SPIR-V and embedded, not loaded
 # from disk, by v3d_add_shader in cmake/v3dHelpers.cmake.
 v3d_add_shader(v3dlib_render "shaders/quad.vert")
 v3d_add_shader(v3dlib_render "shaders/quad.frag")
-# the same stage for an _SRGB target, which decodes before writing so the target's encode on store
-# gives back the colour the quad was given
+# the same stage for a target that holds linear light, which decodes before writing. An _SRGB
+# target's encode on store then gives back the colour the quad was given
 v3d_add_shader(v3dlib_render "shaders/quad.frag" OUTPUT "linear_quad.frag" DEFINES LINEARISE)
 
 # The world space line primitive.
@@ -104,11 +107,19 @@ v3d_add_shader(v3dlib_render "shaders/line.frag")
 # The world space quad primitive.
 v3d_add_shader(v3dlib_render "shaders/world.vert")
 v3d_add_shader(v3dlib_render "shaders/world.frag")
-# The same stage for an _SRGB target, where text's coverage is corrected to its display weight
-v3d_add_shader(v3dlib_render "shaders/world.frag" OUTPUT "encoded_world.frag" DEFINES ENCODED_TARGET)
+# The same stage for a target that holds linear light, where text's coverage is corrected to its
+# display weight: an _SRGB target, then a floating-point one
+v3d_add_shader(v3dlib_render "shaders/world.frag" OUTPUT "linear_world.frag" DEFINES LINEAR_TARGET)
+v3d_add_shader(v3dlib_render "shaders/world.frag" OUTPUT "float_world.frag" DEFINES LINEAR_TARGET FLOAT_TARGET)
 # The two-colour pictures, whose vertices carry a dark colour in place of a glyph's data
 v3d_add_shader(v3dlib_render "shaders/world.vert" OUTPUT "dark_world.vert" DEFINES DARK)
 v3d_add_shader(v3dlib_render "shaders/world.frag" OUTPUT "dark_world.frag" DEFINES DARK)
+# Pictures blended by screen into a floating-point target, with and without a dark colour, and
+# each for a device that blends from two colours and for one that does not
+v3d_add_shader(v3dlib_render "shaders/world.frag" OUTPUT "screen_world.frag" DEFINES LINEAR_TARGET FLOAT_TARGET SCREEN DUAL_SOURCE)
+v3d_add_shader(v3dlib_render "shaders/world.frag" OUTPUT "clamped_screen_world.frag" DEFINES LINEAR_TARGET FLOAT_TARGET SCREEN)
+v3d_add_shader(v3dlib_render "shaders/world.frag" OUTPUT "dark_screen_world.frag" DEFINES DARK SCREEN DUAL_SOURCE)
+v3d_add_shader(v3dlib_render "shaders/world.frag" OUTPUT "clamped_dark_screen_world.frag" DEFINES DARK SCREEN)
 
 # The lit renderer. The blocks its shaders share are in shaders/lit/lit.glsl.
 v3d_add_shader(v3dlib_render "shaders/lit/mesh.vert")
@@ -131,6 +142,19 @@ v3d_add_shader(v3dlib_render "shaders/grade.frag")
 v3d_add_shader(v3dlib_render "shaders/grade.frag" OUTPUT "grade_linear_scene.frag" DEFINES LINEAR_SCENE)
 v3d_add_shader(v3dlib_render "shaders/grade.frag" OUTPUT "grade_linear_target.frag" DEFINES LINEAR_TARGET)
 v3d_add_shader(v3dlib_render "shaders/grade.frag" OUTPUT "grade_linear.frag" DEFINES LINEAR_SCENE LINEAR_TARGET)
+# FLOAT_SCENE reads a floating-point scene, and applies the exposure and the tone table first
+v3d_add_shader(v3dlib_render "shaders/grade.frag" OUTPUT "grade_float_scene.frag" DEFINES FLOAT_SCENE)
+v3d_add_shader(v3dlib_render "shaders/grade.frag" OUTPUT "grade_float_scene_linear_target.frag" DEFINES FLOAT_SCENE LINEAR_TARGET)
+# FOLLOWED reads that exposure from a target rather than from a push constant
+v3d_add_shader(v3dlib_render "shaders/grade.frag" OUTPUT "grade_followed_scene.frag" DEFINES FLOAT_SCENE FOLLOWED)
+v3d_add_shader(v3dlib_render "shaders/grade.frag" OUTPUT "grade_followed_scene_linear_target.frag" DEFINES FLOAT_SCENE FOLLOWED LINEAR_TARGET)
+# The passes that measure a scene and move its exposure. SCENE reads the scene itself, and the
+# stage without it reads the pass before
+v3d_add_shader(v3dlib_render "shaders/meter/measure.frag" OUTPUT "meter_measure.frag" DEFINES SCENE)
+v3d_add_shader(v3dlib_render "shaders/meter/measure.frag" OUTPUT "meter_average.frag")
+v3d_add_shader(v3dlib_render "shaders/meter/follow.frag" OUTPUT "meter_follow.frag")
+# The pass that fills the tone table
+v3d_add_shader(v3dlib_render "shaders/tone/fill.frag" OUTPUT "tone_fill.frag")
 
 # PUBLIC: these sources compile Logger.h, and so do their consumers.
 # v3dlib_image: Grade.h takes the image::Image a colour grade is built from.

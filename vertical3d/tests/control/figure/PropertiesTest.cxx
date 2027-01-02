@@ -21,6 +21,8 @@
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Inherit.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
+#include <vertical3d/src/scene/item/flat/LinkedMesh.h>
+#include <vertical3d/src/scene/item/flat/Mesh.h>
 #include <vertical3d/src/scene/item/flat/outline/Clipping.h>
 #include <vertical3d/src/scene/item/flat/outline/Path.h>
 #include <vertical3d/src/scene/item/flat/outline/Point.h>
@@ -31,6 +33,7 @@
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/selection/ChosenSlots.h>
+#include <vertical3d/src/tool/MeshSettings.h>
 #include <vertical3d/tests/support/Look.h>
 #include <vertical3d/tests/support/Pictures.h>
 
@@ -489,6 +492,92 @@ BOOST_FIXTURE_TEST_CASE(a_mesh_is_changed, Bench) {
 }
 
 /**
+ * A region is traced with the settings of its row, and so is a mesh. The settings are not changes,
+ * and are those the menus and the tools have.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_region_and_a_mesh_are_traced, Bench) {
+    const boost::shared_ptr<v3d::editor::tool::MeshSettings> settings = boost::make_shared<v3d::editor::tool::MeshSettings>();
+    editor->meshes(settings);
+    const auto& tracing = settings->tracing;
+    choose({ .slot = "torso" });
+    const std::size_t depth = document->history()->undoDepth();
+    drag(at("Threshold", "Trace"), { 4.0F, 60.0F });
+    BOOST_CHECK_GT(tracing.outline.threshold, 0.0F);
+    settings->tracing.outline.threshold = 0.0F;
+    drag(at("Tolerance", "Trace"), { 4.0F, 60.0F });
+    BOOST_CHECK_GT(tracing.outline.tolerance, 2.3F);
+    drag(at("Padding", "Trace"), { 4.0F, 60.0F });
+    BOOST_CHECK_GT(tracing.outline.padding, 1);
+    drag(at("Speck", "Trace"), { 4.0F, 60.0F });
+    BOOST_CHECK_GT(tracing.outline.speck, 16U);
+    BOOST_CHECK(!wrote("Spacing"));
+    click(at("Points Inside", "Trace"));
+    BOOST_REQUIRE(tracing.spacing.has_value());
+    const float before = *tracing.spacing;
+    drag(at("Spacing", "Trace"), { 4.0F, 60.0F });
+    BOOST_CHECK_GT(*tracing.spacing, before);
+    BOOST_CHECK_EQUAL(document->history()->undoDepth(), depth);
+
+    settings->tracing = {};
+    frame({});
+    one("trace", [this]() { click(at("Trace Image")); });
+    const std::size_t outline = shape<flat::Mesh>("torso").geometry->vertexCount();
+    BOOST_CHECK(wrote("Mesh"));
+    settings->tracing.spacing = 0.25F;
+    frame({});
+    one("trace", [this]() { click(at("Trace Image")); });
+    BOOST_CHECK_GT(shape<flat::Mesh>("torso").geometry->vertexCount(), outline);
+}
+
+/**
+ * A mesh says whether its image stays, for the drags that follow, and is linked to in the slot that
+ * is chosen.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_mesh_is_linked_from_its_rows, Bench) {
+    namespace command = v3d::editor::command::figure;
+    const boost::shared_ptr<v3d::editor::tool::MeshSettings> settings = boost::make_shared<v3d::editor::tool::MeshSettings>();
+    editor->meshes(settings);
+    done(command::makeMesh(subject("arm", "arm"), {}));
+    choose({ .slot = "arm" });
+    click(at("Image Stays"));
+    BOOST_CHECK(settings->imageStays);
+    click(at("Image Stays"));
+    BOOST_CHECK(!settings->imageStays);
+    one("link mesh", [this]() { pick({ .list = "Link Mesh To", .name = "torso" }); });
+    const flat::Attachment& linked = figure->setup().attachments.back();
+    BOOST_CHECK_EQUAL(linked.slot, slot("torso").id);
+    BOOST_CHECK(std::holds_alternative<flat::LinkedMesh>(linked.shape));
+}
+
+/**
+ * A mesh is welded to another from a list, and its rows then have the weld. A drag changes how far
+ * the weld reaches, and a button takes it away.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_mesh_is_welded_from_its_rows, Bench) {
+    namespace command = v3d::editor::command::figure;
+    done(command::makeMesh(subject("arm", "arm"), {}));
+    choose({ .slot = "arm" });
+    BOOST_CHECK(!wrote("Weld To"));
+    done(command::makeMesh(subject("torso", "torso"), {}));
+    for (const std::string name : { "arm", "torso" }) {
+        done(command::bindRegion(subject(name, name), {}));
+    }
+    choose({ .slot = "arm" });
+    BOOST_CHECK(!wrote("Unweld"));
+    one("weld", [this]() { pick({ .list = "Weld To", .name = "torso of the slot torso" }); });
+    BOOST_REQUIRE_EQUAL(shape<flat::Mesh>("arm").welds.size(), 1U);
+    const float reach = shape<flat::Mesh>("arm").welds.front().distance;
+    BOOST_CHECK(wrote("Welded to torso of the slot torso"));
+    // there is no other mesh to weld it to
+    BOOST_CHECK(!wrote("Weld To"));
+    one("weld", [this]() { drag(at("Distance", "Welded to torso of the slot torso"), across()); });
+    BOOST_CHECK_CLOSE(shape<flat::Mesh>("arm").welds.front().distance, reach + 0.06F, 10.0F);
+    one("unweld", [this]() { click(at("Unweld")); });
+    BOOST_CHECK(shape<flat::Mesh>("arm").welds.empty());
+    BOOST_CHECK(wrote("Weld To"));
+}
+
+/**
  * A name is typed, and is one change when the typing ends.
  **/
 BOOST_FIXTURE_TEST_CASE(a_slot_and_a_region_are_named, Bench) {
@@ -550,6 +639,33 @@ BOOST_FIXTURE_TEST_CASE(several_slots_are_counted, Bench) {
     BOOST_CHECK(wrote("2 slots are chosen"));
     BOOST_CHECK(!wrote("Slot"));
     BOOST_CHECK(wrote("Transform"));
+}
+
+/**
+ * A region of a painted file shows its layer, and says when the file has none for it. A layer is
+ * picked for a part from a list, or taken from it. An image that is no layer shows none of this.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_part_shows_its_layer, Bench) {
+    choose({ .slot = "torso" });
+    BOOST_CHECK(!wrote("Layer"));
+    BOOST_CHECK(!wrote("Read Again"));
+    const boost::filesystem::path data(V3D_PAINTED_DATA);
+    boost::filesystem::copy_file(data / "painted.psd", project / "cat.psd");
+    BOOST_REQUIRE(document->createFigureFrom("cat.psd", "Cat", 12.0F).has_value());
+    figure = v3d::editor::scene::item::as<flat::Figure>(document->scene()->named("Cat"));
+    boost::filesystem::copy_file(data / "repainted.psd", project / "cat.psd", boost::filesystem::copy_options::overwrite_existing);
+    choose({ .slot = "Hat", .attachment = "Hat" });
+    BOOST_CHECK(wrote("Layer"));
+    BOOST_CHECK(!wrote("Missing"));
+    one("read image again", [this]() { click(at("Read Again")); });
+    BOOST_CHECK(wrote("Hat (missing)"));
+    BOOST_CHECK(wrote("Missing"));
+    BOOST_CHECK(wrote("The painted file has no layer Hat"));
+    one("match layer", [this]() { pick({ .list = "Layer", .name = "Scarf" }); });
+    BOOST_CHECK(!wrote("Missing"));
+    BOOST_CHECK(wrote("Scarf (Hat)"));
+    one("split layer", [this]() { pick({ .list = "Layer", .name = "Not This Part" }); });
+    BOOST_CHECK(wrote("Missing"));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

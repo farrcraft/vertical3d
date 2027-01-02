@@ -16,6 +16,8 @@
 #include <vertical3d/src/control/Outliner.h>
 #include <vertical3d/src/control/Text.h>
 #include <vertical3d/src/document/Counted.h>
+#include <vertical3d/src/scene/constraint/Constraint.h>
+#include <vertical3d/src/scene/constraint/List.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
@@ -24,6 +26,7 @@
 #include <vertical3d/src/selection/SelectMask.h>
 #include <vertical3d/src/tool/CameraControl.h>
 #include <vertical3d/src/tool/JointDraw.h>
+#include <vertical3d/src/tool/MeshEdit.h>
 #include <vertical3d/src/tool/Select.h>
 #include <vertical3d/src/tool/Transform.h>
 #include <vertical3d/src/tool/WeightBrush.h>
@@ -47,7 +50,7 @@ namespace v3d::editor::control::chrome {
 /**
  **/
 std::vector<Status::Button> StatusBar::buttons(const tool::CameraControl& camera, const tool::Transform& transform, const tool::Select& select,
-    bool perspective, const tool::WeightBrush* brush, const tool::JointDraw* joints) {
+    bool perspective, const tool::WeightBrush* brush, const tool::JointDraw* joints, const tool::MeshEdit* mesh) {
     std::vector<Status::Button> made;
     const auto left = [&made](const std::string& action, const std::string& modifier) {
         made.push_back({ .name = "Left", .action = action, .icon = std::string(LEFT_ICON), .modifier = modifier });
@@ -55,11 +58,16 @@ std::vector<Status::Button> StatusBar::buttons(const tool::CameraControl& camera
     if (const std::optional<std::string> driven = cameraMove(camera.mode())) {
         left(*driven, std::string());
     } else if (brush != nullptr && brush->on()) {
-        left(brush->subject() ? painting(*brush) : "Select a mesh to paint", std::string());
+        const auto subject = brush->subject();
+        left(subject ? painting(*brush) : subject.error().reason, std::string());
         left("Dolly", "Alt");
         left("Truck", "Ctrl");
     } else if (joints != nullptr && joints->on()) {
         left(drawing(*joints), std::string());
+        left("Dolly", "Alt");
+        left("Truck", "Ctrl");
+    } else if (mesh != nullptr && mesh->mode() != tool::MeshEdit::Mode::None) {
+        left(editing(*mesh), std::string());
         left("Dolly", "Alt");
         left("Truck", "Ctrl");
     } else {
@@ -86,7 +94,8 @@ std::vector<Status::Button> StatusBar::buttons(const tool::CameraControl& camera
 std::string StatusBar::selection(const scene::Scene& scene, selection::SelectMask mask) {
     const std::optional<scene::item::Component> kind = componentOf(mask);
     if (!kind) {
-        return items(scene.selection());
+        const scene::Items& selected = scene.selection();
+        return items(selected) + (selected.size() == 1 ? posing(scene, *selected.front()) : std::string());
     }
     std::size_t number = 0;
     for (const boost::shared_ptr<scene::item::Item>& item : scene.items()) {
@@ -106,6 +115,20 @@ std::string StatusBar::selection(const scene::Scene& scene, selection::SelectMas
             break;
     }
     return document::counted(number, "handle", "handles");
+}
+
+/**
+ **/
+std::string StatusBar::posing(const scene::Scene& scene, const scene::item::Item& item) {
+    std::string made;
+    const scene::constraint::List list = scene.constraints();
+    for (const scene::constraint::Constraint& each : list.constraints()) {
+        const auto there = [&each](const boost::shared_ptr<scene::item::Item>& other) { return other->documentId() == each.target; };
+        if (each.on && std::ranges::contains(each.items, item.documentId()) && std::ranges::any_of(scene.items(), there)) {
+            made += (made.empty() ? std::string(PART_GAP) + "Posed by " : " and ") + each.name;
+        }
+    }
+    return made;
 }
 
 /**
@@ -197,6 +220,15 @@ std::optional<std::string> StatusBar::cameraMove(tool::CameraControl::CameraMode
 std::string StatusBar::drawing(const tool::JointDraw& joints) {
     const boost::shared_ptr<scene::item::Item> above = joints.above();
     return above ? "Draw a joint beneath " + above->name() : "Draw the first joint of a chain";
+}
+
+/**
+ **/
+std::string StatusBar::editing(const tool::MeshEdit& mesh) {
+    if (!mesh.open()) {
+        return "Select a figure or a joint with a mesh first";
+    }
+    return mesh.mode() == tool::MeshEdit::Mode::Draw ? "Add a point, or drag from one to draw an edge" : "Remove a point or a fixed edge";
 }
 
 /**

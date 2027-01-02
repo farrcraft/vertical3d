@@ -9,6 +9,7 @@
 #include <api/animation/Pose.h>
 #include <api/animation/Skeleton.h>
 #include <api/animation/Solved.h>
+#include <api/animation/constraint/ChainIk.h>
 #include <api/animation/constraint/Ik.h>
 #include <api/animation/constraint/Keys.h>
 #include <api/animation/constraint/Layout.h>
@@ -47,6 +48,7 @@ using fixtures::loadFrom;
 using fixtures::refused;
 using v3d::animation::Clip;
 using v3d::animation::Skeleton;
+using v3d::animation::constraint::ChainIk;
 using v3d::animation::constraint::Ik;
 using v3d::animation::constraint::Keys;
 using v3d::animation::constraint::Layout;
@@ -311,6 +313,71 @@ BOOST_AUTO_TEST_CASE(gltf_constraints_every_kind_test) {
     BOOST_TEST(bare.inputEnd == 1.0F);
     BOOST_TEST(bare.on);
     BOOST_TEST(bare.clamp);
+}
+
+/**
+ * A chain of joints is read with its pole, its tip and its softness, and a clip keys the softness.
+ * One joint is read with the side that faces its pole.
+ **/
+BOOST_AUTO_TEST_CASE(gltf_constraints_chain_and_side_test) {
+    const auto model = changed([](json::object& document) {
+        const std::string heel = std::to_string(nodeNamed(document, "heel"));
+        const std::string knee = std::to_string(nodeNamed(document, "knee"));
+        const std::string links = std::to_string(nodeNamed(document, "tail.0")) + "," + std::to_string(nodeNamed(document, "tail.1")) + "," +
+            std::to_string(nodeNamed(document, "tail.2"));
+        add(document, R"({"type":"chainIk","name":"trunk","joints":[)" + links + R"(],"target":)" + heel + R"(,"pole":)" + knee +
+            R"(,"tip":[0,0.5,0],"softness":0.25,"weight":0.5,"on":false})");
+        add(document, R"({"type":"ik","name":"look","joints":[)" + std::to_string(nodeNamed(document, "jaw")) + R"(],"target":)" + heel + R"(,"pole":)" + knee +
+            R"(,"tip":[0,1,0],"side":[0,0,2]})");
+        // the sword's weight has one number at each key
+        for (const json::value& channel : animationOf(document, 0)["channels"].as_array()) {
+            if (channel.at("target").at("path").as_string() == "pointer") {
+                keyWith(document, "4/softness", channel.at("sampler").to_number<std::int64_t>());
+                break;
+            }
+        }
+    });
+    const Skeleton& skeleton = model->skeleton();
+    BOOST_REQUIRE_EQUAL(skeleton.constraints.size(), 6U);
+    const ChainIk::Settings& trunk = settingsOf<ChainIk>(skeleton, 4);
+    BOOST_TEST(trunk.name == "trunk");
+    BOOST_TEST((trunk.joints == std::vector<std::uint16_t>{ jointNamed(skeleton, "tail.0"), jointNamed(skeleton, "tail.1"), jointNamed(skeleton, "tail.2") }));
+    BOOST_TEST(trunk.target == jointNamed(skeleton, "heel"));
+    BOOST_TEST((trunk.pole == jointNamed(skeleton, "knee")));
+    BOOST_TEST(close(trunk.tip, glm::vec3(0.0F, 0.5F, 0.0F)));
+    BOOST_TEST(trunk.softness == 0.25F);
+    BOOST_TEST(trunk.weight == 0.5F);
+    BOOST_TEST(!trunk.on);
+    const Ik::Settings& look = settingsOf<Ik>(skeleton, 5);
+    BOOST_TEST((look.pole == jointNamed(skeleton, "knee")));
+    BOOST_REQUIRE(look.side.has_value());
+    BOOST_TEST(close(look.side.value_or(glm::vec3(0.0F)), glm::vec3(0.0F, 0.0F, 2.0F)));
+    BOOST_TEST(!settingsOf<Ik>(skeleton, LEG).side.has_value());
+    const Keys& keys = model->clips()[0].constraints;
+    BOOST_REQUIRE_EQUAL(keys.numbers.size(), 2U);
+    BOOST_TEST(keys.numbers[1].constraint == 4U);
+    BOOST_TEST(keys.numbers[1].index == ChainIk::SOFTNESS);
+}
+
+/** A chain that is broken refuses the file, and the reason names it. **/
+BOOST_AUTO_TEST_CASE(gltf_constraints_chain_refused_test) {
+    const auto chained = [](const std::string& says, const std::vector<std::string>& joints, const std::string& target, bool tipped = true) {
+        refused<kind::Model>(CONSTRAINED, says, [&](json::object& document) {
+            json::array links;
+            for (const std::string& joint : joints) {
+                links.emplace_back(nodeNamed(document, joint));
+            }
+            json::object made{ { "type", "chainIk" }, { "name", "trunk" }, { "joints", links }, { "target", nodeNamed(document, target) } };
+            if (tipped) {
+                made["tip"] = json::array{ 0, 1, 0 };
+            }
+            constraintsOf(document).push_back(made);
+        });
+    };
+    chained("does not stand below the one before it", { "tail.0", "jaw" }, "heel");
+    chained("does not stand below the one before it", { "tail.1", "tail.0" }, "heel");
+    chained("target moves with a joint it poses", { "tail.0", "tail.1" }, "tail.1");
+    chained("no tip", { "tail.0", "tail.1" }, "heel", false);
 }
 
 /**

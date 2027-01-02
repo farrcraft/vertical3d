@@ -281,10 +281,49 @@ the layers. A face painted the colour its points hold already moves nothing. Wit
 one is made on the domain painted, points or corners, with every part opaque white.
 
 **Geometry only.** A `BRep` has no id and no placement. It is described about its own origin,
-and the scene item that holds it places it. `v3dlib_brep` depends on `v3dlib_type` alone. A
-`BRep` can be copied, and the copy is a separate mesh with the same parts. A `BRep` holds no
-selection; [PickingAndManipulators.md](PickingAndManipulators.md#component-selection) describes
+and the scene item that holds it places it. `v3dlib_type` is the only api library `v3dlib_brep`
+links. A `BRep` can be copied, and the copy is a separate mesh with the same parts. A `BRep` holds
+no selection; [PickingAndManipulators.md](PickingAndManipulators.md#component-selection) describes
 where it lives.
+
+**Cutting a flat area.** `brep::flat::cut()` in `api/brep/flat/Cut.h` cuts a `flat::Shape` into
+triangles. A shape is a list of points, its outlines, and its fixed edges, which name points by
+place. An outline inside another is a hole. No triangle crosses an outline or a fixed edge. The
+shape's points keep their places in the result. A spacing adds even points inside, each at least
+half the spacing from every outline, fixed edge and point of the shape. `Cut::edges` gives the
+fixed edges as sides of the triangles, in parts where one runs through a point. Triangles wind from
+x toward y. A shape is refused, with a reason, when:
+
+- its outlines cross or touch, or it has none
+- a fixed edge leaves the outlines, or crosses another where no point is
+- a point is outside the outlines, or in the same place as another
+- the spacing is not above 0, or is too small for the shape's size
+
+**Editing a flat mesh.** The functions in `api/brep/flat/Edit.h` edit a mesh whose points are all in
+the plane z = 0. Each returns a `flat::Recut`, or why it refused, and a refusal changes nothing.
+
+| Function | Does |
+|---|---|
+| `addPoints(mesh, places)` | Adds points inside the mesh, with values blended from the triangle each is in |
+| `addPointOnEdge(mesh, ends, share)` | Adds a point on the edge between two points, with values blended from them. An outline or a fixed edge then runs through it |
+| `movePoints(mesh, moves)` | Moves points, which keep every value, their UV included. The mesh is cut again only when a triangle would turn over or have no area |
+| `slidePoints(mesh, moves)` | Moves points under an image that stays. Each point that moves takes the UV the mesh had at its new place |
+| `replaceOutlines(mesh, outlines, spacing)` | Gives the mesh other outlines, with points inside that far apart when there is a spacing. Each point has the values of the nearest place on the old mesh, and the image stays. The fixed edges are lost, and `Recut::released` counts them |
+| `removePoints(mesh, points)` | Removes points. An outline closes past them, and a fixed edge that ends at one is released |
+| `fixEdges(mesh, edges)` | Fixes edges between points, so that no triangle crosses them. The mesh is cut again only when it does not have one of them |
+| `releaseEdges(mesh, edges)` | Releases numbered edges, and keeps the triangles. It returns whether an edge was released |
+
+- **The fixed edges** are marked by `fixed_edge`, a `Bool` on edges that `flat::FIXED` names.
+- **A cut keeps** every value on the points and corners of a point that stays, exactly. An edge
+  between the same two points keeps its values, and a new triangle has those of the face it is in.
+  Slots and weight groups stay. Faces and edges get new numbers, and `Recut` says where each vertex
+  went.
+- **A mesh is refused** when it folds over itself, when a point has several UVs, or several values
+  of another attribute on corners, and when two points are in one place. An edit is refused when
+  `cut()` refuses its shape, when a hole would leave the mesh, or when an outline would be inside
+  another.
+- **`flat::Chart`** takes a place on a mesh to its UV, and a UV to its place. Past the sides of the
+  mesh the image runs on as it does in the nearest triangle.
 
 ### Weights
 
@@ -339,12 +378,13 @@ Only `normalize()` restores a sum. To change one group and keep the sum at one, 
 `add()` or `scale()`, then `normalize()` with that group among the locked ones. The point's other
 groups then take the difference.
 
-**From a surface**, in `Transfer.h`. Both take a point's weights from the nearest place on a
+**From a surface**, in `Transfer.h`. Each takes a point's weights from the nearest place on a
 surface, mixed from the three points of the triangle it is in:
 
 | Function | Does |
 |---|---|
 | `transfer(mesh, points, from, toSource, locked)` | Gives points the weights of another mesh. `toSource` takes a point from the mesh's space to the other's. Groups match by name, and those the mesh does not have are added. Each point leaves every unlocked group its new weights are not in |
+| `transferWithin(mesh, points, from, within, locked)` | Gives the points within a distance of another mesh's surface its weights, as `transfer()` does. Groups match by the pairs in `within`, and none is added. A point in the place of one of the other mesh's points gets an equal list. Returns the points it took, those whose weights changed, and those on an outline of the other mesh that has no point there |
 | `mirror(mesh, points, from, to, plane, locked)` | Gives points, in one group, the weight another group has at their reflection in a plane. With one group for both, the points given take the other side's weights |
 
 **From joints**, in `Automatic.h`. [Automatic weights](#automatic-weights) says how the editor uses
@@ -353,6 +393,7 @@ it:
 | Function | Does |
 |---|---|
 | `automatic(mesh, points, joints, spread, locked)` | Weighs points by each joint's distance through the inside of the mesh, on a grid of cells. Reports the joints outside the mesh and the points no joint reaches |
+| `automatic(parts, joints, spread)` | Weighs points of several meshes as if they were one, on one grid. Each `Part` is a mesh with its points, a matrix into the space the meshes share, its own group for each joint and its locked groups. A joint in one mesh reaches the others where their cells touch |
 
 **With a brush**, in `brush/`, in `v3d::brep::weight::brush`. The brush does not depend on a
 view or a tool. It is given places in space, a radius and a mesh, which may be flat:
@@ -394,8 +435,10 @@ every other group. A render gives a shader no value for weights.
 #### Changing weights in the editor
 
 Each function above that changes a mesh is a command, which
-[Scripting.md](Scripting.md#weights) lists. Modify > Weights has four that need no number: Add
-Group, Normalize, Smooth and Automatic. Select > Unweighted Points selects the points in no group.
+[Scripting.md](Scripting.md#weights) lists. Modify > Weights has six that need no number: Add Group,
+Normalize, Smooth, Limit to 4 Groups, Prune and Automatic. Select > Unweighted Points selects the
+points in no group. Each takes [a mesh of a figure](#meshes-of-a-figure) too, which is the chosen
+slot's when none is named.
 
 - **A group belongs to the geometry.** Every item that shows the geometry sees a change to its
   groups or weights. Make Unique gives an item groups and weights of its own.
@@ -410,6 +453,16 @@ Group, Normalize, Smooth and Automatic. Select > Unweighted Points selects the p
   frame shows it, so a posed arm is painted where it is. It keeps each point's sum as the other
   commands do, but a point it would leave in no group keeps its weights. With a limit, a point that
   enters the group leaves the others it has least weight in, and never a locked one.
+- **A stroke on a figure's mesh** is laid where the joints bend it, by
+  `scene::figure::mesh::bent()`. That works for a mesh no slot shows at the frame too. A stroke on a
+  linked mesh paints its source.
+- **A stroke over a weld** paints each mesh it reaches that the figure shows, as one change, and the
+  same whichever mesh is named. `weight::Canvas` joins their surfaces, so the brush goes on from one
+  to the other. Each group is matched by the joint it follows. A mesh is bound to the joint when the
+  brush gives it weight there, and a group that follows no joint is painted on the named mesh alone.
+  A group locked in the named mesh is locked in the others. The held points take the weights of
+  their source. Where the figure does not show the source, the message counts them as left out. A
+  brush that smooths averages the points of each mesh by themselves.
 - **A mirrored stroke paints both sides at once.** The sides are matched on the mesh before its
   deformers, so the pose does not matter. The other side is painted in the group of the opposite
   name, such as `arm.R` for `arm.L`, which is added when the mesh does not have it. A group whose
@@ -508,7 +561,8 @@ do the work are in `src/command/Attribute.h`, and the projection is in `src/comm
 
 `v3d::editor::scene::Scene` is the document being edited. It belongs to the editor, not to the api.
 It holds scene items of every kind in one list, finds them by id, and keeps them in insertion
-order. `Scene::add` appends. It also holds the hierarchy, which [Hierarchy](#hierarchy) describes.
+order. `Scene::add` appends. It also holds the hierarchy, which [Hierarchy](#hierarchy) describes,
+and the [constraints](#constraints).
 
 **Items.** A scene item is a `v3d::editor::scene::item::Item`. It has an id unique within one run
 of the editor, a placement that is a `type::Transform`, and the object selection flag. There are
@@ -736,11 +790,13 @@ share one `BRep`.
   A joint's is that placement measured from its rest, which `Pose::stands()` gives. A 2D joint's
   comes from what it inherits, as [2D joints](#2d-joints) describes. Its world matrix is its
   parent's world matrix times its local matrix, and an item with no parent has the identity as its
-  parent's. The result is an `Evaluation`, which gives each item's `Placed`: the parent's world
+  parent's. An item that [a constraint](#constraints) poses stands where the constraint puts it
+  instead. The result is an `Evaluation`, which gives each item's `Placed`: the parent's world
   matrix, the local matrix and the world matrix. It also gives each item's `Pose`: its placement, a
   joint's rest, a 2D joint's numbers, a camera's lens, a light's emission and the numbers of a
-  mesh's deformers. For a mesh it gives the `Shape` too, as [Deformers](#deformers) describes. It is
-  a copy, so an edit made after it shows only in a later evaluation.
+  mesh's deformers and constraints. For a mesh it gives the `Shape` too, as
+  [Deformers](#deformers) describes. It is a copy, so an edit made after it shows only in a later
+  evaluation.
 - **The scene keeps its latest evaluation.** It is kept with its frame, whether it shows the
   pending edits, and the revision it was made at. An evaluation of the same frame, the same way,
   at the same revision is that one again, so the views, the passes and the tools of one frame
@@ -750,6 +806,8 @@ share one `BRep`.
   its `Placed`, made from its pose and its parent's `Placed`. Moving an item computes that item
   and everything beneath it. A new frame computes the keyed items and everything beneath them. A
   rename computes nothing, and neither does an edit of the geometry of a mesh with no deformers.
+- **A group of constraints has one result more**, the places of the items they pose. The `Placed` of
+  each of those items is made from it, as [Constraints](#constraints) describes.
 - **A mesh with deformers has two results more**: its stack at the frame, and its shape. A change to
   its deformers places nothing again. The shape is computed again when the geometry, the stack or
   [anything a deformer reads](#deformers) changes. Moving a mesh that only blend shapes bend
@@ -757,10 +815,10 @@ share one `BRep`.
   again, since each reads where the mesh is.
 - **The results of many frames are kept**, so playing a range again computes nothing.
   [Animation.md](Animation.md#kept-frames) says what an edit drops and how much is kept.
-- **The scene tells the evaluator of each item added or removed, each link and each curve.** An
-  item changes without the scene being told, so every evaluation at a new revision compares each
-  item's values with those the evaluator last took. `Evaluator::computed()` names what the last
-  evaluation computed.
+- **The scene tells the evaluator of each item added or removed, each link, each curve and the list
+  of constraints.** An item changes without the scene being told, so every evaluation at a new
+  revision compares each item's values with those the evaluator last took. `Evaluator::computed()`
+  names what the last evaluation computed.
 - **The scene finds an item by its id or its document id in a table.** `item(id)` and
   `parent(id)` each look up a table rather than search the items.
 - **Every reader takes placement from an evaluation.** The wireframe, the shaded pass, the
@@ -976,7 +1034,7 @@ now turns it about another place.
 | Command | What it does |
 |---|---|
 | `joint::insert` | Puts a joint between `item` and the joint above it, `at` a share of the way down, a half when left out. The bones meet at it. |
-| `joint::remove` | Takes `items` away. What was beneath one goes beneath its parent and stays, and what followed it follows the nearest joint above. |
+| `joint::remove` | Takes `items` away. What was beneath one goes beneath its parent and stays, and what followed it follows the nearest joint above. A constraint that poses one goes with it. |
 | `joint::connect` | Puts `item` beneath the joint `to`, where it stands. With `to_tip`, it moves to the end of that joint's bone, with what is beneath it. |
 | `joint::orient` | Turns each of `items` so that its bone runs to the joint beneath it, and is as long. |
 | `joint::mirror` | Makes the other side of `items` and all beneath them, `across` x, y or z. |
@@ -1024,6 +1082,104 @@ skeleton.
 
 Background: [ADR-0334](../adr/editor/0334-editor-a-joint-is-keyed-from-its-rest-each-skin-keeps-its-bind.md)
 
+### Constraints
+
+A constraint poses items from where other items are, such as a leg from where its foot is to stand.
+The scene holds its constraints in one ordered list, a `constraint::List`, whatever kinds of item
+they pose. The list's order is the order they are to be solved in, so a later one starts from what
+an earlier one left.
+
+- **A constraint** is a `constraint::Constraint`: an id, a name no other constraint of the scene
+  has, a kind, a switch, and a number for each setting of its kind. It names by document id the
+  items it poses, its target and its pole. Its id comes from the scene's next document id, so it is
+  never reused. One that is off keeps its place, its numbers and its curves.
+- **A kind** is a class derived from `constraint::Kind`. It names itself and its settings, each with
+  an initial value and a range, and says what a constraint of it can pose. `constraint::kinds()`
+  lists the three:
+
+  | Kind | Poses | Pole | Settings |
+  |---|---|---|---|
+  | `ik` | Joints that are a chain, each beneath the one before | Yes | `weight` and `softness`, from 0 to 1 |
+  | `aim` | One item | Yes | `weight`, and the directions `axis` and `up`, each of `.x`, `.y` and `.z` |
+  | `parent` | One item or more | No | `weight`, `weight.rotation`, and `weight.translation` and `weight.scale` for each axis, from 0 to 1. `offset.translation`, `offset.rotation` in degrees and `offset.scale`, for each axis |
+
+- **The numbers are properties of the first item it poses.** Each has a path there, as
+  [Animation.md](Animation.md#what-is-keyed) gives, so a curve, a pending edit and auto key work on
+  it as on any number of the item. `Item::constraints()` holds them with their ranges, and an
+  evaluation holds each within its range. When another item becomes the first, the numbers go to it
+  with their curves and the edits pending on them.
+- **`Scene::constraints(list)` gives the scene its constraints.** It refuses a list that breaks a
+  rule and leaves the scene as it was. `Scene::constrainable()` gives the reason, which names the
+  items. The rules are in `constraint::Rules`:
+  - Each item it poses is in the scene, and is there once.
+  - It does not follow an item it poses, nor one beneath it. That is so of its target and its pole.
+  - The joints of a chain are in order, each beneath the one before. Other items can be between
+    them.
+  - Where an item it follows is does not depend on an item it poses, through any number of parents
+    and other constraints. One that is off counts, since it can be turned on. No deformer can be in
+    such a circle, since nothing is placed from a mesh's shape.
+  - It neither poses nor follows a 2D joint.
+  - Each number is there, and within its range.
+- **`constraint::Order` finds what is solved too early**: a constraint that reads what a later one
+  writes. It also gives an order that has none, and leaves the constraints with no order between
+  them as they are listed. One that is off counts.
+- **A target or a pole that is not in the scene is allowed.** The constraint is then idle. It
+  follows the item again when an undo puts the item back.
+- **A parent that would break a rule is refused**, with the same reason. `Scene::parentable()` asks
+  first. A group is refused when it would take a joint out of a chain.
+- **An item that goes takes the constraints that pose it**, as
+  [Copying and deleting](#copying-and-deleting) describes.
+- **A change is a command**, which [CommandsAndUndo.md](CommandsAndUndo.md) describes. The commands
+  a script runs are in [Scripting.md](Scripting.md#constraints).
+
+**Where the items are.** `Scene::evaluate()` solves the constraints, so the views, the picker, a
+render and the preview of a game all show the solved places.
+
+- **`Evaluation::placed()` is the solved place, and `pose()` is the item's own values.** A
+  constraint changes no value of an item. `Placed::solved` holds where constraints made the item
+  stand in its parent's space, and nothing when none poses it. `Evaluation::stands()` gives that, or
+  `Pose::stands()` for an item with none. A reader that asks where an item is takes one of these,
+  and never `Pose::stands()`.
+- **A constraint that is off, idle or of no weight changes nothing**, to the bit.
+- **A group is solved at once.** Two constraints are in one group when one poses an item that the
+  other poses or reads, or an item above such a one. `evaluation::groupsOf()` finds the groups when
+  the list, a parent or an item changes. Two that only read the same item are in two groups. A
+  change to an item computes its own group again, and no other. Groups are solved on threads, as any
+  other node is.
+- **`node::SolveNode` solves one.** It makes an `animation::Skeleton` of the items the group moves,
+  with what stands between them, and of those it reads. An item that nothing in the group moves is
+  a joint with no parent, at its world matrix. The engine's constraints then run on it in order.
+  `constraint::Kind::solver()` makes each one, with its numbers at the frame. An `ik` of one joint
+  or two is the engine's `Ik`, and a longer one its `ChainIk`. An `aim` is its `Ik` on one joint,
+  and a `parent` its `Transform`. A chain's tip is the end of its last joint's bone.
+- **A parent's shear is kept**, since an item the group only reads is put at its matrix. What each
+  constraint does is the engine's, as [Animation.md](../api/Animation.md) describes.
+
+**Editing a posed item changes its own values.** They show as far as the weight lets them.
+
+- **A manipulator's handles are where the item is shown.** A drag adds to the item's own values what
+  it would add with no constraint. The status bar says `Posed by` and the names of the constraints,
+  when the item alone is selected.
+- **An item placed in the scene's space** beneath a posed one ends where the values say.
+- **Parenting and grouping** keep an item's own place in the world rather than the one shown, so the
+  constraint gives what it gave.
+- **A change to a rig works on the items' own places**, which `evaluation::unsolved()` gives. A
+  joint moved alone, oriented or connected therefore changes its rest whatever poses it.
+- **An export writes the items' own values and keys**, and no constraint. A mesh it bakes has the
+  shape that is shown.
+
+**A mirrored chain takes its constraints along.** `joint::mirror` makes the mirror image of each
+constraint that poses only joints it mirrors. The image comes straight after its original, and the
+side in its name is turned.
+
+- It poses the images of the joints. It follows the image of what the original follows, when that
+  was mirrored too. Otherwise it follows the item of the same kind whose name has the other side,
+  such as `Goal.R` for `Goal.L`, and the same item as the original when there is none.
+- It has the numbers of the original and no keys. An aim's directions and a parent's offset are
+  mirrored, so the images are posed as the mirror image.
+
+Background: [ADR-0361](../adr/editor/0361-editor-constraints-are-one-ordered-list-in-the-scene.md)
+
 ### Figures
 
 A `flat::Figure` is a cut-out figure. Its joints are the 2D joints beneath it with nothing but 2D
@@ -1067,6 +1223,158 @@ it, and `Scene::setup()` puts another in its place.
   [Files.md](Files.md#figures-in-an-export) describes. USD has [a mesh for each part it
   shows](Files.md#figures-as-meshes), beside the nodes of its joints. RIB has [a mesh for each
   part](Files.md#rib-export) too, as it stands at the frame written.
+
+#### A figure from a painted file
+
+`create::figure_from_psd` makes a figure from a layered PSD or PSB. `scene::exchange::painted` takes
+the layers from what the reader gives, `Document::createFigureFrom()` puts their pixels in the
+project, and a `command::Import` adds the figure and the file's record as one step of the history.
+
+- **One joint, `root`, carries every slot.** The middle of the canvas is at the joint.
+- **Each layer has a slot and a region**, named after it. A name that is taken gets a number. The
+  slots are in the painting's order. The region is at the layer's place on the canvas, and as large
+  as the layer at the file's pixels to a unit. [Tags](#tags-in-a-layers-name) in the layer's name
+  change this.
+- **A hidden layer has a slot that shows nothing**, and a layer in a hidden group is hidden.
+- **The opacity goes to the region's colour**, as its alpha. It is the layer's times that of each
+  group it is in. The slot's colour stays white.
+- **The masks are part of the image.** The alpha of the layer's PNG has the layer's mask and those
+  of its groups. A mask that is turned off in the file does nothing.
+- **The blend mode is the slot's.** Linear Dodge (Add) is `additive`. A mode that no slot has
+  becomes `normal`.
+- **What the figure does not show is in the console** and the log, by the name of the layer or the
+  group. It can be a blend mode that no slot has, a clipping group, layer effects, or a group that
+  blends as a whole. A layer without pixels, such as an adjustment layer, is left out, and is named
+  too. The command's message counts these.
+- **The file has one record**, with a part for each layer. While a figure shows any of them, the
+  command refuses the file. Once none does, the command puts the new layers in place of the old ones
+  in the record. The record keeps its name and its other parts.
+- **A view shows what Photoshop and Krita do**, because all blend displayed values. moya blends
+  linear light, so a layer that is partly clear, multiplied or screened looks different in a render.
+  GIMP blends the layers of its own documents in linear light too. A layer of one that is partly
+  clear therefore looks different in a view from what GIMP shows.
+
+[Files.md](Files.md#layers-of-painted-files) describes the PNGs.
+
+##### Tags in a layer's name
+
+A tag is a word in square brackets in the name of a layer or a group, as in `hand [slot:left arm]`.
+It can be anywhere in the name, in upper or lower case. A tag on a group applies to every layer in
+the group. When two slot tags or two skin tags apply to a layer, the nearest one counts, and the
+layer's own is the nearest.
+
+| Tag | What it does |
+|---|---|
+| `[slot:name]` | Puts the layers in the slot of that name |
+| `[skin:name]` | Puts the layers in the skin of that name. `default` is the default skin |
+| `[mesh]` | Makes each layer a mesh |
+| `[ignore]` | Leaves the layers out, and says nothing of them |
+
+`[slot]` and `[skin]` without a name take the name of the layer or the group they are on. The
+attachment, the slot and the image's part have the layer's name without its tags. The part's layer
+keeps the whole name. Brackets with any other word in them are part of the name, and that includes
+Spine's other tags.
+
+- **Attachments.** A slot has an attachment for each layer in it, named after the layer.
+- **What a slot shows.** It shows its frontmost layer that is visible in the file, or nothing. The
+  slot has that layer's place in the draw order and its blend mode.
+- **Which layers replace each other.** Layers of one name in different skins share a slot, and so do
+  a layer in a skin and one of the same name in none. With a slot tag, the layers of two skins
+  replace each other when they have the same name as well as the same slot.
+- **The skin worn.** The figure wears the skin of the rearmost visible layer that is in a skin, or
+  the default one. An artist therefore hides the group of every skin but one, and the figure looks
+  as the file does.
+- **A skin that was hidden.** Its layers show once it is worn, except those that are hidden within
+  its group.
+- **The mesh** follows the outline of the layer's paint, as
+  [`outline::trace()`](../api/Images.md#outlines) gives it with its own settings, and has no points
+  inside. An island of fewer than 16 pixels is left out. A layer that cannot be traced has a region.
+  `[mesh:name]` makes a mesh too, and does not link it to another.
+
+The console names each visible layer that the figure does not show, and each skin with visible
+layers that is not worn. It also names a layer whose blend mode is not its slot's, and a tag that
+could not be followed.
+
+`painted::Tags` reads a name, `painted::layersOf()` applies the tags of the groups, and
+`painted::Arrangement` chooses the slots and the skins.
+
+##### Reading a painted file again
+
+`image::read_again` reads the painted file of an image's record again, as one step of the history.
+The poses, the keys and what the artist moved stay. `Document::readAgain()` joins the steps, which
+are in `scene::exchange::painted::again`, and a `command::image::Reread` holds the result. While the
+editor is open, the console says when a painted file changes on disk.
+
+**How a layer finds its part.** Four passes run in this order. Each looks only at the layers and the
+parts that the ones before it left. Names are compared whole, with their tags.
+
+1. A layer takes the part with its id and its name.
+2. It takes the part with its name, where only one layer and one part have it.
+3. It takes the part with the same paint, where only one layer and one part have it. The clear
+   pixels around the paint do not count, so a layer that moved is still found.
+4. It takes the part with its id. One layer and one part have to be left. No layer matched by its
+   name alone may have another id than its part had.
+
+A layer that finds no part is new. The console names each layer matched by its paint or by its id
+alone. A program can give a deleted layer's id to a new layer, so a match by the id alone can be
+wrong.
+
+**What a matched layer changes.** The part takes the layer's pixels, its name and its id. It keeps
+its own id and its own name. The attachments, the slots and the skins that show it stay as the
+artist left them. The layer's tags, opacity, blend mode and visibility are not read again, and
+neither is its place in the order.
+
+**The frame** is the rectangle of the painting that a part's image covers. A read makes it larger
+where the layer reaches past it, and never smaller. When it grows, `again::follow()` keeps the paint
+in place on the figure:
+
+- A region is made larger and is moved, by its own angle and scale.
+- A mesh gets other UVs, and its points stay.
+- An attachment follows the image it shows at rest, and a linked mesh follows its source. Another
+  image on the same shape is stretched if it did not grow alike, and the console names the
+  attachment.
+- A layer that moved in the painting gets a frame that covers both places, and the figure shows the
+  move.
+- Places are measured from the top left corner of the canvas. A canvas that grew to the left or at
+  the top therefore moves every layer. The console says when the canvas has another size.
+
+**A new layer** gets a part. The figure that shows the most of the file's layers shows it too, and
+each other figure that shows as many. `again::Newcomers` gives it a place there:
+
+- Its [tags](#tags-in-a-layers-name) choose its slot and its skin. Without a slot tag it goes in the
+  slot of its name, when its skin has nothing of that name there. It can thus replace a layer of
+  another skin.
+- Any other new layer gets a slot of its own, directly in front of the slot of the nearest layer
+  behind it in the painting. With none behind, the slot goes directly behind that of the nearest
+  layer in front.
+- The new slot stands on that layer's joint. The new layer lies beside that layer as it does in the
+  painting, wherever the artist has moved or turned it.
+- A new slot shows the layer when the painting does. A slot that the figure had shows what it did,
+  and the console names the new layer that does not show.
+
+**A layer that is gone** leaves its part marked as missing, with its last picture and what shows it.
+A later read can match the part again when the layer is back. A layer that is now tagged `[ignore]`
+counts as gone.
+
+A file that cannot be read, or that has no layer with pixels, is refused and changes nothing. A
+layer that moved so far that its frame would have more than 268 million pixels is refused too.
+
+**Matching a layer by hand.** `Document::matchLayer()` and `Document::splitLayer()` read the file
+again with one match corrected, and `again::ByHand` corrects it. A layer is named by the part that
+has it, because two layers can share a name and no two parts do. A layer that no part has gets one
+when the file is read again.
+
+- **A part takes the layer of another part.** It keeps its id, its name and what shows it, and its
+  frame grows as at any read. When the file has a layer for it already, the two parts trade theirs.
+- **The other part is left without a layer** when there is none to trade. It is taken out when an
+  earlier read added it after the figures showed the first part, and each figure that shows it shows
+  the first part too. Each region of it goes, and its slot if nothing else is in it. The console
+  names them. Otherwise the part is marked missing, and stays as the artist left it.
+- **A layer can also be split from its part.** It is then new, and the part is marked missing with
+  the picture it has. To keep the picture from before a wrong match, undo the read and split the
+  layer then.
+- **A later read keeps the choice.** The part left without a layer has no id, and no name that a
+  layer of the file has. Where its layer had its name, the name is followed by "(replaced)".
 
 #### Skins of a figure
 
@@ -1134,9 +1442,9 @@ An attachment can be a mesh that bends with the figure's joints. A `flat::Mesh` 
 `brep::BRep`, the same geometry a mesh item has, with its images, its colour and its binds.
 
 - **The geometry** gives the points, the UVs and the weights, each where [Meshes](#meshes) has it.
-  Every point lies in the plane z = 0, in the space of the slot's joint. The geometry can have other
-  parts, such as an edge the artist set. Points can lie in one place and stay apart, as the lips of
-  a closed mouth do. `Meshes.h` makes the geometry with `brep::build::Options::weld` off.
+  Every point lies in the plane z = 0, in the space of the slot's joint. The edges the artist
+  set are marked by the attribute `fixed_edge`. Points can lie in one place and stay apart, as the
+  lips of a closed mouth do. `Meshes.h` makes the geometry with `brep::build::Options::weld` off.
 - **A bind** ties one of the geometry's weight groups to a joint of the figure. Its matrix takes a
   point to that joint's space as the joint stood when it was bound. A point goes where the joints
   it is weighed to take it, and its weights are scaled to sum to one. A point in no bound group
@@ -1145,6 +1453,11 @@ An attachment can be a mesh that bends with the figure's joints. A `flat::Mesh` 
   mesh of the figure, its source. It has images and a colour of its own. A change to the source
   shows in it at once. One whose source has no binds starts where the source rests and moves with
   its own slot. The source is a mesh and never a linked one.
+- **A weld** makes two meshes bend as one where they meet, as [Welds](#welds) describes. One of the
+  two holds it, with the id of the other, its source.
+- **Its points and edges** are parts of the figure, which the views show, pick and move, as
+  [Component selection](PickingAndManipulators.md#component-selection) describes. A linked mesh has
+  none of its own and shows its source's.
 - **A mesh is refused** without geometry, faces, UVs or an image, with a point outside the plane or
   with more than 65536 points, which is all the engine's indices reach. A bind has to name a group
   the geometry has and a joint of the figure, each once.
@@ -1153,7 +1466,8 @@ An attachment can be a mesh that bends with the figure's joints. A `flat::Mesh` 
 - **A joint that goes is unbound.** The meshes bound to it lose that bind and keep their weights,
   and the message names them. The points weighed to it alone then follow the slot's joint.
 - **A joint does not leave a mesh behind.** A move to another figure is refused when a mesh would be
-  bound to the joints of two figures, or linked to a mesh of another. `scene::parted()` finds one.
+  bound to the joints of two figures, or linked or welded to a mesh of another. `scene::parted()`
+  finds one.
 - **A command changes a copy of the geometry**, so an undo puts back the one from before.
 
 **Binding.** `command/figure/Meshes.h` makes and changes the meshes.
@@ -1161,19 +1475,103 @@ An attachment can be a mesh that bends with the figure's joints. A `flat::Mesh` 
 - **A region becomes a mesh** with `makeMesh()`. With nothing given it is the region's rectangle in
   two triangles, and looks as the region did. Points given without UVs show what the region shows
   there, and UVs given without points lie where the region shows them.
-- **`bindRegion()` binds at the pose shown**, and no point moves. Each point that no bound group
-  weighs yet goes wholly to the joint whose bone is nearest it, from the joint to its tip. Bound
-  again, a mesh keeps its weights and takes the new pose.
+- **`bindRegion()` binds at the pose shown**, and no point moves. Each point of a mesh that no bound
+  group weighs yet is weighed by the joints, as below. Bound again, a mesh keeps its weights and
+  takes the new pose. The meshes that [welds](#welds) join to it are bound at the same pose.
+- **The joints weigh a point by the mesh's shape.** `mesh::weighByJoints()` does it as a skin does,
+  with the distances, the bones and the locked groups that [Automatic weights](#automatic-weights)
+  describes. A flat mesh is one layer of cells. The joints are where they stood at the bind, so
+  neither the pose shown nor the place of the figure changes the weights.
+- **A point that no joint reaches goes to the nearest joint**, and the message counts such points. A
+  hat above the joint that moves it is a mesh of them. The nearest is measured in a straight line to
+  each joint's own bone, from the joint to its tip, in the space of the points. The joint takes what
+  the locked groups leave.
+- **`mesh::automatic()` weighs points again** in the same way, and replaces the weights they had. It
+  takes the resolution, the falloff and the locked groups. The message names the joints outside the
+  mesh too. It is refused for a linked mesh, and for one that is bound to no joint.
+- **Meshes that welds join are weighed as one.** A joint reaches the points of each through the
+  others, so the halves of a sleeve have the weights the whole sleeve would. A bind weighs the
+  points of all of them that no joint weighs. `mesh::automatic()` changes only the mesh it is given,
+  and leaves out the points a weld holds. Each mesh keeps to the joints it is bound to.
 - **`weighRegion()` sets the weight** of points for one joint. The other joints of each point share
   what is left, unless it is told not to normalize.
 - **A slot that moves to another joint in place** keeps its meshes where they are, whatever shear
   that needs. It is refused when a linked mesh with no binds has its source on another slot, since
   one of the two would move.
 
+**Tracing and editing.** `command/figure/mesh/` traces a mesh and changes its points and edges, and
+the [commands](Scripting.md#meshes-of-a-figure) call it.
+
+- **`mesh::trace()` follows the paint** of the image shown at rest.
+  `scene::figure::mesh::retrace()` does it, and makes the mesh of a layer tagged `[mesh]` too. A
+  region becomes a mesh that shows each part of the image where the region did. A mesh traced again
+  keeps its binds and takes its weights and blend shapes from the nearest places on the old one. It
+  loses its fixed edges. The message says so, and says when specks of paint are left out.
+- **The edits** are those of `flat/Edit.h`. A point that stays keeps its weights and blend shapes.
+  `mesh::movePoints()` takes the image along with the points, or moves them over it.
+  `mesh::drawEdge()` adds a point and fixes an edge to it in one change.
+  [A tool](PickingAndManipulators.md#editing-a-figures-mesh) makes these edits in the views.
+- **A linked mesh is refused**, and the message names its source. It follows every edit of the
+  source.
+- **The points an edit adds are selected** after it. After a trace or a removal nothing is. An undo
+  selects what was selected before.
+- **`scene::figure::pixelsOf()`** reads the pixels of one part of an image file, for a trace.
+
 **The engine's copy of a mesh.** `scene/figure/Shape.h` gives the engine a mesh as vertices,
 triangles and influences. A point with several UVs is several vertices to it. A UV's v runs up from
 the bottom of an image in the geometry, and down from the top in the engine. A
 [target](#blend-shapes) of the geometry is a target of the engine's mesh, under its name.
+
+##### Welds
+
+A `flat::Mesh::Weld` names a source, which is another mesh of the figure, and a distance. Every
+point of the mesh that lies on the source, or within the distance of it, is held. It has the weights
+of the nearest place on the source. Both meshes keep ordinary weights, so a weld makes no difference
+to what draws or exports a mesh.
+
+- **`mesh::weld()` adds a weld or changes its distance**, and `mesh::unweld()` takes one away and
+  leaves the weights. Both are in `command/figure/mesh/Weld.h`. The distance is in the space of
+  the mesh's points. A new weld's is a hundredth of the mesh's longest side when none is given.
+- **Groups are matched by the joints they follow.** The mesh is bound to a joint of the source that
+  weighs a held point, as the joint stood at the source's bind. It gets a weight group of its own
+  for it. A held point keeps its weights in a group that follows no joint.
+- **The meshes meet where they were at the bind**, by the joints both are bound to. A weld is
+  refused when they have no joint in common, and when those joints put them in different places.
+  Bind both at one pose to weld them.
+- **Welds make no loop.** A mesh can have several sources, and a source can have sources too. The
+  first weld that reaches a point has it. A linked mesh has no weld. As a source, it stands for its
+  own source.
+- **Every change applies the welds again.** `figure::Change::make()` does it after the change, the
+  sources first, for each mesh that the change reaches. A trace, an added point and a new weight on
+  either mesh therefore leave the seam closed. A change made in another way has to call
+  `mesh::applyWelds()` itself. A drag of points does at each of its moves, from the weights at its
+  start. The commands that move, remove and connect joints do, and so does a painted file that is
+  read again.
+- **`mesh::joined()` finds the meshes that are treated as one.** They are those joined by welds that
+  hold a point, directly or through others. It gives the matrix that takes the points of each to
+  those of the mesh asked about.
+- **A bind of one binds them all at the same pose**, by `mesh::rebindWelded()`. Each keeps the
+  joints it has, and a mesh with none stays unbound. A mesh the weld holds points of is bound where
+  the two meet, so the seam is closed though the joints are posed. Where the welds would hold more
+  points with every mesh where its slot stands, they are all bound there. The message names the
+  others whose binds changed.
+- **A joint that goes** gives its weights to the joint above it. A mesh bound to the first alone is
+  bound to the other as the mesh it is joined to is, so the two stay together at any pose.
+- **A command that weighs points changes the mesh it names.** It leaves the held points out, and its
+  message names the source. Given held points alone, it is refused. `mesh::freeOf()` tells them
+  apart. Only [a stroke of the brush](#changing-weights-in-the-editor) paints every mesh it reaches.
+- **A weld whose meshes are no longer bound at one pose** holds no point, and the message says so.
+  It holds them again once both are bound at one pose, which a bind of either does. Bind where they
+  meet, since a pose that parts them leaves no point within the distance. The message says that too.
+- **A source that goes takes its weld along.** The mesh keeps its weights, and the message names it.
+- **A weld never adds a point.** Its message counts the points on a shared edge that have no partner
+  on the other mesh. A bend can leave a thin gap there, which a point added to the other mesh
+  closes.
+- **A point of the source that no joint weighs** follows the joint of the source's slot. A point it
+  gives its weights to follows the joint of its own slot. Weigh the source's points to close the
+  seam there.
+
+Background: [ADR-0360](../adr/editor/0360-editor-a-weld-is-a-record-on-the-mesh-that-follows.md)
 
 #### Clips, boxes, points and paths
 
@@ -1197,10 +1595,11 @@ all in the plane, and the face's loop is the order of the points. A path holds a
 **Bound to joints.** A clip, a box and a path are bound, weighed and unbound as
 [a mesh](#meshes-of-a-figure) is, by the same functions. A clip and a box hold their weights in
 their geometry. A path has a list of influences for each control, which is a left handle, a point or
-a right handle. A bind and a weight give a point and its two handles the same joints. A point
-attachment is not bound. What the rules above say of a mesh and a joint that goes holds for these
-too, and so do a move to another figure and a slot that moves in place. A slot does not go to
-another figure without the end slot of a clip it has.
+a right handle. A bind and a weight give a point and its two handles the same joints. A bind gives
+each point that has no weight yet wholly to the joint whose own bone is nearest it in the figure's
+plane. A point attachment is not bound. What the rules above say of a mesh and a joint that goes
+holds for these too, and so do a move to another figure and a slot that moves in place. A slot does
+not go to another figure without the end slot of a clip it has.
 
 **Making and changing them.** `command/figure/Outlines.h` holds the functions.
 
@@ -1219,17 +1618,27 @@ the figure's component selection.
 their own as materials are. It has a UUID, a name no other has, the file's path, its size in pixels
 and how many pixels make a unit. It holds no pixels.
 
-- **Its parts** are what an attachment shows. An `image::Part` is the whole image or a rectangle of
-  it, in pixels from the top left corner, with a document id and a name. A region names the part by
-  its id, so a file that moves is changed in one place.
+- **Its parts** are what an attachment shows. An `image::Part` is the whole image, a rectangle of
+  it in pixels from the top left corner, or a layer of a painted file. It has a document id and a
+  name. A region names the part by its id, so a file that moves is changed in one place.
 - **The path** is relative to the project's directory for a file inside it, and whole for any other.
   `store::entryOf()` makes it and `store::fileOf()` finds the file again. Save As changes the paths
   so that they name the same files from the new project.
+- **A layer** is an `image::Layer`: its id and its name in the painted file, its frame, its PNG and
+  whether the painted file no longer had it. The frame is the rectangle of the painting the PNG
+  covers, and can reach past the canvas. The PNG is
+  [a file of the project](Files.md#layers-of-painted-files), and shows the part. A layer that is
+  missing keeps its PNG, and what shows it. A region of a layer takes its size from the frame.
+- **`Scene::layersNamed()`** is the PNG of every layer the scene has had since it was last cleared.
+  Saving and Save As keep all of them for the history.
 - **A command that shows an image reads its size.** Each file has one record, however often it is
-  shown. The record of an image that nothing shows any more stays in the scene.
+  shown. The record of an image that nothing shows any more stays in the scene, until
+  `image::remove` takes it out.
 - **An edit replaces the file's record**, as a material's does. `Scene::add()`, `Scene::replace()`
   and `Scene::removeImage()` change the list, and each moves the scene's revision. A part that a
-  region shows cannot be taken out, and `Scene::showing(part)` lists what shows it.
+  region shows cannot be taken out, and `Scene::showing(part)` lists what shows it. The functions of
+  `src/command/image/` make each edit as [one undo](CommandsAndUndo.md#undo), and
+  [commands](Scripting.md#image-files) run them.
 
 **The engine's rig.** `src/scene/figure/` turns a figure into the `animation::rig::Rig` and
 `Pose` that a game plays, as [Animation.md](../api/Animation.md#cut-out-rigs) describes them. It is
@@ -1242,7 +1651,8 @@ no device.
   into the source.
 - **`Translation::of(source)` makes the rig.** The setup pose is the rest of the joints and what the
   slots show at rest. Angles become radians. An image's texture is its file's path as the scene
-  holds it, which `store::fileOf()` finds. It fails when a record names what is not there, which
+  holds it, or the path of a layer's PNG, all of which the layer fills. `store::fileOf()` finds
+  either. It fails when a record names what is not there, which
   `Scene::setup()` never lets into a scene, or when a figure has more than 65536 joints, slots or
   names of one slot.
 - **A `figure::Places` for each kind of record** gives a record's place in the rig from its id, and
@@ -1255,8 +1665,9 @@ no device.
   the world.
 - **`figure::Rigs` keeps the rig of each figure**, and makes one again only when its source has
   changed. A new frame, a pose, a key, a move of the figure and another skin worn keep it. A change
-  to a rest, a slot, an attachment or an image it shows makes a new one. A reader can keep what it
-  made from a rig while it is given the same pointer.
+  to a rest, a slot, an attachment or an image it shows makes a new one. A new one takes the
+  attachments that are as they were from the one before, so a stroke of the brush translates one
+  mesh. A reader can keep what it made from a rig while it is given the same pointer.
 - **It is not a node of [the graph](#the-graph)**, because no item's place depends on a figure's
   rig. A reader asks for a rig after an evaluation, and an evaluation costs no more for the figures
   in the scene.
@@ -1365,7 +1776,8 @@ made orthographic. A saved layout keeps the name of the view and not its place, 
 Background: [ADR-0332](../adr/editor/0332-editor-rigs-are-scene-items-translated-for-the-engine.md),
 [ADR-0338](../adr/editor/0338-editor-a-cut-out-figure-is-an-item-that-holds-its-rig.md),
 [ADR-0340](../adr/editor/0340-editor-a-figures-mesh-is-a-geometry-as-a-mesh-items-is.md),
-[ADR-0339](../adr/editor/0339-editor-one-record-for-each-image-file-holds-its-parts.md)
+[ADR-0339](../adr/editor/0339-editor-one-record-for-each-image-file-holds-its-parts.md),
+[ADR-0355](../adr/editor/0355-editor-each-layer-is-kept-as-a-png-of-the-project.md)
 
 ### Copying and deleting
 
@@ -1392,10 +1804,16 @@ cannot call a function named `delete`, so the command is `remove`.
   draw order. A name that is taken gains a number, for a slot and for a joint in the rig.
 - **A copied mesh of a figure** has geometry of its own. It is bound to the copies of the joints
   that were copied with it, and to the originals of the others. A linked one is linked to the copy
-  of its source, or to the source itself when that was not copied.
+  of its source, or to the source itself when that was not copied. A welded one is welded in the
+  same way. When its source was not copied and it is bound to other joints than the source, it
+  loses its weld and keeps its weights.
 - **A copied mesh that bends by a lattice** bends by the copy of the lattice when that was copied
   with it, and by the original when it was not. A copied mesh that [wraps](#wraps) another follows
   the copy or the original in the same way.
+- **A copied item that a constraint poses** has a copy of the constraint when every item it poses
+  was copied. The copy comes straight after its original, with its numbers and its curves. It
+  follows the copy of what the original follows, or the original's own target when that was not
+  copied.
 - **A deleted joint** takes the slots on it and beneath it out of its figure, with their attachments
   and what the skins hold of them. The message counts them, and names
   [the meshes that were linked or bound](#meshes-of-a-figure) to what went.
@@ -1403,9 +1821,11 @@ cannot call a function named `delete`, so the command is `remove`.
   and the message names the skins.
 - **A deleted lattice that a mesh bends by** leaves the deformer with none. The deformer stays, and
   bends nothing. The message names it. A deleted mesh that another wraps does the same.
+- **A deleted item that a [constraint](#constraints) poses** takes the constraint with it. A
+  constraint that only follows the item stays, and is idle. The message names both.
 - **An undo of a deletion** puts every item back in its place in the scene's order, with its parent,
-  its curves, its slots, what its skins follow and what its deformers bend by. Materials and image
-  files stay in the scene all along.
+  its curves, its slots, what its skins follow and what its deformers bend by. The constraints come
+  back in their order, with their curves. Materials and image files stay in the scene all along.
 
 ### Deformers
 
@@ -1769,8 +2189,8 @@ Background: [ADR-0332](../adr/editor/0332-editor-rigs-are-scene-items-translated
 
 `src/scene/graph/` holds `graph::Graph`, which computes values from other values and computes one
 again only when something it was made from changes. It holds no kind of item. The scene's
-`Evaluator` puts the items' poses and placements in one, and the shapes of the meshes, and
-`Scene::evaluate()` reads them from it.
+`Evaluator` puts the items' poses and placements in one, with what the constraints solve and the
+shapes of the meshes, and `Scene::evaluate()` reads them from it.
 
 - **Values.** A `graph::Name` names a value by an item's id and a word, such as its pose. A value
   is of any type and never changes. `Graph::set()` gives the graph a value from outside, such as
@@ -2185,8 +2605,9 @@ toggle them on the *active view*, which is the view under the cursor. `SHOW_FIGU
 parts of the figures and not their joints. `SHOW_OUTLINE` covers their clips, bounding boxes, points
 and paths. `SHOW_HANDLE` covers the manipulator's handles and the Bezier handles of a curve and of a
 figure's path. `JOINT_IN_FRONT` says whether joints are drawn over the meshes. `SHOW_WEIGHTS` starts
-off, and has meshes drawn [by their weights](#shaded-views). `SHOW_GAME_SKINS` starts off too, and
-has skinned meshes drawn [as a game shows them](#skins-as-a-game-shows-them).
+off, and has meshes and the meshes of figures drawn [by their weights](#shaded-views).
+`SHOW_GAME_SKINS` starts off too, and has skinned meshes drawn
+[as a game shows them](#skins-as-a-game-shows-them).
 Groups, curves and a figure's own glyph are always drawn. `ViewPort::visible()` turns the flags
 into a `ViewPort::Visible`, which says what the view draws and so what a click in it can pick.
 
@@ -2298,6 +2719,7 @@ with a `hairline` along its top. `StatusBar` in `src/control/chrome/` says what 
   orthographic one, where it does nothing.
 - On the right, what is selected, the frame and the frame rate. Under a mask that selects whole
   items, one item is named with a mesh's vertices and faces, as in "Cube · Vertices 8 · Faces 6".
+  The constraints that pose it follow, as in "Thigh.L · Posed by Leg.L".
   Several are counted by kind, as in "2 meshes · 1 light". Under a part mask the
   count is of the parts of every item, and an edge counts once whichever of its halves are
   selected. Nothing selected says so. The frame is given of the timeline's last, as in "Frame 24
@@ -2395,6 +2817,9 @@ in `src/control/` draws it.
   it. Each has a pink icon for its kind, and they are filtered, folded and renamed as an item's row
   is. The eye of one is open while it is on, and a click on the eye switches it as one change. One
   that is off is dimmed. A click on its row selects the mesh.
+- An item that constraints pose says so after its name, as in `Cup (posed by Held)`, or by how many
+  they are. One that is off, or has no target in the scene, is not counted. The filter does not read
+  this.
 - A row with children has a mark before its label. A click on the mark folds the row, hiding
   everything beneath it, or opens it.
 - Each item's row ends in an eye, open while the item itself is shown in the views and closed
@@ -2457,7 +2882,8 @@ settings, and edits them. `PropertiesEditor` in `src/control/` draws it.
   zeros it does not need.
 - The Mesh tab, for a mesh, counts its vertices and faces. The Keys tab lists each curve the
   item has, by the property it drives, with its count of keys. A deformer's number is listed under
-  the deformer's name, and one of a lattice's point under the point's number.
+  the deformer's name, and one of a lattice's point under the point's number. A
+  constraint's number is listed under the constraint's name.
 - Under its counts, the Mesh tab shows the mesh's selected parts, each kind under a line that
   counts them: an edge's Crease, a vertex's Crease and Colour, and a face's Colour. Each value is
   the mean of the parts, and Colour is its linear Red, Green and Blue. A drag sets every selected
@@ -2488,6 +2914,29 @@ settings, and edits them. `PropertiesEditor` in `src/control/` draws it.
 - A change of parent, of what renders or of the unit of length is one of the document's
   operations: `Document::reparent()`, `renders()` and `units()`. The editor reports what each
   said, as it does for the timeline's and the graph's.
+
+#### Constraints in the properties editor
+
+`ConstraintRows` in `src/control/constraint/` draws the heading Constraints, which comes last in the
+Item tab of every item but a 2D joint. Each change is the one a script's command makes, with the
+same name in the history.
+
+- **The constraints that pose the item** come first, in the order they are solved. Those whose
+  target or pole it is come under Followed By, and start folded.
+- **A row** has the icon of the constraint's kind, its name, and an eye that switches it on and off.
+  A click on the row folds what is under it.
+- **Its name** is a field. Under it is its place among all of the scene's constraints. Move Up and
+  Move Down move it one place, and Remove takes it out.
+- **One that is solved too early says so**, with the later constraint and the item that one poses.
+  Put in Order then does what `constraint::order` does.
+- **Target** and **Pole** list None and every item that the posed ones can follow, apart from the
+  scene's rule on circles, which refuses a choice and says why. An ik has From as well, which
+  chooses the joint its chain starts at.
+- **Its numbers** are dragged, typed and keyed as the item's others are, each group with a count of
+  its keys. They belong to the first item the constraint poses, whichever item is shown.
+- **Add** has the lists IK to, Aim at, Parent to and Point to. A choice has the item follow the one
+  chosen. It stays where it is, or goes to the target while Snap to Target is checked. IK to is
+  there for a 3D joint, and bends that joint and the nearest joint above it.
 
 #### Deformers in the properties editor
 
@@ -2554,9 +3003,9 @@ heading Rest:
 
 #### Weights in the properties editor
 
-The Mesh tab has the headings Weight Groups, Point Weights and Weight Brush.
-`rig::Sections` in `src/control/rig/` draws them. The meshes of a figure hold their weights on the
-figure's attachments, and have no such headings.
+The Mesh tab of a mesh item has the headings Weight Groups, Point Weights and Weight Brush. A mesh
+of a figure has them in the Item tab, under what [its slot](#a-figure-in-the-properties-editor)
+shows. `rig::Sections` in `src/control/rig/` draws them for either, from a `weight::Target`.
 
 **Weight Groups** lists the mesh's groups in their order:
 
@@ -2569,6 +3018,12 @@ figure's attachments, and have no such headings.
 - Add Group adds one, with a name that is free, and chooses it.
 - A lock is on a name, and the brush holds it for the session. The choice is on a name too. An undo
   of a new name therefore leaves both on the name that is gone, and the group is not locked.
+- **A figure's mesh** has the name of the joint each group follows after the group's own, or None. A
+  group is chosen here only when the views colour the mesh by it, so a mesh without the chosen group
+  has none.
+- **Make Weights**, for a figure's mesh, weighs the selected points again as `weight::automatic`
+  does, or every point when none is selected. A mesh that is bound to no joint says so in its place.
+  A mesh item has the button [with its skin](#deformers-in-the-properties-editor).
 
 **Point Weights** shows the weights of the points of the selected parts, where an edge brings its
 two and a face its corners:
@@ -2580,6 +3035,8 @@ two and a face its corners:
   point with no other group to take it keeps its weight.
 - The number of a locked group cannot be changed. A group whose number is dragged to 0 stays listed
   until the selection changes.
+- The points that [a weld](#welds) holds are left out of the numbers and of a drag, and a line names
+  the mesh that weighs them. With no others selected, the numbers are theirs and cannot be changed.
 
 **Weight Brush** has the settings of [the brush](PickingAndManipulators.md#the-weight-brush):
 
@@ -2611,16 +3068,30 @@ shows of a [cut-out figure](#figures).
   | Kind | What is set |
   |---|---|
   | Region | Its translation, angle, scale, size, colour and images |
-  | Mesh, linked mesh | Its colour and images. The points of a mesh are counted, and the source of a linked mesh is named |
+  | Mesh | Its colour and images, and whether its image stays under the points a drag moves. Its points are counted. Link Mesh To adds a mesh linked to it in the slot picked from the list. Its [welds](#welds) are at the end, and its [weights](#weights-in-the-properties-editor) have headings of their own under it |
+  | Linked mesh | Its colour and images. Its source is named, and has the weights |
   | Clip | The slot it ends at, and whether it keeps what is inside it or outside |
   | Point | Its translation and angle |
   | Path | Whether it is closed, and whether its speed is constant |
   | Bounding box | Nothing. Its points are counted |
 
 - **Images** lists the sequence, and a click on one shows it at rest. Under it are the path, the
-  size and the pixels to a unit of the file shown. Choose Images runs `region::choose_images`, which
-  asks for files. Take Image Size, for a region, reads the images again and gives the region the
+  size and the pixels to a unit of the file shown. A layer that its file no longer has is marked as
+  missing.
+- **Layer** is there for a part of a [painted file](#a-figure-from-a-painted-file). It shows the
+  layer the part is, with the part's name when that differs, or Missing. Another layer picked from
+  the list becomes the part's, and Not This Part [splits the
+  layer](#reading-a-painted-file-again) from it. Read Again reads the file again.
+- **The buttons** are under the images. Choose Images runs `region::choose_images`, which asks for
+  files. Take Image Size, for a region, reads the images again and gives the region the
   size of the one it shows.
+- **Trace** is there for a region and a mesh. It has the threshold, the tolerance, the padding and
+  the smallest island of paint to keep, as [`region::trace`](Scripting.md#meshes-of-a-figure)
+  describes them. Points Inside turns on the spacing of points inside. None of these is a change of
+  the scene, and the menus' Trace uses them too. Trace Image traces the image shown at rest.
+- **Welds** are the last rows of a mesh. Each names the mesh it takes weights from, and has the
+  weld's Distance and an Unweld button. Weld To welds the mesh to the one picked from a list of the
+  figure's other meshes, at the distance `region::weld` gives when none is named.
 - With several slots of one joint chosen, the editor says how many and shows none of them.
 - **Each change is the one a script's command makes**, with the same name in the history. A number,
   a colour or an alpha is written as it is dragged, and is one change when the drag ends.
@@ -2797,6 +3268,24 @@ points as well. Each group shown has an upload of its own. A rendered view does 
 white one is in no group. A magenta one is in more groups than the limit, which is 4 at first, and
 0 marks none. The group and the limit are settings of the session, which `view::weights`
 sets. No document or project holds them.
+
+**The weights of a figure's mesh** are drawn over its image by `weight::FigurePass`, which
+`figure::Pass` runs after the parts of each figure. A nearer figure therefore covers the colours of
+one behind it, and a part of the same figure does not. They follow these rules:
+
+- The colours are those of a mesh item, half transparent and with no light on them.
+  `shaders/weight_ramp.glsl` holds the ramp for both shaders.
+- `Shown::ofFigure()` finds the group. It is the chosen one, in every mesh that has it, or a mesh's
+  only one while none is chosen. Any other mesh shows its image alone.
+- A linked mesh is drawn by its source's weights, and a clip cuts the colours as it cuts the image.
+- A view shows them while it shows figures, whether or not it shows meshes. `Shown::inFigures()`
+  says so.
+- Each figure's colours are one upload for every view. They are worked out again when the scene's
+  revision moves, and uploaded again only when a weight, a bent point or the group is another.
+
+The marks are drawn on a figure's meshes too, where the joints bend them. A white one is at a point
+in no group that a joint follows, since such a point moves with the slot's joint. A mesh bound to no
+joint has no marks.
 
 An upload holds its triangles in the order of the material slots they are in. A mesh that wears a
 material is drawn once for each slot, and one that wears none is drawn once. The push constant holds

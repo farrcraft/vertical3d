@@ -43,11 +43,10 @@ script is told what the command returned, whatever the journal lists.
 
 The commands a script can run are those of `EditCommands`, `MaterialCommands`, `DeformerCommands`,
 `SkinCommands`, `BlendCommands`, `LatticeCommands`, `WrapCommands`, `JointCommands`,
-`WeightCommands`, `BrushCommands`, `FigureCommands`, `PlaybackCommands` and `RenderCommands`, the
-select masks, the transform modes,
-`project::save`, `project::import_scene`, `project::export_scene` and `workspace::open`. A command
-that takes the whole event, such as a held camera move or an area's command, is not one, nor is a
-dialog's button.
+`WeightCommands`, `BrushCommands`, `FigureCommands`, `ImageCommands`, `PlaybackCommands` and
+`RenderCommands`, the select masks, the transform modes, `project::save`,
+`project::import_scene`, `project::export_scene` and `workspace::open`. A command that takes the
+whole event, such as a held camera move or an area's command, is not one, nor is a dialog's button.
 
 | Command | Takes | Described in |
 |---|---|---|
@@ -81,6 +80,13 @@ dialog's button.
 | `material::rename_slot` | `item`, `slot`, `name` | [Materials](#materials) |
 | `material::remove_slot` | `item`, `slot` | [Materials](#materials) |
 | `material::read_textures` | `file`, `preset`, `set`, `material`, `items` | [Materials](#materials) |
+| `constraint::ik`, `constraint::aim`, `constraint::parent`, `constraint::point` | `items`, `target`, `snap`, `name` | [Constraints](#constraints) |
+| `constraint::set` | `constraint`, `setting`, `value`, `items`, `target`, `pole` | [Constraints](#constraints) |
+| `constraint::enable` | `constraint`, `on` | [Constraints](#constraints) |
+| `constraint::move` | `constraint`, `place` | [Constraints](#constraints) |
+| `constraint::rename` | `constraint`, `name` | [Constraints](#constraints) |
+| `constraint::remove` | `constraint` | [Constraints](#constraints) |
+| `constraint::order` | | [Constraints](#constraints) |
 | `deform::add` | `item`, `kind`, `name` | [Deformers](#deformers) |
 | `deform::add_blend_shape`, `deform::add_skin`, `deform::add_wrap` | `items` | [Deformers](#deformers) |
 | `deform::remove` | `item`, `deformer` | [Deformers](#deformers) |
@@ -104,6 +110,8 @@ dialog's button.
 | `create::joint` | `parent`, `translation` | [Scene.md](Scene.md#joints) |
 | `create::joint_2d` | `parent`, `translation` | [Scene.md](Scene.md#2d-joints) |
 | `joint::draw` | | [Drawing joints](PickingAndManipulators.md#drawing-joints) |
+| `mesh::draw` | | [Editing a mesh](PickingAndManipulators.md#editing-a-figures-mesh) |
+| `mesh::erase` | | [Editing a mesh](PickingAndManipulators.md#editing-a-figures-mesh) |
 | `joint::insert` | `item`, `at` | [Chains](Scene.md#chains-of-joints) |
 | `joint::remove` | `items` | [Chains](Scene.md#chains-of-joints) |
 | `joint::connect` | `item`, `to`, `to_tip` | [Chains](Scene.md#chains-of-joints) |
@@ -116,27 +124,28 @@ dialog's button.
 | `joint::inherit` | `items`, `inherit`, `keep_place` | [Scene.md](Scene.md#2d-joints) |
 | `joint::length` | `items`, `length` | [Scene.md](Scene.md#2d-joints) |
 | `joint::rig_name` | `item`, `name` | [Scene.md](Scene.md#2d-joints) |
-| `weight::add_group` | `item`, `name` | [Weights](#weights) |
-| `weight::rename_group` | `item`, `group`, `name` | [Weights](#weights) |
-| `weight::reorder_group` | `item`, `group`, `place` | [Weights](#weights) |
-| `weight::remove_group` | `item`, `group` | [Weights](#weights) |
-| `weight::set` | `item`, `parts`, `group`, `weight`, `normalize`, `locked` | [Weights](#weights) |
-| `weight::add` | `item`, `parts`, `group`, `amount`, `normalize`, `locked` | [Weights](#weights) |
-| `weight::scale` | `item`, `parts`, `group`, `factor`, `normalize`, `locked` | [Weights](#weights) |
-| `weight::normalize` | `item`, `parts`, `locked` | [Weights](#weights) |
-| `weight::limit` | `item`, `parts`, `count`, `normalize`, `locked` | [Weights](#weights) |
-| `weight::prune` | `item`, `parts`, `below`, `normalize`, `locked` | [Weights](#weights) |
-| `weight::smooth` | `item`, `parts`, `group`, `strength`, `normalize`, `locked` | [Weights](#weights) |
-| `weight::mirror` | `item`, `parts`, `from`, `to`, `axis`, `offset`, `normalize`, `locked` | [Weights](#weights) |
-| `weight::copy` | `item`, `parts`, `from`, `normalize`, `locked` | [Weights](#weights) |
-| `weight::paint` | `item`, `group`, `stroke`, `brush`, `radius`, `strength`, `falloff`, `weight`, `eye`, `toward`, `through`, `mirror`, `offset`, `locked`, `limit`, `normalize` | [Weights](#weights) |
+| `weight::add_group` | `item`, `figure`, `slot`, `region`, `name`, `skin` | [Weights](#weights) |
+| `weight::rename_group` | `item`, `figure`, `slot`, `region`, `group`, `name`, `skin` | [Weights](#weights) |
+| `weight::reorder_group` | `item`, `figure`, `slot`, `region`, `group`, `place`, `skin` | [Weights](#weights) |
+| `weight::remove_group` | `item`, `figure`, `slot`, `region`, `group`, `skin` | [Weights](#weights) |
+| `weight::set` | `item`, `figure`, `slot`, `region`, `parts`, `points`, `group`, `weight`, `normalize`, `locked`, `skin` | [Weights](#weights) |
+| `weight::add` | `item`, `figure`, `slot`, `region`, `parts`, `points`, `group`, `amount`, `normalize`, `locked`, `skin` | [Weights](#weights) |
+| `weight::scale` | `item`, `figure`, `slot`, `region`, `parts`, `points`, `group`, `factor`, `normalize`, `locked`, `skin` | [Weights](#weights) |
+| `weight::normalize` | `item`, `figure`, `slot`, `region`, `parts`, `points`, `locked`, `skin` | [Weights](#weights) |
+| `weight::limit` | `item`, `figure`, `slot`, `region`, `parts`, `points`, `count`, `normalize`, `locked`, `skin` | [Weights](#weights) |
+| `weight::prune` | `item`, `figure`, `slot`, `region`, `parts`, `points`, `below`, `normalize`, `locked`, `skin` | [Weights](#weights) |
+| `weight::smooth` | `item`, `figure`, `slot`, `region`, `parts`, `points`, `group`, `strength`, `normalize`, `locked`, `skin` | [Weights](#weights) |
+| `weight::mirror` | `item`, `figure`, `slot`, `region`, `parts`, `points`, `from`, `to`, `axis`, `offset`, `normalize`, `locked`, `skin` | [Weights](#weights) |
+| `weight::copy` | `item`, `figure`, `slot`, `region`, `parts`, `points`, `from`, `from_slot`, `from_region`, `from_skin`, `normalize`, `locked`, `skin` | [Weights](#weights) |
+| `weight::paint` | `item`, `figure`, `slot`, `region`, `group`, `stroke`, `brush`, `radius`, `strength`, `falloff`, `weight`, `eye`, `toward`, `through`, `mirror`, `offset`, `locked`, `limit`, `normalize`, `skin` | [Weights](#weights) |
 | `brush::set` | `brush`, `radius`, `strength`, `falloff`, `weight`, `through`, `mirror`, `offset`, `locked`, `limit`, `normalize` | [Weights](#weights) |
 | `brush::on`, `brush::add`, `brush::remove`, `brush::replace`, `brush::smooth` | | [Weights](#weights) |
 | `view::weights` | `group`, `limit` | [Weights](#weights) |
-| `weight::automatic` | `item`, `parts`, `deformer`, `groups`, `resolution`, `falloff`, `locked` | [Weights](#weights) |
-| `select::weight_group` | `item`, `group` | [Weights](#weights) |
-| `select::unweighted` | `item` | [Weights](#weights) |
+| `weight::automatic` | `item`, `figure`, `slot`, `region`, `parts`, `points`, `deformer`, `groups`, `resolution`, `falloff`, `locked`, `skin` | [Weights](#weights) |
+| `select::weight_group` | `item`, `figure`, `slot`, `region`, `group`, `skin` | [Weights](#weights) |
+| `select::unweighted` | `item`, `figure`, `slot`, `region`, `skin` | [Weights](#weights) |
 | `create::figure` | `name` | [Figures](#figures) |
+| `create::figure_from_psd` | `file`, `name`, `pixels` | [Figures](#figures) |
 | `figure::add_images` | `files`, `joint` | [Figures](#figures) |
 | `figure::pixels_per_unit` | `figure`, `image`, `pixels` | [Figures](#figures) |
 | `figure::lit` | `figure`, `lit` | [Figures](#figures) |
@@ -163,6 +172,25 @@ dialog's button.
 | `region::bind` | `figure`, `slot`, `region`, `joints`, `skin` | [Meshes](#meshes-of-a-figure) |
 | `region::unbind` | `figure`, `slot`, `region`, `skin` | [Meshes](#meshes-of-a-figure) |
 | `region::weigh` | `figure`, `slot`, `region`, `points`, `joint`, `weight`, `normalize`, `skin` | [Meshes](#meshes-of-a-figure) |
+| `region::trace` | `figure`, `slot`, `region`, `threshold`, `tolerance`, `padding`, `speck`, `spacing`, `skin` | [Meshes](#meshes-of-a-figure) |
+| `region::add_points` | `figure`, `slot`, `region`, `points`, `skin` | [Meshes](#meshes-of-a-figure) |
+| `region::draw_edge` | `figure`, `slot`, `region`, `from`, `to`, `edge`, `share`, `skin` | [Meshes](#meshes-of-a-figure) |
+| `region::add_point_on_edge` | `figure`, `slot`, `region`, `edge`, `share`, `skin` | [Meshes](#meshes-of-a-figure) |
+| `region::move_points` | `figure`, `slot`, `region`, `points`, `to`, `image_stays`, `skin` | [Meshes](#meshes-of-a-figure) |
+| `region::remove_points` | `figure`, `slot`, `region`, `points`, `skin` | [Meshes](#meshes-of-a-figure) |
+| `region::fix_edges` | `figure`, `slot`, `region`, `edges`, `skin` | [Meshes](#meshes-of-a-figure) |
+| `region::release_edges` | `figure`, `slot`, `region`, `edges`, `skin` | [Meshes](#meshes-of-a-figure) |
+| `image::rename` | `image`, `name` | [Image files](#image-files) |
+| `image::path` | `image`, `file` | [Image files](#image-files) |
+| `image::pixels_per_unit` | `image`, `pixels` | [Image files](#image-files) |
+| `image::read_again` | `image` | [Image files](#image-files) |
+| `image::match_layer` | `image`, `part`, `from` | [Image files](#image-files) |
+| `image::split_layer` | `image`, `part` | [Image files](#image-files) |
+| `image::remove` | `image` | [Image files](#image-files) |
+| `image::add_part` | `image`, `name`, `area` | [Image files](#image-files) |
+| `image::rename_part` | `image`, `part`, `name` | [Image files](#image-files) |
+| `image::place_part` | `image`, `part`, `area` | [Image files](#image-files) |
+| `image::remove_part` | `image`, `part` | [Image files](#image-files) |
 | `skin::add` | `figure`, `name` | [Skins](#skins-of-a-figure) |
 | `skin::remove`, `skin::wear` | `figure`, `skin` | [Skins](#skins-of-a-figure) |
 | `skin::duplicate`, `skin::rename` | `figure`, `skin`, `name` | [Skins](#skins-of-a-figure) |
@@ -374,6 +402,56 @@ and `set` one set of a folder that holds several. The set goes into the `materia
 new one named for the set. The `items` then wear it, the selected meshes by default. An empty list
 gives it to none.
 
+## Constraints
+
+Each `constraint::*` command changes the scene's constraints, which
+[Scene.md](Scene.md#constraints) describes, as one change. The properties editor makes the same
+changes from [an item's list of them](Scene.md#constraints-in-the-properties-editor).
+
+**Four commands make one**, and Animate > Constrain has them. `constraint::ik` bends the chain of
+joints `items` so that its end reaches the `target`. `constraint::aim` turns each of the `items` to
+face it. `constraint::parent` has each follow it as if beneath it, and `constraint::point` has each
+follow its position alone.
+
+- **The selection fills what is left out.** With neither `items` nor a `target`, the last selected
+  item in the scene's order is the target, and the others follow it. With a `target` alone, the
+  other selected items follow it. The order of the clicks does not matter. A refusal names what is
+  missing.
+- **The items stay where they are**, as the current frame shows them. A parent or a point holds the
+  item's place from the target as its offset, and an aim points the direction that faces the target
+  already. An ik whose chain does not end on the target follows a new group at the chain's end,
+  beneath the target. That group is then the selection.
+- **With `snap` they go to the target.** A parent takes its place, turn and scale, and a point its
+  position. An aim points a joint's bone at it, or the -z axis of any other item. An ik puts the
+  chain's end on it.
+- **An ik is one constraint** over all its joints, which can be given in any order. The others are
+  one for each item, since each has an offset of its own.
+- **`name`** is what it is called, or its kind's title when left out. A name another constraint has
+  is made unique.
+- Without `snap`, a target scaled to nothing is refused, and an aim refuses an item scaled to
+  nothing. What breaks one of the scene's rules is refused either way.
+
+**The others change one**, named by `constraint`. Left out, it is the only one that poses a selected
+item.
+
+- **`constraint::set`** gives a `setting` a `value`, as `edit::set` does with the number's path, so
+  auto key keys it. Or it gives the constraint other `items`, another `target` or another `pole`. An
+  empty name takes the target or the pole away. A number and what the constraint joins are set one
+  at a time.
+- **`constraint::enable`** switches one on or off, as `on` says, and flips it when `on` is left out.
+- **`constraint::move`** moves one to a `place` in the order, 0 for the first to be solved.
+- **`constraint::rename`** gives one a `name`, and **`constraint::remove`** takes one out with its
+  curves.
+- **`constraint::order`** acts on the whole list. It puts each constraint after those whose result
+  it reads, and leaves the rest in the order they had.
+
+These lines put an arm on IK and a cup in its hand:
+
+```ts
+constraint.ik({ items: ["UpperArm", "Forearm"], target: "Goal", snap: true });
+constraint.parent({ items: ["Cup"], target: "Hand" });
+```
+
 ## Deformers
 
 Each `deform::*` command changes the deformers of one mesh item, which
@@ -493,13 +571,27 @@ wrap.bind({ item: "Coat", surface: "Body" });
 ## Weights
 
 Each `weight::*` command changes the weight groups of one mesh's geometry, or the weights of its
-points, as one change. [Scene.md](Scene.md#weights) says what a group and a weight are. A group is
-named by its name. The `group` left out is the mesh's only one, but where a command says otherwise.
+points, as one change. The mesh is a mesh item or [a mesh of a figure](#meshes-of-a-figure).
+[Scene.md](Scene.md#weights) says what a group and a weight are. A group is named by its name. The
+`group` left out is the mesh's only one, but where a command says otherwise.
 
-**What a command acts on.** The `item` left out is the one the `parts` are of, or the one selected
-mesh. `parts` are vertices, half edges or faces of that mesh, of any kinds together, and the command
-changes their points. With `parts` left out it takes the selected parts, or every point when none is
-selected. Each value found this way fills its parameter. Naming parts does not select them.
+**Which mesh.** The `item` names a mesh item. The `figure`, `slot`, `region` and `skin` name a mesh
+of a figure, and those left out are filled as for a [region](#meshes-of-a-figure). A command given
+some of both is refused. With neither named, it takes the mesh of the chosen slot, or the one
+selected mesh item. With both of those selected, one has to be named. A linked mesh is refused, and
+the message names its source, whose weights it has.
+
+**Which points.** For a mesh item, `parts` are vertices, half edges or faces of it, of any kinds
+together, and the command changes their points. They name the item too when `item` is left out. For
+a figure's mesh, `points` are the numbers of its points, from 0. With neither given, the command
+takes the points of the selected parts, or every point when none is selected. Each value found this
+way fills its parameter. Naming parts or points does not select them.
+
+**Points a weld holds.** A command on a mesh that is [welded](Scene.md#welds) to another leaves out
+the points the weld holds, and the message names the mesh that weighs them. It is refused when no
+other point is given. `region::weigh` does the same. `weight::automatic` weighs the other points as
+one with the meshes the weld joins, and changes only the mesh that is named. `weight::paint` paints
+every mesh of a weld that the stroke reaches.
 
 **What stays.** `locked` lists groups whose weights the command leaves as they are. Each point's
 weights are scaled to sum to one after the change, as
@@ -509,15 +601,19 @@ the command leaves them. A script that sets every weight of a mesh, one group af
 
 - **`weight::add_group`** adds a group with no point in it. It is called `name`, or `Group` with
   none given. A name that is taken is given the lowest free number after a dot.
-- **`weight::rename_group`** gives one a `name`, made unique the same way.
+- **`weight::rename_group`** gives one a `name`, made unique the same way. The joints that follow it
+  go on doing so.
 - **`weight::reorder_group`** moves one to a `place` in the list, 0 for the first.
-- **`weight::remove_group`** takes one out. It is not called `delete`, which is a reserved word.
+- **`weight::remove_group`** takes one out, and no joint follows it any more. It is not called
+  `delete`, which is a reserved word.
 - **`weight::set`** gives the points a `weight` in the group, from 0 to 1. 0 takes them out of it.
   **`weight::add`** adds an `amount`, which may be negative, and **`weight::scale`** multiplies by a
   `factor`.
 - **`weight::normalize`** scales each point's weights to sum to one.
-- **`weight::limit`** keeps the `count` influences of each point with the most weight.
-- **`weight::prune`** takes each point out of the groups its weight is `below` a number in.
+- **`weight::limit`** keeps the `count` influences of each point with the most weight. It is 4 when
+  left out, which is all an exported file keeps.
+- **`weight::prune`** takes each point out of the groups its weight is `below` a number in. It is
+  0.01 when left out.
 - **`weight::smooth`** moves each point's weights towards the average of its neighbours', by a
   `strength` from 0 to 1. It is 0.5 when left out. With no `group` it smooths every group that is
   not locked.
@@ -526,20 +622,38 @@ the command leaves them. A script that sets every weight of a mesh, one group af
   the mesh does not have it. The plane is square to the mesh's own `axis`, `x`, `y` or `z`, at an
   `offset` along it. They are `x` and 0 when left out.
 - **`weight::copy`** gives the points the weights that the surface of the mesh `from` has nearest to
-  each, with both where the current frame shows them. No deformer is applied. Groups are matched by
-  name, and those the mesh does not have are added.
-
+  each, with both where the current frame shows them. No deformer is applied, and a figure's mesh is
+  not bent by its joints. Groups are matched by name, and those the mesh does not have are added. No
+  joint follows a group that was added. `from` names a mesh item, or a figure. The figure's mesh is
+  in the slot `from_slot`, called `from_region`, in the skin `from_skin`. Each left out is found as
+  for a region, but the chosen slot is not counted, since that is the one copied to.
 - **`weight::automatic`** weighs the points by the joints the mesh's skin follows, as
   [Scene.md](Scene.md#automatic-weights) describes. The `deformer` left out is the item's only skin.
   `groups` names the groups to weigh, and left out it is each that the skin binds and that is not
   locked. The `resolution` is how many cells the grid has along the mesh's longest side, from 1 to
   256, and is 128 when left out. Twice as many take about ten times as long. The `falloff` is how
   fast a joint's weight falls with distance, above 0, and is 4 when left out. A smaller one blends
-  joints over a wider part of the mesh.
+  joints over a wider part of the mesh. A figure's mesh is weighed by the joints it is bound to, and
+  takes no `deformer`. A point that no joint reaches through the mesh goes to the nearest joint
+  there, and the message counts such points. A mesh item's point that no joint reaches keeps the
+  weights it had.
+
+Modify > Weights has Add Group, Normalize, Smooth, Limit to 4 Groups, Prune and Automatic, each with
+nothing named. This smooths, prunes and limits a sleeve's weights:
+
+```
+weight.smooth({ figure: "Doll", slot: "sleeve", strength: 0.5 });
+weight.prune({ figure: "Doll", slot: "sleeve", below: 0.05 });
+weight.limit({ figure: "Doll", slot: "sleeve", count: 4 });
+```
 
 **Painting.** `weight::paint` paints one stroke of a brush, as one change.
 [Scene.md](Scene.md#weights) describes the brush.
 
+- **Which mesh.** It takes a mesh item or a mesh of a figure, named as for the other commands. With
+  neither named, it takes the mesh a drag of the brush would paint. That can be the only mesh on the
+  selected joint. A stroke on a linked mesh paints its source. One on a mesh of a
+  [weld](Scene.md#welds) paints the others it reaches too, in the groups of the same joints.
 - **Where.** `stroke` is a list of places in the world, on or near the mesh as the current frame
   shows it. The `radius` is in the world's units too. Both have to be given.
 - **What.** The `group` left out is the one the views show the mesh by. `brush` is `add`, `remove`,
@@ -562,12 +676,13 @@ the limit 0 take the mirror and the limit away. None of these is a step of the h
 
 `view::weights` chooses the `group` whose weights the views show, and how many groups a point may be
 in before a view marks it, the `limit`. The group `""` chooses none, and the limit 0 marks no point
-for it. What is left out stays as it was. It is not a step of the history.
-[Scene.md](Scene.md#shaded-views) describes the colours.
+for it. What is left out stays as it was. It is not a step of the history. The group is one that a
+mesh item has, or a mesh of a figure. [Scene.md](Scene.md#shaded-views) describes the colours.
 
 **Selecting by group.** `select::weight_group` selects the points in a `group`, and
-`select::unweighted` those in none. Each chooses the vertex mask, and selects the mesh and those
-points and nothing else. Neither is a step of the history.
+`select::unweighted` those in none. In a figure's mesh, a point is also unweighted when no joint
+follows any of its groups. Each chooses the vertex mask, and selects the mesh and those points and
+nothing else. For a figure's mesh it chooses the slot. Neither is a step of the history.
 
 ## Figures
 
@@ -592,6 +707,10 @@ file, however many regions show it.
 
 - **`create::figure`** makes a figure called `name`, or `Figure`, with one joint. The joint is
   `root` in the figure's rig, and becomes the selection.
+- **`create::figure_from_psd`** makes a figure from the layers of a layered PSD or PSB, as
+  [Scene.md](Scene.md#a-figure-from-a-painted-file) describes. The `file` is read from the project's
+  directory or by its whole path. The `name` is the figure's, and left out it is the file's. The
+  `pixels` are those to a unit. Left out, they are what the scene's image file has, or 100.
 - **`figure::add_images`** gives each file a slot and a region on the `joint`, named after the file.
   They go in front of the figure's other slots in the order given, so the last is the front one.
   Each region is centred on the joint, and is as large as its image at 100 pixels to a unit.
@@ -632,9 +751,46 @@ file, however many regions show it.
 A name that is taken is made unique as an item's is. Create > Figure Images is
 `create::figure_images`, which no script can run. It asks for the files with the platform's dialog,
 then runs `figure::add_images` with them in the order of their paths, so the journal lists that
-line. The Choose Images button of the properties editor is `region::choose_images`, which no script
-can run either. It runs `region::images` in the same way, for the region that is chosen or that the
-chosen slot shows.
+line. Create > Figure from PSD is `create::painted_figure`, which asks for one file and runs
+`create::figure_from_psd` with it. The Choose Images button of the properties editor is
+`region::choose_images`, which no script can run either. It runs `region::images` in the same way,
+for the region that is chosen or that the chosen slot shows.
+
+### Image files
+
+These commands change the record the scene keeps of an [image file](Scene.md#figures), for every
+figure that shows it. None changes a file, and a region keeps its size through each. Each is one
+step of the history. The `image` is the record's name. Left out, it is the scene's only one, which
+then fills it. The `part` is a part's name, and the first where several have it. Left out, it is
+the image's only one.
+
+The commands that read a painted file again look further for an `image` left out. It is the painted
+file that the chosen region shows, then the only one the selected figure shows, then the scene's
+only one. Modify > Figure Image > Read Painted File Again runs `image::read_again` this way.
+
+- **`image::rename`** gives the record a `name`, made unique as an item's is.
+- **`image::path`** has the record name another `file`, from the project's directory or by its whole
+  path. The file is read for its size. It is refused when it cannot be read, when another image
+  names it, or when a part's rectangle is not within it. The file of an image with
+  [layers](Files.md#layers-of-painted-files) only has to be there.
+- **`image::pixels_per_unit`** sets the `pixels` to a unit, whether or not a figure shows the image.
+- **`image::read_again`** reads the painted file of an image with layers again, as
+  [Reading a painted file again](Scene.md#reading-a-painted-file-again) says. It is refused for an
+  image with no layers, whose file the views read when it changes.
+- **`image::match_layer`** reads the painted file again, and gives a `part` the layer that the part
+  `from` has. The part `from` takes the layer that `part` had. With none to take, it is marked
+  missing or [taken out](Scene.md#reading-a-painted-file-again).
+- **`image::split_layer`** reads the painted file again, and takes the layer of a `part` for a new
+  one. The part is marked missing.
+- **`image::remove`** takes the record out of the scene. It is refused while a figure shows a part
+  of the image.
+- **`image::add_part`** adds a part called `name`, or after the image. Its `area` is a rectangle in
+  whole pixels: the left, the top, the width and the height. Left out, the part is the whole image.
+- **`image::rename_part`** gives a part a `name` that no other part of the image has. A layer's name
+  in its painted file stays.
+- **`image::place_part`** gives a part another `area`, or left out makes it the whole image. It is
+  refused for a layer.
+- **`image::remove_part`** takes out a part that no figure shows.
 
 ### Skins of a figure
 
@@ -676,14 +832,56 @@ and the figure, slot and region left out are filled as above. Each is one step o
   or what its source is.
 - **`region::source`** links a linked mesh to another mesh, `source`, in `source_slot` or its own
   slot. `source_skin` names the skin that holds it.
-- **`region::bind`** binds a mesh to `joints` at the current frame, and gives each point to its
-  nearest. Left out, they are the joints it is bound to, or all of the figure's. A mesh that is
-  bound already takes the new pose and keeps its weights.
+- **`region::weld`** [welds](Scene.md#welds) the mesh to another, `source`, in `source_slot` or its
+  own slot. `source_skin` names the skin that holds it. The points within the `distance` of the
+  source then have its weights, and keep up with them. `distance` left out is a hundredth of the
+  mesh's longest side, or the one the weld has. With no mesh named and two slots chosen, the first
+  chosen is welded to the second.
+- **`region::unweld`** takes away the weld to the `source`, or every weld of the mesh when none is
+  named. The weights stay. Of two chosen slots, it takes the one that is welded to the other.
+- **`region::bind`** binds a mesh to `joints` at the current frame, and weighs each point by how far
+  the joints are from it inside the mesh. A point that no joint reaches goes to the nearest one, and
+  the message counts them. Left out, `joints` are those the mesh is bound to, or all of the
+  figure's. A mesh that is bound already takes the new pose and keeps its weights. The meshes that
+  [welds](Scene.md#welds) join to it are bound at the same pose, and the message names them.
 - **`region::unbind`** lets the mesh follow its slot's joint again. It keeps its weights for the
   next bind.
 - **`region::weigh`** sets the `weight` of `points` for a `joint` the mesh is bound to. Each point's
   other joints share the rest, unless `normalize` is false. A point with no other joint stays wholly
   the joint's, so give it to the other joint instead.
+
+The rest trace a mesh from its image and edit it. A point is named by its number in the mesh, from
+0, and a place is x and y in the space of the slot's joint. Each names a mesh and not one linked to
+it, which follows its source.
+
+- **`region::trace`** gives a region or a mesh the outlines of what is painted on its image. A pixel
+  is painted when its alpha is above `threshold`. `tolerance` is how far an outline may stand off
+  from the paint, and `padding` how far the paint is grown first. An island of fewer pixels than
+  `speck` is left out. These four are in pixels of the image, but for `threshold`, which is from 0
+  to 1. `spacing` adds points inside, that far apart. Each one left out is as the properties editor
+  has it, which starts with the values [outlines](../api/Images.md#outlines) have and no points
+  inside. A mesh traced again takes its weights and blend shapes from the
+  nearest places on the old one, and loses its fixed edges.
+- **`region::add_points`** adds a point inside the mesh at each of `points`, and selects them.
+- **`region::add_point_on_edge`** adds a point on the `edge` between two points, and selects it.
+  `share` is how far along the edge it is, from the first point, and is 0.5 when left out.
+- **`region::draw_edge`** adds a point, selects it, and fixes an edge to it from the point `from`.
+  The new point is at the place `to` inside the mesh, or `share` of the way along the `edge`.
+- **`region::move_points`** moves each of `points` to the place in the same position in `to`. The
+  image follows the points. With `image_stays` true it stays where it is, and the points move over
+  it.
+- **`region::remove_points`** removes `points`, and the fixed edges that end at them.
+- **`region::fix_edges`** fixes edges, so that no triangle crosses them. `edges` has two points for
+  each edge, one edge after another.
+- **`region::release_edges`** releases fixed edges, given the same way. The triangles stay.
+
+`region::remove_points`, `region::fix_edges`, `region::release_edges` and
+`region::add_point_on_edge` take the selected points or edges when `points`, `edges` or `edge` is
+left out, and the mesh they are of. With no edge selected, two selected points stand for the edge
+between them. They are refused when the parts of several meshes are selected.
+
+A point that stays keeps its weights and its blend shapes. The points change their numbers when
+others are removed, and new ones are numbered after them.
 
 `region::color`, `region::images`, `region::rename` and `region::remove` work on a mesh too.
 `region::place` and the `resize` of `region::images` do not, since a mesh has points and no place or
@@ -711,9 +909,10 @@ that is called `clip`, `bounding box`, `point` or `path`.
 - **`region::path`** sets whether a path is `closed`, and its `constant_speed`.
 
 `region::bind`, `region::unbind` and `region::weigh` take a clip, a bounding box and a path as they
-take a mesh. `region::place` sets the `translation` and the `rotation` of a point, and nothing of
-the other three. `region::rename` and `region::remove` take every kind. `region::color` and
-`region::images` take none of these, since they show no image.
+take a mesh, but the bind gives each of their points to the nearest joint alone. `region::place`
+sets the `translation` and the `rotation` of a point, and nothing of the other three.
+`region::rename` and `region::remove` take every kind. `region::color` and `region::images` take
+none of these, since they show no image.
 
 ## Setting values by name
 
@@ -783,7 +982,8 @@ console shows it. `CommandTable::journal()` holds the editor's one journal, and 
   acts on the same items at the same frame. A toggle is listed with the state it set, as
   `timeline.auto_key({ on: true })`, so the line sets it rather than flipping it.
 - **A notice** follows the command that posted it, as done or refused. `Reporter::report()` and
-  `Reporter::refuse()` list it.
+  `Reporter::refuse()` list it. The notes of an outcome, `document::Done::notes`, follow the notice
+  as said, one entry each. They name what the command could not do as asked.
 - **A console line** is listed as typed before what it ran. What a script printed or a line
   came to is listed as said, and the problem a script stopped on as failed.
 - The line goes in before the command runs, and is written again with its filled arguments
@@ -896,6 +1096,41 @@ lifts a lantern on a misty night. The script does the following:
 - **It saves**, exports `lamplighter.glb`, `lamplighter.usda` and `lamplighter.rib`, and renders the
   frame where the lantern is highest.
 
+`robin.ts` makes a cut-out figure from the painted file `robin.psd` in the folder `robin` beside it.
+The script does the following:
+
+- **It makes the figure from twelve layers.** The tags in their names leave out the paper, make the
+  wing a mesh and put both eyes in one slot.
+- **It adds four joints**, puts slots on them where they are painted, moves the breast, and keys
+  four poses over a second. The first is the pose the robin is painted in.
+- **It reads the painting again** from `robin_repainted.psd`, which stands for the same file after
+  an artist worked on it. The wing is longer, the tail has another name, the leaf is gone and a
+  berry is new. The script then traces the wing again and takes out the leaf's slot.
+- **It saves**, and exports `robin.glb`.
+
+`sleeve.ts` traces a painted sleeve and bends it, with the images of the lamplighter. The script
+does the following:
+
+- **It traces the sleeve** into a mesh of 12 points round its paint.
+- **It draws three fixed edges** across it, one along the elbow and one to each side, and binds the
+  mesh to both joints of the arm. The points of the edges go over from one joint to the other, and
+  those of the outline follow one joint alone.
+- **It adds a point** in the middle of the elbow, after the mesh is weighed.
+- **It adds the skin `winter`**, whose sleeve is linked to the first and shows another image.
+- **It keys the elbow** bending and straightening over a second, saves, and exports `sleeve.glb`.
+
+`arm.ts` makes an arm of two meshes that are [welded](Scene.md#welds), with the images of the
+lamplighter. The script does the following:
+
+- **It makes three joints**, for the upper arm, the forearm and the hand.
+- **It makes two halves of a sleeve**, each a mesh of six columns of three points that shows a part
+  of its own image. They meet at the elbow, where each has three points in the same places.
+- **It binds both to the three joints and welds the forearm's half to the other.** It weighs them
+  again after that, as one.
+- **It paints the elbow** with the brush that smooths. The stroke changes both halves.
+- **It keys the elbow and the wrist** bending and straightening over a second, saves, and exports
+  `arm.glb`.
+
 The examples ship with the editor. CI checks each against `editor.d.ts`. The editor suite runs each
 headless, in its own process. The project it runs on holds a cube, a timeline of three frames
 and renders of 32 by 24 pixels at one sample, and every file and folder beside the examples is
@@ -911,6 +1146,27 @@ exports.
 It checks the slots, skins, weights and keys of the lamplighter, its exports and its one picture.
 The engine's rig loader then has to load its glTF export. On each frame checked and in both skins, a
 game has the same parts as the views, in the same order and at the same points.
+
+It runs the robin's script with and without the second read. The poses, the keys, the ids and what
+each unchanged slot shows have to be alike. A game has to load its glTF export. The editor's device
+suite draws the figure before the read and after it, on the frame of the painted pose. Each view has
+to be within 2 of 255 of the painting's merged picture at every pixel.
+
+It runs the sleeve's script with and without the point it adds last, which has to leave the weights
+of the others as they were. Both sleeves have to be the same shape on each frame, with no triangle
+turned over. moya renders each one bent, and the device suite draws each in a view. Every place that
+the paint along the outline is taken to has to show in the picture, and the arm has to be one piece
+with no hole. A game has to load its glTF export.
+
+It runs the arm's script with and without its stroke, which has to change the weights of both halves
+and leave the seam closed. On every frame, the points the halves share have to be in one place, and
+no triangle turned over. moya renders each frame and the device suite draws each in a view. Each
+picture has to show the arm as one piece with no hole, and nothing of what is behind it along the
+seam. A game that loads the glTF export has to put each point within 2e-5 units of where the editor
+does, on every frame.
+
+**The robin's painted files** are written by `tests/fixtures/make_robin_files.ts`, whose header says
+how to run it.
 
 **The lamplighter's images** are drawn by `tests/fixtures/make_lamplighter_images.ts`, whose header
 says how to run it.

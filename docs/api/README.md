@@ -25,7 +25,7 @@ is `v3d::type::camera`. Seven libraries sit inside another library's directory: 
 | [`asset`](../../api/asset/) | Finds files under a data directory and loads them through registered loaders. Holds the JSON and text loaders, the manifest an app lists its documents in, atomic file writes and document migration. |
 | [`asset_media`](../../api/asset/media/) | The loaders for pictures (png, jpeg, tga, bmp) and glTF models, and sprite sheets. |
 | [`audio`](../../api/audio/) | Sound playback over SDL3_mixer with a listener and placed voices, the loader for wav files, and FMOD Studio events when built with FMOD. |
-| [`brep`](../../api/brep/) | Boundary representation meshes with half-edge topology and named attributes on their parts, which the editor models with. |
+| [`brep`](../../api/brep/) | Boundary representation meshes with half-edge topology and named attributes on their parts, which the editor models with, and flat areas cut into triangles. |
 | [`colour`](../../api/colour/) | Colour spaces through OpenColorIO: a configuration, the spaces and displays it names, and the conversions between them. It is the one api library that links OpenColorIO. See [Colour.md](Colour.md). |
 | [`curve`](../../api/curve/) | Curves of four types (poly, Bezier, Catmull-Rom and NURBS), their evaluation, and their conversion to the basis curves renderers take. See [Curves.md](Curves.md). |
 | [`database`](../../api/database/) | A connection to a SQLite database, its statements and its transactions. See [Database.md](Database.md). |
@@ -34,7 +34,7 @@ is `v3d::type::camera`. Seven libraries sit inside another library's directory: 
 | [`event`](../../api/event/) | Event types, key bindings, and the mapping from a key to a command. |
 | [`font`](../../api/font/) | Rasterizes a typeface with FreeType into a texture atlas and lays out text. |
 | [`grid`](../../api/grid/) | Tile boards: pathfinding, line of sight, terrain from a picture, and overlay geometry. |
-| [`image`](../../api/image/) | Image readers and writers for png, jpeg, tga and bmp, cropping, comparison, the texture atlas and sprite sheet packing. |
+| [`image`](../../api/image/) | Image readers and writers for png, jpeg, tga and bmp, cropping, comparison, the texture atlas, sprite sheet packing and tracing outlines. |
 | [`image_production`](../../api/image/production/) | Images in the formats production tools exchange, among them EXR, TIFF, HDR and PSD, read and written with the colour space each file states. It is the one api library that links OpenImageIO. See [ProductionImages.md](ProductionImages.md). |
 | [`input`](../../api/input/) | Keyboard and mouse devices, and the state of what is held and what changed this frame. |
 | [`interchange`](../../api/interchange/) | Scenes in no format's terms: nodes, polygon meshes, materials, cameras, lights, curves and keys. It opens every glTF file the api reads. See [Interchange.md](Interchange.md). |
@@ -75,9 +75,9 @@ rows of the libraries it links. Every library also links Boost.
 | `event` | log, asset, type | glm, EnTT |
 | `database` | none | SQLite |
 | `ecs` | animation, type | glm, EnTT |
-| `brep` | type | glm |
+| `brep` | type | CDT, glm |
 | `colour` | type | **OpenColorIO**, glm |
-| `image_production` | colour, image, type | **OpenImageIO**, glm |
+| `image_production` | colour, image, type | **OpenImageIO**, zlib, glm |
 | `model` | animation | glm |
 | `font` | log, image, type | FreeType, HarfBuzz, ICU, ThorVG, glm |
 | `input` | event, type | **SDL3**, glm, EnTT |

@@ -6,7 +6,7 @@ rig holds beyond its joints, and shows it all on one sheet.
 - **Gated by**: how the editor's curves hold a value that is not a number, such as an attachment
   or a draw order.
 - **Needs**: [CO1](../completed/co01-RigsInTheScene.md). Keying a mesh's deform also needs the
-  editing of [CO3](co03-MeshesFromImages.md).
+  editing of [CO3](../completed/co03-MeshesFromImages.md).
 - **Leads to**: [CO7](co07-PlayingAsAGamePlays.md) and [CO8](co08-RigsOut.md).
 
 ## What exists

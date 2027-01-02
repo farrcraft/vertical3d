@@ -6,10 +6,12 @@
 #pragma once
 
 #include <api/interchange/rig/write/Buffer.h>
+#include <api/interchange/rig/write/SkeletonConstraints.h>
 #include <api/interchange/rig/write/Weighed.h>
 #include <api/interchange/Scene.h>
 
 #include <cstddef>
+#include <functional>
 #include <map>
 #include <optional>
 #include <set>
@@ -23,7 +25,7 @@ namespace v3d::interchange::gltf::internal {
 /**
  * Writes the skins of a scene's nodes, and the influences of the meshes that wear them.
  *
- * glTF places a skinned mesh by its joints alone, so the writer adds three things a scene does not
+ * glTF places a skinned mesh by its joints alone, so the writer adds four things a scene does not
  * need, each marked as Marks.h names them:
  *
  * - A joint for the node that holds the mesh, bound where the node stands, for points with no
@@ -31,6 +33,9 @@ namespace v3d::interchange::gltf::internal {
  * - A node at the top of the scene that holds the mesh and the skin, when the node of the scene has
  *   a parent or a placement. glTF ignores both for a skinned mesh, and the validator warns of them.
  * - One node above the joints of a skin that have no ancestor in common, since glTF requires one.
+ * - Joints at the end of the first skin, for what the scene's constraints name and the skin does
+ *   not. No point follows them. A game reads the constraints with that skin, and they name only
+ *   its joints.
  **/
 class SkinWriter final {
  public:
@@ -65,17 +70,25 @@ class SkinWriter final {
     /**
      * Write the skins, and give each to a node that holds its mesh.
      *
+     * @param constraints the constraints that are written with the first skin. All of them are
+     *        refused when no skin can hold them
      * @param nodes the document's nodes, one for each of the scene's in its order, to which the
      *        nodes the writer adds are added
      * @param roots the nodes at the top of the scene
      * @param document gains the skins
      **/
-    void place(boost::json::array* nodes, boost::json::array* roots, boost::json::object* document);
+    void place(rig::write::SkeletonConstraints* constraints, boost::json::array* nodes, boost::json::array* roots, boost::json::object* document);
 
     /**
      * @return the node of the document that holds the mesh of a node of the scene
      **/
     std::size_t holderOf(std::size_t node) const;
+
+    /**
+     * @return the scene's nodes that are the joints of the first skin a game meets, in its order,
+     *         or none when no skin is written
+     **/
+    std::vector<std::size_t> skeleton() const;
 
  private:
     /** The joints a short can number, less the one the writer adds. **/
@@ -94,6 +107,22 @@ class SkinWriter final {
      * @return the skin a node wears once it is written: its joints' nodes in order
      **/
     std::vector<std::size_t> jointsOf(std::size_t node) const;
+
+    /**
+     * @return what tells the skin a node wears once it is written from every other
+     **/
+    std::vector<std::size_t> keyOf(std::size_t node) const;
+
+    /**
+     * Find the skin a game meets first, and the joints it lacks that the constraints need.
+     *
+     * @param wearers the nodes that wear a skin that is written
+     * @param stays whether a node holds its own mesh in the document, rather than one the writer
+     *        adds after every other at the top of the scene
+     * @param moved the nodes whose place is keyed
+     **/
+    void choose(const std::vector<std::size_t>& wearers, const std::function<bool(std::size_t)>& stays, const std::set<std::size_t>& moved,
+        rig::write::SkeletonConstraints* constraints);
 
     std::size_t topOf(std::size_t node) const;
 
@@ -119,6 +148,8 @@ class SkinWriter final {
     std::vector<bool> worn_;
     std::set<std::size_t> gathered_;  /**< the tops of the scene to put beneath one node **/
     std::map<std::size_t, std::size_t> holders_;
+    std::optional<std::size_t> first_;  /**< the node that wears the first skin a game meets **/
+    std::vector<std::size_t> added_;    /**< the joints that skin is given for the constraints **/
     /** The skins written, by the scene's skin, the added joint's place and the joint's node. **/
     std::map<std::vector<std::size_t>, std::size_t> written_;
 };

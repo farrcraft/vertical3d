@@ -1,0 +1,111 @@
+# Builds the macOS release: the app bundles, with moya's support for OSL, in one archive. It runs
+# every suite on the Release build and every app from its bundle first. scripts/portable/release.sh
+# does the work, and runs the same on a Mac. release.yml calls it for a release's tag, and the
+# release publishes the archive. scheduled.yml calls it each Monday, so that a fault is found before
+# a release is made. Then, and when it is run by hand, it makes the same archive with a development
+# build's version, and keeps it with the run for a person to try on a Mac. Each time it ends by
+# installing the archive with Homebrew, through the formula a release pushes to the tap.
+#
+# It reads neither the cache nor vcpkg's feed, on any event: every package is built from source and
+# every tool fetched from its release.
+name: macos
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # vcpkg builds the packages with the CMake its baseline pins, as in the jobs that fill the feed
+  VCPKG_FORCE_DOWNLOADED_BINARIES: "1"
+
+jobs:
+  # One job builds the packages and the tree. The packages, LLVM among them, are expected to take
+  # two and a half hours, and the tree and its suites one and a half. A hosted job may run for six.
+  # It draws with lavapipe, as whole.yml's macos job does, since the runner's GPU has no device for
+  # the driver in the bundles.
+  release:
+    runs-on: macos-26
+    timeout-minutes: 360
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # A release's tag names the version the apps show. release.sh stops when it is not the tree's.
+      - name: The version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: echo "V3D_WHOLE_RELEASE=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+
+      # The build draws the bundles' icons and the install writes their notices with Node
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      # What whole.sh asks for to build a release, which names any that is missing
+      - name: Install the tools
+        run: |
+          brew install autoconf autoconf-archive automake bison cmake flex jq libtool mesa ninja \
+            pkgconf python shaderc vulkan-validationlayers
+
+      # The free space before the packages, so that a run that fills the disk shows what it had
+      - name: The disk before the packages
+        run: df -h "$GITHUB_WORKSPACE"
+
+      - name: Packages
+        run: bash scripts/portable/release.sh packages
+
+      - name: Build
+        run: bash scripts/portable/release.sh build
+
+      # The runner has lavapipe and a desktop, so a skipped suite fails the job
+      - name: Test
+        env:
+          V3D_WHOLE_SKIPS: "0"
+        run: bash scripts/portable/release.sh test
+
+      # The bundles are checked when a suite failed too, so one run reports both
+      - name: Every app runs from its bundle
+        if: ${{ !cancelled() }}
+        env:
+          V3D_BUNDLES_LAVAPIPE: "1"
+        run: bash scripts/portable/release.sh check
+
+      # The archive holds the bundles the step above signed and ran the apps from. codesign verifies
+      # each again as it comes out of the archive.
+      - name: Archive
+        run: bash scripts/portable/release.sh archive
+
+      - name: The disk at the end
+        if: ${{ !cancelled() }}
+        run: df -h "$GITHUB_WORKSPACE"
+
+      # The release job publishes each artifact whose name begins with release
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-macos
+          path: out/mac/package/vertical3d-*-macos-arm64.tar.gz
+          retention-days: 7
+          if-no-files-found: error
+
+      # After the upload, so that the archive of a run that fails here can be looked at. The release
+      # is not published then, since it waits for this job.
+      - name: Homebrew installs the archive
+        env:
+          V3D_BUNDLES_LAVAPIPE: "1"
+        run: bash scripts/portable/formula.sh
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: data-out-macos-release
+          path: |
+            out/mac/release-*/**/data_out/
+            out/mac/bundles-pictures/
+            out/mac/bundles.log
+            out/mac/formula-pictures/
+          if-no-files-found: ignore

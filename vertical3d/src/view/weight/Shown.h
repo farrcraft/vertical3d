@@ -17,7 +17,7 @@ class ViewPort;
 
 /**
  * How a view shows the weights of a mesh's points: as colours on its surface, and as marks at the
- * points that need work.
+ * points that need work. A figure's mesh has the colours over its image.
  **/
 namespace v3d::editor::view::weight {
 
@@ -44,10 +44,24 @@ struct Shown final {
     std::optional<v3d::brep::Index> of(const v3d::brep::BRep& mesh) const;
 
     /**
-     * @return whether a view shows weights: it shows meshes, and either it is told to show weights
-     *         or a brush is on. A rendered view never does, since its picture has none
+     * @return the place of the group a figure's mesh is shown by: the chosen one, or the mesh's
+     *         only one while none is chosen. Nothing for a mesh without the chosen group, so that
+     *         the meshes of a figure that are coloured are all coloured by one group
+     **/
+    std::optional<v3d::brep::Index> ofFigure(const v3d::brep::BRep& mesh) const;
+
+    /**
+     * @return whether a view shows the weights of mesh items: it shows meshes, and either it is
+     *         told to show weights or a brush is on. A rendered view never does, since its picture
+     *         has none
      **/
     bool in(const ViewPort& view) const;
+
+    /**
+     * @return whether a view shows the weights of figures' meshes: as in(), for a view that shows
+     *         figures, whether or not it shows meshes
+     **/
+    bool inFigures(const ViewPort& view) const;
 };
 
 };  // namespace v3d::editor::view::weight

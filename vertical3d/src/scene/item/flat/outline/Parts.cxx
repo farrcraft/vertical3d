@@ -13,7 +13,6 @@
 #include <api/curve/BezierPoint.h>
 #include <api/curve/Curve.h>
 #include <vertical3d/src/scene/item/flat/Attachment.h>
-#include <vertical3d/src/scene/item/flat/Mesh.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
 
 #include <cmath>
@@ -101,9 +100,6 @@ void carry(Point* point, const Moved& moved) {
 /**
  **/
 std::size_t pointCount(const Attachment& attachment) {
-    if (std::holds_alternative<Mesh>(attachment.shape)) {
-        return 0;
-    }
     if (const boost::shared_ptr<v3d::brep::BRep> geometry = attachment.geometry()) {
         return geometry->vertexCount();
     }
@@ -214,9 +210,8 @@ void moveHandle(Attachment* attachment, std::size_t point, v3d::curve::Side side
 /**
  **/
 void moveAll(Attachment* attachment, const Moved& moved) {
-    const boost::shared_ptr<v3d::brep::BRep> geometry = attachment->geometry();
     std::set<std::size_t> points;
-    for (std::size_t each = 0; each < (geometry ? geometry->vertexCount() : pointCount(*attachment)); each++) {
+    for (std::size_t each = 0; each < pointCount(*attachment); each++) {
         points.insert(points.end(), each);
     }
     movePoints(attachment, points, moved);

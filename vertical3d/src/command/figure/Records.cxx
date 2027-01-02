@@ -86,7 +86,7 @@ std::expected<std::int64_t, v3d::type::Failure> Records::whole(const Picture& pi
         return std::unexpected(taken.error());
     }
     std::vector<scene::image::Part>& parts = named(picture.file)->after.parts;
-    const auto found = std::ranges::find_if(parts, [](const scene::image::Part& each) { return !each.area; });
+    const auto found = std::ranges::find_if(parts, [](const scene::image::Part& each) { return !each.area && !each.layer; });
     if (found != parts.end()) {
         return found->id;
     }
@@ -120,7 +120,7 @@ std::expected<std::int64_t, v3d::type::Failure> Records::part(const scene::image
     const glm::uvec2 size = measured ? file.size : held->after.size;
     std::vector<scene::image::Part>& parts = held->after.parts;
     std::int64_t id = 0;
-    const auto found = std::ranges::find(parts, part.area, &scene::image::Part::area);
+    const auto found = std::ranges::find_if(parts, [&part](const scene::image::Part& each) { return !each.layer && each.area == part.area; });
     if (found == parts.end()) {
         id = (*next)++;
         parts.push_back({ .id = id, .name = part.name, .area = part.area });
@@ -129,6 +129,27 @@ std::expected<std::int64_t, v3d::type::Failure> Records::part(const scene::image
     }
     const std::expected<void, v3d::type::Failure> taken = resize({ .file = path, .size = size });
     return taken.transform([id]() { return id; });
+}
+
+/**
+ **/
+std::expected<std::vector<std::int64_t>, v3d::type::Failure> Records::painted(const scene::image::File& file, std::int64_t* next) {
+    const boost::filesystem::path path(file.path);
+    Change* held = named(path);
+    if (held == nullptr) {
+        held = &files_.emplace_back(Change{ .after = { .id = v3d::material::Id::make(), .name = file.name, .path = path.generic_string() } });
+    }
+    std::vector<scene::image::Part>& parts = held->after.parts;
+    std::erase_if(parts, [](const scene::image::Part& each) { return each.layer.has_value(); });
+    std::vector<std::int64_t> ids;
+    for (scene::image::Part part : file.parts) {
+        part.id = (*next)++;
+        ids.push_back(part.id);
+        parts.push_back(part);
+    }
+    held->after.pixelsPerUnit = file.pixelsPerUnit;
+    const std::expected<void, v3d::type::Failure> taken = resize({ .file = path, .size = file.size });
+    return taken.transform([&ids]() { return ids; });
 }
 
 /**
@@ -151,7 +172,7 @@ glm::vec2 Records::units(std::int64_t part) const {
     for (const Change& each : files_) {
         const auto found = std::ranges::find(each.after.parts, part, &scene::image::Part::id);
         if (found != each.after.parts.end()) {
-            return glm::vec2(found->area ? found->area->size : each.after.size) / each.after.pixelsPerUnit;
+            return glm::vec2(found->size(each.after.size)) / each.after.pixelsPerUnit;
         }
     }
     return glm::vec2(1.0F);

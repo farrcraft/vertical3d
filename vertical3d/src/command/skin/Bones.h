@@ -15,7 +15,8 @@
 namespace v3d::editor::command::skin {
 
 /**
- * The bones of a joint a skin follows, as a view draws them, in the space of the skin's mesh item.
+ * The bones of a joint a skin follows, as a view draws them, in the space of the skin's points. The
+ * joint is one of a skeleton, or a 2D joint of a figure.
  *
  * There is one to each joint beneath it, past an item of another kind that stands between the two.
  * A joint with none beneath it has one to its own tip. Each joint the skin follows is where it was

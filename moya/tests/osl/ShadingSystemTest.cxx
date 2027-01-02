@@ -15,6 +15,10 @@
 #include <boost/filesystem/path.hpp>
 #include <boost/test/unit_test.hpp>
 
+#ifndef _WIN32
+#include <dlfcn.h>
+#endif
+
 namespace {
 
 namespace osl = v3d::moya::osl;
@@ -25,6 +29,20 @@ BOOST_AUTO_TEST_CASE(moya_osl_library_opens_test) {
     BOOST_TEST_REQUIRE(library.has_value(), (library.has_value() ? std::string() : library.error().reason));
     BOOST_TEST(library->module().version == osl::library::kModuleVersion);
 }
+
+#ifndef _WIN32
+// a host holds OpenEXR and OpenImageIO too, and one platform binds some of a library's calls to the
+// host's copy when the library exports its own, so moya_osl exports its table alone. The name
+// looked for is a function of OpenEXR's, which moya_osl links through OpenImageIO
+BOOST_AUTO_TEST_CASE(moya_osl_library_exports_its_table_alone_test) {
+    const std::string path = osl::Library::path();
+    void * const library = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
+    BOOST_REQUIRE_MESSAGE(library != nullptr, path);
+    BOOST_TEST(dlsym(library, osl::library::kModuleEntry) != nullptr);
+    BOOST_TEST(dlsym(library, "exr_get_library_version") == nullptr);
+    dlclose(library);
+}
+#endif
 
 // a shading system made through moya_osl loads a shader oslc compiled
 BOOST_AUTO_TEST_CASE(moya_osl_shader_loads_test) {

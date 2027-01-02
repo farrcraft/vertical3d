@@ -21,14 +21,16 @@
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
 
 #include <algorithm>
-#include <cstddef>
 #include <expected>
 #include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "Canvas.h"
 #include "Change.h"
+#include "Coats.h"
+#include "Crossing.h"
 #include "Painting.h"
 
 #include <glm/vec3.hpp>
@@ -85,15 +87,18 @@ std::expected<void, v3d::type::Failure> mirror(brep::BRep* mesh, const std::stri
  **/
 std::expected<std::vector<float>, v3d::type::Failure> stroked(const Change::Subject& subject, const brush::Brush& brush, const std::vector<glm::vec3>& places,
     const std::optional<brush::Eye>& eye) {
-    if (!subject.scene || !subject.mesh) {
+    if (!subject.scene || (!subject.mesh && !subject.part)) {
         return v3d::type::fail("a mesh is given");
+    }
+    if (const auto painted = subject.painted(); !painted) {
+        return std::unexpected(painted.error());
     }
     if (places.empty()) {
         return v3d::type::fail("a stroke has at least one place");
     }
     const scene::evaluation::Evaluation shown = subject.scene->evaluate();
-    std::expected<brush::Stroke, v3d::type::Failure> stroke = brush::Stroke::on(*shown.shape(*subject.mesh).geometry,
-        shown.placed(subject.mesh->id()).world, brush, eye);
+    std::expected<brush::Stroke, v3d::type::Failure> stroke = subject.part ? begun(*subject.part, brush, eye) :
+        brush::Stroke::on(*shown.shape(*subject.mesh).geometry, shown.placed(subject.mesh->id()).world, brush, eye);
     if (!stroke) {
         return std::unexpected(stroke.error());
     }
@@ -103,24 +108,24 @@ std::expected<std::vector<float>, v3d::type::Failure> stroked(const Change::Subj
         }
     }
     if (stroke->reached() == 0) {
-        return v3d::type::fail("the stroke reaches no vertex of " + subject.mesh->name());
+        return v3d::type::fail(std::string("the stroke reaches no ") + (subject.part ? "point" : "vertex") + " of " + subject.name());
     }
     return stroke->shares();
 }
 
 /**
  **/
-Change::Made paint(const Change::Subject& subject, const Painting& painting, const std::vector<float>& shares, const brush::Reflection* reflection) {
+Change::Made paint(const Change::Subject& subject, const Painting& painting, const std::vector<float>& shares, const brush::Reflection* reflection,
+    const Canvas* canvas) {
+    if (subject.part) {
+        return paintPart(subject, painting, shares, reflection, canvas);
+    }
     return Change::make(subject, "paint weights", [&](brep::BRep* mesh) -> std::expected<std::string, v3d::type::Failure> {
-        brush::Keeping keeping{ .limit = painting.limit, .whole = painting.whole };
-        for (const std::string& group : painting.locked) {
-            const std::expected<brep::Index, v3d::type::Failure> place = Change::placeOf(*subject.mesh, group);
-            if (!place) {
-                return std::unexpected(place.error());
-            }
-            keeping.locked.push_back(*place);
+        const std::expected<brush::Keeping, v3d::type::Failure> keeping = keepingOf(subject, *mesh, painting);
+        if (!keeping) {
+            return std::unexpected(keeping.error());
         }
-        const std::expected<brep::Index, v3d::type::Failure> place = Change::placeOf(*subject.mesh, painting.group);
+        const std::expected<brep::Index, v3d::type::Failure> place = subject.placeOf(*mesh, painting.group);
         if (!place) {
             return std::unexpected(place.error());
         }
@@ -130,12 +135,8 @@ Change::Made paint(const Change::Subject& subject, const Painting& painting, con
                 return std::unexpected(mirrored.error());
             }
         }
-        return brush::paint(*mesh, coats, painting.brush, keeping).transform([&](bool /*changed*/) {
-            std::size_t reached = 0;
-            for (std::size_t point = 0; point < shares.size(); point++) {
-                reached += std::ranges::any_of(coats, [point](const brush::Coat& coat) { return coat.shares[point] > 0.0F; }) ? 1 : 0;
-            }
-            const std::string said = "painted " + document::counted(reached, "vertex", "vertices") + " of " + subject.mesh->name() + " in " + painting.group;
+        return brush::paint(*mesh, coats, painting.brush, *keeping).transform([&](bool /*changed*/) {
+            const std::string said = "painted " + document::counted(reached(coats), "vertex", "vertices") + " of " + subject.name() + " in " + painting.group;
             return coats.size() > 1 ? said + " and " + mesh->groups()[coats.back().group] : said;
         });
     });

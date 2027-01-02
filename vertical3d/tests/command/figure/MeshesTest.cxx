@@ -4,12 +4,15 @@
  */
 
 #include <api/animation/rig/Part.h>
+#include <api/brep/Attributes.h>
 #include <api/brep/BRep.h>
 #include <api/brep/Index.h>
 #include <api/brep/weight/Edit.h>
+#include <api/brep/weight/Influence.h>
 #include <api/log/Logger.h>
 #include <vertical3d/src/command/Duplicate.h>
 #include <vertical3d/src/command/figure/Change.h>
+#include <vertical3d/src/command/figure/mesh/Automatic.h>
 #include <vertical3d/src/command/figure/Meshes.h>
 #include <vertical3d/src/command/figure/Named.h>
 #include <vertical3d/src/command/figure/Regions.h>
@@ -36,6 +39,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <numeric>
 #include <string>
 #include <utility>
 #include <variant>
@@ -146,6 +150,44 @@ struct Meshing : v3d::editor::test::Puppet {
         return tracing;
     }
 
+    /**
+     * A joint beneath the body that rests at a place on it, with its bone straight up.
+     **/
+    boost::shared_ptr<flat::Joint> upright(const std::string& name, const glm::vec2& at, float length) const {
+        const boost::shared_ptr<flat::Joint> made = joint(name, body);
+        made->pose({ .rest = { .translation = at, .rotation = 90.0F } });
+        made->length(length);
+        return made;
+    }
+
+    /**
+     * The weights of each point of the body's mesh.
+     **/
+    std::vector<v3d::brep::weight::Influences> weights() const {
+        const auto* const held = mesh("body", "torso").geometry->attributes().values<v3d::brep::weight::Influences>(v3d::brep::Attributes::WEIGHTS);
+        BOOST_REQUIRE(held);
+        return *held;
+    }
+
+    /**
+     * The weight a point of the body's mesh has in a group.
+     **/
+    float weight(Index point, const std::string& group) const {
+        const v3d::brep::BRep& geometry = *mesh("body", "torso").geometry;
+        const auto found = std::ranges::find(geometry.groups(), group);
+        BOOST_REQUIRE_MESSAGE(found != geometry.groups().end(), group);
+        return v3d::brep::weight::weightOf(geometry, point, static_cast<Index>(found - geometry.groups().begin()));
+    }
+
+    /**
+     * The number of each point of the body's mesh.
+     **/
+    std::vector<Index> every() const {
+        std::vector<Index> points(mesh("body", "torso").geometry->vertexCount());
+        std::iota(points.begin(), points.end(), 0U);
+        return points;
+    }
+
     v3d::editor::scene::figure::Rigs rigs;
 };
 
@@ -237,10 +279,10 @@ BOOST_FIXTURE_TEST_CASE(a_shape_that_is_not_a_mesh_is_refused, Meshing) {
 }
 
 /**
- * Binding a mesh leaves its picture where it is, and gives each point to the joint whose bone is
- * nearest.
+ * Binding a mesh leaves its picture where it is, and has its points go over from one joint to the
+ * next along the mesh.
  **/
-BOOST_FIXTURE_TEST_CASE(a_point_is_bound_to_its_nearest_joint, Meshing) {
+BOOST_FIXTURE_TEST_CASE(a_bind_weighs_a_mesh_by_its_shape, Meshing) {
     // the arm starts where the body's bone ends, and turns down from it
     run(figure::makeMesh(subject("body", "torso"), strip()));
     arm->pose({ .own = { .rotation = 25.0F }, .rest = arm->pose().rest });
@@ -252,12 +294,16 @@ BOOST_FIXTURE_TEST_CASE(a_point_is_bound_to_its_nearest_joint, Meshing) {
     BOOST_REQUIRE_EQUAL(bound.binds.size(), 2U);
     BOOST_CHECK(bound.geometry->groups() == (std::vector<std::string>{ "body", "arm" }));
     BOOST_CHECK(bound.binds[0].matrix == glm::mat3(1.0F));
-    // the column between them is as near to one as to the other
-    for (const Index point : { 0U, 1U, 2U, 3U, 6U, 7U, 8U, 9U }) {
+    for (const Index point : every()) {
         BOOST_TEST_CONTEXT("point " << point) {
-            BOOST_CHECK_EQUAL(v3d::brep::weight::weightOf(*bound.geometry, point, 0), point < 4 ? 1.0F : 0.0F);
-            BOOST_CHECK_EQUAL(v3d::brep::weight::weightOf(*bound.geometry, point, 1), point < 4 ? 0.0F : 1.0F);
+            BOOST_CHECK_CLOSE(weight(point, "body") + weight(point, "arm"), 1.0F, 1.0e-3F);
+            BOOST_CHECK_GE(weight(point, "arm"), point < 2 ? 0.0F : weight(point - 2, "arm"));
         }
+    }
+    for (const Index side : { 0U, 1U }) {
+        BOOST_CHECK_EQUAL(weight(side, "arm"), 0.0F);
+        BOOST_CHECK_CLOSE(weight(4 + side, "arm"), 0.5F, 20.0F);
+        BOOST_CHECK_GT(weight(8 + side, "arm"), 0.95F);
     }
     // bound again at the same pose, nothing changes
     const figure::Change::Made again = figure::bindRegion(subject("body", "torso"), {});
@@ -269,6 +315,145 @@ BOOST_FIXTURE_TEST_CASE(a_point_is_bound_to_its_nearest_joint, Meshing) {
     arm->pose({ .own = { .scale = glm::vec2(0.0F, 1.0F) }, .rest = arm->pose().rest });
     BOOST_CHECK_EQUAL(refused(figure::bindRegion(subject("body", "torso"), {})),
         "bind region: nothing can be bound where arm or the joint of its slot is scaled to nothing");
+}
+
+/**
+ * A joint is as far from a point as the way to it through the mesh. One arm of a U therefore does
+ * not follow the joint in the other, though that is nearer in a straight line.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_joint_does_not_reach_across_a_gap, Meshing) {
+    const boost::shared_ptr<flat::Joint> left = upright("left", { 0.2F, 0.2F }, 2.0F);
+    const boost::shared_ptr<flat::Joint> right = upright("right", { 0.8F, 2.6F }, 0.3F);
+    // the left arm, the bottom and the right arm, whose tops are points 3, 4, 9 and 8
+    run(figure::makeMesh(subject("body", "torso"), {
+        .points = { { 0.0F, -0.4F }, { 0.0F, 0.0F }, { 0.4F, 0.0F }, { 0.0F, 3.0F }, { 0.4F, 3.0F },
+            { 1.0F, -0.4F }, { 1.0F, 0.0F }, { 0.6F, 0.0F }, { 1.0F, 3.0F }, { 0.6F, 3.0F } },
+        .triangles = { 1, 2, 4, 1, 4, 3, 0, 5, 2, 0, 2, 1, 5, 7, 2, 5, 6, 7, 7, 6, 8, 7, 8, 9 } }));
+    BOOST_CHECK_EQUAL(run(figure::bindRegion(subject("body", "torso"), { left, right })), "bound the mesh torso to 2 joints");
+    // point 4 is 0.4 from the right joint's bone and 0.82 from the left one's
+    for (const Index point : { 3U, 4U }) {
+        BOOST_CHECK_EQUAL(weight(point, "left"), 1.0F);
+        BOOST_CHECK_EQUAL(weight(point, "right"), 0.0F);
+    }
+    BOOST_CHECK_GT(weight(9, "right"), 0.99F);
+}
+
+/**
+ * A mesh that no bone enters is given to the joints in a straight line, and the message counts its
+ * points. A locked group keeps its share of one.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_mesh_no_bone_enters_goes_to_the_nearest_joint, Meshing) {
+    figure::Tracing hat = strip();
+    for (glm::vec2& point : hat.points) {
+        point.y += 5.0F;
+    }
+    run(figure::makeMesh(subject("body", "torso"), hat));
+    // the arm goes on from the body's bone in one line
+    arm->pose({ .own = { .rotation = 30.0F }, .rest = arm->pose().rest });
+    const std::string strays = ". No joint reaches 10 points through the mesh, so each follows the nearest";
+    BOOST_CHECK_EQUAL(run(figure::bindRegion(subject("body", "torso"), {})), "bound the mesh torso to 2 joints" + strays);
+    const auto check = [this](Index first) {
+        for (Index point = first; point < 10; point++) {
+            BOOST_TEST_CONTEXT("point " << point) {
+                // the column between them is as near to one as to the other
+                if (point != 4 && point != 5) {
+                    BOOST_CHECK_EQUAL(weight(point, "body"), point < 4 ? 1.0F : 0.0F);
+                    BOOST_CHECK_EQUAL(weight(point, "arm"), point < 4 ? 0.0F : 1.0F);
+                }
+            }
+        }
+    };
+    check(0);
+
+    // the joints are where they stood at the bind, whatever pose is shown
+    run(figure::weighRegion(subject("body", "torso"), { .points = every(), .joint = arm, .weight = 0.25F }));
+    arm->pose({ .own = { .translation = glm::vec2(-3.0F, 4.0F) }, .rest = arm->pose().rest });
+    BOOST_CHECK_EQUAL(run(figure::mesh::automatic(subject("body", "torso"), { .points = every() })),
+        "weighed 10 points of the mesh torso by joints. Joints outside the mesh: body, arm" + strays);
+    check(0);
+
+    run(figure::weighRegion(subject("body", "torso"), { .points = { 0 }, .joint = arm, .weight = 0.25F, .whole = false }));
+    run(figure::mesh::automatic(subject("body", "torso"), { .points = { 0 }, .locked = { "arm" } }));
+    BOOST_CHECK_EQUAL(weight(0, "arm"), 0.25F);
+    BOOST_CHECK_EQUAL(weight(0, "body"), 0.75F);
+    check(1);
+}
+
+/**
+ * A bind keeps the weights a point has, and weighing by joints makes them again. A locked group
+ * keeps its own, and the joints share what it leaves.
+ **/
+BOOST_FIXTURE_TEST_CASE(weights_are_kept_by_a_bind_and_made_again_on_command, Meshing) {
+    run(figure::makeMesh(subject("body", "torso"), strip()));
+    run(figure::bindRegion(subject("body", "torso"), {}));
+    const auto made = weights();
+    run(figure::weighRegion(subject("body", "torso"), { .points = { 0, 1, 8 }, .joint = arm, .weight = 0.5F }));
+    run(figure::weighRegion(subject("body", "torso"), { .points = { 9 }, .joint = body, .weight = 0.5F }));
+    const auto painted = weights();
+    BOOST_CHECK(painted != made);
+    arm->pose({ .own = { .rotation = 40.0F }, .rest = arm->pose().rest });
+    run(figure::bindRegion(subject("body", "torso"), {}));
+    BOOST_CHECK(weights() == painted);
+    arm->pose({ .rest = arm->pose().rest });
+    run(figure::bindRegion(subject("body", "torso"), {}));
+
+    run(figure::mesh::automatic(subject("body", "torso"), { .points = { 0, 9 }, .locked = { "arm" } }));
+    BOOST_CHECK(weights() == painted);
+    BOOST_CHECK_EQUAL(run(figure::mesh::automatic(subject("body", "torso"), { .points = { 0 } })), "weighed 1 point of the mesh torso by joints");
+    BOOST_CHECK(weights()[0] == made[0]);
+    BOOST_CHECK(weights()[1] == painted[1]);
+    run(figure::mesh::automatic(subject("body", "torso"), { .points = every() }));
+    BOOST_CHECK(weights() == made);
+    // a slower falloff gives the far joint more
+    run(figure::mesh::automatic(subject("body", "torso"), { .points = every(), .spread = { .resolution = 64, .falloff = 1.0F } }));
+    BOOST_CHECK_GT(weight(0, "arm"), 0.1F);
+}
+
+/**
+ * A mesh weighed again gets the weights it had, wherever its joints and its figure now stand. One
+ * joint has another beneath it that the mesh is not bound to.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_mesh_is_weighed_as_it_was_bound_in_any_pose, Meshing) {
+    const boost::shared_ptr<flat::Joint> hand = joint("hand", arm);
+    hand->pose({ .rest = { .translation = glm::vec2(0.5F, 0.1F) } });
+    run(figure::makeMesh(subject("body", "torso"), strip()));
+    figure->scale(glm::vec3(0.0F));
+    run(figure::bindRegion(subject("body", "torso"), { body, arm }));
+    const auto made = weights();
+    // the arm's bone ends at the hand, which is short of its own length
+    figure->scale(glm::vec3(2.0F, 3.0F, 1.0F));
+    figure->translation(glm::vec3(100.0F, -40.0F, 7.0F));
+    body->pose({ .own = { .translation = glm::vec2(3.0F, 1.0F), .rotation = 130.0F }, .rest = body->pose().rest });
+    arm->pose({ .own = { .translation = glm::vec2(-2.0F, 5.0F), .rotation = 80.0F }, .rest = arm->pose().rest });
+    hand->pose({ .own = { .rotation = 50.0F }, .rest = hand->pose().rest });
+    // where the hand is from the arm is rounded, so a weight can differ in its last digits
+    const figure::Change::Made weighed = figure::mesh::automatic(subject("body", "torso"), { .points = every() });
+    BOOST_REQUIRE_MESSAGE(weighed.has_value(), (weighed ? std::string() : weighed.error().reason));
+    (*weighed)->redo();
+    const auto again = weights();
+    BOOST_REQUIRE_EQUAL(again.size(), made.size());
+    for (const Index point : every()) {
+        BOOST_TEST_CONTEXT("point " << point) {
+            BOOST_REQUIRE_EQUAL(again[point].size(), made[point].size());
+            for (std::size_t each = 0; each < made[point].size(); each++) {
+                BOOST_CHECK_EQUAL(again[point][each].group, made[point][each].group);
+                BOOST_CHECK_SMALL(again[point][each].weight - made[point][each].weight, 1.0e-4F);
+            }
+        }
+    }
+}
+
+BOOST_FIXTURE_TEST_CASE(what_cannot_be_weighed_by_its_shape_is_refused, Meshing) {
+    const auto weigh = [this](const std::string& region, const std::vector<Index>& points) {
+        return refused(figure::mesh::automatic(subject("body", region), { .points = points }));
+    };
+    BOOST_CHECK_EQUAL(weigh("torso", { 0 }), "weigh by joints: torso is a region and not a mesh");
+    run(figure::makeMesh(subject("body", "torso"), {}));
+    BOOST_CHECK_EQUAL(weigh("torso", { 0 }), "weigh by joints: torso is bound to no joint");
+    run(figure::bindRegion(subject("body", "torso"), {}));
+    BOOST_CHECK_EQUAL(weigh("torso", {}), "weigh by joints: there are no points to weigh");
+    run(figure::linkMesh(subject("body", "torso"), {}, { .slot = "body", .name = "coat" }));
+    BOOST_CHECK_EQUAL(weigh("coat", { 0 }), "weigh by joints: coat is linked to torso of the slot body, which is weighed instead");
 }
 
 /**

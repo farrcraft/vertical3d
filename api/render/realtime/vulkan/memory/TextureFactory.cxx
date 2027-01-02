@@ -140,6 +140,57 @@ pipeline::Texture TextureFactory::volume(const unsigned char* texels, uint32_t w
 
 /**
  **/
+pipeline::Texture TextureFactory::volume(const boost::shared_ptr<Image>& slices, const VkExtent3D& size) const {
+    if (!slices || size.width == 0 || size.height == 0 || size.depth == 0) {
+        throw std::runtime_error("A vulkan volume texture needs slices and a non-zero size");
+    }
+    const uint32_t columns = slices->extent().width / size.width;
+    const uint32_t rows = slices->extent().height / size.height;
+    if (static_cast<uint64_t>(columns) * rows < size.depth) {
+        std::stringstream msg;
+        msg << "A picture of " << slices->extent().width << "x" << slices->extent().height << " does not hold " << size.depth
+            << " slices of " << size.width << "x" << size.height;
+        throw std::runtime_error(msg.str());
+    }
+
+    Image::Spec spec;
+    spec.width = size.width;
+    spec.height = size.height;
+    spec.depth = size.depth;
+    spec.format = slices->spec().format;
+    spec.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+
+    pipeline::Texture texture;
+    texture.image = boost::make_shared<Image>(device_, spec);
+    texture.sampler = sampler(pipeline::Sampler::Spec());
+
+    std::vector<VkImageCopy> copies(size.depth);
+    for (uint32_t slice = 0; slice < size.depth; slice++) {
+        VkImageCopy& copy = copies[slice];
+        copy.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        copy.srcSubresource.layerCount = 1;
+        copy.srcOffset.x = static_cast<int32_t>((slice % columns) * size.width);
+        copy.srcOffset.y = static_cast<int32_t>((slice / columns) * size.height);
+        copy.dstSubresource = copy.srcSubresource;
+        copy.dstOffset.z = static_cast<int32_t>(slice);
+        copy.extent = VkExtent3D{size.width, size.height, 1};
+    }
+
+    VkImage from = slices->handle();
+    VkImage target = texture.image->handle();
+    // the uploader holds the picture until the copy has run
+    uploader_->submit([from, target, &copies](VkCommandBuffer commands) {
+        record(commands, {forReadback(from, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL), forUpload(target)});
+        vkCmdCopyImage(commands, from, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, target, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+            static_cast<uint32_t>(copies.size()), copies.data());
+        record(commands, {afterReadback(from, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL),
+            uploadedForSampling(target)});
+    }, slices);
+    return texture;
+}
+
+/**
+ **/
 boost::shared_ptr<pipeline::Sampler> TextureFactory::sampler(const pipeline::Sampler::Spec& spec) const {
     // a scene names a handful of specs, so a search is cheaper than keeping them ordered
     for (const auto& [made, existing] : samplers_) {

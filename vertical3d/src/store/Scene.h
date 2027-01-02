@@ -11,6 +11,7 @@
 #include <api/material/Material.h>
 #include <api/animation/Curve.h>
 #include <api/type/Failure.h>
+#include <vertical3d/src/scene/constraint/Constraint.h>
 #include <vertical3d/src/scene/image/File.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -55,6 +56,11 @@ namespace v3d::editor::store {
  * the item's stack. The rows of an item are written and deleted with the item's own. A read refuses
  * a kind the scene does not have.
  *
+ * Each constraint is a row of its own, which names its kind and its place in the order, with a JSON
+ * payload of its numbers, the items it poses, its target and its pole. A target or a pole can be an
+ * item the document no longer holds. A read refuses a constraint that breaks one of
+ * scene::constraint::Rules.
+ *
  * Each material is a row of its own, by its id's text, with its name and a JSON payload that
  * MaterialCodec writes. A material no item uses is written as any other is. Each image file is a
  * row by its id's text as well, with a row for each of its parts.
@@ -64,14 +70,14 @@ namespace v3d::editor::store {
  * own row. A read refuses a figure whose records do not agree, or that refer to a joint outside it
  * or to an image the document does not hold.
  *
- * **A save writes only what changed.** The store remembers each item it last wrote or read,
- * with its revision, its place in the order and its parent, for the one document it last wrote
- * or read. A write to that document writes the rows of the items that are new or whose revision
- * has moved. It moves the rows of items whose place or parent alone changed, and deletes the
- * rows of items the scene no longer holds. It writes a geometry that is new or has changed, and
- * deletes one no item refers to any more. It writes a material that is new or has changed, and
- * deletes one the scene no longer holds. A write to any other path, or to that path once the
- * store has failed to write it, writes the whole scene.
+ * **A save writes only what changed.** The store remembers each item it last wrote or read, with
+ * its revision, its place in the order and its parent, for the one document it last wrote or read.
+ * A write to that document writes the rows of the items that are new or whose revision has moved.
+ * It moves the rows of items whose place or parent alone changed, and deletes the rows of items
+ * the scene no longer holds. It writes a geometry that is new or has changed, and deletes one no
+ * item refers to any more. It writes a material or a constraint that is new or has changed, and
+ * deletes one the scene no longer holds. A write to any other path, or to that path once the store
+ * has failed to write it, writes the whole scene.
  **/
 class Scene final {
  public:
@@ -92,9 +98,10 @@ class Scene final {
      * have no materials table, so they hold no material. Versions 1 to 7 have no deformers table,
      * so no mesh they hold is deformed. Versions 1 to 8 have no images, slots, attachments or skins
      * table, so they hold no figure. Versions 1 to 9 have no deformer_buffers table, so no mesh
-     * they hold is bound to another.
+     * they hold is bound to another. Versions 1 to 10 have no constraints table, so they hold no
+     * constraint.
      **/
-    static constexpr std::int32_t SCHEMA_VERSION = 10;
+    static constexpr std::int32_t SCHEMA_VERSION = 11;
 
     /**
      * The version of a curve's keys, which a curve's row stores beside them.
@@ -106,6 +113,11 @@ class Scene final {
      * version 1 does not say what it follows, so a skin of that version follows no joint.
      **/
     static constexpr std::int64_t DEFORMER_VERSION = 2;
+
+    /**
+     * The version of a constraint's payload, which a constraint's row stores beside it.
+     **/
+    static constexpr std::int64_t CONSTRAINT_VERSION = 1;
 
     /**
      * The version of a geometry's blobs, which a geometry's row stores beside them.
@@ -132,6 +144,8 @@ class Scene final {
         std::size_t materials = 0;
         /** How many image files it wrote or deleted, each with its parts. **/
         std::size_t images = 0;
+        /** How many constraints' rows it wrote or deleted. **/
+        std::size_t constraints = 0;
     };
 
     explicit Scene(const boost::shared_ptr<v3d::log::Logger>& logger);
@@ -208,6 +222,21 @@ class Scene final {
      **/
     using SavedImages = std::map<v3d::material::Id, boost::shared_ptr<const scene::image::File>>;
 
+    /**
+     * A constraint as the document holds it, and its place in the order.
+     **/
+    struct SavedConstraint {
+        scene::constraint::Constraint constraint;
+        std::int64_t position = 0;
+
+        bool operator==(const SavedConstraint& other) const = default;
+    };
+
+    /**
+     * The constraints as the document holds them, by their id.
+     **/
+    using SavedConstraints = std::map<std::int64_t, SavedConstraint>;
+
  private:
     /**
      * The tables of a scene document at SCHEMA_VERSION.
@@ -216,8 +245,8 @@ class Scene final {
      * must be JSON. A buffer belongs to one item and goes when the item does. A geometry's buffer
      * belongs to one geometry in the same way, and a deformer's to one deformer. A parent is
      * checked when a write commits rather than row by row, because a changed row is deleted and
-     * written again while its children still name it. A mesh's payload names its geometry, which no
-     * table can check.
+     * written again while its children still name it. A mesh's payload names its geometry, and a
+     * constraint's the items it poses and reads, which no table can check.
      **/
     static constexpr const char* SCHEMA =
         "CREATE TABLE meta ("
@@ -318,7 +347,15 @@ class Scene final {
         "  name TEXT NOT NULL,"
         "  type_version INTEGER NOT NULL,"
         "  payload TEXT NOT NULL CHECK (json_valid(payload)),"
-        "  PRIMARY KEY (figure, id)) STRICT;";
+        "  PRIMARY KEY (figure, id)) STRICT;"
+        "CREATE TABLE constraints ("
+        "  id INTEGER PRIMARY KEY,"
+        "  position INTEGER NOT NULL,"
+        "  name TEXT NOT NULL,"
+        "  kind TEXT NOT NULL,"
+        "  enabled INTEGER NOT NULL CHECK (enabled IN (0, 1)),"
+        "  type_version INTEGER NOT NULL,"
+        "  payload TEXT NOT NULL CHECK (json_valid(payload))) STRICT;";
 
     /**
      * Remember no document, so the next write to any path writes the whole scene.
@@ -333,6 +370,7 @@ class Scene final {
     SavedGeometries geometries_;
     SavedMaterials materials_;
     SavedImages images_;
+    SavedConstraints constraints_;
     Written written_;
 };
 

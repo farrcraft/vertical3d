@@ -6,14 +6,17 @@
 #include <api/brep/Primitives.h>
 #include <api/type/Failure.h>
 #include <vertical3d/src/command/figure/Change.h>
+#include <vertical3d/src/command/figure/mesh/Weld.h>
 #include <vertical3d/src/command/figure/Meshes.h>
 #include <vertical3d/src/command/figure/Outlines.h>
 #include <vertical3d/src/command/figure/Regions.h>
 #include <vertical3d/src/scene/Figures.h>
 #include <vertical3d/src/scene/image/File.h>
+#include <vertical3d/src/scene/image/Layer.h>
 #include <vertical3d/src/scene/item/flat/Attachment.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
+#include <vertical3d/src/scene/item/flat/Mesh.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
@@ -28,6 +31,7 @@
 #include <functional>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include <boost/make_shared.hpp>
@@ -115,6 +119,58 @@ BOOST_AUTO_TEST_CASE(store_saves_a_figure_test) {
 }
 
 /**
+ * The layers of a painted file come back as they were, and a change to one writes its file again.
+ * A part of version 1 is a part of the image itself, and is written as it is now with its file.
+ **/
+BOOST_AUTO_TEST_CASE(store_saves_the_layers_of_an_image) {
+    namespace image = v3d::editor::scene::image;
+    const Scratch scratch("figure_layers");
+    const Puppet puppet;
+    v3d::editor::store::Scene store(logger());
+    BOOST_REQUIRE(store.write(scratch.path(), *puppet.scene).has_value());
+    alter(scratch, "UPDATE image_parts SET type_version = 1, payload = json_remove(payload, '$.layer')");
+    readsBack(scratch, *puppet.scene);
+
+    image::File file = *puppet.atlas;
+    file.parts[1].area.reset();
+    image::Layer torso{ .id = 4294967295U, .name = "T\xC3\xB6rso", .frame = { .corner = glm::ivec2(-2147483647, -7), .size = glm::uvec2(16U, 300000U) },
+        .image = "assets/layers/a.png" };
+    file.parts[1].layer = torso;
+    file.parts[2].area.reset();
+    file.parts[2].layer = image::Layer{ .frame = { .corner = glm::ivec2(900, 12) }, .image = "assets/layers/b.png", .missing = true };
+    BOOST_REQUIRE(puppet.scene->replace(file).has_value());
+    BOOST_REQUIRE(store.write(scratch.path(), *puppet.scene).has_value());
+    BOOST_CHECK_EQUAL(store.written().images, 1U);
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM image_parts WHERE type_version = 2"), 3);
+    readsBack(scratch, *puppet.scene);
+
+    torso.id.reset();
+    file.parts[1].layer = torso;
+    BOOST_REQUIRE(puppet.scene->replace(file).has_value());
+    BOOST_REQUIRE(store.write(scratch.path(), *puppet.scene).has_value());
+    BOOST_CHECK_EQUAL(store.written().images, 1U);
+    readsBack(scratch, *puppet.scene);
+
+    const std::vector<std::pair<std::string, std::string>> broken{ { "its layer is not an object", "'$.layer', 3" },
+        { "its layer's id is not one", "'$.layer.id', -1" }, { "its layer's id is not one", "'$.layer.id', 4294967296" },
+        { "its layer's frame is not four", "'$.layer.frame', json('[1, 2, 3]')" }, { "its layer's frame is not four", "'$.layer.frame', json('[1, 2, -3, 4]')" },
+        { "its layer's frame is not four", "'$.layer.frame', json('[2147483648, 2, 3, 4]')" }, { "are not text", "'$.layer.name', 3" },
+        { "are not text", "'$.layer.missing', 1" }, { "no image of its own within the project", "'$.layer.image', '../a.png'" },
+        { "is both a rectangle and a layer", "'$.area', json('[0, 0, 1, 1]')" }, { "a field its version does not define", "'$.layer.extra', 1" } };
+    for (const auto& [reason, change] : broken) {
+        BOOST_TEST_CONTEXT(change) {
+            const Scratch other("figure_layers_broken");
+            BOOST_REQUIRE(boost::make_shared<v3d::editor::store::Scene>(logger())->write(other.path(), *puppet.scene).has_value());
+            alter(other, "UPDATE image_parts SET payload = json_set(payload, " + change + ") WHERE name = 'torso'");
+            v3d::editor::scene::Scene kept;
+            const std::expected<void, v3d::type::Failure> read = boost::make_shared<v3d::editor::store::Scene>(logger())->read(other.path(), &kept);
+            BOOST_REQUIRE(!read.has_value());
+            BOOST_CHECK_MESSAGE(read.error().reason.find(reason) != std::string::npos, read.error().reason);
+        }
+    }
+}
+
+/**
  * A figure's meshes come back with their geometry, weights and binds, linked meshes with their
  * source, and a mesh item with its own geometry. A geometry is a row of its own that goes once
  * nothing shows it.
@@ -161,6 +217,58 @@ BOOST_AUTO_TEST_CASE(store_saves_the_meshes_of_a_figure) {
     BOOST_REQUIRE(store.write(scratch.path(), *puppet.scene).has_value());
     BOOST_CHECK_EQUAL(geometries(), 2);
     readsBack(scratch, *puppet.scene);
+}
+
+/**
+ * A weld comes back with its source and its distance. A mesh at version 1 has no weld, and reads as
+ * it did.
+ **/
+BOOST_AUTO_TEST_CASE(store_saves_the_welds_of_a_mesh) {
+    namespace figure = v3d::editor::command::figure;
+    const Scratch scratch("figure_welds");
+    const Puppet puppet;
+    v3d::editor::store::Scene store(logger());
+    const figure::Change::Subject torso{ .scene = puppet.scene, .figure = puppet.figure, .slot = "body", .region = "torso" };
+    const figure::Change::Subject wave{ .scene = puppet.scene, .figure = puppet.figure, .slot = "arm", .region = "wave" };
+    const auto done = [](const figure::Change::Made& made) {
+        BOOST_REQUIRE_MESSAGE(made.has_value(), (made ? std::string() : made.error().reason));
+        (*made)->redo();
+    };
+    for (const figure::Change::Subject& each : { torso, wave }) {
+        done(figure::makeMesh(each, {}));
+        done(figure::bindRegion(each, {}));
+    }
+    BOOST_REQUIRE(store.write(scratch.path(), *puppet.scene).has_value());
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM attachments WHERE type_version = 2 AND json_type(payload, '$.welds') = 'array'"), 2);
+    alter(scratch, "UPDATE attachments SET type_version = 1, payload = json_remove(payload, '$.welds')");
+    readsBack(scratch, *puppet.scene);
+
+    done(figure::mesh::weld(wave, { .slot = "body", .region = "torso" }, 0.75F));
+    BOOST_REQUIRE(boost::make_shared<v3d::editor::store::Scene>(logger())->write(scratch.path(), *puppet.scene).has_value());
+    readsBack(scratch, *puppet.scene);
+    v3d::editor::scene::Scene read;
+    BOOST_REQUIRE(store.read(scratch.path(), &read).has_value());
+    const flat::Setup& setup = v3d::editor::scene::item::as<flat::Figure>(read.items().front())->setup();
+    const std::vector<flat::Mesh::Weld>& welds = std::get<flat::Mesh>(setup.attachments[1].shape).welds;
+    BOOST_REQUIRE_EQUAL(welds.size(), 1U);
+    BOOST_CHECK_EQUAL(welds.front().source, setup.attachments[0].id);
+    BOOST_CHECK_EQUAL(welds.front().distance, 0.75F);
+
+    const std::vector<std::pair<std::string, std::string>> broken{ { "its welds are not a list", "'$.welds', 3" }, { "a weld of it is not an object", "'$.welds[0]', 3" },
+        { "a weld of it is not the id of a mesh and a distance", "'$.welds[0].source', 'torso'" },
+        { "a weld of it is not the id of a mesh and a distance", "'$.welds[0].distance', 'far'" },
+        { "is welded to an attachment that is not a mesh", "'$.welds[0].source', 900" }, { "a field its version does not define", "'$.welds[0].points', 1" } };
+    for (const auto& [reason, change] : broken) {
+        BOOST_TEST_CONTEXT(change) {
+            const Scratch other("figure_welds_broken");
+            BOOST_REQUIRE(boost::make_shared<v3d::editor::store::Scene>(logger())->write(other.path(), *puppet.scene).has_value());
+            alter(other, "UPDATE attachments SET payload = json_set(payload, " + change + ") WHERE name = 'wave'");
+            v3d::editor::scene::Scene kept;
+            const std::expected<void, v3d::type::Failure> refused = boost::make_shared<v3d::editor::store::Scene>(logger())->read(other.path(), &kept);
+            BOOST_REQUIRE(!refused.has_value());
+            BOOST_CHECK_MESSAGE(refused.error().reason.find(reason) != std::string::npos, refused.error().reason);
+        }
+    }
 }
 
 /**
@@ -418,7 +526,7 @@ BOOST_AUTO_TEST_CASE(store_refuses_a_broken_figure_test) {
         { "slot", "UPDATE slots SET payload = json_set(payload, '$.depth', 1)" },
         { "written by a later build", "UPDATE slots SET type_version = 2" },
         { "no version this build can read", "UPDATE skins SET type_version = 0" },
-        { "written by a later build", "UPDATE attachments SET type_version = 2" },
+        { "written by a later build", "UPDATE attachments SET type_version = 3" },
         { "two slots are named 'arm'", "UPDATE slots SET name = 'arm'" },
         { "its item is not a figure", "INSERT INTO skins SELECT 2, 500, 0, 'extra', 1, payload FROM skins" },
         { "its kind, hologram, is not one", "UPDATE attachments SET kind = 'hologram' WHERE name = 'fist'" },
@@ -448,6 +556,7 @@ BOOST_AUTO_TEST_CASE(store_refuses_a_broken_figure_test) {
         { "its area is not four whole numbers", "UPDATE image_parts SET payload = json_set(payload, '$.area', json('[1, 2, 3]'))" },
         { "not one the document has given", "UPDATE image_parts SET id = 900 WHERE name = 'whole'" },
         { "written by a later build", "UPDATE images SET type_version = 2" },
+        { "written by a later build", "UPDATE image_parts SET type_version = 3" },
     };
     for (const auto& [reason, sql] : broken) {
         BOOST_TEST_CONTEXT(sql) {

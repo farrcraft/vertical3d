@@ -8,6 +8,7 @@
 #include <api/animation/rig/attachment/Mesh.h>
 #include <api/animation/rig/attachment/Vertices.h>
 #include <api/brep/BRep.h>
+#include <api/brep/Index.h>
 #include <api/type/Failure.h>
 #include <vertical3d/src/scene/item/flat/Mesh.h>
 #include <vertical3d/src/scene/item/flat/outline/Path.h>
@@ -50,6 +51,12 @@ struct Standing final {
  **/
 [[nodiscard]] std::expected<v3d::animation::rig::attachment::Mesh, v3d::type::Failure> shapeOf(const item::flat::Mesh& mesh, const Standing& standing,
     const Places& joints);
+
+/**
+ * @return the vertex of a geometry that each point of the engine's mesh is of, as shapeOf() orders
+ *         them. A vertex has a point for each of its UVs, and none when no face uses it
+ **/
+std::vector<v3d::brep::Index> vertexOfEach(const v3d::brep::BRep& mesh);
 
 /**
  * A polygon's points in the engine's form, in their order round it, placed and weighted as

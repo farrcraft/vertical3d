@@ -104,7 +104,13 @@ std::expected<void, v3d::type::Failure> checkShape(const Setup& /*setup*/, const
     return region.valid() ? std::expected<void, v3d::type::Failure>() : v3d::type::fail("has no image, no size, or a number that is not finite");
 }
 
-std::expected<void, v3d::type::Failure> checkShape(const Setup& /*setup*/, const Mesh& mesh) {
+std::expected<void, v3d::type::Failure> checkShape(const Setup& setup, const Mesh& mesh) {
+    for (const Mesh::Weld& weld : mesh.welds) {
+        const Attachment* const source = setup.attachment(weld.source);
+        if (source == nullptr || !std::holds_alternative<Mesh>(source->shape)) {
+            return v3d::type::fail("is welded to an attachment that is not a mesh of the figure");
+        }
+    }
     return mesh.check();
 }
 
@@ -161,6 +167,9 @@ std::expected<void, v3d::type::Failure> checkAttachments(const Setup& setup, std
         const auto shown = std::visit([&setup](const auto& shape) { return checkShape(setup, shape); }, attachment.shape);
         if (!shown) {
             return v3d::type::fail(called(setup, attachment) + " " + shown.error().reason);
+        }
+        if (setup.welded(attachment, attachment.id)) {
+            return v3d::type::fail(called(setup, attachment) + " is welded in a loop, and would take its weights from itself");
         }
     }
     return {};
@@ -239,11 +248,37 @@ std::set<std::int64_t> Setup::leftOut() const {
 
 /**
  **/
+bool Setup::welded(const Attachment& taker, std::int64_t source) const {
+    std::set<std::int64_t> seen;
+    std::vector<const Attachment*> left{ &taker };
+    while (!left.empty()) {
+        const Attachment* const each = left.back();
+        left.pop_back();
+        const Mesh* const mesh = each == nullptr ? nullptr : std::get_if<Mesh>(&each->shape);
+        for (const Mesh::Weld& weld : mesh == nullptr ? std::vector<Mesh::Weld>() : mesh->welds) {
+            if (weld.source == source) {
+                return true;
+            }
+            if (seen.insert(weld.source).second) {
+                left.push_back(attachment(weld.source));
+            }
+        }
+    }
+    return false;
+}
+
+/**
+ **/
 void Setup::withoutAttachments(const std::set<std::int64_t>& ids) {
     std::erase_if(attachments, [&ids](const Attachment& each) {
         const LinkedMesh* const linked = std::get_if<LinkedMesh>(&each.shape);
         return ids.contains(each.id) || (linked != nullptr && ids.contains(linked->source));
     });
+    for (Attachment& each : attachments) {
+        if (auto* const mesh = std::get_if<Mesh>(&each.shape)) {
+            std::erase_if(mesh->welds, [&ids](const Mesh::Weld& weld) { return ids.contains(weld.source); });
+        }
+    }
     Given given;
     for (Skin& skin : skins) {
         std::erase_if(skin.attachments, [this](std::int64_t id) { return attachment(id) == nullptr; });

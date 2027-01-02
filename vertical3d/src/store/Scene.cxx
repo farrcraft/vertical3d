@@ -26,6 +26,7 @@
 #include <vertical3d/src/scene/Units.h>
 #include <vertical3d/src/store/codec/Codec.h>
 #include <vertical3d/src/store/codec/MeshCodec.h>
+#include <vertical3d/src/store/internal/Constraints.h>
 #include <vertical3d/src/store/internal/Deformers.h>
 #include <vertical3d/src/store/internal/Figures.h>
 #include <vertical3d/src/store/internal/Geometries.h>
@@ -767,6 +768,7 @@ std::expected<void, v3d::type::Failure> Scene::read(const std::string& path, sce
         .and_then([&]() { return internal::loadFigures(&database, version, &loaded); })
         .and_then([&]() { return internal::referred(loaded); })
         .and_then([&]() { return internal::loadDeformers(&database, version, scene->kinds(), &loaded); })
+        .and_then([&]() { return internal::loadConstraints(&database, version, &loaded); })
         .and_then([&]() { return loadAnimation(&database, version, &loaded); })
         .and_then([&]() { return loadSettings(&database, &loaded); });
     if (!understood) {
@@ -794,6 +796,7 @@ std::expected<void, v3d::type::Failure> Scene::read(const std::string& path, sce
         name.joint->givenName(name.after);
         renamed.insert(name.joint->documentId());
     }
+    constraints_ = internal::giveConstraints(loaded.constraints, scene);
     curves_.clear();
     for (const internal::Loaded::Animated& animated : loaded.curves) {
         scene->curve(ids.at(animated.owner), animated.path, animated.curve);
@@ -857,6 +860,7 @@ std::expected<void, v3d::type::Failure> Scene::write(const std::string& path, co
     SavedGeometries geometry;
     SavedMaterials materials;
     SavedImages images;
+    SavedConstraints constraints;
     {
         v3d::database::Database database;
         bool fresh = false;
@@ -879,11 +883,12 @@ std::expected<void, v3d::type::Failure> Scene::write(const std::string& path, co
                     (fresh ? database.execute(SCHEMA) && database.applicationId(APPLICATION_ID) &&
                         database.userVersion(SCHEMA_VERSION) : internal::migrate(&database, version)) &&
                     (!what.whole || database.execute("DELETE FROM curves; DELETE FROM buffers; DELETE FROM items; DELETE FROM meta; "
-                        "DELETE FROM geometry_buffers; DELETE FROM geometry; DELETE FROM materials; DELETE FROM images;")))
+                        "DELETE FROM geometry_buffers; DELETE FROM geometry; DELETE FROM materials; DELETE FROM images; DELETE FROM constraints;")))
                 .and_then([&]() { return store(&database, scene, saved_, &after, geometries_, &geometry, &what); })
                 .and_then([&]() { return storeAnimation(&database, scene, curves_, &animated, &what); })
                 .and_then([&]() { return internal::storeMaterials(&database, scene, materials_, &materials, &what); })
                 .and_then([&]() { return internal::storeImages(&database, scene, images_, &images, &what); })
+                .and_then([&]() { return internal::storeConstraints(&database, scene, constraints_, &constraints, &what); })
                 .and_then([&]() { return ran(transaction.commit()); });
         }
     }
@@ -903,6 +908,7 @@ std::expected<void, v3d::type::Failure> Scene::write(const std::string& path, co
     geometries_ = std::move(geometry);
     materials_ = std::move(materials);
     images_ = std::move(images);
+    constraints_ = std::move(constraints);
     written_ = what;
     logger_->get()->info("wrote {} of {} items to {}", what.rows, scene.count(), path);
     return {};
@@ -917,6 +923,7 @@ void Scene::forget() {
     geometries_.clear();
     materials_.clear();
     images_.clear();
+    constraints_.clear();
 }
 
 /**

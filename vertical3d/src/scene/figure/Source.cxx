@@ -8,6 +8,7 @@
 #include <api/brep/BRep.h>
 #include <vertical3d/src/scene/image/Area.h>
 #include <vertical3d/src/scene/image/File.h>
+#include <vertical3d/src/scene/image/Layer.h>
 #include <vertical3d/src/scene/image/Part.h>
 #include <vertical3d/src/scene/item/flat/Attachment.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
@@ -27,24 +28,25 @@
 
 namespace v3d::editor::scene::figure {
 
-namespace {
-
 /**
- * A part and where it lies on its file's image.
  **/
-Source::Image imageOf(const image::File& file, std::int64_t part) {
-    Source::Image made{ .part = part, .path = file.path };
+Source::Image Source::Image::of(const image::File& file, std::int64_t part) {
+    Image made{ .part = part, .path = file.path };
     const auto found = std::ranges::find(file.parts, part, &image::Part::id);
-    const std::optional<image::Area> area = found == file.parts.end() ? std::nullopt : found->area;
-    if (area) {
+    if (found == file.parts.end()) {
+        return made;
+    }
+    if (const std::optional<image::Layer>& layer = found->layer) {
+        made.path = layer->image;
+        return made;
+    }
+    if (const std::optional<image::Area>& area = found->area) {
         const glm::vec2 size(file.size);
         made.min = glm::vec2(area->corner) / size;
         made.max = glm::vec2(area->corner + area->size) / size;
     }
     return made;
 }
-
-};  // namespace
 
 /**
  **/
@@ -65,7 +67,7 @@ Source Source::of(const Scene& scene, const item::flat::Figure& figure) {
         for (const std::int64_t part : attachment.images()) {
             const boost::shared_ptr<const image::File> file = scene.imageOf(part);
             if (file && seen.insert(part).second) {
-                source.images.push_back(imageOf(*file, part));
+                source.images.push_back(Image::of(*file, part));
             }
         }
     }

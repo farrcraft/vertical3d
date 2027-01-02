@@ -68,14 +68,66 @@ flatpak install --user --reinstall vertical3d-<version>-linux-x86_64.flatpak
 
 To remove Vertical|3D, run `flatpak uninstall --user com.farrcraft.Vertical3D`.
 
+## On macOS
+
+No release has a file for macOS yet. Until one does, [build the apps from
+source](#build-from-source). The steps below are for the first release that has one.
+
+Vertical|3D needs a Mac with Apple Silicon and macOS 26 or later. moya renders on the CPU there.
+
+### Use Homebrew
+
+With [Homebrew](https://brew.sh) installed, run:
+
+```
+brew install farrcraft/tap/vertical3d
+```
+
+Start each app by its command. The editor is `vertical3d`, and the demos are `diorama`, `odyssey`,
+`pong`, `tetris` and `voxel`. `moya` and `imagetool` are commands too.
+
+The apps are in Homebrew's own folder, not in Applications. To open them from Finder, show that
+folder:
+
+```
+open "$(brew --prefix vertical3d)/libexec"
+```
+
+To move to a newer version, run `brew update`, then `brew upgrade vertical3d`. Homebrew does not
+install release candidates. To remove Vertical|3D, run `brew uninstall vertical3d`.
+
+### Use the archive
+
+`vertical3d-<version>-macos-arm64.tar.gz` on the releases page holds the same apps. They are not
+notarized by Apple, so macOS refuses to open an app from a downloaded archive until you allow it.
+Homebrew's copy opens without this.
+
+1. Double-click the archive to unpack it, and move the apps into your Applications folder.
+2. Open an app. macOS says that it cannot check the app. Close the message.
+3. Open **System Settings > Privacy & Security**, and scroll down to **Security**. Choose **Open
+   Anyway** beside the app's name, and confirm with your password. The button is there for about an
+   hour after you tried to open the app.
+
+Do this once for each app, and again after you replace it with a newer version.
+
+moya and imagetool are inside the editor's app. Run each one from Terminal by its full path, from a
+folder of your own:
+
+```
+"/Applications/Vertical3D Editor.app/Contents/MacOS/moya" --version
+```
+
+To remove Vertical|3D, move its apps to the Trash.
+
 ## Where the apps keep your files
 
 - **The editor keeps its projects** in a `Vertical3D` folder in your documents.
 - **The editor and the demos keep their settings and their log, `v3d.log`,** in your user
   folder, and never in the folder they are installed in. On Windows that is
   `%APPDATA%\Vertical3D\<app>`. In the Flatpak it is
-  `~/.var/app/com.farrcraft.Vertical3D/data/Vertical3D/<app>`. The editor's folder is named
-  `Editor`, and each demo's is named after it, such as `Pong`.
+  `~/.var/app/com.farrcraft.Vertical3D/data/Vertical3D/<app>`. On macOS it is
+  `~/Library/Application Support/Vertical3D/<app>`. The editor's folder is named `Editor`, and each
+  demo's is named after it, such as `Pong`.
 - **moya and imagetool write `v3d.log`** in the folder you run them from.
 
 ## Check the version
@@ -85,6 +137,11 @@ Every app prints its version with `--version`. The editor also shows it under **
 ## Build from source
 
 The apps can also be built from the repository.
-[Build.md](../contributing/Build.md) says how. A build puts each app in its own directory under
-`out/build/<preset>/`, such as `out/build/x64-Debug/vertical3d/`. A Debug build is slower than a
-release, which is a Release build.
+[Build.md](../contributing/Build.md) says how. On Windows a build puts each app in its own directory
+under `out/build/<preset>/`, such as `out/build/x64-Debug/vertical3d/`. A Debug build is slower than
+a release, which is a Release build.
+
+On a Mac, [install the tools](../contributing/Build.md#building-on-macos), then run
+`bash scripts/portable/release.sh` from the repository. It makes the same apps as a release, in
+`out/mac/bundles`, and takes hours the first time. It opens the apps' windows while it tests them,
+so leave the Mac unlocked and alone. Apps built on your own Mac open without being allowed.

@@ -30,6 +30,7 @@ void enter(const scene::Scene& scene, scene::evaluation::Evaluator* evaluator) {
         evaluator->add(*item);
         evaluator->curves(item->id(), scene.curves(item->id()));
     }
+    evaluator->constrain(scene.constraints());
     for (const boost::shared_ptr<scene::item::Item>& item : scene.items()) {
         if (const boost::shared_ptr<scene::item::Item> above = scene.parent(item->id())) {
             BOOST_REQUIRE(evaluator->parent(item->id(), above->id()).has_value());

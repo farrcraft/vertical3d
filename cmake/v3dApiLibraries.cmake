@@ -41,9 +41,10 @@ set(V3D_API_audio_PATH "audio")
 set(V3D_API_audio_REQUIRES log event asset type)
 set(V3D_API_audio_PACKAGES SDL3_mixer EnTT glm)
 
+# CDT cuts a flat mesh into triangles between fixed edges. No public header includes it.
 set(V3D_API_brep_PATH "brep")
 set(V3D_API_brep_REQUIRES type)
-set(V3D_API_brep_PACKAGES glm)
+set(V3D_API_brep_PACKAGES CDT glm)
 
 # Colour spaces, by OpenColorIO, which comes from the manifest's moya feature. The one api library
 # that links OpenColorIO, and no header includes it.
@@ -89,10 +90,11 @@ set(V3D_API_image_PACKAGES PNG JPEG NanoSVG glm)
 
 # Under api/image but a separate library: the formats production tools exchange, read and written
 # through OpenImageIO, which comes from the manifest's moya feature. The one api library that links
-# OpenImageIO, and no header includes it. colour for the linear spaces an EXR file names.
+# OpenImageIO, and no header includes it. colour for the linear spaces an EXR file names, and zlib
+# for the ZIP channels of a layered PSD.
 set(V3D_API_image_production_PATH "image/production")
 set(V3D_API_image_production_REQUIRES colour image type)
-set(V3D_API_image_production_PACKAGES OpenImageIO glm)
+set(V3D_API_image_production_PACKAGES OpenImageIO ZLIB glm)
 
 set(V3D_API_input_PATH "input")
 set(V3D_API_input_REQUIRES event type)
@@ -208,6 +210,7 @@ set(V3D_PACKAGE_TARGETS
 	"JPEG::JPEG=JPEG"
 	"NanoSVG::nanosvg=NanoSVG"
 	"NanoSVG::nanosvgrast=NanoSVG"
+	"CDT::CDT=CDT"
 	"glm::glm=glm"
 	"EnTT::EnTT=EnTT"
 	"spdlog::spdlog=spdlog"
@@ -215,6 +218,7 @@ set(V3D_PACKAGE_TARGETS
 	"qjs=qjs"
 	"OpenColorIO::OpenColorIO=OpenColorIO"
 	"OpenImageIO::OpenImageIO=OpenImageIO"
+	"ZLIB::ZLIB=ZLIB"
 	"MaterialXCore=MaterialX"
 	"MaterialXFormat=MaterialX"
 	"usd=pxr"

@@ -171,16 +171,17 @@ namespace v3d::interchange::usd {
  * a lens on the camera's attributes and an emission on the light's. A rotation's angles keep
  * close to the frame before, so they turn the short way.
  *
- * A cut-out figure is left out with a note, and its joints are written as nodes. Left out too,
- * each with a note: a skin that does not fit its mesh or has a matrix with no inverse, a skin no
- * node wears, and influences no skin uses. A closed NURBS curve other than a uniform cubic
- * B-spline is too, and an attribute whose values do not match its parts. A mesh that has keyed
- * points and targets is written without its targets, with a note. How a target turns normals that
- * differ at a point's corners is left out with a note as well. Keys on a missing camera, light or
- * targets are left out with a note too, and so are keys on a lens the camera does not have, such
- * as the extent of a perspective camera. A node that holds more than one of a mesh, a camera, a
- * light and curves holds the first itself, and the others read back as nodes of their own beneath
- * it, with a note.
+ * A clip is left out with a note, since a stage has one timeline. A constraint is too, and its
+ * joints are written as their own keys have them. A cut-out figure is as well, and its joints are
+ * written as nodes. Left out also, each with a note: a skin that does not fit its mesh or has a
+ * matrix with no inverse, a skin no node wears, and influences no skin uses. A closed NURBS curve
+ * other than a uniform cubic B-spline is too, and an attribute whose values do not match its parts.
+ * A mesh that has keyed points and targets is written without its targets, with a note. How a
+ * target turns normals that differ at a point's corners is left out with a note as well. Keys on a
+ * missing camera, light or targets are left out with a note too, and so are keys on a lens the
+ * camera does not have, such as the extent of a perspective camera. A node that holds more than one
+ * of a mesh, a camera, a light and curves holds the first itself, and the others read back as nodes
+ * of their own beneath it, with a note.
  *
  * @param scene the scene to write
  * @param path the file to write, whose extension is .usda, .usdc, .usd or .usdz

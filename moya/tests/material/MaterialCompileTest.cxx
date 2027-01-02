@@ -149,7 +149,7 @@ BOOST_AUTO_TEST_CASE(moya_material_compile_a_node_graph_flattens_as_materialx_fl
     setInput(scene, tiles, "file", scene::Value::string("grid.exr"));
     setInput(scene, tiles, "uvtiling", scene::Value::floats({ 2.0F, 3.0F }));
     const scene::Handle surface = node(scene, "plastic", kOpenPbr);
-    setInput(scene, surface, "specular_roughness", scene::Value::number(0.2F));
+    setInput(scene, surface, "specular_roughness", scene::Value::number(0.25F));
     connect(scene, tiles, surface, "base_color");
     const scene::Handle held = materialOf(scene, "tiled", surface);
     apply(scene);
@@ -166,7 +166,7 @@ BOOST_AUTO_TEST_CASE(moya_material_compile_a_node_graph_flattens_as_materialx_fl
         "<input name=\"uvtiling\" type=\"vector2\" value=\"2, 3\" />"
         "</tiledimage>"
         "<open_pbr_surface name=\"plastic\" type=\"surfaceshader\" nodedef=\"ND_open_pbr_surface_surfaceshader\">"
-        "<input name=\"specular_roughness\" type=\"float\" value=\"0.2\" />"
+        "<input name=\"specular_roughness\" type=\"float\" value=\"0.25\" />"
         "<input name=\"base_color\" type=\"color3\" nodename=\"tiles\" />"
         "</open_pbr_surface>"
         "<surfacematerial name=\"tiled\" type=\"material\" nodedef=\"ND_surfacematerial\">"

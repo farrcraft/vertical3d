@@ -6,8 +6,8 @@ drawn with its whole material: metal, roughness, normals, occlusion and emission
 the editor's views and the comparison with moya. This milestone holds what a game needs beside it.
 
 - **Gated by**: how the realtime renderer evaluates a material, which also gates M3.
-- **Needs**: [RT1](rt01-LightAboveWhite.md) and [RT2](rt02-FilteredTextures.md). It shares M3's
-  evaluation.
+- **Needs**: [RT1](../completed/rt01-LightAboveWhite.md) and [RT2](rt02-FilteredTextures.md). It
+  shares M3's evaluation.
 - **Leads to**: [RT4](rt04-LocalLights.md), [RT5](rt05-EnvironmentLight.md), and the neon signs of
   [RT6](rt06-Glow.md).
 

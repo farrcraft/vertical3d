@@ -47,7 +47,7 @@ the directories on a search path. Give full paths to work with files elsewhere.
 | `--checkpoint <file>` | Write a checkpoint of the render to the file after each pass, as an EXR file, so a render that is stopped can continue. A file of several frames leaves the last frame's |
 | `--checkpoint-interval <seconds>` | Write the checkpoint at most once in the given seconds, in place of after every pass. The last pass is always written. Needs `--checkpoint` |
 | `--resume` | Continue the render the `--checkpoint` file holds, at the pass after its last, and write the same picture a render that never stopped writes. A checkpoint of another scene, or of the same scene changed, is refused. In a file of several frames the first frame resumes, and the frames after it start afresh. Needs `--checkpoint` |
-| `--denoise` | Denoise the beauty after the last pass, and write it beside the noisy beauty in each EXR output as `beauty_denoised`, as the scene's options' `denoise` asks |
+| `--denoise` | Denoise the beauty after the last pass, as the scene's options' `denoise` asks. A PNG output holds the denoised beauty in place of the noisy one. An EXR output holds both, the denoised one as `beauty_denoised` |
 | `--device <name>` | The device that renders: `cpu`, or `gpu` for a GPU of a build with a GPU back end, NVIDIA's through CUDA or AMD's through HIP. It replaces the device the scene's `Option "moya" "device"` names, and without either the CPU renders. A render asked of the GPU on a machine where none opens renders on the CPU, and the log says why. It applies to `--hits` too |
 | `--gpu <name>` | The GPU that renders what asks for the GPU: `cuda` or `hip`, with an optional index among that back end's GPUs after a colon, such as `cuda:1`. It replaces the environment variable `MOYA_GPU`, which takes the same names. Without either, the first GPU of CUDA, and then of HIP, that opens renders. A chosen GPU that does not open is not replaced by another: the CPU renders, and the log says why. The log names the GPU each frame renders on |
 | `--threads <n>` | The most threads the render runs on, a whole number above 0, such as `4`. Every part of the render that runs on several threads shares them: the CPU device, the denoiser and OpenUSD. A picture is the same on any number of threads. Without it, moya runs on as many threads as oneTBB gives the process. The log says the limit. It applies to `--hits` too |
@@ -160,7 +160,7 @@ its settings prim, its geometry, its materials and its lights.
   frame's number before its extension.
 - **`--denoise` writes the beauty denoised** beside it in each EXR product, as `beauty_denoised`,
   as `int moya:denoise = 1` on the settings prim does. A var with `uniform int moya:denoise = 1`
-  is written denoised beside it too.
+  is written denoised beside it too. A PNG holds the denoised beauty alone.
 - **The settings prim frames the picture.** Its `dataWindowNDC` crops it, and a window wider than
   the picture is cut to the picture. Its `pixelAspectRatio` is the pixel's width over its
   height, and its `aspectRatioConformPolicy` says how the camera's aperture is fitted to the

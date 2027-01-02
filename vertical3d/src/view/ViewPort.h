@@ -118,7 +118,8 @@ class ViewPort final {
         bool gameSkins = false;
         /**
          * Whether a selected curve or lattice, and an outline of a selected joint, shows its
-         * control points, which it does under the Vertex and Handle masks.
+         * control points, which it does under the Vertex and Handle masks. A figure's mesh on a
+         * selected joint shows its points under the Vertex mask alone.
          **/
         bool controls = false;
         /**

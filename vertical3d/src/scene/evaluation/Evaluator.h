@@ -7,6 +7,7 @@
 
 #include <api/animation/Curve.h>
 #include <api/type/Failure.h>
+#include <vertical3d/src/scene/constraint/List.h>
 #include <vertical3d/src/scene/deform/Stack.h>
 #include <vertical3d/src/scene/graph/Graph.h>
 #include <vertical3d/src/scene/graph/Name.h>
@@ -26,10 +27,12 @@
 #include <vector>
 
 #include "Evaluation.h"
+#include "Groups.h"
 #include "Shape.h"
 
 #include <boost/shared_ptr.hpp>
 #include <boost/weak_ptr.hpp>
+#include <glm/vec3.hpp>
 
 /**
  * What the items of a scene show at a frame, and how it is found.
@@ -49,6 +52,10 @@ namespace v3d::editor::scene::evaluation {
  * The shape is made from the stack, the geometry the item holds and what its deformers read of
  * other results, such as a lattice's points. Changing a deformer computes no placement. Moving the
  * item computes its shape again only when a deformer reads where the item is.
+ *
+ * Each group of items that constraints join has one more, the places the constraints put them in.
+ * The placement of an item that one poses is made from it too. A change to an item of a group
+ * computes the group, and no other.
  *
  * The results of the frames evaluated are kept, up to a bound in bytes, so a frame evaluated again
  * computes nothing. A change drops those it reaches, at every frame. An item no curve reaches has
@@ -105,6 +112,14 @@ class Evaluator final {
      * @return a failure, changing nothing, when the parent is the child or is placed by it
      **/
     [[nodiscard]] std::expected<void, v3d::type::Failure> parent(unsigned int child, unsigned int parent);
+
+    /**
+     * Take the constraints that pose the items, in the order they are solved. The numbers are read
+     * from the items, as update() takes them, and not from the list.
+     *
+     * They keep to constraint::Rules. One that names an item not held is idle until it is.
+     **/
+    void constrain(const constraint::List& list);
 
     /**
      * Set every curve of an item. An empty set leaves the item with the values it holds.
@@ -185,6 +200,9 @@ class Evaluator final {
     struct Held final {
         item::Item::Kind kind;
         std::int64_t document;          /**< the item's document id **/
+        unsigned int parent = 0;        /**< the item it is beneath, or 0 **/
+        unsigned int solve = 0;         /**< the item that names the group whose constraints pose it, or 0 **/
+        glm::vec3 tip{ 0.0F };          /**< where a joint's bone ends **/
         Pose authored;
         std::set<std::string> pending{};
         Curves curves{};                /**< the curves that drive the pose **/
@@ -200,6 +218,17 @@ class Evaluator final {
         std::map<boost::weak_ptr<const v3d::brep::BRep>, std::uint64_t> revisions{};    /**< that of each shape they made that is still held **/
         std::uint64_t shapeChanges = 0; /**< what the geometry had counted when it was made **/
     };
+
+    /**
+     * @return the groups of the constraints, as the items are now
+     **/
+    Groups grouped() const;
+
+    /**
+     * Sort the constraints into groups again, and give the graph what has changed of them.
+     * @param linked an item whose parent has changed, or 0 for none
+     **/
+    [[nodiscard]] std::expected<void, v3d::type::Failure> regroup(unsigned int linked = 0);
 
     /**
      * Take the geometry and the deformers a mesh item holds now.
@@ -258,6 +287,8 @@ class Evaluator final {
     std::map<std::int64_t, unsigned int> documents_;
     // the items whose deformers refer to each document id, whether or not an item has it
     std::map<std::int64_t, std::set<unsigned int>> referrers_;
+    constraint::List constraints_;
+    Groups groups_;
     // how many shapes deformers have made. It never goes down, so an item taken out and put back
     // does not repeat a revision
     std::uint64_t shapes_ = 0;

@@ -16,17 +16,23 @@
 #include <vertical3d/src/command/figure/Change.h>
 #include <vertical3d/src/command/figure/light/Lit.h>
 #include <vertical3d/src/command/figure/Linking.h>
+#include <vertical3d/src/command/figure/mesh/Outlining.h>
+#include <vertical3d/src/command/figure/mesh/Trace.h>
 #include <vertical3d/src/command/figure/Meshes.h>
 #include <vertical3d/src/command/figure/order/Order.h>
 #include <vertical3d/src/command/figure/Picture.h>
 #include <vertical3d/src/command/figure/Regions.h>
 #include <vertical3d/src/command/figure/Showing.h>
 #include <vertical3d/src/command/figure/Slots.h>
+#include <vertical3d/src/command/image/Change.h>
+#include <vertical3d/src/command/image/Files.h>
 #include <vertical3d/src/command/Insert.h>
 #include <vertical3d/src/command/Remove.h>
 #include <vertical3d/src/command/Together.h>
+#include <vertical3d/src/scene/figure/Pixels.h>
 #include <vertical3d/src/scene/Figures.h>
 #include <vertical3d/src/scene/image/File.h>
+#include <vertical3d/src/scene/image/Part.h>
 #include <vertical3d/src/scene/item/flat/Attachment.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
@@ -53,9 +59,11 @@
 #include <variant>
 #include <vector>
 
+#include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/path.hpp>
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
+#include <boost/system/error_code.hpp>
 #include <glm/vec2.hpp>
 
 namespace v3d::editor::document {
@@ -109,6 +117,36 @@ Outcome Document::figure(const command::figure::Change::Made& made) {
     return commit(*made, (*made)->said());
 }
 
+Outcome Document::image(const command::image::Change::Made& made) {
+    if (!made) {
+        return std::unexpected(made.error());
+    }
+    if ((*made)->empty()) {
+        return Done{ .message = (*made)->said(), .undoable = false };
+    }
+    return commit(*made, (*made)->said());
+}
+
+Outcome Document::moveImage(const command::image::Change::Subject& subject, const std::string& file) {
+    const scene::Images& images = scene_->images();
+    const auto named = std::ranges::find_if(images, [&subject](const boost::shared_ptr<const scene::image::File>& each) { return each->name == subject.image; });
+    const bool painted = named != images.end() &&
+        std::ranges::any_of((*named)->parts, [](const scene::image::Part& each) { return each.layer.has_value(); });
+    if (painted) {
+        const boost::filesystem::path whole = store::fileOf(file, project_->directory());
+        boost::system::error_code error;
+        if (!boost::filesystem::is_regular_file(whole, error)) {
+            return v3d::type::fail("image path: there is no file " + whole.generic_string());
+        }
+        return image(command::image::moveTo(subject, { .file = whole, .size = (*named)->size }));
+    }
+    const Pictures read = pictures({ file });
+    if (!read) {
+        return v3d::type::fail("image path: " + read.error().reason);
+    }
+    return image(command::image::moveTo(subject, read->front()));
+}
+
 Outcome Document::light(const boost::shared_ptr<scene::item::flat::Figure>& figure, bool lit) {
     const boost::shared_ptr<command::figure::light::Lit> command = boost::make_shared<command::figure::light::Lit>(figure, lit);
     const std::string shows = lit ? " takes the scene's light" : " shows its own colors";
@@ -152,6 +190,13 @@ Outcome Document::addRegion(const command::figure::Change::Subject& subject, con
     return figure(command::figure::addRegion(subject, project_, *read, name));
 }
 
+Outcome Document::traceMesh(const command::figure::Change::Subject& subject, const command::figure::mesh::Outlining& outlining) {
+    const auto pixels = [this](std::int64_t part) {
+        return scene::figure::pixelsOf(*scene_, part, [this](const std::string& path) { return store::fileOf(path, project_->directory()).string(); });
+    };
+    return figure(command::figure::mesh::trace(subject, pixels, outlining));
+}
+
 Outcome Document::linkMesh(const command::figure::Change::Subject& subject, const command::figure::Linking& linking, const std::vector<std::string>& files) {
     const Pictures read = pictures(files);
     if (!read) {
@@ -171,9 +216,11 @@ Outcome Document::showImages(const command::figure::Change::Subject& subject, co
             : scene::attachmentNamed(&setup, slot->id, subject.region, skin == nullptr ? 0 : skin->id);
         if (const auto* const region = attachment == nullptr ? nullptr : std::get_if<scene::item::flat::Region>(&attachment->shape)) {
             for (const std::int64_t part : region->images) {
-                const std::string file = scene_->imageOf(part)->path;
-                if (std::ranges::find(files, file) == files.end()) {
-                    files.push_back(file);
+                const boost::shared_ptr<const scene::image::File> file = scene_->imageOf(part);
+                // a layer's size is its frame's, which only reading its painted file again changes
+                const bool layer = std::ranges::find(file->parts, part, &scene::image::Part::id)->layer.has_value();
+                if (!layer && std::ranges::find(files, file->path) == files.end()) {
+                    files.push_back(file->path);
                 }
             }
         }

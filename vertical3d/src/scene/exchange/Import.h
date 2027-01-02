@@ -91,7 +91,7 @@ struct Import final {
     /**
      * An image file the figures show. Its path is the texture as the rig names it, which is a whole
      * path or the name of an image of the interchange scene. Its parts have ids that no other part
-     * of the import has.
+     * of the import has. They are all layers for a painted file, and none is for any other.
      **/
     struct Picture final {
         image::File file{};

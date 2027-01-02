@@ -59,9 +59,10 @@ film::Snapshot composited(const film::Snapshot & snapshot, const glm::vec3 & bac
 
 /**
  * Writes an output from a snapshot. An EXR file holds the beauty and the output's channels, in
- * one part of its precision and compression. A PNG file holds the beauty through the
- * configuration's default display and view. A framebuffer writes nothing, which is logged. An
- * output with a background writes the snapshot composited over it.
+ * one part of its precision and compression. A PNG file holds one picture through the
+ * configuration's default display and view: the denoised beauty where the snapshot holds one, and
+ * the beauty otherwise. A framebuffer writes nothing, which is logged. An output with a background
+ * writes the snapshot composited over it.
  *
  * @throws std::invalid_argument when the output names a channel the snapshot lacks
  * @return why the file could not be written, or a PNG encoded

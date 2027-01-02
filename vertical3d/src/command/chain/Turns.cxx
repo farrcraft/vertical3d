@@ -8,6 +8,7 @@
 #include <api/type/Failure.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/evaluation/Placed.h>
+#include <vertical3d/src/scene/evaluation/Unsolved.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/Properties.h>
@@ -100,7 +101,7 @@ Made orient(const boost::shared_ptr<scene::Scene>& scene, const scene::Items& it
     if (!joints) {
         return std::unexpected(joints.error());
     }
-    const Evaluation shown = scene->evaluate();
+    const Evaluation shown = scene::evaluation::unsolved(*scene, scene->evaluate());
     std::vector<Stay::Move> moves;
     // the way the bone of each joint runs in the world
     std::unordered_map<unsigned int, glm::vec3> ways;
@@ -161,7 +162,7 @@ Made displace(const boost::shared_ptr<scene::Scene>& scene, const scene::Items& 
     if (!joints) {
         return std::unexpected(joints.error());
     }
-    const Evaluation shown = scene->evaluate();
+    const Evaluation shown = scene::evaluation::unsolved(*scene, scene->evaluate());
     const glm::mat3 turn = glm::mat3_cast(scene::fromEuler(offset.rotation, Item::Order::XYZ));
     std::vector<Stay::Move> moves;
     for (const boost::shared_ptr<Item>& item : offset.beneath ? scene->uppermost(*joints) : *joints) {

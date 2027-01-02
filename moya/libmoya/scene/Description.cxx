@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
@@ -32,14 +33,22 @@ namespace {
 constexpr std::size_t kMatrixFloats = 16;
 
 /**
- * The significant digits a float is written with. Two compilers' mathematics round a sine or an
- * inverse differently in the last bits a float holds, and six digits leave those bits out.
+ * The significant digits a rounded float is written with. Two compilers' mathematics round a sine
+ * or an inverse differently in the last bits a float holds, and six digits leave those bits out.
  **/
 constexpr int kDigits = 6;
 
-/** A float to kDigits significant digits, with a negative zero written as zero. **/
-std::string number(float value) {
+/** The base an exact float's bits are written in. **/
+constexpr int kBitsBase = 16;
+
+/** A float to kDigits significant digits, with a negative zero written as zero, or its bits. **/
+std::string number(float value, Floats floats) {
     std::array<char, 32> digits {};
+    if (floats == Floats::Exact) {
+        const std::to_chars_result bits =
+            std::to_chars(digits.data(), digits.data() + digits.size(), std::bit_cast<std::uint32_t>(value), kBitsBase);
+        return std::string(digits.data(), bits.ptr);
+    }
     const float shown = value == 0.0F ? 0.0F : value;
     const std::to_chars_result written =
         std::to_chars(digits.data(), digits.data() + digits.size(), shown, std::chars_format::general, kDigits);
@@ -69,7 +78,7 @@ std::string handle(const Scene & scene, const Handle & named) {
 }
 
 /** Each element of a value, after a space. **/
-std::string elements(const Scene & scene, const Value & value) {
+std::string elements(const Scene & scene, const Value & value, Floats floats) {
     std::string result;
     switch (value.type()) {
         case Type::Integer:
@@ -79,7 +88,7 @@ std::string elements(const Scene & scene, const Value & value) {
             break;
         case Type::Float:
             for (const float element : value.floatArray()) {
-                result += " " + number(element);
+                result += " " + number(element, floats);
             }
             break;
         case Type::String:
@@ -96,18 +105,18 @@ std::string elements(const Scene & scene, const Value & value) {
         case Type::Normal:
             for (std::size_t i = 0; i < value.size(); ++i) {
                 const glm::vec3 element = value.triple(i);
-                result += " (" + number(element.x) + ", " + number(element.y) + ", " + number(element.z) + ")";
+                result += " (" + number(element.x, floats) + ", " + number(element.y, floats) + ", " + number(element.z, floats) + ")";
             }
             if (!value.space().empty()) {
                 result += " in " + quoted(value.space());
             }
             break;
         case Type::Matrix: {
-            const std::vector<float> & floats = value.floatArray();
-            for (std::size_t first = 0; first < floats.size(); first += kMatrixFloats) {
+            const std::vector<float> & cells = value.floatArray();
+            for (std::size_t first = 0; first < cells.size(); first += kMatrixFloats) {
                 result += " [";
                 for (std::size_t i = 0; i < kMatrixFloats; ++i) {
-                    result += (i == 0 ? "" : " ") + number(floats[first + i]);
+                    result += (i == 0 ? "" : " ") + number(cells[first + i], floats);
                 }
                 result += "]";
             }
@@ -138,7 +147,7 @@ const Declaration * declarationOf(const Kind & kind, const std::vector<Declarati
 }
 
 /** A parameter's line. **/
-std::string parameterLine(const Scene & scene, const Declaration & declared, bool primvar, const Samples & samples) {
+std::string parameterLine(const Scene & scene, const Declaration & declared, bool primvar, const Samples & samples, Floats floats) {
     std::string line = "    " + declared.name + " " + name(declared.type);
     if (declared.width != 1) {
         line += std::to_string(declared.width);
@@ -150,10 +159,10 @@ std::string parameterLine(const Scene & scene, const Declaration & declared, boo
         line += std::string(" ") + name(declared.interpolation);
     }
     if (samples.times.empty()) {
-        line += " =" + elements(scene, samples.values.front());
+        line += " =" + elements(scene, samples.values.front(), floats);
     } else {
         for (std::size_t i = 0; i < samples.times.size(); ++i) {
-            line += " @ " + number(samples.times[i]) + " =" + elements(scene, samples.values[i]);
+            line += " @ " + number(samples.times[i], floats) + " =" + elements(scene, samples.values[i], floats);
         }
     }
     return line + "\n";
@@ -161,7 +170,7 @@ std::string parameterLine(const Scene & scene, const Declaration & declared, boo
 
 };  // namespace
 
-std::string describe(const Scene & scene) {
+std::string describe(const Scene & scene, Floats floats) {
     const Schema & schema = scene.schema();
     std::vector<std::uint32_t> kinds;
     kinds.reserve(schema.size());
@@ -195,7 +204,7 @@ std::string describe(const Scene & scene) {
                 const Declaration * declared = declarationOf(kind, primvars, parameter);
                 const bool primvar = std::none_of(kind.parameters.begin(), kind.parameters.end(),
                     [&parameter](const Declaration & own) { return own.name == parameter; });
-                text += parameterLine(scene, *declared, primvar, scene.samples(object, parameter));
+                text += parameterLine(scene, *declared, primvar, scene.samples(object, parameter), floats);
             }
         }
     }

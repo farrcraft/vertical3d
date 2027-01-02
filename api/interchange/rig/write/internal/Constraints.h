@@ -7,16 +7,11 @@
 
 #include <api/animation/rig/Clip.h>
 #include <api/animation/rig/Rig.h>
-#include <api/animation/rig/constraint/Ik.h>
-#include <api/animation/rig/constraint/Mapping.h>
-#include <api/animation/rig/constraint/Path.h>
-#include <api/animation/rig/constraint/Physics.h>
-#include <api/animation/rig/constraint/Slider.h>
 #include <api/animation/rig/constraint/Solver.h>
-#include <api/animation/rig/constraint/Transform.h>
+#include <api/interchange/rig/write/internal/solver/Joints.h>
+#include <api/interchange/rig/write/internal/solver/Keyed.h>
 
 #include <cstddef>
-#include <cstdint>
 #include <map>
 #include <optional>
 #include <string>
@@ -37,7 +32,7 @@ class Constraints final {
  public:
     /**
      * @param rig the rig, which outlives this
-     * @param setup where its joints stand, which outlives this
+     * @param setup where its joints stand
      * @param parts the attachments that are written, which a path has to be one of
      **/
     Constraints(const v3d::animation::rig::Rig& rig, const Setup& setup, const std::vector<Part>& parts);
@@ -60,6 +55,12 @@ class Constraints final {
     const v3d::animation::rig::Clip* clipOf(std::size_t constraint) const;
 
     /**
+     * @return by constraint: what its keys are written from, or nothing for one that is left out.
+     *         It lasts as long as the rig
+     **/
+    std::vector<std::optional<solver::Keyed::Listed>> listed() const;
+
+    /**
      * @param animations the animation each slider's clip was written as
      * @return the constraints that are not left out
      **/
@@ -76,17 +77,8 @@ class Constraints final {
      **/
     std::optional<std::string> refused(const v3d::animation::rig::constraint::Solver& solver, const std::vector<Part>& parts) const;
 
-    boost::json::array nodesOf(const std::vector<std::uint16_t>& joints) const;
-
-    void write(const v3d::animation::rig::constraint::Ik& solver, boost::json::object* made) const;
-    void write(const v3d::animation::rig::constraint::Transform& solver, boost::json::object* made) const;
-    void write(const v3d::animation::rig::constraint::Mapping& solver, boost::json::object* made) const;
-    void write(const v3d::animation::rig::constraint::Path& solver, boost::json::object* made) const;
-    void write(const v3d::animation::rig::constraint::Physics& solver, boost::json::object* made) const;
-    void write(const v3d::animation::rig::constraint::Slider& solver, boost::json::object* made) const;
-
     const v3d::animation::rig::Rig& rig_;
-    const Setup& setup_;
+    solver::Joints joints_;
     std::vector<std::optional<std::string>> refused_{};  /**< by constraint: why it is left out **/
 };
 

@@ -138,6 +138,8 @@ Background: [ADR-0053](../../adr/rendering/0053-memory-optional-vma-suballocatio
 - Command buffers are reused once their frame has finished, from a pool the retirements share, so an
   `Uploader` may be destroyed while its uploads are in flight. `frame::RenderTarget` makes one of
   its own for its layout transitions this way. Uploads are made from the thread that begins frames.
+- The object an upload fills is retired through the ring too, never destroyed while the copy may
+  still run. `resource::MeshRegistry` retires the meshes it still holds when it is destroyed.
 - `resource::Mesh` is filled once. Changing geometry means building a new mesh, because a refill
   would have to wait for every frame still drawing the old one. `resource::Mesh::describe(&item)`
   fills an item's buffers, index type and counts.
@@ -303,7 +305,8 @@ file again. The stand-in is the white texture for a texture, and nothing for a m
 - uploads `UNORM` by default (`Encoding::Display`), or `_SRGB` with `Encoding::Srgb`;
 - gives a single-channel image (`R8_UNORM`) a view swizzled to `(1, 1, 1, R)`, so a coverage
   mask or a glyph atlas samples as white with alpha and the shader needs no branch for it;
-- can create a 3D texture from raw texels, which `renderer::Grade` uses for its table;
+- can create a 3D texture from raw texels, which `renderer::Grade` uses for its table, or from a
+  picture a pass drew its slices into, which `renderer::ToneTable` uses for its own;
 - makes one `pipeline::Sampler` per distinct `Sampler::Spec` it is asked for, and hands each
   texture the shared one. The default spec's sampler is made when the factory is, and a volume
   texture is always read through it. The specs are kept in a list and searched, since a scene

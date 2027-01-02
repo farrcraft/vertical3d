@@ -41,11 +41,20 @@ class Images final {
      **/
     const std::vector<Insert::Entry>& entries() const noexcept;
 
- private:
+    /**
+     * @return the image of an item, or an empty pointer for one that has none so far
+     **/
+    boost::shared_ptr<scene::item::Item> imageOf(const scene::item::Item& item) const;
+
     /**
      * Where an item stands with every joint above it, and itself if it is one, at its rest.
      **/
     scene::evaluation::Placed atRest(const scene::item::Item& item) const;
+
+    /**
+     * What takes a place in the world to the other side of the plane a joint is mirrored across.
+     **/
+    glm::mat4 across(const scene::item::Item& joint) const;
 
     /**
      * The space the skeleton of a joint is in.

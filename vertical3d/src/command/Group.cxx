@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <expected>
 #include <optional>
 #include <string>
 #include <vector>
@@ -54,18 +55,25 @@ Group::Group(const boost::shared_ptr<scene::Scene>& scene, const scene::Items& i
     if (shared) {
         parent_ = first;
     }
+    // the new group poses nothing, so what may go where it goes may go beneath it
+    for (const boost::shared_ptr<scene::item::Item>& item : gathered) {
+        if (const auto allowed = scene_->parentable(item->id(), parent_ ? parent_->id() : 0); !allowed) {
+            refused_ = allowed.error().reason;
+            return;
+        }
+    }
 
     // the centre is in the space of the group's parent. An item already beneath that parent
     // gives its translation, and any other item, which then has no parent, its world origin.
-    // Both are where the item is shown, which a curve may decide, and an undo gives the item
-    // back its own placement
+    // Both are where the item is shown, which a curve or a constraint may decide, and an undo
+    // gives the item back its own placement
     const scene::evaluation::Evaluation evaluation = scene_->evaluate();
     glm::vec3 centre(0.0F);
-    std::vector<v3d::type::Transform> shown;
+    std::vector<v3d::type::Transform> own;
     for (const boost::shared_ptr<scene::item::Item>& item : gathered) {
         const Member member{ .item = item, .parent = scene_->parent(item->id()), .before = standOf(*item), .after = {} };
-        shown.push_back(evaluation.pose(*item).stands());
-        centre += member.parent == parent_ ? shown.back().position : glm::vec3(evaluation.placed(item->id()).world[3]);
+        own.push_back(evaluation.pose(*item).stands());
+        centre += member.parent == parent_ ? evaluation.stands(*item).position : glm::vec3(evaluation.placed(item->id()).world[3]);
         members_.push_back(member);
     }
     centre /= static_cast<float>(members_.size());
@@ -82,12 +90,12 @@ Group::Group(const boost::shared_ptr<scene::Scene>& scene, const scene::Items& i
         const scene::Pose pose = evaluation.pose(*member.item);
         if (!isFlat(member) && member.parent == parent_) {
             // the group only moves the origin, so the rest of the placement carries over exactly
-            shown[index].position -= centre;
-            member.after = moved(*member.item, pose, shown[index]);
+            own[index].position -= centre;
+            member.after = moved(*member.item, pose, own[index]);
         } else {
             // the world matrix less the group's offset, taken apart. Any shear it holds is lost,
             // but for a 2D joint's
-            member.after = movedUnder(*member.item, pose, evaluation.placed(member.item->id()).world, &placed);
+            member.after = movedUnder(*member.item, pose, heldAt(pose, evaluation.placed(member.item->id())), &placed);
         }
     }
 }
@@ -140,6 +148,12 @@ const boost::shared_ptr<scene::item::Group>& Group::group() const noexcept {
  **/
 bool Group::empty() const noexcept {
     return members_.empty();
+}
+
+/**
+ **/
+const std::string& Group::refused() const noexcept {
+    return refused_;
 }
 
 };  // namespace v3d::editor::command

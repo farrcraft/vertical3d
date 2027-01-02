@@ -97,6 +97,12 @@ severity. A defect it did not introduce goes in the known-debt list in [TODO.md]
 [Review.md](contributing/Review.md) defines a finding, what a reviewer reads, and what a fix has
 to do.
 
+**Merge.** A pull request merges into `main` as one squashed commit, the only method the
+repository allows. Its title and description become that commit's message, so they say what
+changed and why. The next branch starts from the updated `main`, not from the merged branch, whose
+commits `main` does not hold. A plan that names a commit made on a branch names its pull request
+too.
+
 **Rendering.** CI runs the device tests against lavapipe, a software Vulkan driver, and a few of
 them compare against committed reference images. Locally, a rendering change is checked by
 running the app and reading the log. The Khronos validation layer reports through the logger,

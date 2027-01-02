@@ -51,14 +51,16 @@ std::vector<glm::vec3> LatticePart::positions() const {
  **/
 void LatticePart::reshape(const std::function<glm::vec3(const glm::mat4& world, const glm::vec3& point)>& moved) {
     scene::item::lattice::Cage cage = lattice->cage();
+    scene::item::lattice::Cage reached = shown;
     for (const v3d::brep::Index point : points) {
         const glm::vec3 offset = moved(world, shown.position(point)) - shown.rest(point);
-        shown.offset(point, offset);
+        reached.offset(point, offset);
         cage.offset(point, offset);
     }
     // points moved out of all measure stay where they were
     if (cage.valid()) {
         lattice->cage(cage);
+        shown = reached;
     }
 }
 

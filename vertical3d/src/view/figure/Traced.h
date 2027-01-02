@@ -52,17 +52,19 @@ constexpr glm::vec4 OUTLINE{ 0.42F, 0.86F, 0.66F, 1.0F };
 std::vector<Traced> traced(const v3d::animation::rig::Rig& rig, const v3d::animation::rig::Pose& pose, std::size_t skin);
 
 /**
- * The points or the handles that can be picked in a figure, each with its number, on the figure's
- * plane. They are those of what stands on a selected joint, or of everything while the figure
- * itself is selected.
+ * The points or the handles that can be picked in a view of a figure, each with its number, on the
+ * figure's plane. They are those of what stands on a selected joint, or of everything while the
+ * figure itself is selected. The points of the meshes come first.
  *
  * @param kind Vertex for the points or Handle for the handles of the paths. Any other kind has none
+ * @param visible what the view draws, which has no point or handle that it does not show
  **/
-std::vector<std::pair<v3d::brep::Index, glm::vec3>> partsOf(const Posed& posed, scene::item::Component kind);
+std::vector<std::pair<v3d::brep::Index, glm::vec3>> partsOf(const Posed& posed, scene::item::Component kind, const ViewPort::Visible& visible);
 
 /**
- * Draw what the slots show that has no image. A clip and a bounding box are their polygon, a path
- * is its curve, and a point is a cross with an arrow the way it points.
+ * Draw what the slots show that has no image, and the meshes as drawMeshes() does. A clip and a
+ * bounding box are their polygon, a path is its curve, and a point is a cross with an arrow the way
+ * it points.
  *
  * What is on a selected joint, or in a selected figure, is drawn in the selection's colour. Where
  * the view shows control points, it has a box at each of its points, and a path has a line to each

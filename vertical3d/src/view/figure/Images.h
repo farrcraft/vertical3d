@@ -70,6 +70,9 @@ class Images final {
      * A file is read again once two looks in a row find it alike and unlike what was read. One
      * that a program is still writing is therefore left until it is whole. While a changed file
      * cannot be read, what it held before is kept. A file that has gone has no pixels.
+     *
+     * The painted file of a record with layers is not read, because a command brings its layers to
+     * the figures. A change to one is reported once it settles.
      **/
     void refresh(const scene::Images& named);
 
@@ -93,6 +96,19 @@ class Images final {
         Stamp seen;
     };
 
+    /**
+     * The versions of a painted file that was last reported, or first seen, and last seen.
+     **/
+    struct Painted final {
+        Stamp known;
+        Stamp seen;
+    };
+
+    /**
+     * Report each painted file that changed since the last look.
+     **/
+    void watch(const scene::Images& named);
+
     static Stamp stampOf(const boost::filesystem::path& file);
 
     /**
@@ -104,6 +120,7 @@ class Images final {
     Report report_;
     std::uint64_t reads_ = 0;
     std::map<boost::filesystem::path, File> files_;     /**< by whole path, so a project moved elsewhere finds its own **/
+    std::map<boost::filesystem::path, Painted> painted_;    /**< the painted files, by whole path **/
 };
 
 };  // namespace v3d::editor::view::figure

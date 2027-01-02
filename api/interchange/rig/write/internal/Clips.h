@@ -5,22 +5,21 @@
 
 #pragma once
 
-#include <api/animation/Channel.h>
 #include <api/animation/rig/Clip.h>
 #include <api/animation/rig/Rig.h>
+#include <api/interchange/rig/write/internal/solver/Keyed.h>
 #include <api/interchange/Scene.h>
 
 #include <cstddef>
 #include <cstdint>
-#include <optional>
 #include <string>
 #include <vector>
 
 #include "Constraints.h"
 #include "Part.h"
 #include "Played.h"
+#include "Reading.h"
 #include "Setup.h"
-#include "Track.h"
 
 #include <boost/json.hpp>
 
@@ -56,26 +55,6 @@ class Clips final {
 
  private:
     /**
-     * What the clip being read has given so far.
-     **/
-    struct Reading final {
-        const std::string& clip;
-        std::vector<Track>* tracks;
-        std::vector<std::string>* notes;
-
-        /**
-         * Note that some of the clip's keys are left out.
-         **/
-        void leaveOut(const std::string& keys, const std::string& why) const;
-
-        /**
-         * Add a channel. The last of two that key one thing is the one that plays, so it takes the
-         * place of the other.
-         **/
-        void add(Track track) const;
-    };
-
-    /**
      * The pointer to something of the rig in V3D_rig.
      **/
     std::string pointer(const std::string& path) const;
@@ -98,13 +77,11 @@ class Clips final {
     void deforms(const v3d::animation::rig::Clip& clip, const Reading& reading) const;
     void sequences(const v3d::animation::rig::Clip& clip, const Reading& reading) const;
     void order(const v3d::animation::rig::Clip& clip, const Reading& reading) const;
-    void constraints(const v3d::animation::rig::Clip& clip, const Constraints& written, const Reading& reading) const;
-    void switches(const v3d::animation::rig::Clip& clip, const Constraints& written, const Reading& reading) const;
 
     /**
      * The event keys and the resets of a clip.
      **/
-    boost::json::object moments(const v3d::animation::rig::Clip& clip, const Constraints& written, const Reading& reading) const;
+    boost::json::object moments(const v3d::animation::rig::Clip& clip, const solver::Keyed& constraints, const Reading& reading) const;
 
     /**
      * What a note calls a slot.

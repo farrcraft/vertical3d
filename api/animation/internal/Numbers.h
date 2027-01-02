@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 #include <glm/gtc/constants.hpp>
 
@@ -24,6 +25,13 @@ inline float held(float weight) {
  **/
 inline float finiteOr(float number, float other) {
     return std::isfinite(number) ? number : other;
+}
+
+/**
+ * Whether a length is finite and long enough to divide by.
+ **/
+inline bool hasLength(float length) {
+    return std::isfinite(length) && length > std::numeric_limits<float>::min();
 }
 
 /**

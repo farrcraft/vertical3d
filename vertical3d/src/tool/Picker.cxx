@@ -36,6 +36,7 @@
 #include <vertical3d/src/view/figure/Depth.h>
 #include <vertical3d/src/view/figure/Figures.h>
 #include <vertical3d/src/view/figure/Hit.h>
+#include <vertical3d/src/view/figure/Meshed.h>
 #include <vertical3d/src/view/figure/Posed.h>
 #include <vertical3d/src/view/figure/Traced.h>
 #include <vertical3d/src/view/Glyphs.h>
@@ -403,15 +404,58 @@ void Picker::points(const std::vector<std::pair<v3d::brep::Index, glm::vec3>>& p
 /**
  **/
 void Picker::outlines(const scene::Scene& scene) {
-    const bool shown = mask_ == selection::SelectMask::Vertex ? visible_.controls : mask_ == selection::SelectMask::Handle && visible_.handles;
-    if (!figures_ || !visible_.outlines || !shown) {
+    const std::optional<scene::item::Component> kind = componentOf(mask_);
+    if (!figures_ || !kind) {
         return;
     }
-    const scene::item::Component kind = mask_ == selection::SelectMask::Vertex ? scene::item::Component::Vertex : scene::item::Component::Handle;
     for (const view::figure::Posed& posed : figures_->of(scene)) {
         model_ = nearer_ * posed.world;
         current_ = posed.figure->id();
-        points(view::figure::partsOf(posed, kind));
+        if (*kind == scene::item::Component::Edge) {
+            inPlane(view::figure::showsWires(visible_) ? view::figure::meshEdges(posed) : std::vector<view::figure::Wire>());
+            continue;
+        }
+        std::vector<view::figure::Wire> parts;
+        for (const auto& [part, point] : view::figure::partsOf(posed, *kind, visible_)) {
+            parts.push_back({ .part = part, .from = point, .to = point });
+        }
+        inPlane(parts);
+    }
+}
+
+/**
+ **/
+void Picker::inPlane(const std::vector<view::figure::Wire>& parts) {
+    std::optional<Candidate> nearest;
+    float least = tolerance_;
+    for (const view::figure::Wire& each : parts) {
+        if (band_) {
+            if (encloses(each.from) && encloses(each.to)) {
+                Hit hit;
+                hit.valid = true;
+                hit.item = current_;
+                hit.kind = mask_;
+                hit.component = each.part;
+                inside_.push_back(hit);
+            }
+            continue;
+        }
+        glm::vec2 start;
+        glm::vec2 end;
+        float startDepth = 0.0F;
+        float endDepth = 0.0F;
+        if (!screen(each.from, &start, &startDepth) || !screen(each.to, &end, &endDepth)) {
+            continue;
+        }
+        const float along = closest(start, end, cursor_);
+        const float distance = glm::distance(start + ((end - start) * along), cursor_);
+        if (distance <= least) {
+            least = distance;
+            nearest = Candidate{ .item = current_, .component = each.part, .depth = startDepth + ((endDepth - startDepth) * along) };
+        }
+    }
+    if (nearest) {
+        offer(*nearest);
     }
 }
 

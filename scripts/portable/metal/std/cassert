@@ -1,0 +1,9 @@
+/*
+ * Vertical3D
+ * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
+ */
+
+#pragma once
+
+// A GPU stops for no assertion
+#define assert(condition) (static_cast<void>(0))

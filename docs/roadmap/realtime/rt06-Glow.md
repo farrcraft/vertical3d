@@ -4,7 +4,7 @@ Milestone 6 of the [realtime rendering roadmap](../RealtimeRendering.md). Light 
 surfaces spreads around them, as it does in a lens.
 
 - **Gated by**: nothing.
-- **Needs**: [RT1](rt01-LightAboveWhite.md). A neon sign also needs the emission of
+- **Needs**: [RT1](../completed/rt01-LightAboveWhite.md). A neon sign also needs the emission of
   [RT3](rt03-PhysicallyBasedMaterials.md).
 - **Leads to**: nothing.
 

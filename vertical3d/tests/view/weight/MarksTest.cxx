@@ -9,6 +9,12 @@
 #include <api/brep/weight/Groups.h>
 #include <api/render/realtime/canvas/Line.h>
 #include <api/type/camera/Profile.h>
+#include <api/type/Failure.h>
+#include <vertical3d/src/command/figure/Change.h>
+#include <vertical3d/src/command/figure/Meshes.h>
+#include <vertical3d/src/scene/item/flat/Attachment.h>
+#include <vertical3d/src/scene/item/flat/Figure.h>
+#include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/view/Shading.h>
@@ -17,17 +23,22 @@
 #include <vertical3d/src/view/weight/Marks.h>
 #include <vertical3d/src/view/weight/Shown.h>
 #include <vertical3d/tests/support/Arms.h>
+#include <vertical3d/tests/support/CutOut.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <expected>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 #include <boost/test/unit_test.hpp>
 #include <glm/geometric.hpp>
+#include <glm/mat4x4.hpp>
+#include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
@@ -77,6 +88,93 @@ BOOST_AUTO_TEST_CASE(points_that_need_work_are_marked) {
     weight::mark(*scene, { .limit = 0 }, &canvas);
     BOOST_CHECK(marked(canvas, glm::vec3(0.0F), weight::UNWEIGHTED));
     BOOST_CHECK_EQUAL(canvas.vertices().size(), box);
+}
+
+/**
+ * A point of a figure's mesh that no bound group has, and one in more groups than the limit, are
+ * each marked where the joints bend it. A mesh bound to nothing has none marked.
+ **/
+BOOST_AUTO_TEST_CASE(points_of_a_figures_mesh_are_marked) {
+    namespace command = v3d::editor::command::figure;
+    namespace flat = v3d::editor::scene::item::flat;
+    v3d::editor::test::CutOut cut("marks");
+    const boost::shared_ptr<flat::Joint> arm = cut.joint("arm", cut.root);
+    cut.slot("sleeve", *cut.root, "sleeve.png", { .size = glm::vec2(2.0F) });
+    // the case's scene, which outlives the commands
+    const command::Change::Subject sleeve{ .scene = boost::shared_ptr<v3d::editor::scene::Scene>(boost::shared_ptr<void>(), &cut.scene), .figure = cut.figure,
+        .slot = "sleeve", .region = "sleeve" };
+    const auto done = [](const command::Change::Made& made) {
+        BOOST_REQUIRE_MESSAGE(made.has_value(), (made ? std::string() : made.error().reason));
+        (*made)->redo();
+    };
+    const auto geometry = [&cut]() -> v3d::brep::BRep& { return *cut.figure->setup().attachments.front().geometry(); };
+    const auto marks = [&cut](const weight::Shown& shown) {
+        v3d::render::realtime::canvas::Line canvas;
+        weight::mark(cut.figures->of(cut.scene), shown, glm::mat4(1.0F), &canvas);
+        return canvas;
+    };
+    done(command::makeMesh(sleeve, { .points = { { -1.0F, -1.0F }, { 1.0F, -1.0F }, { 1.0F, 1.0F }, { -1.0F, 1.0F } } }));
+    BOOST_CHECK(marks({}).vertices().empty());
+    done(command::bindRegion(sleeve, { cut.root, arm }));
+    done(command::weighRegion(sleeve, { .points = { 0, 1 }, .joint = cut.root, .weight = 1.0F }));
+    done(command::weighRegion(sleeve, { .points = { 2 }, .joint = arm, .weight = 1.0F }));
+    done(command::weighRegion(sleeve, { .points = { 3 }, .joint = arm, .weight = 0.5F }));
+    BOOST_CHECK(marks({}).vertices().empty());
+
+    arm->pose({ .own = { .translation = glm::vec2(4.0F, 0.0F) } });
+    cut.figure->translation(glm::vec3(0.0F, 0.0F, 3.0F));
+    const v3d::render::realtime::canvas::Line crowded = marks({ .limit = 1 });
+    BOOST_CHECK(marked(crowded, glm::vec3(1.0F, 1.0F, 3.0F), weight::CROWDED));
+    const std::size_t box = crowded.vertices().size();
+    BOOST_CHECK(marks({ .limit = 0 }).vertices().empty());
+
+    // a group that follows no joint is no weight here. The point stays with the slot's joint
+    const std::expected<v3d::brep::Index, v3d::type::Failure> loose = v3d::brep::weight::addGroup(geometry(), "loose");
+    BOOST_REQUIRE(loose.has_value());
+    BOOST_REQUIRE(v3d::brep::weight::set(geometry(), { 0 }, *v3d::brep::weight::groupNamed(geometry(), "root"), 0.0F, {}).has_value());
+    BOOST_REQUIRE(v3d::brep::weight::set(geometry(), { 0 }, *loose, 1.0F, {}).has_value());
+    const v3d::render::realtime::canvas::Line unweighted = marks({});
+    BOOST_CHECK(marked(unweighted, glm::vec3(-1.0F, -1.0F, 3.0F), weight::UNWEIGHTED));
+    BOOST_CHECK_EQUAL(unweighted.vertices().size(), box);
+
+    done(command::unbindRegion(sleeve));
+    BOOST_CHECK(marks({ .limit = 1 }).vertices().empty());
+}
+
+/**
+ * A figure's mesh is shown by the chosen group alone, so it is not coloured by another. With none
+ * chosen it is shown by its only one.
+ **/
+BOOST_AUTO_TEST_CASE(a_figures_mesh_is_shown_by_no_other_group) {
+    v3d::brep::BRep mesh;
+    BOOST_REQUIRE(v3d::brep::weight::addGroup(mesh, "arm").has_value());
+    BOOST_CHECK(!weight::Shown{ .group = "hand" }.ofFigure(mesh).has_value());
+    BOOST_CHECK(weight::Shown{ .group = "arm" }.ofFigure(mesh) == std::optional<v3d::brep::Index>(0));
+    BOOST_CHECK(weight::Shown{}.ofFigure(mesh) == std::optional<v3d::brep::Index>(0));
+    BOOST_REQUIRE(v3d::brep::weight::addGroup(mesh, "leg").has_value());
+    BOOST_CHECK(!weight::Shown{}.ofFigure(mesh).has_value());
+}
+
+/**
+ * A view that shows figures shows their weights as it does those of meshes, whether or not it shows
+ * meshes too.
+ **/
+BOOST_AUTO_TEST_CASE(a_view_shows_the_weights_of_figures) {
+    using v3d::editor::view::ViewPort;
+    ViewPort view("view", v3d::type::camera::Profile("view"));
+    weight::Shown shown;
+    BOOST_CHECK(!shown.inFigures(view));
+    view.show(ViewPort::SHOW_MESH, false);
+    view.show(ViewPort::SHOW_WEIGHTS, true);
+    BOOST_CHECK(shown.inFigures(view));
+    view.show(ViewPort::SHOW_FIGURE, false);
+    BOOST_CHECK(!shown.inFigures(view));
+    view.show(ViewPort::SHOW_FIGURE, true);
+    view.show(ViewPort::SHOW_WEIGHTS, false);
+    shown.brushing = true;
+    BOOST_CHECK(shown.inFigures(view));
+    view.display().shading = v3d::editor::view::Shading::Rendered;
+    BOOST_CHECK(!shown.inFigures(view));
 }
 
 /**

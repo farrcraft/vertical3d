@@ -122,6 +122,12 @@ const char* const AXES[3] = { "x", "y", "z" };
 constexpr float TURN = 360.0F;
 
 /**
+ * How much closer, in degrees, one reading of a rotation has to be than another to be taken for it.
+ * Rounding moves an angle by far less.
+ **/
+constexpr float CLOSER = 0.01F;
+
+/**
  * The axes an order turns about, first to last, each 0 for x, 1 for y and 2 for z.
  **/
 using Turns = std::array<glm::length_t, 3>;
@@ -144,10 +150,11 @@ std::vector<std::string> with(std::vector<std::string> paths, std::span<const Po
 }
 
 /**
- * An angle moved by whole turns to be as close to near as it can.
+ * An angle moved by whole turns to be as close to near as it can. Of the two half a turn from it,
+ * the lesser is taken.
  **/
 float closest(float angle, float near) {
-    return angle + (std::round((near - angle) / TURN) * TURN);
+    return angle + (std::ceil(((near - angle - CLOSER) / TURN) - 0.5F) * TURN);
 }
 
 Turns turns(item::Item::Order order) {
@@ -255,12 +262,18 @@ std::vector<std::string> properties(const item::Item& item) {
             }
         }
     }
+    for (const auto& [path, number] : item.constraints()) {
+        paths.push_back(path);
+    }
     return paths;
 }
 
 /**
  **/
 bool declares(const item::Item& item, const std::string& path) {
+    if (item.constraints().contains(path)) {
+        return true;
+    }
     if (item.kind() == item::Item::Kind::Lattice) {
         // a lattice has thousands of paths, and each is one its path alone can tell
         const std::optional<item::lattice::Cage::Part> part = item::lattice::Cage::partAt(path);
@@ -288,7 +301,7 @@ v3d::type::Transform Pose::stands() const {
 /**
  **/
 Pose pose(const item::Item& item) {
-    Pose found{ .placement = item.placement(), .order = item.order() };
+    Pose found{ .placement = item.placement(), .order = item.order(), .constraints = item.constraints() };
     if (item.kind() == item::Item::Kind::Camera) {
         found.lens = static_cast<const item::Camera&>(item).lens();
     } else if (item.kind() == item::Item::Kind::Light) {
@@ -319,8 +332,32 @@ deform::Stack deformers(const item::Mesh& mesh, const Pose& pose) {
 
 /**
  **/
+item::Item::Numbers constraints(const item::Item& item, const Pose& pose) {
+    item::Item::Numbers numbers = item.constraints();
+    for (auto& [path, number] : numbers) {
+        const auto found = pose.constraints.find(path);
+        number.value = found == pose.constraints.end() ? number.value : found->second.value;
+    }
+    return numbers;
+}
+
+/**
+ **/
+item::Item::Numbers clamped(item::Item::Numbers numbers) {
+    for (auto& [path, number] : numbers) {
+        number.value = std::clamp(number.value, number.minimum, number.maximum);
+    }
+    return numbers;
+}
+
+/**
+ **/
 bool valid(const item::Item& item, const Pose& pose) {
-    return pose.lens.valid() && pose.emission.valid() && (!pose.cage || pose.cage->valid()) &&
+    const bool constrained = std::ranges::all_of(pose.constraints, [](const auto& held) {
+        const item::Item::Number& number = held.second;
+        return std::isfinite(number.value) && number.value >= number.minimum && number.value <= number.maximum;
+    });
+    return constrained && pose.lens.valid() && pose.emission.valid() && (!pose.cage || pose.cage->valid()) &&
         (item.kind() != item::Item::Kind::Mesh || deformers(static_cast<const item::Mesh&>(item), pose).valid());
 }
 
@@ -346,6 +383,9 @@ std::map<std::string, float> values(item::Item::Kind kind, const Pose& pose, con
         for (int axis = 0; axis < 3; axis++) {
             found[item::lattice::Cage::path({ .point = point, .axis = axis })] = pose.cage->offset(point)[axis];
         }
+    }
+    for (const auto& [path, number] : pose.constraints) {
+        found[path] = number.value;
     }
     return found;
 }
@@ -400,6 +440,9 @@ Pose posed(item::Item::Kind kind, Pose pose, const std::map<std::string, float>&
     for (Pose::Setting& setting : pose.deformers) {
         setting.value = either(values, setting.path, setting.value);
     }
+    for (auto& [path, number] : pose.constraints) {
+        number.value = either(values, path, number.value);
+    }
     if (pose.cage) {
         // the values given are read, and not every point's path, since few points are often named
         for (const auto& [path, value] : values) {
@@ -446,8 +489,9 @@ glm::vec3 eulerNear(const glm::quat& rotation, const glm::vec3& near, item::Item
     glm::vec3 radians(0.0F);
     radians[middle] = std::atan2(sine, cosine);
     // at a quarter turn about the middle axis, the first and last turn about the same line, so
-    // the first takes the whole of it and the last is 0
-    constexpr float locked = 1.0e-6F;
+    // the first takes the whole of it and the last is 0. Rounding leaves the cosine of a quarter
+    // turn some way off 0, and never as far as this
+    constexpr float locked = 1.0e-5F;
     if (cosine > locked) {
         radians[first] = std::atan2(sign * matrix[middle][last], matrix[last][last]);
     } else {
@@ -476,7 +520,8 @@ glm::vec3 eulerNear(const glm::quat& rotation, const glm::vec3& near, item::Item
         const glm::vec3 apart = glm::abs(angles - near);
         return apart.x + apart.y + apart.z;
     };
-    return distance(two) < distance(one) ? two : one;
+    // often both are as close, such as (180, 90, 0) and (0, 90, 180) to zero
+    return distance(two) + CLOSER < distance(one) ? two : one;
 }
 
 };  // namespace v3d::editor::scene

@@ -92,16 +92,16 @@ function(v3d_position_independent target)
 	endforeach()
 endfunction()
 
-# Export no symbol from a module that a program loads by its path and finds no symbol of, as Plug
-# loads hdMoya. The module's own functions, and those of the static libraries linked into it, stay
-# private to it.
+# Export no symbol from a module that a program loads by its path, but for the functions named. Plug
+# finds no symbol of hdMoya, and libmoya finds one function of moya_osl. The module's other
+# functions, and those of the static libraries linked into it, stay private to it.
 #
 # A process may hold a static library twice, once in the program and once in a module it loads, as
-# moya and hdMoya both hold OpenEXR and OpenVDB. macOS binds an ordinary function to the image that
-# calls it, but binds a template's or an inline function to the first image that exports one. A
-# module's copy of a library then runs partly in the program's copy: it fills the program's
-# registry of types and looks in its own, which is empty. A module that exports nothing runs its
-# own copy throughout.
+# moya and hdMoya both hold OpenEXR and OpenVDB, and moya_osl holds OpenEXR too. macOS binds an
+# ordinary function to the image that calls it, but binds a template's or an inline function to the
+# first image that exports one. A module's copy of a library then runs partly in the program's copy:
+# it fills the program's registry of types and looks in its own, which is empty. A module that
+# exports none of its libraries' functions runs its own copies throughout.
 #
 # Values still cross between the module and the libraries it shares with the program, such as
 # OpenUSD's. Both platforms compare the types of such values by name, so no type information has to
@@ -110,11 +110,27 @@ endfunction()
 # Windows exports nothing that is not marked, so it needs nothing.
 #
 # @param target the module
+# @param ARGN the functions it exports, each of C linkage and with default visibility
 function(v3d_private_symbols target)
+	set(exports "${CMAKE_CURRENT_BINARY_DIR}/${target}.exports")
 	if(APPLE)
-		target_link_options(${target} PRIVATE "LINKER:-exported_symbols_list,/dev/null")
+		if(ARGN)
+			# macOS puts an underscore before the name of a C function
+			list(TRANSFORM ARGN PREPEND "_" OUTPUT_VARIABLE names)
+			list(JOIN names "\n" names)
+			file(CONFIGURE OUTPUT "${exports}" CONTENT "${names}\n" @ONLY)
+			set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${exports}")
+		else()
+			set(exports "/dev/null")
+		endif()
+		target_link_options(${target} PRIVATE "LINKER:-exported_symbols_list,${exports}")
 	elseif(NOT WIN32)
-		set(exports "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/NoExports.map")
+		if(ARGN)
+			list(JOIN ARGN "; " names)
+			file(CONFIGURE OUTPUT "${exports}" CONTENT "{ global: ${names}; local: *; };\n" @ONLY)
+		else()
+			set(exports "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/NoExports.map")
+		endif()
 		target_link_options(${target} PRIVATE "LINKER:--version-script,${exports}")
 		set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${exports}")
 	endif()

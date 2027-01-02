@@ -63,7 +63,8 @@ Device::Device(const boost::shared_ptr<v3d::log::Logger>& logger, const boost::s
     graphicsQueue_(VK_NULL_HANDLE),
     presentQueue_(VK_NULL_HANDLE),
     timestampPeriod_(0.0F),
-    nonSolidFill_(false) {
+    nonSolidFill_(false),
+    dualSourceBlend_(false) {
     selectPhysical();
     createLogical();
     try {
@@ -157,6 +158,12 @@ const Device::Description& Device::description() const noexcept {
  **/
 bool Device::nonSolidFill() const noexcept {
     return nonSolidFill_;
+}
+
+/**
+ **/
+bool Device::dualSourceBlend() const noexcept {
+    return dualSourceBlend_;
 }
 
 /**
@@ -365,6 +372,7 @@ void Device::selectPhysical() {
     VkPhysicalDeviceFeatures offered{};
     vkGetPhysicalDeviceFeatures(physical_, &offered);
     nonSolidFill_ = offered.fillModeNonSolid == VK_TRUE;
+    dualSourceBlend_ = offered.dualSrcBlend == VK_TRUE;
     description_.name = selectedProperties.deviceName;
     description_.apiMajor = VK_API_VERSION_MAJOR(selectedProperties.apiVersion);
     description_.apiMinor = VK_API_VERSION_MINOR(selectedProperties.apiVersion);
@@ -423,6 +431,8 @@ void Device::createLogical() {
     // drawing a triangle as its edges or its corners. Asked for only where it is offered, so a
     // device without it is still chosen
     features.features.fillModeNonSolid = nonSolidFill_ ? VK_TRUE : VK_FALSE;
+    // a second colour from a fragment stage, for the blend alone. Asked for as the one above is
+    features.features.dualSrcBlend = dualSourceBlend_ ? VK_TRUE : VK_FALSE;
     features.features.shaderSampledImageArrayDynamicIndexing = VK_TRUE;
 
     const std::vector<const char*> extensions = Device::extensions(presenting(), offered(physical_));

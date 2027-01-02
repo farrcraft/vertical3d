@@ -15,6 +15,17 @@
 
 namespace v3d::editor::view::weight {
 
+namespace {
+
+/**
+ * Whether a view is to show weights, of whatever it draws.
+ **/
+bool asked(const ViewPort& view, bool brushing) {
+    return view.visible().weights || (brushing && view.display().shading != Shading::Rendered);
+}
+
+};  // namespace
+
 /**
  **/
 std::optional<v3d::brep::Index> Shown::of(const v3d::brep::BRep& mesh) const {
@@ -27,9 +38,20 @@ std::optional<v3d::brep::Index> Shown::of(const v3d::brep::BRep& mesh) const {
 
 /**
  **/
+std::optional<v3d::brep::Index> Shown::ofFigure(const v3d::brep::BRep& mesh) const {
+    return group.empty() ? of(mesh) : v3d::brep::weight::groupNamed(mesh, group);
+}
+
+/**
+ **/
 bool Shown::in(const ViewPort& view) const {
-    const ViewPort::Visible visible = view.visible();
-    return visible.meshes && (visible.weights || (brushing && view.display().shading != Shading::Rendered));
+    return view.visible().meshes && asked(view, brushing);
+}
+
+/**
+ **/
+bool Shown::inFigures(const ViewPort& view) const {
+    return view.visible().figures && asked(view, brushing);
 }
 
 };  // namespace v3d::editor::view::weight

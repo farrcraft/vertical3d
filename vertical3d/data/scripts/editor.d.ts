@@ -23,8 +23,22 @@ declare namespace console {
     function log(...values: unknown[]): void;
 }
 
+declare namespace constraint {
+    function aim(args?: { items?: string[]; target?: string; snap?: boolean; name?: string }): void;
+    function enable(args?: { constraint?: string; on?: boolean }): void;
+    function ik(args?: { items?: string[]; target?: string; snap?: boolean; name?: string }): void;
+    function move(args?: { constraint?: string; place?: number }): void;
+    function order(): void;
+    function parent(args?: { items?: string[]; target?: string; snap?: boolean; name?: string }): void;
+    function point(args?: { items?: string[]; target?: string; snap?: boolean; name?: string }): void;
+    function remove(args?: { constraint?: string }): void;
+    function rename(args?: { constraint?: string; name?: string }): void;
+    function set(args?: { constraint?: string; setting?: string; value?: number; items?: string[]; target?: string; pole?: string }): void;
+}
+
 declare namespace create {
     function figure(args?: { name?: string }): void;
+    function figure_from_psd(args?: { file?: string; name?: string; pixels?: number }): void;
     function group(args?: { items?: string[] }): void;
     function joint(args?: { parent?: string; translation?: [number, number, number] }): void;
     function joint_2d(args?: { parent?: string; translation?: [number, number, number] }): void;
@@ -95,6 +109,20 @@ declare namespace figure {
     function pixels_per_unit(args?: { figure?: string; image?: string; pixels?: number }): void;
 }
 
+declare namespace image {
+    function add_part(args?: { image?: string; name?: string; area?: number[] }): void;
+    function match_layer(args?: { image?: string; part?: string; from?: string }): void;
+    function path(args?: { image?: string; file?: string }): void;
+    function pixels_per_unit(args?: { image?: string; pixels?: number }): void;
+    function place_part(args?: { image?: string; part?: string; area?: number[] }): void;
+    function read_again(args?: { image?: string }): void;
+    function remove(args?: { image?: string }): void;
+    function remove_part(args?: { image?: string; part?: string }): void;
+    function rename(args?: { image?: string; name?: string }): void;
+    function rename_part(args?: { image?: string; part?: string; name?: string }): void;
+    function split_layer(args?: { image?: string; part?: string }): void;
+}
+
 declare namespace joint {
     function connect(args?: { item?: string; to?: string; to_tip?: boolean }): void;
     function draw(): void;
@@ -138,6 +166,11 @@ declare namespace material {
     function set_texture(args?: { material?: string; input?: string; file?: string; space?: string; uvs?: string; wrap_u?: string; wrap_v?: string; filter?: string; offset?: [number, number]; rotation?: number; uv_scale?: [number, number]; channel?: string; scale?: [number, number] | [number, number, number] | [number, number, number, number]; bias?: [number, number] | [number, number, number] | [number, number, number, number]; normal_scale?: number; green?: string; node?: string; terminal?: string }): void;
 }
 
+declare namespace mesh {
+    function draw(): void;
+    function erase(): void;
+}
+
 declare namespace project {
     function export_scene(args?: { file?: string }): void;
     function import_scene(args?: { file?: string; clip?: string }): void;
@@ -146,20 +179,30 @@ declare namespace project {
 
 declare namespace region {
     function add(args?: { figure?: string; slot?: string; files?: string[]; name?: string; skin?: string }): void;
+    function add_point_on_edge(args?: { figure?: string; slot?: string; region?: string; edge?: number[]; share?: number; skin?: string }): void;
+    function add_points(args?: { figure?: string; slot?: string; region?: string; points?: [number, number][]; skin?: string }): void;
     function bind(args?: { figure?: string; slot?: string; region?: string; joints?: string[]; skin?: string }): void;
     function clip(args?: { figure?: string; slot?: string; region?: string; end?: string; outside?: boolean; skin?: string }): void;
     function color(args?: { figure?: string; slot?: string; region?: string; color?: [number, number] | [number, number, number] | [number, number, number, number]; skin?: string }): void;
     function draw(args?: { figure?: string; slot?: string; region?: string; points?: [number, number][]; handles?: [number, number][]; skin?: string }): void;
+    function draw_edge(args?: { figure?: string; slot?: string; region?: string; from?: number; to?: [number, number]; edge?: number[]; share?: number; skin?: string }): void;
+    function fix_edges(args?: { figure?: string; slot?: string; region?: string; edges?: number[]; skin?: string }): void;
     function images(args?: { figure?: string; slot?: string; region?: string; files?: string[]; shown?: number; resize?: boolean; skin?: string }): void;
     function link(args?: { figure?: string; slot?: string; region?: string; to?: string; to_skin?: string; name?: string; files?: string[]; skin?: string }): void;
     function mesh(args?: { figure?: string; slot?: string; region?: string; points?: [number, number][]; uvs?: [number, number][]; triangles?: number[]; skin?: string }): void;
+    function move_points(args?: { figure?: string; slot?: string; region?: string; points?: number[]; to?: [number, number][]; image_stays?: boolean; skin?: string }): void;
     function path(args?: { figure?: string; slot?: string; region?: string; closed?: boolean; constant_speed?: boolean; skin?: string }): void;
     function place(args?: { figure?: string; slot?: string; region?: string; translation?: [number, number]; rotation?: number; scale?: [number, number]; size?: [number, number]; skin?: string }): void;
+    function release_edges(args?: { figure?: string; slot?: string; region?: string; edges?: number[]; skin?: string }): void;
     function remove(args?: { figure?: string; slot?: string; region?: string; skin?: string }): void;
+    function remove_points(args?: { figure?: string; slot?: string; region?: string; points?: number[]; skin?: string }): void;
     function rename(args?: { figure?: string; slot?: string; region?: string; name?: string; skin?: string }): void;
     function source(args?: { figure?: string; slot?: string; region?: string; source_slot?: string; source?: string; source_skin?: string; skin?: string }): void;
+    function trace(args?: { figure?: string; slot?: string; region?: string; threshold?: number; tolerance?: number; padding?: number; speck?: number; spacing?: number; skin?: string }): void;
     function unbind(args?: { figure?: string; slot?: string; region?: string; skin?: string }): void;
+    function unweld(args?: { figure?: string; slot?: string; region?: string; source_slot?: string; source?: string; source_skin?: string; skin?: string }): void;
     function weigh(args?: { figure?: string; slot?: string; region?: string; points?: number[]; joint?: string; weight?: number; normalize?: boolean; skin?: string }): void;
+    function weld(args?: { figure?: string; slot?: string; region?: string; source_slot?: string; source?: string; source_skin?: string; distance?: number; skin?: string }): void;
 }
 
 declare namespace render {
@@ -173,8 +216,8 @@ declare namespace render {
 declare namespace select {
     function figure(args?: { items?: string[] }): void;
     function skeleton(args?: { items?: string[] }): void;
-    function unweighted(args?: { item?: string }): void;
-    function weight_group(args?: { item?: string; group?: string }): void;
+    function unweighted(args?: { item?: string; figure?: string; slot?: string; region?: string; skin?: string }): void;
+    function weight_group(args?: { item?: string; figure?: string; slot?: string; region?: string; group?: string; skin?: string }): void;
 }
 
 declare namespace select.mask {
@@ -276,21 +319,21 @@ declare namespace view {
 }
 
 declare namespace weight {
-    function add(args?: { item?: string; parts?: string[]; group?: string; amount?: number; normalize?: boolean; locked?: string[] }): void;
-    function add_group(args?: { item?: string; name?: string }): void;
-    function automatic(args?: { item?: string; parts?: string[]; deformer?: string; groups?: string[]; resolution?: number; falloff?: number; locked?: string[] }): void;
-    function copy(args?: { item?: string; parts?: string[]; from?: string; normalize?: boolean; locked?: string[] }): void;
-    function limit(args?: { item?: string; parts?: string[]; count?: number; normalize?: boolean; locked?: string[] }): void;
-    function mirror(args?: { item?: string; parts?: string[]; from?: string; to?: string; axis?: string; offset?: number; normalize?: boolean; locked?: string[] }): void;
-    function normalize(args?: { item?: string; parts?: string[]; locked?: string[] }): void;
-    function paint(args?: { item?: string; group?: string; stroke?: [number, number, number][]; brush?: string; radius?: number; strength?: number; falloff?: string; weight?: number; eye?: [number, number, number]; toward?: [number, number, number]; through?: boolean; mirror?: string; offset?: number; locked?: string[]; limit?: number; normalize?: boolean }): void;
-    function prune(args?: { item?: string; parts?: string[]; below?: number; normalize?: boolean; locked?: string[] }): void;
-    function remove_group(args?: { item?: string; group?: string }): void;
-    function rename_group(args?: { item?: string; group?: string; name?: string }): void;
-    function reorder_group(args?: { item?: string; group?: string; place?: number }): void;
-    function scale(args?: { item?: string; parts?: string[]; group?: string; factor?: number; normalize?: boolean; locked?: string[] }): void;
-    function set(args?: { item?: string; parts?: string[]; group?: string; weight?: number; normalize?: boolean; locked?: string[] }): void;
-    function smooth(args?: { item?: string; parts?: string[]; group?: string; strength?: number; normalize?: boolean; locked?: string[] }): void;
+    function add(args?: { item?: string; figure?: string; slot?: string; region?: string; parts?: string[]; points?: number[]; group?: string; amount?: number; normalize?: boolean; locked?: string[]; skin?: string }): void;
+    function add_group(args?: { item?: string; figure?: string; slot?: string; region?: string; name?: string; skin?: string }): void;
+    function automatic(args?: { item?: string; figure?: string; slot?: string; region?: string; parts?: string[]; points?: number[]; deformer?: string; groups?: string[]; resolution?: number; falloff?: number; locked?: string[]; skin?: string }): void;
+    function copy(args?: { item?: string; figure?: string; slot?: string; region?: string; parts?: string[]; points?: number[]; from?: string; from_slot?: string; from_region?: string; from_skin?: string; normalize?: boolean; locked?: string[]; skin?: string }): void;
+    function limit(args?: { item?: string; figure?: string; slot?: string; region?: string; parts?: string[]; points?: number[]; count?: number; normalize?: boolean; locked?: string[]; skin?: string }): void;
+    function mirror(args?: { item?: string; figure?: string; slot?: string; region?: string; parts?: string[]; points?: number[]; from?: string; to?: string; axis?: string; offset?: number; normalize?: boolean; locked?: string[]; skin?: string }): void;
+    function normalize(args?: { item?: string; figure?: string; slot?: string; region?: string; parts?: string[]; points?: number[]; locked?: string[]; skin?: string }): void;
+    function paint(args?: { item?: string; figure?: string; slot?: string; region?: string; group?: string; stroke?: [number, number, number][]; brush?: string; radius?: number; strength?: number; falloff?: string; weight?: number; eye?: [number, number, number]; toward?: [number, number, number]; through?: boolean; mirror?: string; offset?: number; locked?: string[]; limit?: number; normalize?: boolean; skin?: string }): void;
+    function prune(args?: { item?: string; figure?: string; slot?: string; region?: string; parts?: string[]; points?: number[]; below?: number; normalize?: boolean; locked?: string[]; skin?: string }): void;
+    function remove_group(args?: { item?: string; figure?: string; slot?: string; region?: string; group?: string; skin?: string }): void;
+    function rename_group(args?: { item?: string; figure?: string; slot?: string; region?: string; group?: string; name?: string; skin?: string }): void;
+    function reorder_group(args?: { item?: string; figure?: string; slot?: string; region?: string; group?: string; place?: number; skin?: string }): void;
+    function scale(args?: { item?: string; figure?: string; slot?: string; region?: string; parts?: string[]; points?: number[]; group?: string; factor?: number; normalize?: boolean; locked?: string[]; skin?: string }): void;
+    function set(args?: { item?: string; figure?: string; slot?: string; region?: string; parts?: string[]; points?: number[]; group?: string; weight?: number; normalize?: boolean; locked?: string[]; skin?: string }): void;
+    function smooth(args?: { item?: string; figure?: string; slot?: string; region?: string; parts?: string[]; points?: number[]; group?: string; strength?: number; normalize?: boolean; locked?: string[]; skin?: string }): void;
 }
 
 declare namespace workspace {

@@ -90,7 +90,8 @@ std::optional<float> even(const glm::mat4& matrix) {
 }
 
 /**
- * Where an item's parent is, once each item placed before it stands where it was put.
+ * Where an item's parent is, once each item placed before it stands where it was put. An item that
+ * a constraint poses is where the constraint has it.
  * @param placed where each item placed so far is, by id
  * @return where it is, or nothing for an item with no parent
  **/
@@ -99,8 +100,12 @@ std::optional<scene::evaluation::Placed> aboveOf(const scene::Scene& scene, cons
     std::optional<scene::evaluation::Placed> above;
     const scene::Items ancestors = scene.ancestors(item.id());
     for (const boost::shared_ptr<scene::item::Item>& each : std::views::reverse(ancestors)) {
-        const auto found = placed.find(each->id());
-        above = found != placed.end() ? found->second : scene::evaluation::under(shown.pose(*each), above ? &*above : nullptr);
+        if (const auto found = placed.find(each->id()); found != placed.end()) {
+            above = found->second;
+            continue;
+        }
+        const scene::evaluation::Placed stood = shown.placed(each->id());
+        above = stood.solved ? stood : scene::evaluation::under(shown.pose(*each), above ? &*above : nullptr);
     }
     return above;
 }
@@ -343,7 +348,8 @@ std::expected<boost::shared_ptr<Command>, v3d::type::Failure> place(const boost:
             return std::unexpected(change.error());
         }
         moved = moved || !still(was.back(), pose);
-        placed[item->id()] = scene::evaluation::under(pose, parent);
+        const scene::evaluation::Placed stood = shown.placed(item->id());
+        placed[item->id()] = stood.solved ? stood : scene::evaluation::under(pose, parent);
         changes.push_back(*change);
     }
     if (!moved) {

@@ -64,6 +64,12 @@ class Evaluation final {
     void pose(unsigned int id, const Pose& pose);
 
     /**
+     * @return where an item is shown in its parent's space: where constraints put it, or where its
+     *         own values do when none poses it, as Pose::stands() gives
+     **/
+    v3d::type::Transform stands(const item::Item& item) const;
+
+    /**
      * @return the geometry a mesh item shows, after its deformers. For an item the evaluation did
      *         not see, it is the geometry the item holds
      **/

@@ -98,6 +98,11 @@ reported, so the table lists only tags in use.
 | [0340](editor/0340-editor-a-figures-mesh-is-a-geometry-as-a-mesh-items-is.md) | Editor: a figure's mesh is a geometry, as a mesh item's is |
 | [0341](scene/0341-interchange-an-imported-scene-holds-the-engines-rigs.md) | Interchange: an imported scene holds the engine's rigs |
 | [0352](editor/0352-editor-a-shape-after-the-skin-is-exported-beneath-it.md) | Editor: a shape after the skin is exported beneath it |
+| [0361](editor/0361-editor-constraints-are-one-ordered-list-in-the-scene.md) | Editor: constraints are one ordered list in the scene |
+| [0362](scene/0362-animation-chains-of-three-joints-or-more-solve-by-fabrik.md) | Animation: chains of three joints or more solve by FABRIK |
+| [0363](editor/0363-editor-drivers-add-to-a-propertys-own-value.md) | Editor: drivers add to a property's own value |
+| [0364](editor/0364-editor-a-drivers-expression-is-arithmetic-in-typescripts-syntax.md) | Editor: a driver's expression is arithmetic in TypeScript's syntax |
+| [0365](editor/0365-editor-a-clip-holds-curves-of-its-own-placed-by-strips.md) | Editor: a clip holds curves of its own, placed by strips |
 
 ### apps
 
@@ -179,6 +184,9 @@ reported, so the table lists only tags in use.
 | [0310](project/0310-ci-macos-builds-on-the-standard-runner-renders-on-lavapipe.md) | CI: macOS builds on the standard runner, renders on lavapipe |
 | [0324](scene/0324-images-production-formats-through-openimageio-colour-apart.md) | Images: production formats through OpenImageIO, colour apart |
 | [0326](scene/0326-interchange-files-carry-the-editors-openpbr-materials.md) | Interchange: files carry the editor's OpenPBR materials |
+| [0345](offline/0345-offline-kernel-code-compiles-as-metal-4-1-source.md) | Offline: kernel code compiles as Metal 4.1 source |
+| [0346](offline/0346-offline-metal-kernels-are-compiled-ahead-of-time.md) | Offline: Metal kernels are compiled ahead of time |
+| [0358](editor/0358-editor-cdt-triangulates-a-figures-mesh.md) | Editor: CDT triangulates a figure's mesh |
 
 ### camera
 
@@ -217,6 +225,7 @@ reported, so the table lists only tags in use.
 | [0260](project/0260-code-a-public-header-never-includes-an-internal-one.md) | Code: a public header never includes an internal one |
 | [0261](project/0261-code-expected-failures-are-values-bugs-throw.md) | Code: expected failures are values, bugs throw |
 | [0275](offline/0275-offline-gpu-back-ends-share-one-layer.md) | Offline: GPU back ends share one layer |
+| [0345](offline/0345-offline-kernel-code-compiles-as-metal-4-1-source.md) | Offline: kernel code compiles as Metal 4.1 source |
 
 ### colour
 
@@ -229,6 +238,7 @@ reported, so the table lists only tags in use.
 | [0290](offline/0290-offline-osl-reads-a-texture-as-colour-in-its-files-space.md) | Offline: OSL reads a texture as colour in its file's space |
 | [0302](offline/0302-offline-smooth-dispersion-ends-the-secondary-wavelengths.md) | Offline: smooth dispersion ends the secondary wavelengths |
 | [0324](scene/0324-images-production-formats-through-openimageio-colour-apart.md) | Images: production formats through OpenImageIO, colour apart |
+| [0351](rendering/0351-colour-a-generated-shader-fills-the-tone-table.md) | Colour: a generated shader fills the tone table |
 
 ### compositing
 
@@ -334,6 +344,17 @@ reported, so the table lists only tags in use.
 | [0342](offline/0342-offline-a-figures-parts-are-ordered-by-number.md) | Offline: a figure's parts are ordered by number |
 | [0343](editor/0343-editor-a-figure-shows-its-own-colours-unless-lit.md) | Editor: a figure shows its own colours unless lit |
 | [0352](editor/0352-editor-a-shape-after-the-skin-is-exported-beneath-it.md) | Editor: a shape after the skin is exported beneath it |
+| [0354](scene/0354-images-layered-psds-through-a-reader-of-our-own.md) | Images: layered PSDs through a reader of our own |
+| [0355](editor/0355-editor-each-layer-is-kept-as-a-png-of-the-project.md) | Editor: each layer is kept as a PNG of the project |
+| [0356](editor/0356-editor-layers-match-by-id-name-then-pixels.md) | Editor: layers match by id, name, then pixels |
+| [0357](editor/0357-editor-a-layers-frame-only-grows.md) | Editor: a layer's frame only grows |
+| [0358](editor/0358-editor-cdt-triangulates-a-figures-mesh.md) | Editor: CDT triangulates a figure's mesh |
+| [0359](editor/0359-editor-an-id-alone-matches-one-leftover-layer.md) | Editor: an id alone matches one leftover layer |
+| [0360](editor/0360-editor-a-weld-is-a-record-on-the-mesh-that-follows.md) | Editor: a weld is a record on the mesh that follows |
+| [0361](editor/0361-editor-constraints-are-one-ordered-list-in-the-scene.md) | Editor: constraints are one ordered list in the scene |
+| [0363](editor/0363-editor-drivers-add-to-a-propertys-own-value.md) | Editor: drivers add to a property's own value |
+| [0364](editor/0364-editor-a-drivers-expression-is-arithmetic-in-typescripts-syntax.md) | Editor: a driver's expression is arithmetic in TypeScript's syntax |
+| [0365](editor/0365-editor-a-clip-holds-curves-of-its-own-placed-by-strips.md) | Editor: a clip holds curves of its own, placed by strips |
 
 ### files
 
@@ -351,6 +372,12 @@ reported, so the table lists only tags in use.
 | [0335](editor/0335-editor-weights-are-an-attribute-listing-each-points-groups.md) | Editor: weights are an attribute listing each point's groups |
 | [0339](editor/0339-editor-one-record-for-each-image-file-holds-its-parts.md) | Editor: one record for each image file holds its parts |
 | [0340](editor/0340-editor-a-figures-mesh-is-a-geometry-as-a-mesh-items-is.md) | Editor: a figure's mesh is a geometry, as a mesh item's is |
+| [0354](scene/0354-images-layered-psds-through-a-reader-of-our-own.md) | Images: layered PSDs through a reader of our own |
+| [0355](editor/0355-editor-each-layer-is-kept-as-a-png-of-the-project.md) | Editor: each layer is kept as a PNG of the project |
+| [0360](editor/0360-editor-a-weld-is-a-record-on-the-mesh-that-follows.md) | Editor: a weld is a record on the mesh that follows |
+| [0361](editor/0361-editor-constraints-are-one-ordered-list-in-the-scene.md) | Editor: constraints are one ordered list in the scene |
+| [0364](editor/0364-editor-a-drivers-expression-is-arithmetic-in-typescripts-syntax.md) | Editor: a driver's expression is arithmetic in TypeScript's syntax |
+| [0365](editor/0365-editor-a-clip-holds-curves-of-its-own-placed-by-strips.md) | Editor: a clip holds curves of its own, placed by strips |
 
 ### frames
 
@@ -373,6 +400,11 @@ reported, so the table lists only tags in use.
 |---|---|
 | [0324](scene/0324-images-production-formats-through-openimageio-colour-apart.md) | Images: production formats through OpenImageIO, colour apart |
 | [0339](editor/0339-editor-one-record-for-each-image-file-holds-its-parts.md) | Editor: one record for each image file holds its parts |
+| [0354](scene/0354-images-layered-psds-through-a-reader-of-our-own.md) | Images: layered PSDs through a reader of our own |
+| [0355](editor/0355-editor-each-layer-is-kept-as-a-png-of-the-project.md) | Editor: each layer is kept as a PNG of the project |
+| [0356](editor/0356-editor-layers-match-by-id-name-then-pixels.md) | Editor: layers match by id, name, then pixels |
+| [0357](editor/0357-editor-a-layers-frame-only-grows.md) | Editor: a layer's frame only grows |
+| [0359](editor/0359-editor-an-id-alone-matches-one-leftover-layer.md) | Editor: an id alone matches one leftover layer |
 
 ### includes
 
@@ -460,6 +492,7 @@ reported, so the table lists only tags in use.
 | [0301](offline/0301-offline-mnee-finds-refracted-caustics-through-marked-casters.md) | Offline: MNEE finds refracted caustics through marked casters |
 | [0303](offline/0303-offline-a-guided-closure-mixes-the-field-with-its-own-lobe.md) | Offline: a guided closure mixes the field with its own lobe |
 | [0343](editor/0343-editor-a-figure-shows-its-own-colours-unless-lit.md) | Editor: a figure shows its own colours unless lit |
+| [0351](rendering/0351-colour-a-generated-shader-fills-the-tone-table.md) | Colour: a generated shader fills the tone table |
 
 ### lit
 
@@ -651,6 +684,8 @@ reported, so the table lists only tags in use.
 | [0342](offline/0342-offline-a-figures-parts-are-ordered-by-number.md) | Offline: a figure's parts are ordered by number |
 | [0343](editor/0343-editor-a-figure-shows-its-own-colours-unless-lit.md) | Editor: a figure shows its own colours unless lit |
 | [0344](offline/0344-offline-a-blend-mode-adds-light-and-passes-each-colour.md) | Offline: a blend mode adds light and passes each colour |
+| [0345](offline/0345-offline-kernel-code-compiles-as-metal-4-1-source.md) | Offline: kernel code compiles as Metal 4.1 source |
+| [0346](offline/0346-offline-metal-kernels-are-compiled-ahead-of-time.md) | Offline: Metal kernels are compiled ahead of time |
 
 ### particles
 
@@ -698,6 +733,7 @@ reported, so the table lists only tags in use.
 | [0305](rendering/0305-vulkan-kosmickrisp-is-the-driver-on-macos.md) | Vulkan: KosmicKrisp is the driver on macOS |
 | [0309](project/0309-releases-an-unnotarized-macos-release-installed-by-a-homebrew-formula.md) | Releases: an unnotarized macOS release, installed by a Homebrew formula |
 | [0329](project/0329-releases-windows-uses-the-drivers-hip-the-flatpak-carries-amds.md) | Releases: Windows uses the driver's HIP, the Flatpak carries AMD's |
+| [0346](offline/0346-offline-metal-kernels-are-compiled-ahead-of-time.md) | Offline: Metal kernels are compiled ahead of time |
 | [0353](project/0353-releases-1-0-0-means-feature-completeness.md) | Releases: 1.0.0 means feature completeness |
 
 ### rendering
@@ -751,6 +787,7 @@ reported, so the table lists only tags in use.
 | [0288](offline/0288-offline-a-device-without-osl-gives-its-outputs-defaults.md) | Offline: a device without OSL gives its outputs' defaults |
 | [0289](offline/0289-offline-an-osl-group-is-never-folded.md) | Offline: an OSL group is never folded |
 | [0292](offline/0292-offline-emission-and-media-are-shaded-where-met.md) | Offline: emission and media are shaded where met |
+| [0351](rendering/0351-colour-a-generated-shader-fills-the-tone-table.md) | Colour: a generated shader fills the tone table |
 
 ### shell
 
@@ -775,6 +812,8 @@ reported, so the table lists only tags in use.
 | [0337](editor/0337-editor-automatic-weights-measure-distance-inside-the-mesh.md) | Editor: automatic weights measure distance inside the mesh |
 | [0340](editor/0340-editor-a-figures-mesh-is-a-geometry-as-a-mesh-items-is.md) | Editor: a figure's mesh is a geometry, as a mesh item's is |
 | [0352](editor/0352-editor-a-shape-after-the-skin-is-exported-beneath-it.md) | Editor: a shape after the skin is exported beneath it |
+| [0360](editor/0360-editor-a-weld-is-a-record-on-the-mesh-that-follows.md) | Editor: a weld is a record on the mesh that follows |
+| [0362](scene/0362-animation-chains-of-three-joints-or-more-solve-by-fabrik.md) | Animation: chains of three joints or more solve by FABRIK |
 
 ### swapchain
 
@@ -882,6 +921,7 @@ reported, so the table lists only tags in use.
 | [0300](offline/0300-offline-every-device-trains-the-guiding-field-in-kernel-code.md) | Offline: every device trains the guiding field in kernel code |
 | [0301](offline/0301-offline-mnee-finds-refracted-caustics-through-marked-casters.md) | Offline: MNEE finds refracted caustics through marked casters |
 | [0302](offline/0302-offline-smooth-dispersion-ends-the-secondary-wavelengths.md) | Offline: smooth dispersion ends the secondary wavelengths |
+| [0345](offline/0345-offline-kernel-code-compiles-as-metal-4-1-source.md) | Offline: kernel code compiles as Metal 4.1 source |
 
 ### vulkan
 

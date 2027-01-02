@@ -17,6 +17,7 @@
 #include <api/curve/Curves.h>
 #include <vertical3d/src/scene/item/flat/Attachment.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
+#include <vertical3d/src/scene/item/flat/outline/Edges.h>
 #include <vertical3d/src/scene/item/flat/outline/Parts.h>
 #include <vertical3d/src/scene/item/flat/outline/Path.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
@@ -59,7 +60,7 @@ bool hasKind(const Item& item, Component kind) {
             break;
         case Item::Kind::Figure:
             return std::ranges::any_of(static_cast<const flat::Figure&>(item).setup().attachments, [kind](const flat::Attachment& each) {
-                return (kind == Component::Vertex && flat::outline::pointCount(each) > 0) ||
+                return (kind == Component::Vertex && flat::outline::pointCount(each) > 0) || (kind == Component::Edge && flat::outline::edgeCount(each) > 0) ||
                     (kind == Component::Handle && std::holds_alternative<flat::outline::Path>(each.shape));
             });
     }
@@ -85,7 +86,8 @@ bool holds(const Item& item, Component kind, v3d::brep::Index part) {
     }
     if (item.kind() == Item::Kind::Figure) {
         const flat::Setup& setup = static_cast<const flat::Figure&>(item).setup();
-        return (kind == Component::Vertex && flat::outline::pointAt(setup, part)) || (kind == Component::Handle && flat::outline::handleAt(setup, part));
+        return (kind == Component::Vertex && flat::outline::pointAt(setup, part)) || (kind == Component::Edge && flat::outline::hasEdge(setup, part)) ||
+            (kind == Component::Handle && flat::outline::handleAt(setup, part));
     }
     if (item.kind() == Item::Kind::Lattice) {
         return kind == Component::Vertex && part < static_cast<const lattice::Lattice&>(item).cage().size();

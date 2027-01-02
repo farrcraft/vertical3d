@@ -199,8 +199,10 @@ do that, since multiplying a pixel back by its weight does not give its sums exa
 - **The fingerprint names the scene and the film.** `integrate::fingerprint(scene, channels)` is
   a 64-bit FNV-1a hash of the scene's description, the film's channels with their combines, and
   `kSamplesPerPass`. A change to any object, parameter or channel changes it, and a resume
-  against it is refused. The
-  description writes a float to six digits, so a change smaller than that keeps the fingerprint.
+  against it is refused. The description is `scene::describe(scene, scene::Floats::Exact)`, which
+  writes the bits of each float in place of six digits, so a change in a float's last bit is
+  refused too. Two compilers' mathematics can differ in that bit, so a checkpoint is resumed by
+  the build that wrote it. Another build can refuse it, though the scene file is the same.
   A file a parameter names, such as a texture, is in the description by its name alone.
 
 Background: [ADR-0216](../adr/offline/0216-offline-a-checkpoint-is-an-exr-of-the-films-sums.md)

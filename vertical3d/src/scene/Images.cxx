@@ -20,7 +20,9 @@
 #include <algorithm>
 #include <cstdint>
 #include <expected>
+#include <set>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 #include <boost/shared_ptr.hpp>
@@ -77,6 +79,12 @@ boost::shared_ptr<const image::File> Scene::imageOf(std::int64_t part) const {
         return std::ranges::find(each->parts, part, &image::Part::id) != each->parts.end();
     });
     return found == images_.end() ? boost::shared_ptr<const image::File>() : *found;
+}
+
+/**
+ **/
+const std::set<std::string>& Scene::layersNamed() const noexcept {
+    return layersNamed_;
 }
 
 /**

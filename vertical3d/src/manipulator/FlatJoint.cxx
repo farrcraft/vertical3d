@@ -13,9 +13,10 @@
 #include <vertical3d/src/scene/item/flat/Pose.h>
 #include <vertical3d/src/scene/Properties.h>
 
-#include <algorithm>
 #include <cmath>
 #include <optional>
+
+#include "Motion.h"
 
 #include <boost/shared_ptr.hpp>
 #include <glm/geometric.hpp>
@@ -32,24 +33,6 @@ namespace v3d::editor::manipulator {
 namespace {
 
 namespace flat = scene::item::flat;
-
-/**
- * The share of a move below which its part along one axis is rounding, and is dropped.
- **/
-constexpr float ROUNDING = 1e-5F;
-
-/**
- * A move with the part that is only rounding dropped, so a drag along an axis changes one number.
- **/
-glm::vec2 cleaned(glm::vec2 move) {
-    const float least = glm::length(move) * ROUNDING;
-    for (int axis = 0; axis < 2; axis++) {
-        if (std::abs(move[axis]) <= least) {
-            move[axis] = 0.0F;
-        }
-    }
-    return move;
-}
 
 };  // namespace
 
@@ -83,6 +66,12 @@ FlatJoint::FlatJoint(const boost::shared_ptr<scene::item::flat::Joint>& joint, c
  **/
 glm::vec3 FlatJoint::origin() const noexcept {
     return origin_;
+}
+
+/**
+ **/
+glm::vec2 FlatJoint::translation() const noexcept {
+    return pose_.own.translation;
 }
 
 /**
@@ -126,9 +115,9 @@ flat::Placement FlatJoint::aim() const {
 
 /**
  **/
-void FlatJoint::apply(const glm::vec3& shift, const glm::quat& turn, const glm::vec3& stretch, float least) {
+bool FlatJoint::apply(const glm::vec3& shift, const glm::quat& turn, const glm::vec3& stretch, float least) {
     if (collapsed_) {
-        return;
+        return false;
     }
     const glm::mat4 unplane = glm::inverse(plane_);
     const glm::vec3 normal(plane_[2]);
@@ -144,21 +133,19 @@ void FlatJoint::apply(const glm::vec3& shift, const glm::quat& turn, const glm::
     to[2] = glm::vec3(glm::vec2(unplane * glm::vec4(shift, 0.0F)), 1.0F);
     const std::optional<flat::Placement> local = flat::localise(to, &parent, pose_.inherit, aimed);
     if (!local) {
-        return;
+        return false;
     }
 
-    pose_.own.translation += cleaned(local->translation);
+    pose_.own.translation += glm::vec2(cleaned(glm::vec3(local->translation, 0.0F)));
     if (angle != 0.0F) {
         pose_.own.rotation += local->rotation - aimed.rotation;
     }
     for (int axis = 0; axis < 2; axis++) {
-        if (stretch[axis] != 1.0F) {
-            const float scale = pose_.own.scale[axis];
-            pose_.own.scale[axis] = std::copysign(std::max(std::abs(scale) * stretch[axis], least), scale);
-        }
+        pose_.own.scale[axis] = stretched(pose_.own.scale[axis], stretch[axis], least);
     }
     joint_->pose(pose_);
     origin_ = glm::vec3(plane_ * glm::vec4(glm::vec2(flat::compose(pose_.stands(), pose_.inherit, &parent_)[2]), 0.0F, 1.0F));
+    return true;
 }
 
 };  // namespace v3d::editor::manipulator

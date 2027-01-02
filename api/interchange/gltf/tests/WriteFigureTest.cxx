@@ -21,6 +21,7 @@
 #include <api/animation/rig/attachment/Point.h>
 #include <api/animation/rig/attachment/Region.h>
 #include <api/animation/rig/attachment/Vertices.h>
+#include <api/animation/rig/constraint/ChainIk.h>
 #include <api/animation/rig/constraint/Ik.h>
 #include <api/animation/rig/constraint/Mapping.h>
 #include <api/animation/rig/constraint/Path.h>
@@ -393,6 +394,26 @@ BOOST_AUTO_TEST_CASE(a_written_figure_is_read_field_by_field) {
     BOOST_REQUIRE(breathe.clip);
     BOOST_TEST(breathe.clip->name == "dance");
     BOOST_TEST((breathe.source && breathe.source->joint == TARGET && breathe.timeEnd == 1.5F && breathe.reference == 1.0F));
+}
+
+/** A chain is written with its length and its keyed softness, and a game loads it. **/
+BOOST_AUTO_TEST_CASE(a_written_figure_keeps_a_chain) {
+    using rig::constraint::ChainIk;
+    Scene scene = puppet();
+    rig::Rig& made = scene.figures[0].rig;
+    const auto chain = static_cast<std::uint16_t>(made.constraints.size());
+    made.constraints.push_back(boost::make_shared<const ChainIk>(ChainIk::Settings{ .name = "trunk", .joints = { ARM, HAND }, .target = TARGET, .length = 1.5F,
+        .weight = 0.5F, .softness = 0.25F, .on = false }));
+    scene.figures[0].clips[0].constraints.numbers.push_back({ .constraint = chain, .index = ChainIk::SOFTNESS, .times = { 0.0F, 1.0F }, .values = { 0.0F, 0.5F } });
+    const Wrote file = wrote(scene, "chain.glb");
+    for (const std::string& note : file.notes) {
+        BOOST_ERROR("nothing should be left out: " << note);
+    }
+    BOOST_REQUIRE(file.game);
+    sameFigure(file.game->figures()[0], scene.figures[0]);
+    const auto& trunk = dynamic_cast<const ChainIk&>(*file.game->figures()[0].rig->constraints.at(chain)).settings();
+    BOOST_TEST(trunk.length == 1.5F);
+    BOOST_TEST(trunk.joints == std::vector<std::uint16_t>({ ARM, HAND }), boost::test_tools::per_element());
 }
 
 /** A scene with a figure is read back as the scene that was written, with nothing added. **/

@@ -36,12 +36,12 @@ The **Channel** box chooses what the render view shows:
 | Channel | Shows |
 |---|---|
 | Beauty | The picture as it renders |
-| Denoised | The picture with its noise filtered out, once it holds 16 samples. Until then it shows the beauty |
+| Denoised | The picture with its noise filtered out, once it holds 16 samples. Until then it shows the beauty. A render of fewer than 4 along each side of a pixel never reaches 16 |
 | Albedo | The colour of each surface, without its lighting |
 | Normal | The direction each surface faces, as a colour |
 
-Each render view keeps its own channel, and a saved workspace keeps it too. Choosing a channel
-does not render again.
+A render view shows Denoised until you choose another. Each render view keeps its own channel, and
+a saved workspace keeps it too. Choosing a channel does not render again.
 
 While a render view is shown, the editor renders again after each change to the scene, the
 camera, the frame or the settings. A render already running takes the change without stopping,
@@ -62,7 +62,7 @@ Choose **Render > Settings**, or press Shift+F10 with the cursor over an area.
 | Setting | What it sets | Default | Range |
 |---|---|---|---|
 | Width, Height | The picture's size in pixels | 640 by 480 | 1 to 16384 each |
-| Samples | How many samples are taken along each side of a pixel. More samples give smoother edges and less noise | 2 | 1 to 16 |
+| Samples | How many samples are taken along each side of a pixel. More samples give smoother edges and less noise | 4 | 1 to 16 |
 | Device | What renders the picture: the CPU, or the GPU of a computer with an NVIDIA or AMD graphics card that moya can render on | CPU | CPU or GPU |
 
 Drag a number, or click it and type. The change is taken when you let go or finish typing. A

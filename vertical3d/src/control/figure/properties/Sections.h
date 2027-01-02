@@ -6,13 +6,16 @@
 #pragma once
 
 #include <api/ui/Immediate.h>
+#include <vertical3d/src/command/figure/Change.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/document/Outcome.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/selection/ChosenSlots.h>
+#include <vertical3d/src/tool/MeshSettings.h>
 
 #include <cstddef>
 #include <functional>
+#include <optional>
 #include <string>
 
 #include "AttachmentRows.h"
@@ -54,6 +57,11 @@ class Sections final {
     void commands(const Run& run);
 
     /**
+     * Share how a mesh is traced and edited. Without it the editor has settings of its own.
+     **/
+    void meshes(const boost::shared_ptr<tool::MeshSettings>& settings);
+
+    /**
      * Start and end the drawing of an editor, whether or not it shows anything of a figure.
      **/
     void begin(std::size_t editor);
@@ -66,6 +74,12 @@ class Sections final {
      * @return whether it drew anything
      **/
     bool chosen(v3d::ui::Immediate* ui, const boost::shared_ptr<scene::item::Item>& item, const Heading& heading);
+
+    /**
+     * @return the mesh that chosen() draws for an item, when it has weights of its own. Nothing for
+     *         a linked mesh, for what is no mesh, and with no slot or several slots chosen
+     **/
+    std::optional<command::figure::Change::Subject> mesh(const boost::shared_ptr<scene::item::Item>& item) const;
 
     /**
      * Draw what a figure or a 2D joint has beside its placement, and nothing for any other kind.

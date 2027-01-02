@@ -23,11 +23,11 @@
 namespace v3d::editor::scene::item::flat::outline {
 
 /*
- * A figure's points are those of its clips, bounding boxes, points and paths. They are numbered
- * from zero across the attachments in their order, whichever of them the slots show. A clip and a
- * box number their points as their geometry numbers its vertices. A point has two handle numbers,
- * twice its own for the left and one more for the right, and only those of a path's point name a
- * handle.
+ * A figure's points are those of its meshes, clips, bounding boxes, points and paths. They are
+ * numbered from zero across the attachments in their order, whichever of them the slots show. A
+ * mesh, a clip and a box number their points as their geometry numbers its vertices. A linked mesh
+ * has none of its own, since it shows its source's. A point has two handle numbers, twice its own
+ * for the left and one more for the right, and only those of a path's point name a handle.
  */
 
 /**
@@ -39,7 +39,8 @@ namespace v3d::editor::scene::item::flat::outline {
 using Moved = std::function<glm::vec2(std::size_t control, const glm::vec2& point)>;
 
 /**
- * @return how many points an attachment has that are numbered, which is none for a region or a mesh
+ * @return how many points an attachment has that are numbered, which is none for a region or a
+ *         linked mesh
  **/
 std::size_t pointCount(const Attachment& attachment);
 
@@ -70,8 +71,8 @@ bool sameNumbers(const Setup& one, const Setup& other);
 glm::vec2 controlOf(const Attachment& attachment, std::size_t control);
 
 /**
- * Move some points of a clip, a bounding box, a point or a path. A path's point takes its handles
- * with it, and a point its direction. A geometry is copied before it changes. A move that is not to
+ * Move some points of any kind that has them. A path's point takes its handles with it, and a point
+ * its direction. A geometry is copied before it changes, and keeps its faces. A move that is not to
  * somewhere finite leaves what it moves where it is.
  *
  * @param points indices into the attachment's points
@@ -84,7 +85,7 @@ void movePoints(Attachment* attachment, const std::set<std::size_t>& points, con
 void moveHandle(Attachment* attachment, std::size_t point, v3d::curve::Side side, const Moved& moved);
 
 /**
- * Move every point of an attachment, a mesh's too. A region has none.
+ * Move every point of an attachment. A region has none.
  **/
 void moveAll(Attachment* attachment, const Moved& moved);
 

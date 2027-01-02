@@ -111,6 +111,11 @@ jobs:
     uses: ./.github/workflows/flatpak.yml
     cache-mode: none
 
+  macos:
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 4 * * 1'
+    uses: ./.github/workflows/macos.yml
+    cache-mode: none
+
   # The other long checks, as a push to main runs them, with vcpkg's packages from the feed. They
   # build no package, so they are no test of building one from source.
   hip:
@@ -152,7 +157,7 @@ jobs:
   # comments on it. It names the run and each job's result, and gives each input a fuzz target
   # failed on, in base64.
   report:
-    needs: [fuzz, test, flatpak, hip, cuda, osl, blender, whole]
+    needs: [fuzz, test, flatpak, macos, hip, cuda, osl, blender, whole]
     if: ${{ failure() }}
     runs-on: ubuntu-26.04
     timeout-minutes: 10
@@ -172,6 +177,7 @@ jobs:
           FUZZ: ${{ needs.fuzz.result }}
           TEST: ${{ needs.test.result }}
           FLATPAK: ${{ needs.flatpak.result }}
+          MACOS: ${{ needs.macos.result }}
           HIP: ${{ needs.hip.result }}
           CUDA: ${{ needs.cuda.result }}
           OSL: ${{ needs.osl.result }}
@@ -188,6 +194,7 @@ jobs:
             echo "| fuzz | $FUZZ |"
             echo "| test | $TEST |"
             echo "| flatpak | $FLATPAK |"
+            echo "| macos | $MACOS |"
             echo "| hip | $HIP |"
             echo "| cuda | $CUDA |"
             echo "| osl | $OSL |"

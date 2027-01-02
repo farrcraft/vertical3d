@@ -35,9 +35,9 @@ Rigs::Made Rigs::of(const Scene& scene, const item::flat::Figure& figure) {
     // a figure that has left the scene is not asked for again, so its rig is dropped here
     std::erase_if(kept_, [&scene](const auto& each) { return !scene.item(each.first); });
     made_++;
-    const Made made = Translation::of(source).transform([](const Translation& fresh) {
-        return boost::shared_ptr<const Translation>(boost::make_shared<Translation>(fresh));
-    });
+    const bool before = kept != kept_.end() && kept->second.translation;
+    const Made made = (before ? Translation::of(source, **kept->second.translation, kept->second.source) : Translation::of(source))
+        .transform([](Translation&& fresh) { return boost::shared_ptr<const Translation>(boost::make_shared<Translation>(std::move(fresh))); });
     kept_.insert_or_assign(figure.id(), Kept{ .revision = now, .source = std::move(source), .translation = made });
     return made;
 }

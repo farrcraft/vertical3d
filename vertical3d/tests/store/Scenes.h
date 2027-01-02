@@ -47,11 +47,11 @@
 namespace v3d::editor::store::scenes {
 
 /**
- * Takes a document's tables for figures, images and the deformers' blobs out, as an earlier build's
- * document has none.
+ * Takes a document's tables for figures, images, constraints and the deformers' blobs out, as an
+ * earlier build's document has none.
  **/
 inline constexpr const char* DROP_FIGURES =
-"DROP TABLE deformer_buffers; DROP TABLE attachments; DROP TABLE slots; DROP TABLE skins; DROP TABLE image_parts; DROP TABLE images; ";
+"DROP TABLE constraints; DROP TABLE deformer_buffers; DROP TABLE attachments; DROP TABLE slots; DROP TABLE skins; DROP TABLE image_parts; DROP TABLE images; ";
 
 /**
  * A scene document in the temporary directory, removed before and after the test.

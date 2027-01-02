@@ -104,6 +104,9 @@ struct Made : v3d::editor::test::Puppet {
         }
         run(change::makeMesh(subject("arm", "wave"), strip));
         run(change::bindRegion(subject("arm", "wave"), { arm, forearm }));
+        // each point follows one joint, as in the file that Blender's record was made from
+        run(change::weighRegion(subject("arm", "wave"), { .points = { 0, 1, 2, 3, 4 }, .joint = arm }));
+        run(change::weighRegion(subject("arm", "wave"), { .points = { 5, 6, 7, 8, 9 }, .joint = forearm }));
         forearm->pose({ .rest = forearm->pose().rest, .inherit = flat::Inherit::NoScale });
         run(change::addSkin(subject("", ""), "winter"));
         run(change::linkMesh(subject("arm", "wave"), {}, { .slot = "arm", .name = "wave", .skin = "winter" }));

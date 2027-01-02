@@ -12,6 +12,7 @@
 #include <api/render/realtime/resource/Resources.h>
 #include <api/render/realtime/resource/Textures.h>
 #include <api/render/realtime/canvas/World.h>
+#include <api/render/realtime/vulkan/device/Device.h>
 #include <api/render/realtime/vulkan/frame/FrameUniforms.h>
 #include <api/render/realtime/vulkan/frame/StreamRing.h>
 #include <api/render/realtime/vulkan/pipeline/Builder.h>
@@ -22,6 +23,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -47,12 +49,18 @@ const uint32_t fragmentShader[] =
 #include "shaders/world.frag.inc"
 ;  // NOLINT(whitespace/semicolon)
 
-// the fragment stage for an _SRGB target, which corrects text's coverage to its display weight
-const uint32_t encodedFragmentShader[] =
-#include "shaders/encoded_world.frag.inc"
+// the fragment stages for a target that holds linear light, which correct text's coverage to its
+// display weight: an _SRGB target, then a floating-point one
+const uint32_t linearFragmentShader[] =
+#include "shaders/linear_world.frag.inc"
 ;  // NOLINT(whitespace/semicolon)
 
-// the stages of a picture with a dark colour, which draw no text and so need no _SRGB variant
+const uint32_t floatFragmentShader[] =
+#include "shaders/float_world.frag.inc"
+;  // NOLINT(whitespace/semicolon)
+
+// the stages of a picture with a dark colour, which draw no text and so are the same for a target
+// of light
 const uint32_t darkVertexShader[] =
 #include "shaders/dark_world.vert.inc"
 ;  // NOLINT(whitespace/semicolon)
@@ -61,13 +69,33 @@ const uint32_t darkFragmentShader[] =
 #include "shaders/dark_world.frag.inc"
 ;  // NOLINT(whitespace/semicolon)
 
+// the fragment stages of a picture blended by screen into a floating-point target. The first of
+// each pair writes a second colour for the blend, and the second holds the picture at white
+const uint32_t screenFragmentShader[] =
+#include "shaders/screen_world.frag.inc"
+;  // NOLINT(whitespace/semicolon)
+
+const uint32_t clampedScreenFragmentShader[] =
+#include "shaders/clamped_screen_world.frag.inc"
+;  // NOLINT(whitespace/semicolon)
+
+const uint32_t darkScreenFragmentShader[] =
+#include "shaders/dark_screen_world.frag.inc"
+;  // NOLINT(whitespace/semicolon)
+
+const uint32_t clampedDarkScreenFragmentShader[] =
+#include "shaders/clamped_dark_screen_world.frag.inc"
+;  // NOLINT(whitespace/semicolon)
+
 /**
+ * @param twoColours whether the fragment stage writes a second colour, which stays between 0 and
+ *        1, for screen to scale what is there by
  * @return the blend factors of a pipeline drawing premultiplied colour. Normal lays a colour
  *         over what is there, and an additive picture's alpha of 0 makes the same factors add
  *         it. Multiply scales what is there by the colour, and screen by its inverse. Each
  *         covers what is there by the colour's alpha, so the target's alpha is that of normal
  **/
-vulkan::pipeline::Builder::Blend factors(canvas::World::Blend blend) {
+vulkan::pipeline::Builder::Blend factors(canvas::World::Blend blend, bool twoColours) {
     vulkan::pipeline::Builder::Blend factors;
     factors.sourceColour = VK_BLEND_FACTOR_ONE;
     factors.destinationColour = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
@@ -76,7 +104,7 @@ vulkan::pipeline::Builder::Blend factors(canvas::World::Blend blend) {
     if (blend == canvas::World::Blend::Multiply) {
         factors.sourceColour = VK_BLEND_FACTOR_DST_COLOR;
     } else if (blend == canvas::World::Blend::Screen) {
-        factors.destinationColour = VK_BLEND_FACTOR_ONE_MINUS_SRC_COLOR;
+        factors.destinationColour = twoColours ? VK_BLEND_FACTOR_ONE_MINUS_SRC1_COLOR : VK_BLEND_FACTOR_ONE_MINUS_SRC_COLOR;
     }
     return factors;
 }
@@ -135,16 +163,46 @@ void World::createPipelines(const vulkan::pipeline::Formats & formats) {
 
 /**
  **/
+World::Target World::holds(VkFormat colour) const noexcept {
+    if (!vulkan::pipeline::holdsLight(colour)) {
+        return Target::Display;
+    }
+    if (vulkan::pipeline::encodesSrgb(colour)) {
+        return Target::Encoded;
+    }
+    return device_->dualSourceBlend() ? Target::Float : Target::FloatOneColour;
+}
+
+/**
+ **/
+std::span<const uint32_t> World::fragmentStage(canvas::World::Blend blend, bool dark, Target target) {
+    if (blend == canvas::World::Blend::Screen && target == Target::Float) {
+        return dark ? std::span<const uint32_t>(darkScreenFragmentShader) : std::span<const uint32_t>(screenFragmentShader);
+    }
+    if (blend == canvas::World::Blend::Screen && target == Target::FloatOneColour) {
+        return dark ? std::span<const uint32_t>(clampedDarkScreenFragmentShader) : std::span<const uint32_t>(clampedScreenFragmentShader);
+    }
+    if (dark) {
+        return darkFragmentShader;
+    }
+    if (target == Target::Display) {
+        return fragmentShader;
+    }
+    return target == Target::Encoded ? std::span<const uint32_t>(linearFragmentShader) : std::span<const uint32_t>(floatFragmentShader);
+}
+
+/**
+ **/
 vulkan::pipeline::Pipeline World::createPipeline(const std::string& name, const vulkan::pipeline::Formats & formats, canvas::World::Blend blend,
     bool dark) {
     const VkFormat colour = formats.colour;
     const VkFormat depth = formats.depth;
-    const bool encoded = vulkan::pipeline::encodesSrgb(colour);
+    const Target target = holds(colour);
+    const std::span<const uint32_t> fragment = fragmentStage(blend, dark, target);
     vulkan::pipeline::Builder builder(device_);
-    builder.name(name);
+    builder.name(name).shader(VK_SHADER_STAGE_FRAGMENT_BIT, fragment.data(), fragment.size_bytes());
     if (dark) {
         builder.shader(VK_SHADER_STAGE_VERTEX_BIT, darkVertexShader, sizeof(darkVertexShader))
-            .shader(VK_SHADER_STAGE_FRAGMENT_BIT, darkFragmentShader, sizeof(darkFragmentShader))
             .vertexBinding({.binding = 0, .stride = sizeof(canvas::World::DarkVertex)})
             .vertexAttribute({.location = 0, .binding = 0, .format = VK_FORMAT_R32G32B32_SFLOAT, .offset = offsetof(canvas::World::DarkVertex, position)})
             .vertexAttribute({.location = 1, .binding = 0, .format = VK_FORMAT_R32G32_SFLOAT, .offset = offsetof(canvas::World::DarkVertex, uv)})
@@ -152,8 +210,6 @@ vulkan::pipeline::Pipeline World::createPipeline(const std::string& name, const 
             .vertexAttribute({.location = 3, .binding = 0, .format = VK_FORMAT_R32G32B32_SFLOAT, .offset = offsetof(canvas::World::DarkVertex, dark)});
     } else {
         builder.shader(VK_SHADER_STAGE_VERTEX_BIT, vertexShader, sizeof(vertexShader))
-            .shader(VK_SHADER_STAGE_FRAGMENT_BIT, encoded ? encodedFragmentShader : fragmentShader,
-                encoded ? sizeof(encodedFragmentShader) : sizeof(fragmentShader))
             .vertexBinding({.binding = 0, .stride = sizeof(canvas::World::Vertex)})
             .vertexAttribute({.location = 0, .binding = 0, .format = VK_FORMAT_R32G32B32_SFLOAT, .offset = offsetof(canvas::World::Vertex, position)})
             .vertexAttribute({.location = 1, .binding = 0, .format = VK_FORMAT_R32G32_SFLOAT, .offset = offsetof(canvas::World::Vertex, uv)})
@@ -169,7 +225,7 @@ vulkan::pipeline::Pipeline World::createPipeline(const std::string& name, const 
         .set(textures_->layout())
         .push({.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, .size = sizeof(Push)})
         .colourFormat(colour)
-        .blend(factors(blend));
+        .blend(factors(blend, target == Target::Float));
 
     // tests, and does not write unless the pass says otherwise. The scene occludes a quad,
     // and a quad does not cut a hole in the one behind it where both are transparent

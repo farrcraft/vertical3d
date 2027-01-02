@@ -54,7 +54,7 @@ v3d::type::Transform fromJoint(const Scene& scene, const evaluation::Evaluation&
         made = glm::dmat4(evaluation.placed(above->id()).local) * made;
         between = true;
     }
-    return between ? folded(made) : evaluation.pose(item).stands();
+    return between ? folded(made) : evaluation.stands(item);
 }
 
 /**
@@ -62,7 +62,7 @@ v3d::type::Transform fromJoint(const Scene& scene, const evaluation::Evaluation&
  **/
 v3d::type::Transform fromRoot(const evaluation::Evaluation& evaluation, const item::Item& item, const glm::mat4& root) {
     const evaluation::Placed placed = evaluation.placed(item.id());
-    return placed.parent == root ? evaluation.pose(item).stands() : folded(glm::inverse(glm::dmat4(root)) * glm::dmat4(placed.world));
+    return placed.parent == root ? evaluation.stands(item) : folded(glm::inverse(glm::dmat4(root)) * glm::dmat4(placed.world));
 }
 
 };  // namespace

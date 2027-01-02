@@ -6,12 +6,9 @@
 #pragma once
 
 #include <api/image/Image.h>
-#include <api/log/Logger.h>
 #include <api/render/realtime/resource/Handle.h>
 #include <api/render/realtime/frame/Pass.h>
-#include <api/render/realtime/resource/Textures.h>
-#include <api/render/realtime/vulkan/device/Device.h>
-#include <api/render/realtime/vulkan/memory/Uploader.h>
+#include <api/render/realtime/renderer/FullScreen.h>
 #include <api/render/realtime/renderer/Services.h>
 
 #include <vulkan/vulkan.h>
@@ -33,8 +30,6 @@ class Sampler;
 
 namespace v3d::render::realtime::renderer {
 
-class FullScreen;
-
 /**
  * A colour grade: a full-screen pass that looks every pixel of a scene up in a 16 cubed table.
  * It gives a whole frame its look in one step.
@@ -45,6 +40,14 @@ class FullScreen;
  * shown as, so a strip graded in an image editor grades a frame as it looked there. A scene in
  * an sRGB target is encoded before the lookup, and a result drawn into one is decoded before it
  * is stored, so neither encoding changes what the table means.
+ *
+ * A scene in an R16G16B16A16_SFLOAT target is a float scene, which holds linear light brighter
+ * than a screen shows. Its light is scaled by the exposure submit() is given, and brought into the
+ * screen's range by the context's ToneTable. The value that is shown as is then graded. The tone
+ * table and the pipeline that reads it are made for the first float source, and not before.
+ *
+ * A float scene can take its exposure from a target instead, such as the one a Meter moves. The
+ * pass the grade is drawn in names that target in Pass::reads() too.
  *
  * The scene is read nearest, a texel per pixel, so the pass draws into a target the scene's
  * size. The pass the grade is drawn in must name the scene target in Pass::reads().
@@ -90,9 +93,23 @@ class Grade final {
      * registration is released before the exception leaves.
      *
      * @return the source submit() names
-     * @throw std::runtime_error if the scene has no colour image, or the source cannot be bound
+     * @throw std::runtime_error if the scene has no colour image, the source cannot be bound, or
+     *        the tone table a float scene is shown through cannot be made
      **/
     resource::MaterialHandle source(const frame::RenderTarget& scene, uint32_t slot = 0);
+
+    /**
+     * Bind a float scene as what is graded, at the exposure one slot of another target holds.
+     * What source() above says of a resize and of a release holds here too.
+     *
+     * @param scene the scene, in an R16G16B16A16_SFLOAT target of one image
+     * @param exposure a target whose first texel holds the exposure in red, in stops
+     * @param slot the exposure target's slot. A target of an image for each frame in flight needs
+     *        a source for each slot, and a frame submits the one of its current() slot
+     * @return the source submit() names
+     * @throw std::runtime_error if the scene is not a float scene, or for the reasons above
+     **/
+    resource::MaterialHandle source(const frame::RenderTarget& scene, const frame::RenderTarget& exposure, uint32_t slot);
 
     /**
      * Release a source, and the scene's registration with it.
@@ -118,8 +135,14 @@ class Grade final {
 
     /**
      * Submit the grade of a source into a pass.
+     *
+     * @param source what source() gave for the scene
+     * @param pass the pass the graded scene is drawn in
+     * @param exposure how much a float scene's light is scaled by, in stops: 1 doubles it and -1
+     *        halves it. Any other scene ignores it, and so does a source that reads its exposure
+     *        from a target
      **/
-    void submit(const resource::MaterialHandle& source, frame::Pass* pass) const;
+    void submit(const resource::MaterialHandle& source, frame::Pass* pass, float exposure = 0.0F) const;
 
     /**
      * The table a strip describes, as RGBA texels with red fastest, then green, then blue,
@@ -148,15 +171,31 @@ class Grade final {
     static std::vector<uint32_t> words(const uint32_t (&code)[N]);
 
     /**
+     * What a scene's texels hold, as its format says, which decides the pass that reads it.
+     **/
+    enum class Holds : uint8_t {
+        Display,  /**< the values shown **/
+        Encoded,  /**< the values shown, in an _SRGB target, which are read as linear light **/
+        Light,    /**< linear light with no upper limit, in a float target **/
+        Followed  /**< the same light, shown at the exposure another target holds **/
+    };
+
+    /**
      * A scene being graded: its registration, and the material that pairs it with the current
      * table. The material changes when the table is replaced. The handle the caller holds is
      * the first material, which is this entry's key.
      **/
     struct Source final {
         resource::TextureHandle scene;
+        resource::TextureHandle exposure;  /**< unset unless the scene is Holds::Followed **/
         resource::MaterialHandle current;
-        bool decoded;   /**< the scene is an _SRGB target, read as linear **/
+        Holds holds;
     };
+
+    /**
+     * @return what a scene of this format holds
+     **/
+    static Holds holds(VkFormat scene) noexcept;
 
     /**
      * @return the pass a source's material belongs to
@@ -164,16 +203,45 @@ class Grade final {
     renderer::FullScreen& pass(const Source& source) const;
 
     /**
+     * Register one image of a target, to be read a texel at a time.
+     **/
+    resource::TextureHandle nearest(const frame::RenderTarget& target, uint32_t slot) const;
+
+    /**
+     * Bind what a source reads and keep it. Its textures are released if that throws.
+     **/
+    resource::MaterialHandle add(Source source);
+
+    /**
+     * Release what a source reads.
+     **/
+    void release(const Source& source) const;
+
+    /**
+     * Bind a scene and a grade table to the pass that reads the scene, with the tone table when
+     * that pass takes one. Each pass for a float scene is built by the first that needs it.
+     **/
+    resource::MaterialHandle bind(const Source& source, const resource::TextureHandle& table);
+
+    /**
+     * Build a pass that draws into what the grade draws into.
+     *
+     * @param pass its name, shader, source count and push constants
+     **/
+    boost::shared_ptr<renderer::FullScreen> build(renderer::FullScreen::Spec pass) const;
+
+    /**
      * Register a table's texels as a texture, uploaded into an image of its own.
      **/
     resource::TextureHandle createTable(const std::vector<uint8_t>& texels);
 
-    boost::shared_ptr<log::Logger> logger_;
-    boost::shared_ptr<vulkan::device::Device> device_;
-    boost::shared_ptr<resource::Textures> textures_;
-    boost::shared_ptr<vulkan::memory::Uploader> uploader_;
+    Services services_;
+    VkFormat colour_;  /**< what the grade draws into **/
+    VkFormat depth_;
     boost::shared_ptr<renderer::FullScreen> shown_;     /**< for a scene that holds display values **/
     boost::shared_ptr<renderer::FullScreen> decoded_;   /**< for an _SRGB scene, read as linear **/
+    boost::shared_ptr<renderer::FullScreen> toned_;     /**< for a float scene, or empty until the first **/
+    boost::shared_ptr<renderer::FullScreen> followed_;  /**< for one at a target's exposure, or empty until the first **/
     boost::shared_ptr<vulkan::pipeline::Sampler> nearest_;
     resource::TextureHandle tableTexture_;
     std::map<resource::MaterialHandle, Source> sources_;

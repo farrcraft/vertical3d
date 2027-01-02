@@ -16,6 +16,7 @@
 #include <api/animation/rig/attachment/Point.h>
 #include <api/animation/rig/attachment/Region.h>
 #include <api/animation/rig/attachment/Vertices.h>
+#include <api/animation/rig/constraint/ChainIk.h>
 #include <api/animation/rig/constraint/Ik.h>
 #include <api/animation/rig/constraint/Mapping.h>
 #include <api/animation/rig/constraint/Path.h>
@@ -154,6 +155,7 @@ void scaleClip(rig::Clip* clip, const std::vector<std::set<std::size_t>>& length
  * @param lengths by constraint of the rig, which of its numbers are lengths
  **/
 Solver scaled(const Solver& solver, const rig::Rig& held, const std::vector<std::set<std::size_t>>& lengths, float factor) {
+    using rig::constraint::ChainIk;
     using rig::constraint::Ik;
     using rig::constraint::Mapping;
     using rig::constraint::Path;
@@ -166,6 +168,11 @@ Solver scaled(const Solver& solver, const rig::Rig& held, const std::vector<std:
         Ik::Settings settings = ik->settings();
         settings.length *= factor;
         return boost::make_shared<const Ik>(settings);
+    }
+    if (const auto chain = boost::dynamic_pointer_cast<const ChainIk>(solver)) {
+        ChainIk::Settings settings = chain->settings();
+        settings.length *= factor;
+        return boost::make_shared<const ChainIk>(settings);
     }
     if (const auto transform = boost::dynamic_pointer_cast<const Transform>(solver)) {
         Transform::Settings settings = transform->settings();

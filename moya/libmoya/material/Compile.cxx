@@ -51,6 +51,7 @@
 #include <cstdint>
 #include <expected>
 #include <initializer_list>
+#include <limits>
 #include <map>
 #include <optional>
 #include <set>
@@ -97,6 +98,15 @@ std::string firstString(const scene::Scene & scene, const scene::Handle & object
 
 scene::Handle firstHandle(const scene::Scene & scene, const scene::Handle & object, const std::string & parameter) {
     return scene.value(object, parameter).handleArray().front();
+}
+
+/**
+ * What makes MaterialX write each float in digits that read back as the same float, on this
+ * thread, for as long as it is held. A network holds its values as MaterialX's text, which keeps
+ * six digits otherwise.
+ **/
+mx::ScopedFloatFormatting exactFloats() {
+    return mx::ScopedFloatFormatting(mx::Value::FloatFormatDefault, std::numeric_limits<float>::max_digits10);
 }
 
 /** A primvar's value as MaterialX writes a value of a type, or nothing when it cannot be one. **/
@@ -815,6 +825,7 @@ void enclose(const Folded & folded, kernel::surface::Material & material) {
 }
 
 Compiled compile(const Library & library, const scene::Scene & scene, const scene::Handle & material, std::vector<std::string> & primvars) {
+    const mx::ScopedFloatFormatting exact = exactFloats();
     Network held = network(library, scene, material, "surface");
     Compiled out;
     if (held.terminal) {
@@ -838,6 +849,7 @@ Compiled compile(const Library & library, const scene::Scene & scene, const scen
 }
 
 Compiled compileDisplacement(const Library & library, const scene::Scene & scene, const scene::Handle & material, std::vector<std::string> & primvars) {
+    const mx::ScopedFloatFormatting exact = exactFloats();
     Network held = network(library, scene, material, "displacement");
     Compiled out;
     if (held.terminal && held.osl.contains(held.terminal->getName())) {
@@ -858,6 +870,7 @@ Compiled compileDisplacement(const Library & library, const scene::Scene & scene
 }
 
 Compiled compileVolume(const Library & library, const scene::Scene & scene, const scene::Handle & material, std::vector<std::string> & primvars) {
+    const mx::ScopedFloatFormatting exact = exactFloats();
     Network held = network(library, scene, material, "volume");
     Compiled out;
     if (held.terminal) {
@@ -875,6 +888,7 @@ Compiled compileVolume(const Library & library, const scene::Scene & scene, cons
 }
 
 std::string flattened(const Library & library, const scene::Scene & scene, const scene::Handle & material) {
+    const mx::ScopedFloatFormatting exact = exactFloats();
     return mx::writeToXmlString(network(library, scene, material, "surface").document);
 }
 

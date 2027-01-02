@@ -56,6 +56,15 @@ Stand standOf(const scene::item::Item& item);
 Stand moved(const scene::item::Item& item, const scene::Pose& pose, const v3d::type::Transform& stands);
 
 /**
+ * @return the world matrix an item has by its own values, beneath its parent where that is shown.
+ *         A constraint that poses the item is not counted, so what is worked out from this changes
+ *         the item's own values and not what the constraint makes of them
+ * @param pose the item's pose as the scene shows it
+ * @param placed where the item is shown
+ **/
+glm::mat4 heldAt(const scene::Pose& pose, const scene::evaluation::Placed& placed);
+
+/**
  * What keeps an item where it is in the world beneath another item.
  *
  * A 2D joint takes a rest, and stays exactly where it was in the plane it moves to. What it has
@@ -64,7 +73,7 @@ Stand moved(const scene::item::Item& item, const scene::Pose& pose, const v3d::t
  * other item takes what moved() gives, and loses any shear its world matrix has.
  *
  * @param pose the item's pose as the scene shows it
- * @param world the item's world matrix
+ * @param world the item's world matrix, as heldAt() gives it
  * @param above where its new parent is, or null for none
  **/
 Stand movedUnder(const scene::item::Item& item, const scene::Pose& pose, const glm::mat4& world, const scene::evaluation::Placed* above);

@@ -14,9 +14,9 @@ exception: it consumes the repository rather than being part of it.
 
 Much of this code traces back to the early 2000s and is being modernised incrementally: C++17
 and newer, granular namespaces, CMake replacing autotools and VS solutions. How modern a given
-file is varies widely. MSVC and Windows only in practice, except that the api libraries needing
-neither Vulkan nor SDL also build with Clang on Linux in CI; rendering is Vulkan 1.3 and windowing
-is SDL3.
+file is varies widely. Everyday work is on Windows with MSVC. The whole tree also builds and passes
+its suites on Linux with Clang and GCC, and on macOS on Apple Silicon with Apple's Clang, and CI
+checks all three. Rendering is Vulkan 1.3 and windowing is SDL3.
 
 ## Where things are written down
 

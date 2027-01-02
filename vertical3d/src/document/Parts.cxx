@@ -19,6 +19,8 @@
 #include <vertical3d/src/selection/SelectMask.h>
 
 #include <cmath>
+#include <cstddef>
+#include <optional>
 #include <vector>
 
 #include <boost/make_shared.hpp>
@@ -59,7 +61,7 @@ Outcome Document::moveParts(scene::item::Component kind, const glm::vec3& offset
         moved.curves.push_back({ .part = part, .before = command::Vertex::Outline::of(part), .after = {} });
     }
     for (const manipulator::FigurePart& part : target.figures()) {
-        moved.figures.push_back({ .figure = part.figure, .before = part.figure->setup(), .after = {} });
+        moved.figures.push_back({ .scene = scene_, .figure = part.figure, .before = part.figure->setup(), .after = {} });
     }
     for (const manipulator::LatticePart& part : target.lattices()) {
         moved.lattices.push_back(command::lattice::Held::of(part));
@@ -74,10 +76,18 @@ Outcome Document::moveParts(scene::item::Component kind, const glm::vec3& offset
     for (command::Vertex::FigureChange& change : moved.figures) {
         change.after = change.figure->setup();
     }
+    for (const manipulator::FigurePart& part : target.figures()) {
+        if (!part.refused.empty()) {
+            command::Vertex(moved, "move").undo();
+            return v3d::type::fail("move: " + part.refused);
+        }
+        part.reselect(&scene_->components());
+    }
     std::vector<command::Keyed::Change> keyed;
-    for (command::lattice::Held& held : moved.lattices) {
-        held.finish();
-        keyed.push_back(held.keyed());
+    for (std::size_t index = 0; index < moved.lattices.size(); index++) {
+        if (const std::optional<command::Keyed::Change> change = moved.lattices[index].finish(target.lattices()[index])) {
+            keyed.push_back(*change);
+        }
     }
     history_->push(command::Keyed::record(scene_, boost::make_shared<command::Vertex>(moved, "move"), keyed));
     return Done{ .message = "moved the selected parts", .undoable = true };

@@ -7,7 +7,6 @@
 
 #include <api/brep/Triangulation.h>
 #include <api/interchange/Camera.h>
-#include <api/interchange/Channel.h>
 #include <api/interchange/figure/Figure.h>
 #include <api/interchange/Image.h>
 #include <api/interchange/Light.h>
@@ -21,14 +20,13 @@
 #include <api/interchange/rig/write/Figures.h>
 #include <api/interchange/rig/write/Weighed.h>
 #include <api/interchange/Scene.h>
-#include <api/interchange/WeightKeys.h>
 
 #include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <optional>
-#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -38,6 +36,7 @@
 #include <variant>
 #include <vector>
 
+#include "AnimationWriter.h"
 #include "Looks.h"
 #include "SkinWriter.h"
 #include "Tangents.h"
@@ -60,18 +59,6 @@ namespace {
 constexpr float SHORTEST = 1.0e-6F;
 
 constexpr std::string_view JOINTS = "JOINTS_0";
-
-std::string_view interpolationOf(Channel::Interpolation interpolation) {
-    switch (interpolation) {
-        case Channel::Interpolation::Step:
-            return "STEP";
-        case Channel::Interpolation::CubicSpline:
-            return "CUBICSPLINE";
-        case Channel::Interpolation::Linear:
-            break;
-    }
-    return "LINEAR";
-}
 
 /**
  * How many parts of a mesh an attribute on a domain gives a value for.
@@ -150,31 +137,6 @@ std::size_t partOf(const Mesh& mesh, const std::vector<std::size_t>& faceOf, mes
     return 0;
 }
 
-/**
- * The glTF path of a channel of a node's placement.
- **/
-std::string_view placementPathOf(Channel::Path path) {
-    switch (path) {
-        case Channel::Path::Rotation:
-            return "rotation";
-        case Channel::Path::Scale:
-            return "scale";
-        default:
-            return "translation";
-    }
-}
-
-/**
- * Whether a channel holds a value for each of its times, and tangents too when it is a spline.
- **/
-bool evenKeys(const Channel& channel) {
-    const std::size_t count = channel.times.size();
-    if (channel.values.size() != count) {
-        return false;
-    }
-    return channel.interpolation != Channel::Interpolation::CubicSpline || (channel.inTangents.size() == count && channel.outTangents.size() == count);
-}
-
 boost::json::array arrayOf(std::span<const float> numbers) {
     boost::json::array made;
     for (const float number : numbers) {
@@ -185,7 +147,7 @@ boost::json::array arrayOf(std::span<const float> numbers) {
 
 };  // namespace
 
-Writer::Writer(const Scene& scene, const MaterialTools& tools) : scene_(scene), looks_(scene, tools), buffer_(&document_), skins_(scene, &buffer_) {
+Writer::Writer(const Scene& scene, const MaterialTools& tools) : scene_(scene), looks_(scene, tools), buffer_(&document_), skins_(scene, &buffer_), constraints_(scene) {
 }
 
 void Writer::run(const std::string& folder) {
@@ -209,7 +171,7 @@ void Writer::run(const std::string& folder) {
     addCameras();
     addLights();
     addNodes();
-    addAnimation();
+    addAnimations();
     addFigures(textures);
     addScene();
     buffer_.finish();
@@ -473,8 +435,8 @@ void Writer::addMissingUvs(const Mesh& mesh, std::vector<Column>* columns) {
     for (const Part& part : split(mesh)) {
         read = std::max(read, part.material ? looks_.reads(*part.material).uvSets : 0);
     }
-    for (std::size_t set = 0; set < read; set++) {
-        const std::string name = "TEXCOORD_" + std::to_string(set);
+    for (std::size_t uvSet = 0; uvSet < read; uvSet++) {
+        const std::string name = "TEXCOORD_" + std::to_string(uvSet);
         if (std::ranges::find(*columns, name, &Column::name) != columns->end()) {
             continue;
         }
@@ -668,7 +630,7 @@ void Writer::addLights() {
     boost::json::array lights;
     for (const Light& light : scene_.lights) {
         boost::json::object written{ { "color", boost::json::array{ light.colour.r, light.colour.g, light.colour.b } },
-            { "intensity", light.intensity * LUMENS_PER_WATT } };
+            { "intensity", light.intensity * AnimationWriter::LUMENS_PER_WATT } };
         switch (light.type) {
             case Light::Type::Distant:
                 written["type"] = "directional";
@@ -713,7 +675,23 @@ void Writer::addNodes() {
             skins_.join(figure.joints);
         }
     }
-    skins_.place(&nodes_, &roots_, &document_);
+    skins_.place(&constraints_, &nodes_, &roots_, &document_);
+}
+
+void Writer::addAnimations() {
+    AnimationWriter animations(scene_, constraints_, { .document = &document_, .buffer = &buffer_, .skins = skins_, .meshes = meshes_, .notes = &notes_,
+        .use = [this](std::string_view extension) { use(extension); } });
+    const std::map<std::size_t, std::size_t> sliding = animations.run();
+    for (const std::string& note : constraints_.notes()) {
+        notes_.push_back(note);
+    }
+    if (constraints_.empty()) {
+        return;
+    }
+    use("V3D_rig");
+    boost::json::value& extensions = document_["extensions"];
+    (extensions.is_object() ? extensions.as_object() : extensions.emplace_object())["V3D_rig"] =
+        boost::json::object{ { "constraints", constraints_.write(sliding, &buffer_) } };
 }
 
 void Writer::addFigures(const std::vector<std::vector<std::size_t>>& textures) {
@@ -783,161 +761,6 @@ boost::json::object Writer::nodeOf(const Node& node) {
         notes_.push_back("node " + node.name + " holds curves, which glTF cannot hold, so they are left out");
     }
     return written;
-}
-
-std::vector<Writer::Pointer> Writer::pointersOf(const Channel& channel) const {
-    const Node& node = scene_.nodes[channel.node];
-    if (node.camera && *node.camera < scene_.cameras.size()) {
-        std::vector<Pointer> pointers = lensPointersOf(channel.path, scene_.cameras[*node.camera], *node.camera);
-        if (!pointers.empty()) {
-            return pointers;
-        }
-    }
-    if (node.light && *node.light < scene_.lights.size()) {
-        return emissionPointersOf(channel.path, scene_.lights[*node.light], *node.light);
-    }
-    return {};
-}
-
-std::vector<Writer::Pointer> Writer::lensPointersOf(Channel::Path path, const Camera& camera, std::size_t index) {
-    const bool perspective = camera.projection == Camera::Projection::Perspective;
-    const std::string lens = "/cameras/" + std::to_string(index) + (perspective ? "/perspective/" : "/orthographic/");
-    switch (path) {
-        case Channel::Path::Yfov:
-            if (perspective) {
-                return { { lens + "yfov", 0, 1, 1.0F } };
-            }
-            break;
-        case Channel::Path::Magnification:
-            if (!perspective) {
-                return { { lens + "xmag", 0, 1, 1.0F }, { lens + "ymag", 1, 1, 1.0F } };
-            }
-            break;
-        case Channel::Path::Clipping:
-            // a perspective camera with no far plane has no zfar to key
-            if (perspective && camera.clipping.y <= 0.0F) {
-                return { { lens + "znear", 0, 1, 1.0F } };
-            }
-            return { { lens + "znear", 0, 1, 1.0F }, { lens + "zfar", 1, 1, 1.0F } };
-        default:
-            break;
-    }
-    return {};
-}
-
-std::vector<Writer::Pointer> Writer::emissionPointersOf(Channel::Path path, const Light& light, std::size_t index) {
-    const std::string emission = "/extensions/KHR_lights_punctual/lights/" + std::to_string(index) + "/";
-    switch (path) {
-        case Channel::Path::Colour:
-            return { { emission + "color", 0, 3, 1.0F } };
-        case Channel::Path::Intensity:
-            return { { emission + "intensity", 0, 1, LUMENS_PER_WATT } };
-        case Channel::Path::Cone:
-            if (light.type == Light::Type::Spot) {
-                return { { emission + "spot/outerConeAngle", 0, 1, 1.0F }, { emission + "spot/innerConeAngle", 1, 1, 1.0F } };
-            }
-            break;
-        default:
-            break;
-    }
-    return {};
-}
-
-std::size_t Writer::addSampler(const Channel& channel, std::size_t times, std::size_t first, std::size_t width, float factor,
-    boost::json::array* samplers) {
-    const bool cubic = channel.interpolation == Channel::Interpolation::CubicSpline;
-    std::vector<float> values;
-    const auto add = [&values, first, width, factor](const glm::vec4& value) {
-        for (std::size_t index = first; index < first + width; index++) {
-            values.push_back(value[static_cast<glm::length_t>(index)] * factor);
-        }
-    };
-    for (std::size_t key = 0; key < channel.times.size(); key++) {
-        if (cubic) {
-            add(channel.inTangents[key]);
-        }
-        add(channel.values[key]);
-        if (cubic) {
-            add(channel.outTangents[key]);
-        }
-    }
-    samplers->push_back(boost::json::object{ { "input", times }, { "output", buffer_.addFloats(values, width, std::nullopt, false) },
-        { "interpolation", interpolationOf(channel.interpolation) } });
-    return samplers->size() - 1;
-}
-
-void Writer::addWeightKeys(boost::json::array* samplers, boost::json::array* channels) {
-    for (const WeightKeys& keys : scene_.weightKeys) {
-        const Node* node = keys.node < scene_.nodes.size() ? &scene_.nodes[keys.node] : nullptr;
-        const bool held = node != nullptr && node->mesh && *node->mesh < meshes_.size() && meshes_[*node->mesh];
-        const std::size_t targets = held ? scene_.meshes[*node->mesh].targets.size() : 0;
-        if (!fits(keys, targets)) {
-            notes_.push_back("the keyed weights of node " + (node != nullptr ? node->name : std::string()) +
-                " do not match the targets of a mesh it holds, so they are left out");
-            continue;
-        }
-        std::vector<float> outputs;
-        const auto add = [&outputs, targets](const std::vector<float>& weights, std::size_t key) {
-            const auto first = weights.begin() + static_cast<std::ptrdiff_t>(key * targets);
-            outputs.insert(outputs.end(), first, first + static_cast<std::ptrdiff_t>(targets));
-        };
-        const bool cubic = keys.interpolation == Channel::Interpolation::CubicSpline;
-        for (std::size_t key = 0; key < keys.times.size(); key++) {
-            if (cubic) {
-                add(keys.inTangents, key);
-            }
-            add(keys.values, key);
-            if (cubic) {
-                add(keys.outTangents, key);
-            }
-        }
-        const std::size_t times = buffer_.addFloats(keys.times, 1, std::nullopt, true);
-        samplers->push_back(boost::json::object{ { "input", times }, { "output", buffer_.addFloats(outputs, 1, std::nullopt, false) },
-            { "interpolation", interpolationOf(keys.interpolation) } });
-        channels->push_back(boost::json::object{ { "sampler", samplers->size() - 1 }, { "target", { { "node", skins_.holderOf(keys.node) }, { "path", "weights" } } } });
-    }
-}
-
-void Writer::addAnimation() {
-    using Path = Channel::Path;
-    boost::json::array samplers;
-    boost::json::array channels;
-    for (const Channel& channel : scene_.channels) {
-        if (channel.node >= scene_.nodes.size() || channel.times.empty()) {
-            continue;
-        }
-        const std::string& name = scene_.nodes[channel.node].name;
-        if (!evenKeys(channel)) {
-            notes_.push_back("the keys of node " + name + " do not each have a value, so they are left out");
-            continue;
-        }
-        if (channel.path == Path::Translation || channel.path == Path::Rotation || channel.path == Path::Scale) {
-            const std::size_t times = buffer_.addFloats(channel.times, 1, std::nullopt, true);
-            const std::size_t width = channel.path == Path::Rotation ? 4 : 3;
-            const std::size_t sampler = addSampler(channel, times, 0, width, 1.0F, &samplers);
-            channels.push_back(boost::json::object{ { "sampler", sampler },
-                { "target", { { "node", channel.node }, { "path", placementPathOf(channel.path) } } } });
-            continue;
-        }
-        const std::vector<Pointer> pointers = pointersOf(channel);
-        if (pointers.empty()) {
-            notes_.push_back("the keys of node " + name + " on a camera or light that cannot hold them are left out");
-            continue;
-        }
-        use("KHR_animation_pointer");
-        const std::size_t times = buffer_.addFloats(channel.times, 1, std::nullopt, true);
-        for (const Pointer& pointer : pointers) {
-            const std::size_t sampler = addSampler(channel, times, pointer.first, pointer.width, pointer.factor, &samplers);
-            const boost::json::object target{ { "path", "pointer" },
-                { "extensions", { { "KHR_animation_pointer", { { "pointer", pointer.path } } } } } };
-            channels.push_back(boost::json::object{ { "sampler", sampler }, { "target", target } });
-        }
-    }
-    addWeightKeys(&samplers, &channels);
-    if (!channels.empty()) {
-        document_["animations"] = boost::json::array{ boost::json::object{ { "channels", std::move(channels) },
-            { "samplers", std::move(samplers) } } };
-    }
 }
 
 };  // namespace v3d::interchange::gltf::internal

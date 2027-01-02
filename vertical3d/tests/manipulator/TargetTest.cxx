@@ -43,6 +43,7 @@
 #include <glm/geometric.hpp>
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/quaternion.hpp>
+#include <glm/mat3x3.hpp>
 #include <glm/trigonometric.hpp>
 #include <glm/vec3.hpp>
 
@@ -404,6 +405,89 @@ BOOST_AUTO_TEST_CASE(target_poses_a_joint_test) {
     BOOST_CHECK_SMALL(glm::distance(joint->scale(), motion.stretch), 0.0001F);
     BOOST_CHECK_SMALL(glm::distance(place(joint), pivot), 0.0001F);
     BOOST_CHECK(joint->rest().matrix() == rest.matrix());
+}
+
+/**
+ * A move and a turn leave the scale an item holds, mirrored, small or none. A stretch keeps the
+ * sign of each scale and keeps its size at the least or above it, on the axes it stretches alone.
+ **/
+BOOST_AUTO_TEST_CASE(target_keeps_a_mirrored_scale_test) {
+    const glm::vec3 held(-1.0F, 0.001F, 0.0F);
+    const boost::shared_ptr<Mesh> cube = boost::make_shared<Mesh>(v3d::brep::cube());
+    cube->scale(held);
+    Target target = Target::objects({ cube }, unparented<Mesh>({ cube }));
+    const glm::quat straight(1.0F, 0.0F, 0.0F, 0.0F);
+
+    v3d::editor::manipulator::Motion motion;
+    motion.offset = glm::vec3(1.0F, 2.0F, 3.0F);
+    target.move(motion, target.pivot(), straight);
+    BOOST_CHECK(cube->scale() == held);
+    BOOST_CHECK_SMALL(glm::distance(cube->translation(), motion.offset), 0.0001F);
+
+    motion = v3d::editor::manipulator::Motion();
+    motion.turn = glm::angleAxis(0.5F, glm::vec3(0.0F, 0.0F, 1.0F));
+    target.move(motion, target.pivot(), straight);
+    BOOST_CHECK(cube->scale() == held);
+
+    motion = v3d::editor::manipulator::Motion();
+    motion.stretch = glm::vec3(2.0F, 1.0F, 1.0F);
+    target.move(motion, target.pivot(), straight);
+    BOOST_CHECK(cube->scale() == glm::vec3(-2.0F, held.y, held.z));
+
+    // past the pivot, a stretch stops at the least on the side the scale was
+    motion.stretch = glm::vec3(-3.0F, 2.0F, 1.0F);
+    target.move(motion, target.pivot(), straight);
+    BOOST_CHECK(cube->scale() == glm::vec3(-Target::minimum, Target::minimum, held.z));
+}
+
+/**
+ * Beneath a parent mirrored on any axes, a turn in the world turns the item in the world the same
+ * way. The handles' axes run along the item's own, so a turn about one of them leaves the item's
+ * axis of that name in place.
+ **/
+BOOST_AUTO_TEST_CASE(target_turns_beneath_a_mirrored_parent_test) {
+    const glm::vec3 mirrors[] = { glm::vec3(-1.0F, 1.0F, 1.0F), glm::vec3(1.0F, -1.0F, 1.0F), glm::vec3(1.0F, 1.0F, -1.0F), glm::vec3(-1.0F) };
+    const boost::shared_ptr<v3d::editor::scene::item::Joint> joint = boost::make_shared<v3d::editor::scene::item::Joint>();
+    joint->rest({ .position = glm::vec3(0.5F, 0.0F, 0.0F), .rotation = glm::angleAxis(0.6F, glm::normalize(glm::vec3(2.0F, -1.0F, 1.0F))) });
+    for (const boost::shared_ptr<v3d::editor::scene::item::Item>& item :
+        { boost::shared_ptr<v3d::editor::scene::item::Item>(boost::make_shared<Mesh>(v3d::brep::cube())), boost::shared_ptr<v3d::editor::scene::item::Item>(joint) }) {
+        v3d::editor::scene::Scene scene;
+        const boost::shared_ptr<v3d::editor::scene::item::Group> group = boost::make_shared<v3d::editor::scene::item::Group>();
+        group->translation(glm::vec3(1.0F, 2.0F, 3.0F));
+        group->rotation(glm::angleAxis(0.8F, glm::normalize(glm::vec3(1.0F, 3.0F, -2.0F))));
+        item->translation(glm::vec3(0.5F, -1.0F, 0.25F));
+        item->rotation(glm::angleAxis(0.5F, glm::normalize(glm::vec3(-1.0F, 1.0F, 2.0F))));
+        scene.add(group);
+        scene.add(item);
+        BOOST_REQUIRE(scene.parent(item->id(), group->id()));
+        item->selected(true);
+        for (const glm::vec3& mirror : mirrors) {
+            BOOST_TEST_CONTEXT(item->name() << " beneath a scale of " << mirror.x << ", " << mirror.y << ", " << mirror.z) {
+                group->scale(2.0F * mirror);
+                const auto world = [&scene, &item]() { return glm::mat3(scene.evaluate().placed(item->id()).world); };
+                Target target = Target::selected(scene, SelectMask::Object);
+                const glm::vec3 pivot = target.pivot();
+                v3d::editor::manipulator::Motion motion;
+                motion.turn = glm::angleAxis(0.75F, glm::normalize(glm::vec3(1.0F, 2.0F, 3.0F)));
+                const glm::mat3 wanted = glm::mat3_cast(motion.turn) * world();
+                target.move(motion, pivot, glm::quat(1.0F, 0.0F, 0.0F, 0.0F));
+                const glm::mat3 turned = world();
+                for (int axis = 0; axis < 3; axis++) {
+                    BOOST_CHECK_SMALL(glm::distance(turned[axis], wanted[axis]), 0.0001F);
+                }
+                BOOST_CHECK_SMALL(glm::distance(target.pivot(), pivot), 0.0001F);
+
+                for (int axis = 0; axis < 3; axis++) {
+                    const glm::vec3 own = world()[axis];
+                    const glm::vec3 handle = glm::mat3_cast(target.axes())[axis];
+                    BOOST_CHECK_SMALL(glm::length(glm::cross(handle, glm::normalize(own))), 0.0001F);
+                    motion.turn = glm::angleAxis(0.75F, handle);
+                    target.move(motion, pivot, target.axes());
+                    BOOST_CHECK_SMALL(glm::distance(world()[axis], own), 0.0001F);
+                }
+            }
+        }
+    }
 }
 
 BOOST_AUTO_TEST_CASE(target_starts_where_shown_test) {

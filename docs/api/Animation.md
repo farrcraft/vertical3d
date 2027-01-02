@@ -256,6 +256,7 @@ game can [add its own](#writing-a-solver).
 | Kind | What it does |
 |---|---|
 | [`Ik`](#inverse-kinematics) | Points one joint at a target, or bends two so that the end of the second reaches it. |
+| [`ChainIk`](#a-chain-of-three-joints-or-more) | Bends three joints or more so that the end of the last reaches a target. |
 | [`Transform`](#following-a-joint) | Makes joints follow a target joint's place, turn and scale. |
 | [`Mapping`](#driving-one-property-with-another) | Drives one property of a joint from a property of another. |
 | [`Path`](#laying-joints-along-a-path) | Lays joints along a curve. |
@@ -350,6 +351,11 @@ skeleton.constraints.push_back(boost::make_shared<constraint::Ik>(constraint::Ik
   is made, and of a single joint's change in length.
 - **What does not solve.** A chain of two where either joint has no length is left alone. A single
   joint with no length still turns on a rig, and is left alone on a skeleton.
+- **Aiming with an up direction.** A single joint on a skeleton makes the shortest turn to its
+  target, which leaves its roll to chance. Give it a `pole` joint and a `side`, a direction in its
+  own space, and the side turns to face the pole as the joint aims. A camera's side is its top, and
+  its pole stands above it. A pole alone is not used. Neither is a side that runs along the joint's
+  length, nor a pole in line with the target.
 
 A clip can key these values, and `Ik` names the index of each:
 
@@ -375,6 +381,45 @@ A clip can key these values, and `Ik` names the index of each:
 - **A straight chain** on a skeleton has no plane of its own. Without a pole it bends about a
   direction taken from the first joint's axes, which turns with the joint but can be any way round.
   Give a chain that can stand straight a pole, or bend it a little in its clips.
+
+#### A chain of three joints or more
+
+`constraint::ChainIk` ([ChainIk.h](../../api/animation/constraint/ChainIk.h)) bends a longer chain
+on a skeleton, such as a tail, a spine or a cat's hind leg, and `rig::constraint::ChainIk`
+([ChainIk.h](../../api/animation/rig/constraint/ChainIk.h)) on a rig. Use `Ik` for one joint or two,
+which it solves exactly.
+
+```cpp
+skeleton.constraints.push_back(boost::make_shared<constraint::ChainIk>(constraint::ChainIk::Settings{
+    .name = "tail", .joints = { root, middle, end }, .target = lure, .pole = above, .tip = glm::vec3(0.0F, 0.2F, 0.0F) }));
+```
+
+- **The chain.** `joints` lists the joints from the chain's start, each below the one before it. The
+  target and the pole are below none of them. The tip, the weight and `SOFTNESS` are as `Ik` has
+  them, and a clip keys the two numbers by the same indices.
+- **How it solves.** The whole chain first turns about its start to point its tip at the target. It
+  then bends or straightens on that line by FABRIK. This moves the joints' places along the chain
+  from the tip and back from the start, keeping each length. It makes at most 32 passes.
+- **How near it comes.** The tip of a target in reach is within a hundred-thousandth of the chain's
+  reach from it, near the full reach too.
+- **One pose gives one result.** Nothing is kept from the last solve, so a figure can be solved at
+  any time in any order. A chain whose tip is on its target already stays as it is.
+- **Out of reach.** The chain is straight towards a target that is too far. A chain with one joint
+  longer than all the others together folds back on itself when the target is too near.
+- **The full reach.** Without softness, the last of the bend straightens quickly as the target
+  reaches the full reach. A softness slows it, as it does for two joints.
+- **The twist.** Each joint after the first bends without turning about its own length, so it keeps
+  the twist its clips gave it. The first joint turns with the whole chain.
+- **The bend on a skeleton.** The chain keeps the shape it has, opened or closed. With a pole, the
+  side that most of the chain bends to turns to face the pole. Without one, the bend turns with the
+  chain the shortest way. A straight chain bends towards its pole, or without one to the side that
+  its first joint's x axis faces. When x runs along the chain, it is the y axis.
+- **The bend on a rig.** The chain bends the way it is bent already. A straight one turns its later
+  joints counter-clockwise, and clockwise when the joint the chain stands on is mirrored.
+- **What does not solve.** A joint with no length is passed over, and turns with the one before it.
+  A chain with no length at all is left alone.
+
+Background: [ADR-0362](../adr/scene/0362-animation-chains-of-three-joints-or-more-solve-by-fabrik.md)
 
 #### Following a joint
 

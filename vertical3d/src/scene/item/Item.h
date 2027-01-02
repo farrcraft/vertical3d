@@ -9,6 +9,7 @@
 
 #include <array>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -145,6 +146,30 @@ class Item {
     void shown(const Shown& shown) noexcept;
 
     /**
+     * One number of a constraint, with the range it is kept in.
+     **/
+    struct Number final {
+        float value = 0.0F;
+        float minimum = 0.0F;
+        float maximum = 1.0F;
+
+        bool operator==(const Number&) const = default;
+    };
+
+    /**
+     * The numbers of constraints, each by its path, as constraint::List::path() gives it.
+     **/
+    using Numbers = std::map<std::string, Number>;
+
+    /**
+     * The numbers of each constraint that poses this item before any other it poses. The setter
+     * moves revision(). Scene::constraints() sets them for an item in a scene, since the scene
+     * holds the constraints themselves and the curves that drive the numbers.
+     **/
+    const Numbers& constraints() const noexcept;
+    void constraints(const Numbers& numbers);
+
+    /**
      * Whether the item as a whole is selected, which is object mode selection. A mesh's
      * component selection is held by the scene's Components, keyed by the item, and not by
      * the mesh's geometry.
@@ -169,6 +194,7 @@ class Item {
     Order order_ = Order::XYZ;
     std::string name_;
     Shown shown_;
+    Numbers constraints_;
     bool selected_;
     std::int64_t documentId_;
     std::uint64_t changes_ = 0;

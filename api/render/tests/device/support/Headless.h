@@ -59,6 +59,11 @@ struct Headless {
         render::realtime::vulkan::memory::Allocator::Kind allocations =
             render::realtime::vulkan::memory::Allocator::Kind::Suballocated);
 
+    /**
+     * Destroys the context and the device, and fails the case if the validation layer reported
+     * an error at any time, the destruction of the case's own objects included. Declare the
+     * Headless before anything made from it, so that those objects are destroyed first.
+     **/
     ~Headless();
 
     Headless(const Headless&) = delete;

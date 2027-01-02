@@ -10,6 +10,7 @@
 #include <api/material/Id.h>
 #include <api/material/Material.h>
 #include <api/type/Failure.h>
+#include <vertical3d/src/scene/constraint/List.h>
 #include <vertical3d/src/scene/deform/Blend.h>
 #include <vertical3d/src/scene/deform/Kinds.h>
 #include <vertical3d/src/scene/deform/Lattice.h>
@@ -205,6 +206,7 @@ bool Scene::remove(unsigned int id) {
             put(figure.get(), left);
         }
     }
+    unconstrain(gone);
     for (const std::int64_t each : gone) {
         const auto found = documents_.find(each);
         if (found != documents_.end()) {
@@ -230,7 +232,7 @@ bool Scene::parent(unsigned int child, unsigned int parent) {
         return false;
     }
     const boost::shared_ptr<item::Item> above = item(parent);
-    if ((parent != 0 && !above) || !cutOff(*this, below, above).empty() || !evaluator_.parent(child, parent)) {
+    if ((parent != 0 && !above) || !cutOff(*this, below, above).empty() || !parentable(child, parent) || !evaluator_.parent(child, parent)) {
         return false;
     }
     if (above) {
@@ -466,6 +468,11 @@ Scene::Imaged Scene::hold(const image::File& file) {
     }
     held->name = unused(held->name.empty() ? "Image" : held->name, taken);
     images_.insert(std::ranges::find_if(images_, [&held](const boost::shared_ptr<const image::File>& each) { return each->name > held->name; }), held);
+    for (const image::Part& part : held->parts) {
+        if (part.layer) {
+            layersNamed_.insert(part.layer->image);
+        }
+    }
     nextDocumentId_ = next;
     revise();
     return held;
@@ -833,11 +840,13 @@ void Scene::clear() noexcept {
     documents_.clear();
     parents_.clear();
     curves_.clear();
+    constraints_ = constraint::List();
     settled_.clear();
     components_.clear();
     evaluator_.clear();
     materials_.clear();
     images_.clear();
+    layersNamed_.clear();
     timeline_ = Timeline();
     renderSettings_ = RenderSettings();
     nextDocumentId_ = 1;

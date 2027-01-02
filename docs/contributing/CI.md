@@ -6,6 +6,7 @@ checked. The checks a job runs are described in the document for their subject, 
 section links to.
 
 - [What runs when](#what-runs-when)
+- [The required checks](#the-required-checks)
 - [The jobs](#the-jobs)
 - [macOS](#macos)
 - [The caches](#the-caches)
@@ -20,9 +21,10 @@ the label `long-checks`.** A push to `main` runs both, and so does Monday's sche
 - **The core checks** are the review gates, cpplint, the documentation, CodeQL, ctest's Windows
   Debug and Release builds with their suites, and portable's Clang stages under the sanitizers,
   with brief fuzzing. portable runs moya's stage on an arm64 runner too, and the libraries stage
-  on macOS with Apple's Clang. A push of a pull request without the label takes 16 jobs, which
-  fit the 20 that run at once. packages.yml adds eleven when the push changes what a package is
-  built from.
+  on macOS with Apple's Clang. A push of a pull request without the label takes 19 jobs that
+  check, which fit the 20 that run at once, and six short ones that [the required
+  checks](#the-required-checks) need. packages.yml adds eleven when the push changes what a
+  package is built from.
 - **The long checks** are the GPU back ends, the Blender add-on, OSL, the Flatpak and the
   whole-tree builds on Linux and macOS. [long.yml](../../.github/workflows/long.yml) runs them,
   by calling hip.yml, cuda.yml, osl.yml, blender.yml, flatpak.yml and whole.yml, which run on no
@@ -42,6 +44,8 @@ the label `long-checks`.** A push to `main` runs both, and so does Monday's sche
 | [long.yml](../../.github/workflows/long.yml) | with the label | yes | | | |
 | [hip.yml](../../.github/workflows/hip.yml), [cuda.yml](../../.github/workflows/cuda.yml), [osl.yml](../../.github/workflows/osl.yml), [blender.yml](../../.github/workflows/blender.yml), [whole.yml](../../.github/workflows/whole.yml) | through long.yml | through long.yml | | through scheduled.yml | |
 | [flatpak.yml](../../.github/workflows/flatpak.yml) | through long.yml | through long.yml | through release.yml | through scheduled.yml | |
+| [macos.yml](../../.github/workflows/macos.yml) | | | through release.yml | through scheduled.yml | yes |
+| [metal.yml](../../.github/workflows/metal.yml) | | | | | by [a tag](#macos) `metal-trial-*` |
 | [cpplint.yml](../../.github/workflows/cpplint.yml) | yes | yes | | | |
 | [codeql.yml](../../.github/workflows/codeql.yml) | yes | yes | | Monday | |
 | [review-gates.yml](../../.github/workflows/review-gates.yml) | every change | every change | | | |
@@ -50,8 +54,10 @@ the label `long-checks`.** A push to `main` runs both, and so does Monday's sche
 | [scheduled.yml](../../.github/workflows/scheduled.yml) | | | | Monday and Thursday | yes |
 | [cache.yml](../../.github/workflows/cache.yml) | when it closes | | | | |
 
-- **A change to documents alone runs only the review gates and the documentation build.** Every
-  other workflow ignores `docs/` and Markdown files, since no build or test reads them.
+- **A change to documents alone builds and tests nothing**, since no build or test reads `docs/` or
+  a Markdown file. A push of one to `main` runs the review gates and the documentation build. A pull
+  request of one runs cpplint too, and the short jobs that report
+  [the required checks](#the-required-checks).
 - **A push to a branch with no pull request runs nothing.** A branch in this repository fires
   both a push and a pull request, so each workflow filters pushes to `main`. Open a pull request
   to run CI on a branch.
@@ -61,46 +67,79 @@ the label `long-checks`.** A push to `main` runs both, and so does Monday's sche
   under its caller's name, so a push to `main` never cancels the scheduled run. A release, a
   scheduled run and a run of packages.yml are never cancelled.
 - **A tag publishes a release**, as [Releasing.md](Releasing.md#what-the-workflow-does)
-  describes. release.yml calls ctest.yml and flatpak.yml, and publishes once both pass.
+  describes. release.yml calls ctest.yml, flatpak.yml and macos.yml, and publishes once all
+  three pass. Then it pushes the release's Homebrew formula to the tap and installs it from there,
+  unless the tag is a candidate's.
+
+## The required checks
+
+**A pull request merges into `main` once its core checks pass.** The repository's ruleset for
+`main` requires these checks, each from GitHub Actions:
+
+- `gates` and `workflows`, from review-gates.yml;
+- `build`, from docs.yml;
+- `cpplint`;
+- `ctest passed`, `portable passed` and `codeql passed`.
+
+The last three are each their workflow's job `passed`, which fails unless the jobs it needs passed.
+
+- **A required check is reported on every pull request.** One that is never reported blocks the
+  merge, so none of these workflows filters its pull requests by path. ctest, portable and codeql
+  call [changes.yml](../../.github/workflows/changes.yml) instead, and leave out their jobs when a
+  pull request changes documents alone. `passed` then passes.
+- **A required check's name holds no detail that changes**, such as a time limit. A new job in
+  ctest, portable or codeql is added to what `passed` needs, and the ruleset stays as it is. A
+  check that is renamed is renamed in the ruleset too.
+- **portable's `macos` job is not required.** GitHub cancels it when no macOS runner is free, which
+  would block the merge. Read its result before merging.
+- **The long checks are not required**, since a pull request runs them only with the label.
 
 ## The jobs
 
 The times are from a pull request's run with the caches warm. Every job but packages.yml's reads
 vcpkg's packages from the feed and builds none, as [the caches](#the-caches) describes, so its
-limit has no room for a package build. packages.yml's jobs build the packages from source, and
-each has six hours, the longest a hosted job may run.
+limit has no room for a package build. packages.yml's times are of a run that finds every package
+in the feed. Its jobs build what the feed lacks from source, and each has six hours, the longest a
+hosted job may run.
 
 | Job | Runner | What it does | Time | Limit |
 |---|---|---|---|---|
-| packages `windows` | Windows | The manifest's default features | — | 360 |
-| packages `windows-gpu (hip)`, `windows-gpu (cuda)` | Windows | moya's packages with each GPU back end's | — | 360 |
-| packages `windows-osl` | Windows | moya's packages with OSL's, LLVM among them, in Release alone | — | 360 |
-| packages `linux (clang)`, `linux (gcc)` | Ubuntu | The manifest's default features, in the portable image, with each compiler | — | 360 |
-| packages `linux-gpu (hip)`, `linux-gpu (cuda)` | Ubuntu | moya's packages with each GPU back end's, with Clang | — | 360 |
-| packages `linux-arm64` | Ubuntu on arm64 | moya's packages on `arm64-linux`, with Clang | — | 360 |
-| packages `macos (default)` | macOS | The manifest's default features on `arm64-osx` | — | 360 |
-| packages `macos (osl)` | macOS | moya's packages with OSL's, LLVM among them, in Release alone | — | 360 |
-| ctest `test (ci, build)` | Windows | The Debug build and every suite | 66 min | 120 |
-| ctest `test (ci-release, build)` | Windows | The Release build, every suite, the install and the installer | 41 min | 90 |
-| ctest `test (ci, beside)` | Windows | The starter example, and on a pull request the fails-first harness | 21 min | 90 |
-| portable `clang (libraries)` | Ubuntu | The libraries without a window or a device, their suites under both sanitizers | 9 min | 45 |
-| portable `clang (moya)` | Ubuntu | moya and its suite under both sanitizers | 14 min | 75 |
-| portable `clang (rgb)` | Ubuntu | moya's RGB build and its suite under both sanitizers | 16 min | 75 |
-| portable `clang (fuzz)` | Ubuntu | Each fuzz target, fuzzed for 60 seconds | 6 min | 20 |
-| portable `clang (threads)` | Ubuntu | The editor's evaluator and its cases, under the thread sanitizer | — | 20 |
-| portable `arm64` | Ubuntu on arm64 | moya and its suite under both sanitizers, with the CPU device's Advanced SIMD library | — | 75 |
-| portable `macos` | macOS | The libraries without a window or a device, with Apple's Clang and libc++, their suites under both sanitizers | 11 min | 60 |
-| long `whole / whole (gcc)` | Ubuntu | The whole tree with GCC, and every suite | 57 min | 90 |
-| long `whole / whole (clang)` | Ubuntu | The whole tree with Clang, and every suite but moya's | — | 90 |
-| long `whole / macos` | macOS | The whole tree with Apple's Clang and libc++, and every suite, moya's included | 64 min | 120 |
+| packages `windows` | Windows | The manifest's default features | 2 min | 360 |
+| packages `windows-gpu (hip)`, `windows-gpu (cuda)` | Windows | moya's packages with each GPU back end's | 3 and 2 min | 360 |
+| packages `windows-osl` | Windows | moya's packages with OSL's, LLVM among them, in Release alone | 4 min | 360 |
+| packages `linux (clang)`, `linux (gcc)` | Ubuntu | The manifest's default features, in the portable image, with each compiler | 6 and 7 min | 360 |
+| packages `linux-gpu (hip)`, `linux-gpu (cuda)` | Ubuntu | moya's packages with each GPU back end's, with Clang | 6 min each | 360 |
+| packages `linux-arm64` | Ubuntu on arm64 | moya's packages on `arm64-linux`, with Clang | 4 min | 360 |
+| packages `macos (default)` | macOS | The manifest's default features on `arm64-osx` | 2 min | 360 |
+| packages `macos (osl)` | macOS | moya's packages with OSL's, LLVM among them, in Release alone | 3 min | 360 |
+| ctest `test (ci, build)` | Windows | The Debug build of everything but the editor, and its suites | not run yet | 120 |
+| ctest `test (ci, editor)` | Windows | The Debug build of the editor with all it needs, and the editor's suites | not run yet | 120 |
+| ctest `test (ci-release, build)` | Windows | The Release build, every suite, the install and the installer | 67 to 112 min | 120 |
+| ctest `test (ci, beside)` | Windows | The starter example, and on a pull request the fails-first harness | 52 to 79 min | 90 |
+| portable `clang (libraries)` | Ubuntu | The libraries without a window or a device, their suites under both sanitizers | 14 min | 45 |
+| portable `clang (render)` | Ubuntu | The suite `render`, whose cases need no window or device, under both sanitizers | not run yet | 30 |
+| portable `clang (moya)` | Ubuntu | moya and its suite under both sanitizers | 39 min | 75 |
+| portable `clang (rgb)` | Ubuntu | moya's RGB build and its suite under both sanitizers | 38 min | 75 |
+| portable `clang (fuzz)` | Ubuntu | Each fuzz target, fuzzed for 60 seconds | 8 min | 20 |
+| portable `clang (threads)` | Ubuntu | The editor's evaluator and its cases, under the thread sanitizer | 6 min | 20 |
+| portable `arm64` | Ubuntu on arm64 | moya and its suite under both sanitizers, with the CPU device's Advanced SIMD library | 29 min | 75 |
+| portable `macos` | macOS | The libraries without a window or a device, with Apple's Clang and libc++, their suites under both sanitizers | 13 min | 60 |
+| long `whole / whole (gcc)` | Ubuntu | The whole tree with GCC, and every suite | 45 min | 90 |
+| long `whole / whole (clang)` | Ubuntu | The whole tree with Clang, and every suite but moya's | 51 min | 90 |
+| long `whole / macos` | macOS | The whole tree with Apple's Clang and libc++, every suite, moya's included, and every app from its bundle | 66 min | 120 |
 | long `hip / windows` | Windows | moya with its HIP back end for three GPUs, the HIP suite's skip and a render asked of the GPU | 36 min | 120 |
-| long `hip / linux` | Ubuntu | The same with Clang under both sanitizers, through build.sh's `hip` stage | 24 min | 90 |
-| long `blender / windows` | Windows | moya's add-on for Blender against Blender's libraries, the delegate's suite, and Blender rendering through the add-on | — | 90 |
-| long `cuda / windows` | Windows | moya with its CUDA back end, the CUDA suite's skip and a render asked of the GPU | — | 120 |
-| long `cuda / linux` | Ubuntu | The same with Clang under both sanitizers, through build.sh's `cuda` stage | — | 90 |
-| long `osl / windows` | Windows | moya with OSL in Release, and the suites it builds, OSL's among them | 25 min | 120 |
-| long `flatpak / build` | Ubuntu | The Flatpak, as Flathub builds it | 151 min with no module cached | 240 |
+| long `hip / linux` | Ubuntu | The same with Clang under both sanitizers, through build.sh's `hip` stage | 32 min | 90 |
+| long `blender / windows` | Windows | moya's add-on for Blender against Blender's libraries, the delegate's suite, and Blender rendering through the add-on | 25 min | 90 |
+| long `cuda / windows` | Windows | moya with its CUDA back end, the CUDA suite's skip and a render asked of the GPU | 19 min | 120 |
+| long `cuda / linux` | Ubuntu | The same with Clang under both sanitizers, through build.sh's `cuda` stage | 17 min | 90 |
+| long `osl / windows` | Windows | moya with OSL in Release, and the suites it builds, OSL's among them | 29 min | 120 |
+| long `flatpak / build` | Ubuntu | The Flatpak, as Flathub builds it | 59 min, or 151 with no module cached | 240 |
+| macos `release` | macOS | The macOS release: every package from source, the Release build with OSL, every suite, the bundles and their archive, and Homebrew's install of the archive | not run yet | 360 |
+| metal `trial` | macOS | Tries moya's kernel on the runner's GPU, through metal.sh | 2 min | 75 |
+| release `formula` | Ubuntu | Writes the Homebrew formula of a release and pushes it to the tap | not run yet | 15 |
+| release `installed` | macOS | Installs the published release from the tap with Homebrew, and runs its apps | not run yet | 30 |
 | codeql `analyze` | Ubuntu | CodeQL over the C++, the TypeScript and the workflows | 9 min | 60 |
+| `changes`, `passed` | Ubuntu | Whether a pull request changes more than documents, and the check a merge requires, in ctest, portable and codeql | — | 10, 5 |
 | cpplint, review gates, docs | Ubuntu | cpplint, the gates and the workflows' audit, the documentation site | 1 min each | |
 
 - **The suites are documented in [Testing.md](Testing.md)**, the sanitizers in
@@ -112,9 +151,22 @@ each has six hours, the longest a hosted job may run.
   Hydra that it needs, since the manifest's `moya` feature asks for both. The delegate's suite
   runs with moya's. The Release build's job renders a USD file through it from the install, and
   checks the installer ships it. The Flatpak builds OpenUSD's imaging and ships it too.
-- **A run of a dozen jobs takes its longest job's time.** The Windows Debug build sets it. A
-  job that grows past its limit is made faster or split. The clang job runs a stage per runner,
-  and moya's suite runs in parts at once.
+- **A run takes its longest job's time**, and one of ctest's jobs sets it. A job that grows past its
+  limit is made faster or split. The clang job runs a stage per runner, and moya's suite runs in
+  parts at once.
+- **GitHub's slowest Windows runners take almost twice as long as its fastest.** A Windows job's
+  limit has to fit a slow one. A time in the table that is a range is from a fast runner to a slow
+  one.
+- **The Debug build is split between two runners.** The part `editor` builds what is in
+  `vertical3d/`, with the libraries and the moya it needs, and runs the editor's suites. The part
+  `build` builds everything else and runs every other suite. Both build the libraries they share,
+  since a runner has nothing of another's.
+- **No part has a list of targets or suites.** [scripts/treepart.ts](../../scripts/treepart.ts)
+  reads both from the configured tree, and `build` has all that `editor` leaves. A new directory or
+  suite is therefore in one of the two. The script's tests, which the check `gates` runs, fail when
+  ctest.yml leaves a part out.
+- **The Release build is not split.** Its install and its installer hold every app, so its job
+  needs the editor built too.
 - **A release's or a scheduled run's Windows job has six hours**, the longest a hosted job may
   run, since it builds every package from source.
 - **A release's or a scheduled run's Release build ships moya with OSL and its HIP back end.** It
@@ -149,10 +201,10 @@ each has six hours, the longest a hosted job may run.
 ## macOS
 
 packages.yml builds the macOS packages, portable's `macos` job is the core check, and whole.yml's
-`macos` job is the long one.
+`macos` job is the long one. macos.yml builds the release.
 
-- **Every macOS job runs on GitHub's standard `macos-26` runner**, an arm64 VM with 3 cores. The
-  Free plan runs at most five macOS jobs at once, across every workflow.
+- **Every macOS job but metal.yml's runs on GitHub's standard `macos-26` runner**, an arm64 VM with
+  3 cores. The Free plan runs at most five macOS jobs at once, across every workflow.
 - **A pull request's core checks build the api libraries that need neither a window nor a
   device with Apple's Clang and libc++**, and run their suites, as portable's `clang (libraries)`
   stage does on Linux. The Linux job uses libstdc++, so it misses what Apple's library lacks.
@@ -169,7 +221,8 @@ packages.yml builds the macOS packages, portable's `macos` job is the core check
 - **The long checks also cover the app bundles.** whole.yml's `macos` job runs
   [scripts/portable/bundles.sh](../../scripts/portable/bundles.sh) after the suites. It installs
   the bundles, signs them ad hoc, and runs each app from its own with lavapipe. It runs each once
-  more without lavapipe, and checks that the Vulkan loader opens the driver inside the bundle.
+  more without lavapipe, and checks that the Vulkan loader opens the driver inside the bundle. Last,
+  it verifies each bundle's signature again.
   [driver.sh](../../scripts/portable/driver.sh) downloads that driver in each run. When the job
   fails it uploads what the apps drew, in the artifact below.
 - **The device tests run on lavapipe**, installed from Homebrew's `mesa`, against the same
@@ -178,8 +231,33 @@ packages.yml builds the macOS packages, portable's `macos` job is the core check
   on which KosmicKrisp, the driver the release ships, finds no device. CI never renders through
   KosmicKrisp, so a person on a Mac checks that a release draws correctly.
 - **The macOS jobs read vcpkg's packages from the feed**, and packages.yml builds the macOS sets
-  on a macOS runner, as for the other platforms. A release's macOS build restores nothing, as
-  [the caches](#the-caches) says for every release.
+  on a macOS runner, as for the other platforms. macos.yml reads neither the feed nor the cache on
+  any event, as [the caches](#the-caches) says for every release.
+- **macos.yml builds the release's packages and its tree in one job.** By the times packages.yml
+  took from source, its packages need about two and a half of the job's six hours, and the tree and
+  its suites about one and a half. One job also has one compiler for both. Its stages are
+  [release.sh](../../scripts/portable/release.sh)'s, and [Releasing.md](Releasing.md#the-macos-archive)
+  describes them. No other run builds moya with OSL on macOS, or the tree in Release there. When the
+  job fails it uploads what the suites and the apps drew, as the artifact `data-out-macos-release`.
+- **metal.yml tries moya's kernel on GitHub's `xcode-27` runner**, through
+  [metal.sh](../../scripts/portable/metal.sh). That runner has macOS 27 and Xcode 27, and compiles
+  Metal 4.1, which `macos-26` refuses. Its virtual GPU traces no rays. The workflow runs only when
+  a tag whose name begins with `metal-trial` is pushed. A run started by hand needs its workflow on
+  `main`, and one started by a tag reads the workflow at the commit the tag names, so a branch can
+  start it before it is merged. The command names the branch, here `some-branch`, and leaves no tag
+  in the checkout:
+
+  ```
+  git push origin some-branch:refs/tags/metal-trial-1
+  git push origin --delete refs/tags/metal-trial-1
+  ```
+
+  The second command deletes the tag once the run has started, since a build names its version by
+  the newest tag it finds. What the GPU lacks or refuses is a finding, and does not fail the job.
+  The findings are in the log, and in the artifact `metal-trial` with every compiler's output.
+- **macos.yml ends by installing the archive with Homebrew**, through
+  [formula.sh](../../scripts/portable/formula.sh), so a formula that fails stops the release before
+  it is published. [Releasing.md](Releasing.md#how-the-formula-is-checked) describes the check.
 
 Background: [ADR-0310](../adr/project/0310-ci-macos-builds-on-the-standard-runner-renders-on-lavapipe.md)
 
@@ -278,10 +356,14 @@ Thursday, and can be started by hand once it is on `main`.
 - **Its `fuzz` job fuzzes each target for 90 minutes**, from the corpus the last run kept, and
   saves what it finds. GitHub evicts an entry nobody reads for seven days, so the corpus is read
   twice a week. [Testing.md](Testing.md#fuzz-targets) describes the targets.
-- **Monday's run, and a run by hand, also build and test as a release does**: ctest.yml and
-  flatpak.yml with nothing restored from the cache. A package that stops building from source is
-  then found before a release is. The other long checks run too, with the packages from the feed,
-  as a push to `main` runs them.
+- **Monday's run, and a run by hand, also build and test as a release does**: ctest.yml,
+  flatpak.yml and macos.yml with nothing restored from the cache. A package that stops building from
+  source is then found before a release is. The other long checks run too, with the packages from
+  the feed, as a push to `main` runs them.
+- **Monday's run has 16 jobs at once at most**, of the 20 the Free plan runs, and CodeQL's run that
+  morning has three more. Two of the 16 are macOS jobs, of the five that run at once: macos.yml's,
+  which may take six hours, and whole.yml's. packages.yml's daily run starts 37 minutes before, and
+  its two macOS jobs make four while they last. A job past either limit waits for one to end.
 - **A run that fails opens an issue**, "The scheduled run failed", or comments on it while it is
   open. The issue names each job's result, and holds each input a fuzz target failed on, in
   base64.
@@ -317,6 +399,10 @@ publish.
 
 **A checkout leaves no token on disk**, since every one sets `persist-credentials: false`, and
 **an expression reaches a script through `env:`**, never expanded into the script's text.
+
+**A secret is kept in an environment, never in the repository's own secrets**, and the environment
+names the branches or tags whose runs may use it. The one secret is the
+[tap's key](Releasing.md#setting-up-the-taps-key), which only a run on a `v*` tag reads.
 
 **zizmor and actionlint check every workflow**, before each commit through
 [.pre-commit-config.yaml](../../.pre-commit-config.yaml) and in review-gates.yml's job

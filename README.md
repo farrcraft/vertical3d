@@ -8,7 +8,8 @@ Vertical|3D is a set of C++ libraries for building 3D applications and games, to
 applications built on them. Rendering uses Vulkan 1.3, windowing and input use SDL3, and the
 whole repository builds with CMake.
 
-It builds on Windows with MSVC. Each release ships the apps for Windows, and
+It builds on Windows with MSVC, on Linux with Clang and GCC, and on macOS on Apple Silicon. Each
+release ships the apps for Windows, and for Linux as a Flatpak.
 [docs/contributing/Releasing.md](docs/contributing/Releasing.md) says what a release holds.
 
 | | | |
@@ -47,9 +48,10 @@ libraries the way an app in another repository would.
 
 ## Building
 
-You need Windows, Visual Studio 2022 or newer, the Vulkan SDK and vcpkg.
+On Windows you need Visual Studio 2022 or newer, the Vulkan SDK and vcpkg.
 [docs/contributing/GettingStarted.md](docs/contributing/GettingStarted.md) goes from a fresh
-clone to a build, the tests and a running app.
+clone to a build, the tests and a running app. For Linux and macOS, see
+[docs/contributing/Build.md](docs/contributing/Build.md#building-off-msvc).
 
 ## Documentation
 

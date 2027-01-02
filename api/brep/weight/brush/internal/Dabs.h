@@ -6,9 +6,9 @@
 #pragma once
 
 #include <api/brep/BRep.h>
+#include <api/brep/Surface.h>
 #include <api/brep/weight/brush/Brush.h>
 #include <api/brep/weight/brush/Eye.h>
-#include <api/brep/weight/internal/Surface.h>
 
 #include <array>
 #include <cstddef>
@@ -42,7 +42,7 @@ class Dabs final {
      **/
     void set(const glm::vec3& point);
 
-    const weight::internal::Surface& surface() const noexcept;
+    const Surface& surface() const noexcept;
     const Brush& brush() const noexcept;
     const std::vector<float>& shares() const noexcept;
 
@@ -74,7 +74,7 @@ class Dabs final {
      **/
     float distanceTo(std::size_t from, std::size_t to, const glm::vec3& point) const;
 
-    weight::internal::Surface surface_;
+    Surface surface_;
     Brush brush_;
     std::vector<float> shares_;
     std::vector<bool> facing_;

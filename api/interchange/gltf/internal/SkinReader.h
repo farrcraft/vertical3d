@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -63,9 +64,10 @@ class SkinReader final {
     static std::optional<skin::Skin> skinOf(const cgltf_skin& source, const std::unordered_map<const cgltf_node*, std::size_t>& nodes);
 
     /**
-     * @return the place in a skin of the joint the writer added for points with no influence
+     * @param mark what the writer marks a joint it added by, such as STILL
+     * @return the place of that joint in a skin, or nothing when it has none
      **/
-    std::optional<std::size_t> stillOf(const cgltf_skin& source) const;
+    std::optional<std::size_t> placeOf(const cgltf_skin& source, std::string_view mark) const;
 
     const cgltf_data& data_;
     std::vector<Worn> worn_;

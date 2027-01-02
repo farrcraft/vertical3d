@@ -7,6 +7,8 @@
 
 #include <api/log/Logger.h>
 #include <vertical3d/src/command/chain/Stay.h>
+#include <vertical3d/src/command/Command.h>
+#include <vertical3d/src/command/Keyed.h>
 #include <vertical3d/src/command/Placement.h>
 #include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/command/Transform.h>
@@ -25,6 +27,7 @@
 #include <span>
 #include <vector>
 
+#include "MeshSettings.h"
 #include "Tool.h"
 
 #include <boost/shared_ptr.hpp>
@@ -90,6 +93,12 @@ class Transform final : public Tool {
      **/
     bool alone() const noexcept;
     void alone(bool alone) noexcept;
+
+    /**
+     * Share how a figure's meshes are edited, which says whether their image stays under the points
+     * a drag moves. It applies from the next drag on. Without it the image follows them.
+     **/
+    void meshes(const boost::shared_ptr<const MeshSettings>& settings);
 
     /**
      * The view a drag is measured in, set as the cursor moves between viewports.
@@ -181,26 +190,44 @@ class Transform final : public Tool {
 
     /**
      * Record a gesture on the parts of meshes, curves, figures and lattices, whose points are keyed
-     * while auto key is on. If it moved none, each figure is given back what it held.
+     * while auto key is on. If it moved none, each figure is given back what it held. A mesh of a
+     * figure that could not follow the gesture to its end is named in the log.
      **/
     void commitParts(const manipulator::Target& target, const Before& before) const;
 
     /**
-     * Record a gesture on whole items, keyed while auto key is on. If it moved none, each is given
-     * back what it held.
+     * Record a gesture on whole items, keyed while auto key is on. Each item the gesture left where
+     * the scene showed it is given back what it held, and so is each number of one it moved.
      *
+     * @param target the items, each where the gesture left it
      * @param before what each item held when it was grabbed
      * @param shown the pose the scene showed each with then
      **/
-    void commitItems(const scene::Items& items, const std::vector<command::Stand>& before, const std::vector<scene::Pose>& shown) const;
+    void commitItems(const manipulator::Target& target, const std::vector<command::Stand>& before, const std::vector<scene::Pose>& shown) const;
 
     /**
-     * Append one item's change from what it held when it was grabbed to what it holds now.
+     * Give back to an item each number a gesture left where the scene showed it, to within
+     * rounding, so that rounding alone neither moves the item nor keys it. A rotation is given back
+     * whole.
      *
-     * @return whether the gesture moved the item
+     * @param held what the item held when it was grabbed
+     * @param travelled how far the gesture took it, as manipulator::Target::travelled() has it
+     * @param was where the scene showed the item. A number given back is what the item held here
+     *        too, so the two ends differ in the numbers the gesture moved
+     * @param after where the gesture left the item
+     * @return whether the gesture moved any number
      **/
-    static bool change(const boost::shared_ptr<scene::item::Item>& item, const command::Stand& before, const scene::Pose& shown,
-        std::vector<command::Transform::Change>* changes);
+    static bool settle(const command::Stand& held, float travelled, command::Stand* was, command::Stand* after);
+
+    /**
+     * Record a gesture's edit, and the keys auto key sets with it. A gesture can end at what the
+     * document held before it, where a curve showed something else. A key then is the whole change,
+     * and with no key there is nothing to undo.
+     *
+     * @param written whether the edit changed what the document holds
+     * @return whether there was anything to record
+     **/
+    bool record(const boost::shared_ptr<command::Command>& edit, const std::vector<command::Keyed::Change>& keyed, bool written) const;
 
     /**
      * Drag joints by their rests. The handles write each joint's own numbers, so these are written,
@@ -217,6 +244,7 @@ class Transform final : public Tool {
     boost::shared_ptr<scene::Scene> scene_;
     boost::shared_ptr<v3d::log::Logger> logger_;
     boost::shared_ptr<command::Stack> commands_;
+    boost::shared_ptr<const MeshSettings> meshes_;
     boost::shared_ptr<view::ViewPort> view_;
     boost::shared_ptr<manipulator::Manipulator> translate_;
     boost::shared_ptr<manipulator::Manipulator> rotate_;

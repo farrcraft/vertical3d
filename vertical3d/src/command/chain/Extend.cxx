@@ -7,7 +7,9 @@
 
 #include <api/type/Failure.h>
 #include <vertical3d/src/command/Create.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/evaluation/Placed.h>
+#include <vertical3d/src/scene/evaluation/Unsolved.h>
 #include <vertical3d/src/scene/item/Bone.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/Item.h>
@@ -43,7 +45,12 @@ Made extend(const boost::shared_ptr<scene::Scene>& scene, const boost::shared_pt
     const std::string what = "draw joint";
     Steps steps;
     if (isJoint(above) && below(*scene, *above).empty()) {
-        if (const std::optional<Stay::Move> move = reaching(above, scene->evaluate().placed(above->id()), place)) {
+        const scene::evaluation::Evaluation shown = scene->evaluate();
+        const scene::evaluation::Placed seen = shown.placed(above->id());
+        const scene::evaluation::Placed own = scene::evaluation::unsolved(*scene, shown).placed(above->id());
+        // the place is given where the joint is shown, and the joint turns by its own values
+        const glm::vec3 to = own.world == seen.world ? place : glm::vec3(own.world * glm::inverse(seen.world) * glm::vec4(place, 1.0F));
+        if (const std::optional<Stay::Move> move = reaching(above, own, to)) {
             const Stay::Made turned = Stay::displace(scene, { *move }, what);
             if (!turned) {
                 return std::unexpected(turned.error());

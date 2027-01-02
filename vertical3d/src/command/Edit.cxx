@@ -42,6 +42,9 @@ Edit::Values Edit::of(const scene::item::Item& item) {
 void Edit::apply(scene::item::Item* item, const Values& values) {
     item->name(values.name);
     item->placement(values.pose.placement);
+    if (!item->constraints().empty()) {
+        item->constraints(scene::constraints(*item, values.pose));
+    }
     switch (item->kind()) {
         case scene::item::Item::Kind::Camera:
             static_cast<scene::item::Camera*>(item)->lens(values.pose.lens);
@@ -100,6 +103,7 @@ bool Edit::same(const Values& first, const Values& second) {
         left.clipping == right.clipping && lit.type == other.type && lit.colour == other.colour &&
         lit.intensity == other.intensity && lit.cone == other.cone && lit.delta == other.delta &&
         first.pose.deformers == second.pose.deformers && first.pose.flat == second.pose.flat && first.pose.cage == second.pose.cage &&
+        first.pose.constraints == second.pose.constraints &&
         first.givenName == second.givenName && first.style == second.style;
 }
 

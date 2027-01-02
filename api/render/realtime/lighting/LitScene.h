@@ -6,18 +6,17 @@
 #pragma once
 
 #include <api/image/Image.h>
-#include <api/log/Logger.h>
 #include <api/render/realtime/renderer/Grade.h>
 #include <api/render/realtime/resource/Handle.h>
 #include <api/render/realtime/resource/MeshRegistry.h>
 #include <api/render/realtime/frame/Pass.h>
 #include <api/render/realtime/frame/RenderTarget.h>
-#include <api/render/realtime/resource/Textures.h>
 #include <api/render/realtime/entity/Poses.h>
 #include <api/render/realtime/lighting/Settings.h>
 #include <api/render/realtime/lighting/Cascades.h>
 #include <api/render/realtime/renderer/Lit.h>
-#include <api/render/realtime/vulkan/frame/Ring.h>
+#include <api/render/realtime/renderer/Meter.h>
+#include <api/render/realtime/renderer/Services.h>
 
 #include <vulkan/vulkan.h>
 
@@ -25,6 +24,7 @@
 #include <optional>
 #include <string>
 #include <variant>
+#include <vector>
 
 #include <boost/shared_ptr.hpp>
 #include <entt/entt.hpp>
@@ -52,6 +52,8 @@ namespace v3d::render::realtime::lighting {
  * Each shadow pass draws one cascade into its layer of the map. The lit pass reads the map,
  * draws the registry's meshes into the scene target, and names the scene both kinds of pass
  * share. The grade is submitted to the pass the caller hands in, which reads the scene target.
+ * A scene in a floating-point target keeps light brighter than the screen shows, and the grade
+ * shows it at the shot's exposure, or at one that follows the scene's brightness.
  * Every rule the three passes have to keep between them is kept here. The scene is written
  * before any draw names it. Each shadow pass names its depth bias, its layer and its cascade.
  * Each reader names what it reads.
@@ -68,7 +70,12 @@ class LitScene final {
         std::string name = "lit";  /**< the lit pass's name, which the shadow passes' names start with **/
         uint32_t width = 0;        /**< the scene target's size in pixels **/
         uint32_t height = 0;
-        VkFormat colour = VK_FORMAT_R8G8B8A8_SRGB;  /**< the scene target's colour, which has to be sRGB **/
+        /**
+         * The scene target's colour. An _SRGB format loses light above white. R16G16B16A16_SFLOAT
+         * keeps it, and the scene is shown through the tone map at Shot::exposure. No other format
+         * is taken.
+         **/
+        VkFormat colour = VK_FORMAT_R8G8B8A8_SRGB;
         /** the format of what the grade draws into, such as DeviceContext::colourFormat() **/
         VkFormat output = VK_FORMAT_UNDEFINED;
         /** the depth format of the pass the grade is drawn in, or undefined for none **/
@@ -103,14 +110,26 @@ class LitScene final {
         float alpha = 1.0F;  /**< engine::Engine::alpha(), how far the frame is between two steps **/
         /** this frame's poses of the skinned entities, or empty for static models only **/
         entity::Poses poses;
+        /**
+         * How much the scene's light is scaled by before the tone map, in stops: 1 doubles it and
+         * -1 halves it. A scene in an _SRGB target ignores it.
+         **/
+        float exposure = 0.0F;
+        /**
+         * How the exposure follows the scene's brightness, or nothing for a fixed one. The
+         * exposure above is then added to the one the scene asks for. A scene in an _SRGB target
+         * ignores it. The first shot that names it makes the passes that measure the scene.
+         **/
+        std::optional<renderer::Meter::Follow> follow{};
     };
 
     /**
      * @param context the device and the stores the scene is built on. The scene holds what it
      *        uses of them, and not the context
      * @param spec the targets' sizes and formats, the shadow map's layers, and the shaders
-     * @throw std::runtime_error if a target or a pipeline cannot be built, if the size is zero,
-     *        if no output format is named, or for cascades outside 1 to maximumCascades
+     * @throw std::runtime_error if a target or a pipeline cannot be built, or if the size is zero.
+     *        It is also thrown for a spec that names no output format, a colour format the scene
+     *        does not take, or cascades outside 1 to maximumCascades
      **/
     LitScene(const DeviceContext& context, const Spec& spec);
 
@@ -128,7 +147,8 @@ class LitScene final {
      * The grade reads the new target from the next frame drawn.
      *
      * @throw std::runtime_error if either dimension is zero, and the scene keeps its old target,
-     *        or if the grade cannot bind the new one, and it goes on grading the old one
+     *        or if the grade or the meter cannot bind the new one, and it goes on reading the
+     *        old one
      **/
     void resize(uint32_t width, uint32_t height);
 
@@ -150,7 +170,9 @@ class LitScene final {
      * @return the lit pass, for anything else the scene draws after its meshes, such as world
      *         quads built against target()'s formats
      * @throw std::runtime_error if the shot names more cascades than the map has layers, names
-     *        shadows for a scene built with none, or the scene was drawn into this frame already
+     *        shadows for a scene built with none, or the scene was drawn into this frame already.
+     *        It is also thrown if the passes that follow the scene cannot be made
+     * @throw std::invalid_argument if the shot follows the scene by numbers Meter::submit() refuses
      **/
     frame::Pass* draw(frame::Frame* frame, frame::Pass* into, const entt::registry& registry, const resource::MeshRegistry& meshes, const Shot& shot);
 
@@ -171,6 +193,16 @@ class LitScene final {
 
  private:
     /**
+     * Make the meter and the sources that show the scene at its exposure, unless they are made.
+     **/
+    void follow();
+
+    /**
+     * Bind the scene to the grade at each slot of a meter's exposure.
+     **/
+    std::vector<resource::MaterialHandle> followed(const renderer::Meter& meter);
+
+    /**
      * The scene target, after the checks every other member is built on.
      **/
     static boost::shared_ptr<frame::RenderTarget> sceneTarget(const DeviceContext& context, const LitScene::Spec& spec);
@@ -187,9 +219,7 @@ class LitScene final {
 
     std::string name_;
     glm::vec4 clearColour_;
-    boost::shared_ptr<log::Logger> logger_;
-    boost::shared_ptr<resource::Textures> textures_;
-    boost::shared_ptr<vulkan::frame::Ring> ring_;
+    renderer::Services services_;
     /** the ring's frame turn when the scene was last drawn, which a second draw is refused at **/
     std::optional<uint64_t> drawn_;
     boost::shared_ptr<frame::RenderTarget> scene_;
@@ -198,6 +228,8 @@ class LitScene final {
     renderer::Lit lit_;
     renderer::Grade grade_;
     resource::MaterialHandle source_;
+    boost::shared_ptr<renderer::Meter> meter_;         /**< null until a shot follows the scene **/
+    std::vector<resource::MaterialHandle> followed_;  /**< the scene at each slot of the meter's exposure **/
 };
 
 };  // namespace v3d::render::realtime::lighting

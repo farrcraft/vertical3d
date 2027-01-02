@@ -6,7 +6,7 @@ the shadow functions are in `realtime::lighting`, in `api/render/realtime/lighti
 
 ## A lit scene
 
-`lighting::LitScene` is the lit pass with everything around it: the shadow map, the sRGB target the
+`lighting::LitScene` is the lit pass with everything around it: the shadow map, the target the
 scene is drawn into, the lit renderer, and the grade that carries the scene into the app's own pass.
 An app builds one and calls `draw()` once a frame.
 
@@ -59,10 +59,91 @@ std::expected<void, v3d::type::Failure> MyApp::render() {
   reads the new one from the next frame.
 - A scene built with `shadowTexels` of zero has no map. A frame that names shadows for it
   throws, and so does one that names more cascades than the map has layers.
+- **A scene keeps light above white only in a float target**, as
+  [below](#light-brighter-than-white). The default target is sRGB. Any format that is neither
+  `_SRGB` nor `R16G16B16A16_SFLOAT` throws when the scene is built.
 - `lit()` and `grade()` give the parts the scene holds, for an app that adds draws to the lit
   pass or changes the grade's table.
 
-The sections below describe those parts, for an app that composes the passes itself.
+### Light brighter than white
+
+An sRGB target cuts light off at white, so a surface lit to several times white loses the detail
+in its texture. A scene in a floating-point target keeps the detail. Name the format in the
+`Spec`, and give each shot an exposure:
+
+```cpp
+scene_ = boost::make_shared<lighting::LitScene>(*context, lighting::LitScene::Spec{.width = width, .height = height,
+    .colour = VK_FORMAT_R16G16B16A16_SFLOAT, .output = context->colourFormat()});
+
+lighting::LitScene::Shot shot{.view = camera.view(), .projection = camera.projection(), .settings = settings};
+shot.exposure = -2.0F;  // a quarter of the light, to see into a bright scene
+```
+
+- **`Shot::exposure` is in stops**, and is 0 by default. 1 doubles the scene's light and -1 halves
+  it. Lower it to separate the tones of a bright surface, and raise it to separate a dim one's. A
+  scene in an sRGB target ignores it. An exposure can also
+  [follow the scene](#an-exposure-that-follows-the-scene).
+- **The scene is shown through moya's display transform**, before the grade's table, as
+  [Grade](ColourAndPost.md#grade) describes. White paint in white light is shown darker than in an
+  sRGB scene. An exposure of about 1 brings a scene with no light above white close to the
+  brightness it has in an sRGB one.
+- **The format is chosen when the scene is built.** An app that changes it while it runs builds
+  another `LitScene`, and another `World` for what it draws into the lit pass. It then takes every
+  pass that drew or read the old scene out of the frame with `Frame::remove()`, before anything is
+  submitted, and asks for its own again. A pass keeps every target it was told it reads.
+- **Light goes above white** where `Settings::colour`, `Settings::bands` or a material's base colour
+  does. `Spec::clearColour` may be above white too.
+- **World quads and particles are light too.** A `World` built against the scene's format
+  [draws them](#world-quads-in-a-lit-scene). A colour above white is a spark or a glow brighter than
+  the screen shows, and an exposure brings it down with the rest of the scene.
+- **The target takes 8 bytes a pixel**, twice what an sRGB one does. The first float scene also
+  makes the [tone table](ColourAndPost.md#grade), 16 MB for the whole context.
+
+The passes of a scene of a hundred cubes that cast shadows took these times at 1920 × 1080, in
+milliseconds. They are from a Radeon RX 6600 with driver 32.0.12033.1030, in a Debug build.
+
+| Pass | sRGB | Float | Float, followed |
+|---|---|---|---|
+| Shadow map | 0.008 | 0.008 | 0.008 |
+| Lit | 0.161 | 0.172 | 0.173 |
+| Measuring | none | none | 0.143 |
+| Grade | 0.043 | 0.048 | 0.048 |
+| All | 0.212 | 0.228 | 0.372 |
+
+### An exposure that follows the scene
+
+A scene that goes from a cave to daylight needs a different exposure in each. Give a shot a
+`follow`, and the exposure moves as an eye gets used to the light:
+
+```cpp
+shot.exposure = 0.5F;  // half a stop brighter than the scene asks for
+shot.follow = renderer::Meter::Follow{.elapsed = paused ? 0.0F : seconds, .cut = cameraCut,
+    .brighten = 1.0F, .darken = 3.0F, .lowest = -6.0F, .highest = 4.0F};
+```
+
+- **The exposure moves towards its goal**, which brings the scene's average brightness to middle
+  grey, 0.18 of white. The average is of the logarithm of every pixel's brightness, so a small
+  bright light moves it little. A pixel darker than a 1024th of white counts as that.
+- **`Shot::exposure` is added to the goal.** `lowest` and `highest` limit the sum, in stops.
+- **`elapsed` is the seconds since the frame before**, and has no default. At 0 the exposure holds
+  still, as it should while a game is paused.
+- **`brighten` and `darken` are rates**, per second. The exposure rises at the first when the scene
+  gets dimmer, and falls at the second when it gets brighter. At a rate of 1 it goes 63% of the way
+  in a second and 95% in three. The frame rate does not change how long it takes.
+- **The first frame starts at its goal.** Set `cut` in the first frame after the view was cut, and
+  the exposure starts at its goal there too. It also does in a frame after one the scene was not
+  drawn in, or was drawn in at a fixed exposure.
+- **`resize()` keeps the exposure.**
+- **The world quads drawn into the lit pass are measured with the scene.**
+- **A fixed exposure costs nothing.** The first shot with a `follow` makes the passes. A scene in an
+  sRGB target ignores it.
+- A time or a rate below 0, a number that is not finite, or a `lowest` above `highest` throws
+  `std::invalid_argument`.
+
+An app that composes its own passes uses `renderer::Meter`, which
+[ColourAndPost.md](ColourAndPost.md#meter) describes.
+
+The sections below describe the parts of a lit scene, for an app that composes the passes itself.
 
 ## The lit pass
 
@@ -75,7 +156,8 @@ three flat bands. A cast shadow drops a fragment one band.
 
 ### Setting it up
 
-A lit scene draws linear light into an sRGB target (see [Colour](ColourAndPost.md#colour)).
+A lit scene draws linear light into an sRGB target, or into a floating-point one to keep light above
+white (see [Colour](ColourAndPost.md#colour)).
 Build the targets and the renderer once:
 
 ```cpp
@@ -343,7 +425,7 @@ its front faces culled, so only a rim shows around the silhouette.
 
 World quads can be drawn in the lit pass after its meshes, so they are depth-tested against the
 models and graded with them. `WindowRenderer::worldQuads()` is built for the window's format, so it
-cannot draw into an sRGB scene target. Build a `World` against the target's formats:
+cannot draw into a scene's target. Build a `World` against the target's formats:
 
 ```cpp
 renderer::World litQuads(context->services(), renderer::World::Spec{.colour = scene->format(), .depth = scene->depthFormat()});
@@ -352,6 +434,13 @@ litQuads.submit(worldCanvas, pass.get());
 ```
 
 Colours given to world quads in this pass are linear.
+
+- **In a float scene a colour may be above white**, and the light that leaves is kept. A spark at 8
+  times white, shown at an exposure of -3 stops, looks as a white one does at 0.
+- Text has the same weight in an sRGB scene and a float one. Text brighter than white has the
+  coverage of white text.
+- [World quads and sprites](LinesAndWorldQuads.md#world-quads-and-sprites) says what each blend mode
+  does above white.
 
 ### Replacing the lit shaders
 

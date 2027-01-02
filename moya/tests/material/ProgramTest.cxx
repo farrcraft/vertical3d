@@ -653,6 +653,23 @@ BOOST_AUTO_TEST_CASE(moya_program_rotations_turn_as_materialx_implements_them_te
     });
 }
 
+// a value reaches the program with every digit its float holds, set on the surface or on a node
+// that feeds it
+BOOST_AUTO_TEST_CASE(moya_program_an_input_keeps_every_digit_test) {
+    const glm::vec3 colour { 0.123456789F, 0.987654321F, 1.0F / 3.0F };
+    scene::Scene scene(scene::kinds());
+    const scene::Handle weight = node(scene, "weight", "ND_constant_float", { { "value", number(0.123456789F) } });
+    const scene::Handle surface = node(scene, "surface", kOpenPbr, { { "base_color", colour3(colour.x, colour.y, colour.z) }, { "specular_roughness", number(0.7654321F) } });
+    connect(scene, weight, surface, "base_weight");
+    const material::Compiled compiled = compileOf(scene, materialOf(scene, "exact", surface));
+    BOOST_TEST(compiled.material.surface.specularRoughness == 0.7654321F);
+    const OpenPbr layers = run(compiled);
+    BOOST_TEST(layers.baseWeight == 0.123456789F);
+    BOOST_TEST(layers.baseColour.x == colour.x);
+    BOOST_TEST(layers.baseColour.y == colour.y);
+    BOOST_TEST(layers.baseColour.z == colour.z);
+}
+
 // a node feeding two inputs is compiled once, and a constant material runs no instructions
 BOOST_AUTO_TEST_CASE(moya_program_a_node_is_compiled_once_and_constants_run_nothing_test) {
     scene::Scene scene(scene::kinds());

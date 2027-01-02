@@ -17,7 +17,10 @@
 #include <api/render/realtime/vulkan/pipeline/Texture.h>
 #include <api/render/realtime/renderer/Services.h>
 
+#include <cstddef>
 #include <cstdint>
+#include <cstring>
+#include <span>
 #include <sstream>
 #include <stdexcept>
 #include <vector>
@@ -43,10 +46,17 @@ const uint32_t vertexShader[] =
 FullScreen::FullScreen(const Services& services, const Spec& spec) :
     device_(services.device),
     resources_(services.resources),
-    count_(spec.sources) {
+    count_(spec.sources),
+    push_(spec.push) {
     if (count_ == 0) {
         std::stringstream msg;
         msg << "The " << spec.name << " full screen pipeline reads no source";
+        throw std::runtime_error(msg.str());
+    }
+    if (push_ > frame::DrawItem::pushCapacity || push_ % sizeof(uint32_t) != 0) {
+        std::stringstream msg;
+        msg << "The " << spec.name << " full screen pipeline declares " << push_ << " bytes of push constants, not a multiple of "
+            << sizeof(uint32_t) << " up to " << frame::DrawItem::pushCapacity;
         throw std::runtime_error(msg.str());
     }
 
@@ -71,6 +81,9 @@ FullScreen::FullScreen(const Services& services, const Spec& spec) :
         .set(sources_->layout())
         .colourFormat(spec.colour)
         .depthFormat(spec.depth);
+    if (push_ > 0) {
+        builder.push({.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT, .size = push_});
+    }
     pipeline_ = resources_->add(builder.build(services.pipelineCache));
 }
 
@@ -135,19 +148,28 @@ bool FullScreen::release(const resource::MaterialHandle& source) {
 
 /**
  **/
-frame::DrawItem FullScreen::item(const resource::MaterialHandle& source) const {
+frame::DrawItem FullScreen::item(const resource::MaterialHandle& source, std::span<const std::byte> push) const {
+    if (push.size() != push_) {
+        std::stringstream msg;
+        msg << "A full screen draw was given " << push.size() << " bytes of push constants, and its pipeline declares " << push_;
+        throw std::runtime_error(msg.str());
+    }
     frame::DrawItem item;
     item.pipeline = pipeline_;
     item.material = source;
     // no vertex buffer: the vertex stage makes the triangle from its index
     item.vertices = 3;
+    if (!push.empty()) {
+        std::memcpy(item.push.data(), push.data(), push.size());
+        item.pushSize = push_;
+    }
     return item;
 }
 
 /**
  **/
-void FullScreen::submit(const resource::MaterialHandle& source, frame::Pass* pass) const {
-    pass->submit(item(source));
+void FullScreen::submit(const resource::MaterialHandle& source, frame::Pass* pass, std::span<const std::byte> push) const {
+    pass->submit(item(source, push));
 }
 
 /**

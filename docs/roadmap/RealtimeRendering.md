@@ -29,14 +29,15 @@ decisions that gate it and a check that says when it is done.
 
 The realtime renderer draws one lit look: cel shading, from a key light and a fill, with an outline
 and cascaded shadows. Static and skinned models share its passes, and entities that share a model
-are drawn together. A colour grade and full-screen passes follow the scene.
+are drawn together. A colour grade and full-screen passes follow the scene. A scene can keep light
+above white, in a floating-point target shown through an exposure and moya's display transform.
+The exposure is fixed, or follows the scene's brightness.
 [Lighting.md](../api/rendering/Lighting.md) and
 [ColourAndPost.md](../api/rendering/ColourAndPost.md) describe them. Each milestone's document says
 what exists for it.
 
-Four limits shape most of the milestones:
+Three limits shape most of the milestones:
 
-- **Light above white is lost**, because a lit scene is drawn into an sRGB target.
 - **A material is a base colour and one texture**, and every lit surface is opaque.
 - **A scene has one key light and a fill**, and nothing in it reflects its surroundings.
 - **A pass draws into one colour image**, with one sample a pixel, and there are no compute passes.
@@ -68,7 +69,7 @@ The numbers begin with RT, because M and a number names a milestone of
 
 | # | Milestone | What it builds | Gated by | Needs |
 |---|---|---|---|---|
-| RT1 | [Light above white](realtime/rt01-LightAboveWhite.md), started by [LightAboveWhite](../plans/LightAboveWhite.md) | A floating-point scene target, an exposure and a tone map | Which tone map | Nothing |
+| RT1 | [Light above white](completed/rt01-LightAboveWhite.md), done by [LightAboveWhite](../plans/completed/LightAboveWhite.md) | A floating-point scene target, an exposure and a tone map | Which tone map | Nothing |
 | RT2 | [Filtered textures](realtime/rt02-FilteredTextures.md) | Mipmaps, anisotropic filtering, compressed textures | Which compressed formats, in which container | Nothing |
 | RT3 | [Physically based materials](realtime/rt03-PhysicallyBasedMaterials.md) | The whole glTF material, tangents, parts cut out or transparent, beside [M3](production/m03-OneLookInBothRenderers.md) | Realtime material evaluation, with M3 | RT1, RT2 |
 | RT4 | [Many local lights](realtime/rt04-LocalLights.md) | Point, spot and rectangular lights at a bounded cost, a few with shadows | Forward with sorted lights, or deferred | RT3 |
@@ -81,7 +82,7 @@ The numbers begin with RT, because M and a number names a milestone of
 
 ## The order
 
-RT1, RT2 and RT10 need nothing, and can go at once. RT3 follows the first two, and RT4 and RT5
+RT1 is done. RT2 and RT10 need nothing, and can go at once. RT3 follows RT2, and RT4 and RT5
 follow it. RT4's decision comes before RT7's, because it settles which kinds of anti-aliasing are
 open. RT8 may need RT7, if its method reads the last frame.
 
@@ -101,7 +102,6 @@ been surveyed for the other decisions.
 
 | Decision | Gates |
 |---|---|
-| Which tone map, and how it agrees with moya's display transform. It amends [ADR-0066](../adr/rendering/0066-lighting-light-in-linear-draw-to-srgb.md), which has a lit scene draw into an sRGB target | RT1 |
 | Which compressed textures are read, in which container | RT2 |
 | How the realtime renderer evaluates a material | RT3 and M3 |
 | Forward with sorted lights, or deferred | RT4, and what RT7 can choose |

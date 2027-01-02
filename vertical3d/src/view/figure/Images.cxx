@@ -10,8 +10,10 @@
 #include <api/image/Reader.h>
 #include <vertical3d/src/scene/figure/Paint.h>
 #include <vertical3d/src/scene/image/File.h>
+#include <vertical3d/src/scene/image/Part.h>
 #include <vertical3d/src/scene/Scene.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <ctime>
 #include <optional>
@@ -60,6 +62,11 @@ void Images::refresh(const scene::Images& named) {
     std::set<boost::filesystem::path> kept;
     for (const boost::shared_ptr<const scene::image::File>& each : named) {
         kept.insert(locate_(each->path));
+        for (const scene::image::Part& part : each->parts) {
+            if (part.layer) {
+                kept.insert(locate_(part.layer->image));
+            }
+        }
     }
     std::erase_if(files_, [&kept](const auto& each) { return !kept.contains(each.first); });
     for (auto& [path, file] : files_) {
@@ -70,6 +77,31 @@ void Images::refresh(const scene::Images& named) {
             read(path, &file);
         }
     }
+    watch(named);
+}
+
+/**
+ **/
+void Images::watch(const scene::Images& named) {
+    std::set<boost::filesystem::path> kept;
+    for (const boost::shared_ptr<const scene::image::File>& each : named) {
+        const bool layered = std::ranges::any_of(each->parts, [](const scene::image::Part& part) { return part.layer.has_value(); });
+        if (!layered) {
+            continue;
+        }
+        const boost::filesystem::path path = locate_(each->path);
+        const Stamp now = stampOf(path);
+        kept.insert(path);
+        const auto [found, made] = painted_.try_emplace(path, Painted{ .known = now, .seen = now });
+        Painted& file = found->second;
+        const bool settled = now == file.seen;
+        file.seen = now;
+        if (settled && now.written && now != file.known) {
+            file.known = now;
+            report_("The painted file " + path.filename().string() + " has changed on disk. Run image::read_again to show the change.");
+        }
+    }
+    std::erase_if(painted_, [&kept](const auto& each) { return !kept.contains(each.first); });
 }
 
 /**

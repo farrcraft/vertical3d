@@ -12,7 +12,7 @@
 
 /**
  * Reads constraints from V3D_rig into a skeleton or a rig, with the keys clips give them, and
- * writes a rig's.
+ * names the kinds for what writes them.
  **/
 namespace v3d::interchange::rig::constraint {
 

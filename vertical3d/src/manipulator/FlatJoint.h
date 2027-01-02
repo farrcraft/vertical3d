@@ -13,6 +13,7 @@
 #include <glm/ext/quaternion_float.hpp>
 #include <glm/mat3x3.hpp>
 #include <glm/mat4x4.hpp>
+#include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 
 namespace v3d::editor::manipulator {
@@ -35,6 +36,11 @@ class FlatJoint final {
      * @return where the joint is in the world
      **/
     glm::vec3 origin() const noexcept;
+
+    /**
+     * @return the joint's own translation, as each move has left it
+     **/
+    glm::vec2 translation() const noexcept;
 
     /**
      * @return the axes of the figure's plane in the world. x is the figure's own, y is square to it
@@ -60,8 +66,9 @@ class FlatJoint final {
      * @param stretch what its own scale is multiplied by, of which z is not read. A scale keeps its
      *        sign, and is kept at the least a target allows or above it
      * @param least the least a scale may be, whichever its sign
+     * @return whether the joint was written to, which one left as it is was not
      **/
-    void apply(const glm::vec3& shift, const glm::quat& turn, const glm::vec3& stretch, float least);
+    bool apply(const glm::vec3& shift, const glm::quat& turn, const glm::vec3& stretch, float least);
 
  private:
     /**

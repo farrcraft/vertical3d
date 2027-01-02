@@ -6,11 +6,11 @@
 #include "Sections.h"
 
 #include <api/ui/Immediate.h>
+#include <vertical3d/src/command/weight/Target.h>
 #include <vertical3d/src/control/deform/Parts.h>
 #include <vertical3d/src/control/figure/LiveChange.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Joint.h>
-#include <vertical3d/src/scene/item/Mesh.h>
 
 #include <cstddef>
 
@@ -94,13 +94,13 @@ void Sections::own(v3d::ui::Immediate* ui, const boost::shared_ptr<scene::item::
 
 /**
  **/
-void Sections::weights(v3d::ui::Immediate* ui, const boost::shared_ptr<scene::item::Mesh>& mesh, const Heading& heading) {
+void Sections::weights(v3d::ui::Immediate* ui, const command::weight::Target& target, const Heading& heading) {
     if (heading("Weight Groups")) {
-        groups_.draw(ui, mesh);
+        groups_.draw(ui, target);
     }
     ui->separator();
     if (heading("Point Weights")) {
-        points_.draw(ui, mesh);
+        points_.draw(ui, target);
     }
     if (!parts_.brush) {
         return;

@@ -319,6 +319,22 @@ BOOST_AUTO_TEST_CASE(moya_material_tree_combinations_weigh_their_nodes_test) {
     BOOST_TEST(tree[nodeAt(1) + bsdf::kNodeIor] == 1.4F);
 }
 
+// a mix of a constant weighs its fg and its bg with every digit their floats hold
+BOOST_AUTO_TEST_CASE(moya_material_tree_a_constant_weight_keeps_every_digit_test) {
+    const float mix = 0.123456789F;
+    const float below = 0.7654321F;
+    scene::Scene scene(scene::kinds());
+    const scene::Handle fg = node(scene, "fg", "ND_burley_diffuse_bsdf");
+    const scene::Handle bg = node(scene, "bg", "ND_translucent_bsdf", { { "weight", scene::Value::number(below) } });
+    const scene::Handle mixed = node(scene, "mixed", "ND_mix_bsdf", { { "mix", scene::Value::number(mix) } });
+    connect(scene, fg, mixed, "fg");
+    connect(scene, bg, mixed, "bg");
+    const std::vector<float> tree = treeOf(compileOf(scene, surfaceOver(scene, mixed)));
+    BOOST_TEST_REQUIRE(tree[0] == 2.0F);
+    BOOST_TEST(tree[nodeAt(0) + bsdf::kNodeWeight] == mix);
+    BOOST_TEST(tree[nodeAt(1) + bsdf::kNodeWeight] == (1.0F - mix) * below);
+}
+
 // a chiang_hair_bsdf under a multiply is a hair's node of its parameters
 BOOST_AUTO_TEST_CASE(moya_material_tree_a_hair_in_a_tree_is_a_hair_node_test) {
     scene::Scene scene(scene::kinds());

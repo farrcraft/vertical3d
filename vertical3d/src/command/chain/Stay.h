@@ -34,7 +34,8 @@ namespace v3d::editor::command::chain {
  * A joint keeps its own numbers and its keys, which are then measured from the new rest. Each skin
  * is bound again to the joints that move, and to those beneath them that move along, so that it
  * goes on giving the points it gives. A skin that was posed stays so. What a figure's slots hold on
- * a 2D joint, or bind to it, stays where it is in the same way.
+ * a 2D joint, or bind to it, stays where it is in the same way. The welds of its meshes are then
+ * applied, so a seam stays closed.
  *
  * Everything is worked out when the change is made, from the scene at the current frame. redo() and
  * undo() only apply it.

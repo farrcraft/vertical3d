@@ -11,6 +11,7 @@
 #include <vertical3d/src/scene/item/lattice/Cage.h>
 #include <vertical3d/src/scene/item/lattice/Lattice.h>
 
+#include <optional>
 #include <vector>
 
 #include <boost/shared_ptr.hpp>
@@ -37,18 +38,16 @@ struct Held final {
     static Held of(const manipulator::LatticePart& part);
 
     /**
-     * End the gesture, and take what the lattice holds as what it holds after. A number the gesture
-     * left where the scene showed it is given back what the lattice held, so that rounding alone
-     * neither moves a point nor keys it.
+     * End the gesture, and give the lattice what it holds after. A number the gesture left where
+     * the scene showed it is given back what the lattice held, so that rounding alone neither moves
+     * a point nor keys it. One it moved counts as moved even where it ends at what the lattice
+     * held.
      *
-     * @return whether the gesture moved a point
+     * @param part the part the gesture moved, which says where each point has got to
+     * @return the change as auto key takes it, whose two ends differ in the numbers the gesture
+     *         moved, or nothing when it moved none
      **/
-    bool finish();
-
-    /**
-     * @return the change as auto key takes it, which keys the numbers the gesture moved
-     **/
-    Keyed::Change keyed() const;
+    std::optional<Keyed::Change> finish(const manipulator::LatticePart& part);
 };
 
 };  // namespace v3d::editor::command::lattice

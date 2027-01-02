@@ -171,6 +171,21 @@ class TextureFactory final {
      **/
     pipeline::Texture volume(const unsigned char* texels, uint32_t width, uint32_t height, uint32_t depth) const;
 
+    /**
+     * A 3D texture copied from a flat picture a pass drew, whose slices lie side by side in rows.
+     * The first slice is at the top left, and as many fit in a row as the picture is wide enough
+     * for. The texture has the picture's format.
+     *
+     * The copy is submitted at once, so whatever drew the picture has to have been submitted
+     * first. The picture is left as it was, ready to sample.
+     *
+     * @param slices a colour image a pass left ready to sample, made with transfer source usage
+     * @param size the texture's size in texels, each side above zero
+     * @throw std::runtime_error if the picture is too small to hold the slices, or any part of the
+     *        copy fails
+     **/
+    pipeline::Texture volume(const boost::shared_ptr<Image>& slices, const VkExtent3D& size) const;
+
  private:
     /**
      * Copy what is staged into the whole of an image, leaving it ready to sample.

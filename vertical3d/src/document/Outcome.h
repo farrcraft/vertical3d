@@ -9,6 +9,7 @@
 
 #include <expected>
 #include <string>
+#include <vector>
 
 namespace v3d::editor::document {
 
@@ -18,6 +19,8 @@ namespace v3d::editor::document {
 struct Done final {
     std::string message;    /**< what to tell the user **/
     bool undoable = false;  /**< whether it is a change undo takes back **/
+    /** What it could not do as asked, a line for each, for the console to list. **/
+    std::vector<std::string> notes = {};
 };
 
 /**

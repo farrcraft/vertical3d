@@ -48,6 +48,7 @@ A command's script name is its name with dots between the parts. Each one is a f
 | Create > Group | `create.group({ items: ["Cube", "Cone"] })` |
 | Animate > Set Key | `timeline.set({ items: ["Cube"], frame: 24 })` |
 | Animate > Auto Key | `timeline.auto_key({ on: true })` |
+| Animate > Constrain > Parent | `constraint.parent({ items: ["Cup"], target: "Hand" })` |
 | Modify > Extrude Face | `transform.poly.extrude_face({ parts: ["Cube.f[2]"] })` |
 | Modify > Shade Smooth | `transform.poly.shade_smooth({ parts: ["Cube.f[0:5]"] })` |
 | New, in the materials panel | `material.create({ name: "Paint" })` |
@@ -164,6 +165,7 @@ is the only one on the selected joint.
 | Command | What it does |
 |---|---|
 | `create.figure()` | Makes a figure of a `name` with one joint |
+| `create.figure_from_psd()` | Makes a figure of a `name` with a slot for each layer of the painted `file`, at `pixels` to a unit |
 | `figure.add_images()` | Gives each of the `files` a slot and a region on the `joint`, in front of the others |
 | `figure.lit()` | Lights the figure by the scene's lights in a render, or shows its images' own colours. Without `lit` it changes to the other state |
 | `figure.pixels_per_unit()` | Sets the `pixels` to a unit of an `image`, or of every image of the figure. New regions take their size from it |
@@ -189,10 +191,18 @@ is the only one on the selected joint.
 | `region.color()` | Tints the `region` with a `color` |
 | `region.images()` | Shows other `files`, sets which is `shown`, or with `resize: true` takes the image's size |
 | `region.mesh()` | Makes the `region` a mesh, from `points`, `uvs` and `triangles`, or as its own rectangle |
-| `region.bind()`, `region.unbind()` | Binds the mesh to `joints` where they stand now, or lets it follow the joint of its slot alone |
+| `region.bind()`, `region.unbind()` | Binds the mesh to `joints` where they stand now and weighs its points by how near each joint is, or lets it follow the joint of its slot alone |
 | `region.weigh()` | Sets the `weight` of `points` of the mesh for a `joint`. Their other joints share the rest, so a point that follows one joint alone stays with it. Give the weight to another joint to change that |
+| `region.trace()` | Makes the `region` a mesh that follows its paint, or traces a mesh again. `threshold`, `tolerance`, `padding`, `speck` and `spacing` are the [settings of a trace](CutOutFigures.md#choose-how-closely-a-trace-follows-the-paint) |
+| `region.add_points()` | Adds a point to the mesh at each of `points`, which lie inside it |
+| `region.add_point_on_edge()` | Adds a point on the `edge` between two points, a `share` of the way along it, or in its middle |
+| `region.draw_edge()` | Adds a point with a fixed edge to it from the point `from`. The new point is at the place `to`, or on an `edge` as above |
+| `region.move_points()` | Moves each of the `points` to its place in `to`. With `image_stays: true` the image stays where it is |
+| `region.remove_points()` | Removes `points` |
+| `region.fix_edges()`, `region.release_edges()` | Fixes `edges`, so that no triangle crosses them, or releases them. `edges` has two points for each edge |
 | `region.link()` | Adds a mesh that shares the shape of the `region` to the slot `to`, with other `files` |
 | `region.source()` | Links a linked mesh to another mesh, `source`, in `source_slot` |
+| `region.weld()` | Gives the points of the mesh that are within a `distance` of another mesh, `source`, in `source_slot`, the weights it has there, so that the two bend as one. They keep up with it until `region.unweld()`, which leaves the weights |
 | `slot.add_clip()` | Adds a clip through `points` to the `slot`. It hides what is outside it in the slots up to `end`, or what is inside it with `outside: true` |
 | `slot.add_box()` | Adds a bounding box through `points`, which a game tests for a hit |
 | `slot.add_point()` | Adds a point at a `translation` with a `rotation`, where a game puts something |
@@ -209,6 +219,19 @@ is the only one on the selected joint.
 
 A mesh has no place or size of its own, so `region.place()` and `resize` do not work on one.
 
+These lines trace the sleeve of an arm, add a point in the middle of its lower side and draw a fixed
+edge from there to the upper one:
+
+```
+region.trace({ slot: "sleeve", tolerance: 4, padding: 2 });
+region.add_point_on_edge({ slot: "sleeve", edge: [1, 2] });
+region.draw_edge({ slot: "sleeve", from: 12, edge: [9, 10] });
+```
+
+A point is named by its number, counted from 0, and a new one is numbered after the others. The
+console says how many points a trace made, which is 12 here. The script `sleeve.ts` below draws
+edges round an elbow this way, and binds and bends the sleeve.
+
 A **skin** is a set of regions that the figure wears together, such as an outfit. Every figure has
 the skin `default`, and shows its region wherever the skin it wears has none of that name. These
 lines make a skin with another image for the arm, and put it on:
@@ -220,6 +243,32 @@ skin.wear({ skin: "armor" });
 ```
 
 The commands of a region act on the one the figure shows. Add `skin` to name another skin's.
+
+These lines make a figure from a painted file, and read the file again after it was painted over:
+
+```
+create.figure_from_psd({ file: "images/bird.psd", name: "Bird", pixels: 50 });
+image.read_again({ image: "bird" });
+```
+
+[CutOutFigures.md](CutOutFigures.md#make-a-figure-from-a-painted-file) says what a read keeps. The
+scene has a record of each image file, which these commands change:
+
+| Command | What it does |
+|---|---|
+| `image.read_again()` | Reads the painted file of the `image` again |
+| `image.match_layer()` | Gives the `part` the layer that the part `from` has |
+| `image.split_layer()` | Makes the layer of the `part` a new part, and marks the `part` missing |
+| `image.rename()` | Gives the `image` a new `name` |
+| `image.path()` | Has the `image` read another `file` |
+| `image.pixels_per_unit()` | Sets the `pixels` to a unit of the `image` |
+| `image.remove()` | Takes the `image` out of the scene, when no figure shows it |
+| `image.add_part()` | Adds a part of a `name`, which is an `area` of the image: the left, the top, the width and the height in pixels |
+| `image.place_part()` | Gives the `part` another `area`, or the whole image |
+| `image.rename_part()`, `image.remove_part()` | Gives the `part` a new `name`, or takes it out when no figure shows it |
+
+The `image` can be left out when the scene has only one, and the `part` when the image has only one.
+`image.match_layer()` and `image.split_layer()` read the file again too.
 
 These lines show the part in the slot `face` only inside a square. The clip has a slot of its own,
 which is first in the draw order:
@@ -255,6 +304,30 @@ deform.set({ item: "Face", deformer: "Smile", setting: "weight", value: 0.5 });
 | `blend.use()` | Has the blend shape `deformer` add a `target`, or adds a new blend shape for it |
 | `blend.rename()` | Gives a `target` another `name` |
 | `blend.remove()` | Removes a `target` and the blend shapes that add it |
+
+## Make items follow others
+
+[Animation.md](Animation.md#make-an-item-follow-another) says what a constraint does. These commands
+make one. Each has the `items` follow the `target`, and `snap` puts them on it:
+
+| Command | What it does |
+|---|---|
+| `constraint.ik()` | Bends the joints `items`, which are a chain, so that the chain's end follows the target |
+| `constraint.aim()` | Turns each item to face the target |
+| `constraint.parent()` | Has each item move, turn and scale with the target |
+| `constraint.point()` | Has each item move with the target |
+
+These change the `constraint` named, or the only one that poses a selected item:
+
+| Command | What it does |
+|---|---|
+| `constraint.set()` | Gives a `setting` a `value`, such as `"weight"`, or gives it other `items`, another `target` or another `pole` |
+| `constraint.enable()` | Switches it on or off, as `on` says |
+| `constraint.move()` | Moves it to a `place` in the order, 0 for the first to be solved |
+| `constraint.rename()` | Gives it another `name` |
+| `constraint.remove()` | Takes it out |
+
+`constraint.order()` puts every constraint after those it depends on.
 
 ## Add and change deformers
 
@@ -331,7 +404,7 @@ edit.set({ items: ["Joint.001"], path: "rotation.z", value: 45 });
 |---|---|
 | `deform.bind()` | Binds the mesh `item` to `joints` where they stand now, with a weight group for each |
 | `weight.automatic()` | Weighs the points of the mesh `item` again by its joints. `parts` or `groups` weighs only some, and `locked` names the groups to leave alone |
-| `weight.paint()` | Paints the weights of a `group` with a stroke of a brush |
+| `weight.paint()` | Paints the weights of a `group` with a stroke of a brush, on a mesh or on a [mesh of a figure](CutOutFigures.md#paint-the-bend) |
 | `brush.set()` | Sets the brush that [a drag paints with](Characters.md#paint-weights) |
 | `view.weights()` | Chooses the `group` whose weights View > Show > Weights shows, and the brush paints |
 | `deform.unbind()` | Lets the mesh go from its joints. It keeps its weights |
@@ -377,13 +450,24 @@ weight.set({ parts: ["Body.v[0:1]"], group: "Joint", weight: 0.5 });
 weight.limit({ item: "Body", count: 4 });
 ```
 
+They take a mesh of a cut-out figure too. Name its `figure`, `slot` and `region` in place of the
+`item`, and give `points` by number in place of `parts`. With nothing named, a command takes the
+mesh of the slot you chose:
+
+```
+weight.smooth({ figure: "Doll", slot: "sleeve", strength: 0.5 });
+```
+
+`weight.automatic()` and `weight.paint()` take one in the same way. A stroke over the seam of two
+welded meshes paints both, whichever is named.
+
 | Command | What it does |
 |---|---|
 | `weight.set()` | Gives the points a `weight` in the `group`, from 0 to 1 |
 | `weight.add()`, `weight.scale()` | Adds an `amount` to the weights of the `group`, or multiplies them by a `factor` |
 | `weight.normalize()` | Scales the weights of each point to sum to one |
-| `weight.limit()` | Leaves each point the `count` groups it has most weight in |
-| `weight.prune()` | Takes each point out of the groups its weight is `below` a number in |
+| `weight.limit()` | Leaves each point the `count` groups it has most weight in, or 4 with no `count` |
+| `weight.prune()` | Takes each point out of the groups its weight is `below` a number in, or below 0.01 with none given |
 | `weight.smooth()` | Moves the weights toward those of the points around, by a `strength` from 0 to 1 |
 | `weight.mirror()` | Gives the points the weights of the group `from` across the mesh, in the group `to` or the one of the opposite name |
 | `weight.copy()` | Gives the points the weights of the mesh `from`, at the nearest place on it |
@@ -511,6 +595,9 @@ and copy from:
 | `robot.ts` | Models a hovering robot from cubes and a cylinder, with extrudes, insets and a split, gives its body hard, creased edges and its antenna a coloured tip, lays out its UVs, dresses it in a texture set and four materials of its own, keys it rising and falling, its head turning, its antenna bending by a lattice, its visor narrowing by a blend shape and its camera closing in, then saves and exports `robot.glb` and `robot.usda` |
 | `cat.ts` | Models a striped cat as one mesh, gives it joints and automatic weights, keys it stretching, sitting and lifting a paw, then saves and exports `cat.glb` and `cat.usda` |
 | `lamplighter.ts` | Makes a cut-out figure from the images beside it, with joints, slots that blend, a sleeve that bends, a second skin and keys, stands it in a 3D scene, saves, exports it as glTF, USD and RIB, and renders a frame |
+| `arm.ts` | Makes an arm of two meshes that meet at the elbow, welds them, weighs them as one, paints the elbow, bends the arm, then saves and exports `arm.glb` |
+| `sleeve.ts` | Traces a painted sleeve into a mesh, fixes edges round its elbow, bends it, links a second sleeve to it in another skin, then saves and exports `sleeve.glb` |
+| `robin.ts` | Makes a cut-out figure from the layers of a painted file, gives it joints and keys, reads the file again after it was painted over, then saves and exports `robin.glb` |
 
 The console runs one line at a time. To run an example there, type its statements into the
 console's line. A statement such as a loop has to fit on one line.
@@ -521,7 +608,8 @@ small picture size render it quickly.
 
 `robot.ts` reads its texture set from a folder named `robot` in the project's directory. Copy the
 `robot` folder from beside the script into the project first. Without it the script stops where it
-reads the set. `lamplighter.ts` needs its folder of images, `lamplighter`, copied in the same way.
+reads the set. `lamplighter.ts` needs its folder of images, `lamplighter`, copied in the same way,
+and so do `sleeve.ts` and `arm.ts`. `robin.ts` needs its folder of painted files, `robin`.
 
 ## Run a script file when the editor starts
 

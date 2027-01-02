@@ -77,9 +77,9 @@ Quad::~Quad() {
 void Quad::createPipelines(const vulkan::pipeline::Formats & formats) {
     const VkFormat colour = formats.colour;
     const VkFormat depth = formats.depth;
-    // a quad's colour is the colour that should appear. An _SRGB target encodes what is stored,
-    // so for one of those the quad is decoded first and the encode gives the colour back
-    const bool linear = vulkan::pipeline::encodesSrgb(colour);
+    // a quad's colour is the colour that should appear. A target that holds linear light is given
+    // the quad decoded, and an _SRGB one encodes it back as it is stored
+    const bool linear = vulkan::pipeline::holdsLight(colour);
     // the fragment stage writes premultiplied colour, laid over what is there by its alpha
     vulkan::pipeline::Builder::Blend over;
     over.sourceColour = VK_BLEND_FACTOR_ONE;

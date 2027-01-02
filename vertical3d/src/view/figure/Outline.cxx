@@ -7,7 +7,7 @@
 
 #include <api/animation/rig/Part.h>
 #include <api/render/realtime/canvas/Line.h>
-#include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/view/ViewPort.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -18,9 +18,9 @@
 #include <vector>
 
 #include "Hit.h"
+#include "Meshed.h"
 #include "Posed.h"
 
-#include <boost/shared_ptr.hpp>
 #include <glm/mat4x4.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
@@ -61,14 +61,17 @@ std::vector<Edge> boundary(const v3d::animation::rig::Part& part) {
 
 /**
  **/
-void outline(const std::vector<Posed>& figures, const glm::mat4& toward, const glm::vec4& colour,
+void outline(const std::vector<Posed>& figures, const glm::mat4& toward, const ViewPort::Visible& visible, const glm::vec4& colour,
     v3d::render::realtime::canvas::Line* canvas) {
+    if (!visible.figures) {
+        return;
+    }
     for (const Posed& posed : figures) {
         canvas->push();
         canvas->transform(toward * posed.world);
         for (const v3d::animation::rig::Part& part : posed.parts) {
-            const boost::shared_ptr<scene::item::Item> joint = posed.jointOf(part);
-            if (!posed.figure->selected() && !(joint && joint->selected())) {
+            const bool traced = part.kind == v3d::animation::rig::Part::Kind::Mesh && showsWires(visible);
+            if (traced || !posed.open(part.slot)) {
                 continue;
             }
             for (const Edge& edge : boundary(part)) {

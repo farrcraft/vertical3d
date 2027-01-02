@@ -58,7 +58,8 @@ std::optional<Shape> shapeOf(const Request & request, const Options & options);
  *   its chromaticities are ACEScg's. Any other image is made into one by texture::make(), in the
  *   options' directory, named by a hash of its bytes, its colour space and whether it is data. A
  *   texture made before from the same image is read again, and so is one that another render makes
- *   at the same time.
+ *   at the same time. An image saved while its texture is made is read again, and gives the
+ *   texture of the image as it was saved. One that changes at every reading cannot be made.
  * - **An image that is not found, or cannot be made or opened, is logged**, and reads as nothing,
  *   so its node gives its default.
  *

@@ -5,34 +5,32 @@
 
 #pragma once
 
-#include <api/interchange/Channel.h>
 #include <api/interchange/Imported.h>
 #include <api/interchange/Mesh.h>
 #include <api/interchange/mesh/Attribute.h>
 #include <api/interchange/Node.h>
 #include <api/interchange/Scene.h>
+#include <api/type/Failure.h>
 #include <api/type/Transform.h>
 
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <map>
 #include <optional>
 #include <set>
-#include <span>
 #include <string>
-#include <string_view>
 #include <type_traits>
 #include <unordered_map>
-#include <utility>
 #include <vector>
 
+#include "ConstraintReader.h"
 #include "Figures.h"
 #include "Materials.h"
 #include "SkinReader.h"
 
 #include <boost/filesystem/path.hpp>
 #include <glm/vec3.hpp>
-#include <glm/vec4.hpp>
 
 // cgltf.h is a C header, and cpplint sorts it with the C system headers rather than with
 // the third party ones.
@@ -52,17 +50,11 @@ class Reader final {
 
     /**
      * @param materialx the directory of MaterialX's standard libraries
-     * @return the scene, or why not: a cut-out figure of the file is broken
+     * @return the scene, or why not: a cut-out figure or a constraint of the file is broken
      **/
     interchange::Read read(const boost::filesystem::path& materialx);
 
  private:
-    /**
-     * glTF gives a point or spot light in candela and a distant one in lux. Dividing by the
-     * luminous efficacy of light at 555 nanometres gives watts per steradian or per square metre.
-     **/
-    static constexpr float LUMENS_PER_WATT = 683.0F;
-
     static const cgltf_accessor* positionsOf(const cgltf_primitive& primitive);
 
     static std::string nameOf(const char* name);
@@ -196,97 +188,14 @@ class Reader final {
 
     std::size_t light(const cgltf_light& source);
 
-    void addAnimation(const cgltf_animation& animation);
-
     /**
-     * Read the keyed weights of a node's targets. Those of a node that has some already are left
-     * out, and so are keys with no weight for each target, each with a note.
+     * Read the animations: the keys of the scene's own timeline, and a clip for each. In a file the
+     * writer made, one with no name is the timeline's and any other a clip. In any other file every
+     * animation is a clip, and the timeline plays them all.
+     *
+     * @return nothing, or why not: a constraint slides through an animation that keys no joint
      **/
-    void addWeightKeys(const cgltf_animation_sampler& sampler, std::size_t node);
-
-    /**
-     * @return the node whose weights a pointer keys, all of them together, or nothing when it keys
-     *         anything else
-     **/
-    std::optional<std::size_t> weighedBy(std::string_view pointer) const;
-
-    static Channel::Interpolation interpolationOf(const cgltf_animation_sampler& sampler);
-
-    /**
-     * The keys of width of the numbers of one part of a node, from first, which a channel through
-     * KHR_animation_pointer gives, before they join the part's channel. Each key's value holds
-     * them from x.
-     **/
-    struct Pointed {
-        std::size_t node;
-        Channel::Path path;
-        std::size_t first;
-        std::size_t width;
-        Channel keys;
-    };
-
-    /**
-     * What a KHR_animation_pointer keys: a node's placement, or one of a camera's or a light's
-     * properties, as the part of every node that names it, from its first number for width
-     * numbers, each times factor.
-     **/
-    struct Target {
-        std::vector<std::size_t> nodes;
-        Channel::Path path;
-        std::size_t first;
-        std::size_t width;
-        float factor;
-    };
-
-    /**
-     * @return the JSON pointer a channel keys through KHR_animation_pointer, or nothing when it
-     *         names none
-     **/
-    static std::optional<std::string> pointerOf(const cgltf_animation_channel& channel);
-
-    /**
-     * @return the whole number a part of a pointer spells, or nothing when it spells none
-     **/
-    static std::optional<std::size_t> indexOf(std::string_view text);
-
-    /**
-     * @return what a pointer keys, or nothing when it is no part of the scene
-     **/
-    std::optional<Target> targetOf(std::string_view pointer) const;
-
-    /**
-     * @param parts the parts of a pointer after "nodes": the node's index and its property
-     **/
-    std::optional<Target> nodeTarget(std::span<const std::string_view> parts) const;
-
-    /**
-     * @param parts the parts of a pointer after "cameras": the camera's index, its projection
-     *        and its property
-     **/
-    std::optional<Target> cameraTarget(std::span<const std::string_view> parts) const;
-
-    /**
-     * @param parts the parts of a pointer after the lights of KHR_lights_punctual: the light's
-     *        index and its property
-     **/
-    std::optional<Target> lightTarget(std::span<const std::string_view> parts) const;
-
-    /**
-     * Read the keys of a channel that KHR_animation_pointer targets, for the part of each node
-     * the pointer names.
-     **/
-    void addPointer(const cgltf_animation_channel& channel, std::string_view pointer);
-
-    /**
-     * Join the numbers of each part that pointers key into one channel for the part. A number no
-     * pointer keys holds its value at rest.
-     **/
-    void joinPointers();
-
-    /**
-     * Put the numbers a pointer keys into the channel of its part, from its first number on.
-     **/
-    static void place(const Pointed& part, Channel* channel);
+    std::expected<void, v3d::type::Failure> addAnimations();
 
     /**
      * @return how many floats a value of an attribute holds
@@ -300,32 +209,18 @@ class Reader final {
         }
     }
 
-    /**
-     * The value at rest of a camera's or light's part of a node.
-     **/
-    glm::vec4 restOf(std::size_t node, Channel::Path path) const;
-
-    /**
-     * A cubic spline sampler stores three values a key: the tangent in, the value and the
-     * tangent out.
-     *
-     * @param width how many numbers each value has, from x
-     **/
-    static void readKeys(const cgltf_animation_sampler& sampler, cgltf_size width, Channel* channel);
-
     const cgltf_data& data_;
     std::string path_;
     Figures figures_;
     Materials materials_;
     SkinReader skins_;
+    ConstraintReader constraints_;
     Scene scene_;
     std::vector<std::string> notes_;
     std::unordered_map<const cgltf_node*, std::size_t> nodes_;
     std::unordered_map<const cgltf_mesh*, std::size_t> meshes_;
     std::unordered_map<const cgltf_camera*, std::size_t> cameras_;
     std::unordered_map<const cgltf_light*, std::size_t> lights_;
-    std::set<std::pair<std::size_t, Channel::Path>> keyed_;
-    std::vector<Pointed> pointed_;
 };
 
 };  // namespace v3d::interchange::gltf::internal

@@ -77,8 +77,8 @@ using Rendered = std::expected<film::Snapshot, v3d::type::Failure>;
 
 /**
  * The scene's fingerprint, which a checkpoint holds: a 64-bit FNV-1a hash of the scene's
- * description, the film's channels and kSamplesPerPass. A scene changed by less than the
- * description's six digits keeps its fingerprint.
+ * description with its floats exact, the film's channels and kSamplesPerPass. A change to any
+ * float, in any bit, changes the fingerprint.
  **/
 std::uint64_t fingerprint(const scene::Scene & scene, const std::vector<film::Channel> & channels);
 

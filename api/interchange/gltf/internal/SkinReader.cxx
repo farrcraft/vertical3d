@@ -16,6 +16,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -85,8 +86,8 @@ std::optional<skin::Skin> SkinReader::skinOf(const cgltf_skin& source, const std
     return skin;
 }
 
-std::optional<std::size_t> SkinReader::stillOf(const cgltf_skin& source) const {
-    const std::optional<std::size_t> place = madeByWriter(data_) ? markedIndex(source.extras, STILL) : std::nullopt;
+std::optional<std::size_t> SkinReader::placeOf(const cgltf_skin& source, std::string_view mark) const {
+    const std::optional<std::size_t> place = madeByWriter(data_) ? markedIndex(source.extras, mark) : std::nullopt;
     return place && *place < source.joints_count ? place : std::nullopt;
 }
 
@@ -96,7 +97,10 @@ void SkinReader::finish(const std::unordered_map<const cgltf_node*, std::size_t>
         Node& wearer = scene->nodes[node];
         std::optional<skin::Skin> skin = skinOf(*source, nodes);
         Mesh* const mesh = wearer.mesh ? &scene->meshes[*wearer.mesh] : nullptr;
-        if (const std::optional<std::size_t> still = stillOf(*source); still && skin && mesh != nullptr) {
+        if (const std::optional<std::size_t> added = placeOf(*source, ADDED); added && skin) {
+            skin->joints.resize(*added);
+        }
+        if (const std::optional<std::size_t> still = placeOf(*source, STILL); still && skin && *still < skin->joints.size() && mesh != nullptr) {
             skin->joints.erase(skin->joints.begin() + static_cast<std::ptrdiff_t>(*still));
             // every skin a mesh is worn with has the joint in one place
             if (freed.insert(*wearer.mesh).second) {

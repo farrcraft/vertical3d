@@ -10,6 +10,7 @@
 #include <api/animation/rig/Rig.h>
 #include <api/animation/rig/Skin.h>
 #include <api/animation/rig/attachment/Path.h>
+#include <api/animation/rig/constraint/ChainIk.h>
 #include <api/animation/rig/constraint/Ik.h>
 #include <api/animation/rig/constraint/Mapping.h>
 #include <api/animation/rig/constraint/Path.h>
@@ -47,6 +48,7 @@ namespace v3d::interchange::rig::constraint {
 namespace {
 
 namespace rigs = v3d::animation::rig;
+using rigs::constraint::ChainIk;
 using rigs::constraint::Ik;
 using rigs::constraint::Mapping;
 using rigs::constraint::Path;
@@ -67,6 +69,7 @@ RigConstraints::RigConstraints(const cgltf_data& data, const Joints& joints, rig
 const std::map<std::string, RigConstraints::Reader, std::less<>>& RigConstraints::readers() {
     static const std::map<std::string, Reader, std::less<>> READERS{
         { "ik", &RigConstraints::readIk },
+        { "chainIk", &RigConstraints::readChainIk },
         { "transform", &RigConstraints::readTransform },
         { "mapping", &RigConstraints::readMapping },
         { "path", &RigConstraints::readPath },
@@ -92,6 +95,16 @@ void RigConstraints::readIk(Fields* fields) {
     }
     fields->apart("target", settings.target, joints);
     rig_->constraints.push_back(boost::make_shared<const Ik>(settings));
+}
+
+void RigConstraints::readChainIk(Fields* fields) {
+    const std::vector<std::uint16_t> joints = fields->joints("joints");
+    const float usual = joints.empty() ? 0.0F : rig_->joints[joints.back()].length;
+    const ChainIk::Settings settings{ .name = fields->word("name"), .joints = joints, .target = fields->joint("target"), .length = fields->number("length", usual),
+        .weight = fields->number("weight", 1.0F), .softness = fields->number("softness", 0.0F), .on = fields->flag("on", true) };
+    linked(joints_, joints, fields);
+    fields->apart("target", settings.target, joints);
+    rig_->constraints.push_back(boost::make_shared<const ChainIk>(settings));
 }
 
 void RigConstraints::readTransform(Fields* fields) {

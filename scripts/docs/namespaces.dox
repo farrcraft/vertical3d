@@ -13,6 +13,12 @@
  **/
 
 /**
+ * @namespace v3d::colour::tools
+ * The programs that write files from the colour library, for code that does not link it. They are
+ * run by hand, and what they write is committed.
+ **/
+
+/**
  * @namespace v3d::font
  * Fonts: faces opened through FreeType, their glyphs, text shaped and laid out in them, and faces
  * drawn into a texture atlas.

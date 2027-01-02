@@ -13,7 +13,8 @@
 namespace v3d::interchange {
 
 /**
- * The keyed weights of a node, one for each target of its mesh. A node has one of these at most.
+ * The keyed weights of a node, one for each target of its mesh. A node has one of these at most
+ * on the timeline, and one in each clip.
  *
  * Every weight is keyed at the same times. values holds each key's weights in the order of the
  * mesh's targets, one key after another. The tangents of a cubic spline are laid out as the values
@@ -29,6 +30,8 @@ struct WeightKeys {
     std::vector<float> values {};
     std::vector<float> inTangents {};
     std::vector<float> outTangents {};
+
+    bool operator==(const WeightKeys&) const = default;
 };
 
 /**

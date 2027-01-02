@@ -257,6 +257,19 @@ std::vector<int> Arguments::integers(std::string_view name) const {
 
 /**
  **/
+std::vector<int> Arguments::integers(std::string_view name, const std::function<std::vector<int>()>& fill) {
+    if (!has(name)) {
+        boost::json::array kept;
+        for (const int each : fill()) {
+            kept.emplace_back(each);
+        }
+        values_[name] = std::move(kept);
+    }
+    return integers(name);
+}
+
+/**
+ **/
 std::vector<glm::vec2> Arguments::pairs(std::string_view name) const {
     std::vector<glm::vec2> given;
     if (const boost::json::value* value = values_.if_contains(name)) {

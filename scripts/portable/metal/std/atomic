@@ -1,0 +1,9 @@
+/*
+ * Vertical3D
+ * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
+ */
+
+#pragma once
+
+// Metal has no std::atomic_ref and no 64-bit addition that is atomic, so this file declares nothing.
+// The kernel's one use of it is then an error of its own, which the count of errors shows.

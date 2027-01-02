@@ -39,7 +39,8 @@ The file name's extension sets the format:
 | Any other | OpenEXR: the picture in floating point, with an alpha channel |
 
 - **A PNG is the picture as a screen shows it.** moya converts its colours through the ACES view
-  for an sRGB display. A PNG holds no alpha.
+  for an sRGB display. A PNG holds no alpha. A render that
+  [denoises](Quality.md#denoising) writes the denoised picture to it.
 - **An EXR file holds the light itself**, in the ACEScg colour space. Its alpha is the share of
   each pixel the scene covers. Open it in a compositor or an image viewer that reads EXR.
 - **An EXR file a `Display` names holds 16-bit floats.** The file of a scene that names no

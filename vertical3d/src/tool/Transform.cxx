@@ -6,8 +6,11 @@
 #include "Transform.h"
 
 #include <api/log/Logger.h>
+#include <api/type/Transform.h>
 #include <vertical3d/src/command/chain/Joints.h>
 #include <vertical3d/src/command/chain/Stay.h>
+#include <vertical3d/src/command/Command.h>
+#include <vertical3d/src/command/figure/Held.h>
 #include <vertical3d/src/command/Keyed.h>
 #include <vertical3d/src/command/lattice/Held.h>
 #include <vertical3d/src/command/Placement.h>
@@ -23,7 +26,9 @@
 #include <vertical3d/src/manipulator/Target.h>
 #include <vertical3d/src/manipulator/Translate.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
+#include <vertical3d/src/scene/evaluation/Unsolved.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
+#include <vertical3d/src/scene/item/flat/Placement.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -31,14 +36,22 @@
 #include <vertical3d/src/view/ViewPort.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
+#include <limits>
+#include <optional>
 #include <span>
-#include <tuple>
 #include <utility>
 #include <vector>
 
+#include "MeshSettings.h"
+
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
+#include <glm/ext/quaternion_float.hpp>
+#include <glm/gtc/quaternion.hpp>
+#include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
 
 namespace v3d::editor::tool {
 
@@ -48,6 +61,16 @@ constexpr Transform::NamedMode NAMED[] = {
     { .mode = Transform::Mode::None, .name = "select" }, { .mode = Transform::Mode::Translate, .name = "translate" },
     { .mode = Transform::Mode::Rotate, .name = "rotate" }, { .mode = Transform::Mode::Scale, .name = "scale" },
 };
+
+/**
+ * How far rounding alone may put a number from where a gesture began. A large number holds fewer
+ * digits after its point, so it may be further off.
+ **/
+float rounding(float number) {
+    constexpr float LEAST = 1e-6F;
+    constexpr float DIGITS = 4.0F * std::numeric_limits<float>::epsilon();
+    return std::max(LEAST, std::abs(number) * DIGITS);
+}
 
 };  // namespace
 
@@ -101,6 +124,12 @@ void Transform::alone(bool alone) noexcept {
  **/
 void Transform::commands(const boost::shared_ptr<command::Stack>& commands) {
     commands_ = commands;
+}
+
+/**
+ **/
+void Transform::meshes(const boost::shared_ptr<const MeshSettings>& settings) {
+    meshes_ = settings;
 }
 
 /**
@@ -258,7 +287,7 @@ void Transform::commit() {
     if (target.components()) {
         commitParts(target, parts);
     } else {
-        commitItems(target.items(), before, shown);
+        commitItems(target, before, shown);
     }
 }
 
@@ -281,69 +310,126 @@ void Transform::commitParts(const manipulator::Target& target, const Before& bef
     }
     for (std::size_t index = 0; index < target.figures().size() && index < before.setups.size(); index++) {
         const boost::shared_ptr<scene::item::flat::Figure>& figure = target.figures()[index].figure;
-        made.figures.push_back({ .figure = figure, .before = before.setups[index], .after = figure->setup() });
+        made.figures.push_back({ .scene = scene_, .figure = figure, .before = before.setups[index], .after = figure->setup() });
         moved = moved || made.figures.back().moved();
+        if (logger_ && !target.figures()[index].refused.empty()) {
+            logger_->get()->warn("{}: {}", transformModeName(mode_), target.figures()[index].refused);
+        }
     }
     made.lattices = before.lattices;
     std::vector<command::Keyed::Change> keyed;
-    for (command::lattice::Held& held : made.lattices) {
-        moved = held.finish() || moved;
-        keyed.push_back(held.keyed());
+    for (std::size_t index = 0; index < target.lattices().size() && index < made.lattices.size(); index++) {
+        command::lattice::Held& held = made.lattices[index];
+        if (const std::optional<command::Keyed::Change> change = held.finish(target.lattices()[index])) {
+            keyed.push_back(*change);
+            moved = moved || held.after != held.before;
+        }
     }
-    if (moved) {
-        commands_->push(command::Keyed::record(scene_, boost::make_shared<command::Vertex>(made, transformModeName(mode_)), keyed));
+    if (record(boost::make_shared<command::Vertex>(made, transformModeName(mode_)), keyed, moved)) {
         return;
     }
     // a drag that measured nothing still copied the geometry of what it held
     for (const command::Vertex::FigureChange& change : made.figures) {
-        std::ignore = change.figure->setup(change.before);
+        command::figure::give(scene_.get(), *change.figure, change.before);
     }
 }
 
 /**
  **/
-void Transform::commitItems(const scene::Items& items, const std::vector<command::Stand>& before, const std::vector<scene::Pose>& shown) const {
+void Transform::commitItems(const manipulator::Target& target, const std::vector<command::Stand>& before, const std::vector<scene::Pose>& shown) const {
     // every placement is recorded in full, because a turn or a scale of several items
     // moves each one's translation as well
     std::vector<command::Transform::Change> changes;
-    bool moved = false;
-    for (std::size_t index = 0; index < items.size() && index < before.size() && index < shown.size(); index++) {
-        moved = change(items[index], before[index], shown[index], &changes) || moved;
-    }
-    if (!moved) {
-        // a drag that measured nothing still wrote each placement, from where the evaluation put
-        // it, so each item is given back the placement it held
-        for (std::size_t index = 0; index < changes.size(); index++) {
-            command::stand(changes[index].item.get(), before[index]);
-        }
-        return;
-    }
     std::vector<command::Keyed::Change> keyed;
-    for (std::size_t index = 0; index < changes.size(); index++) {
-        const command::Transform::Change& change = changes[index];
-        scene::Pose was = scene::pose(*change.item);
-        was.placement = change.before;
-        if (change.flat) {
-            // a number a curve drives has changed only if it left where the curve put it
-            was.flat = shown[index].flat;
+    bool written = false;
+    for (std::size_t index = 0; index < target.items().size() && index < before.size() && index < shown.size(); index++) {
+        const boost::shared_ptr<scene::item::Item>& item = target.items()[index];
+        const command::Stand& held = before[index];
+        command::Stand after = command::standOf(*item);
+        // a number a curve drives has changed only if it left where the curve put it
+        command::Stand was = after;
+        was.placement = shown[index].placement;
+        was.flat = shown[index].flat;
+        if (!target.moved(index) || !settle(held, target.travelled(index), &was, &after)) {
+            // a motion that measured nothing still wrote the placement, from where the evaluation
+            // put it
+            command::stand(item.get(), held);
+            continue;
         }
-        keyed.push_back({ .item = change.item, .before = was, .after = scene::pose(*change.item) });
+        command::stand(item.get(), after);
+        command::Transform::Change& change = changes.emplace_back(command::Transform::Change{ .item = item, .before = held.placement, .after = after.placement });
+        if (after.flat && held.flat) {
+            change.flat = command::Transform::Flat{ .before = held.flat->own, .after = after.flat->own };
+            written = written || after.flat->own != held.flat->own;
+        } else {
+            written = written || after.placement.position != held.placement.position || after.placement.rotation != held.placement.rotation ||
+                after.placement.scale != held.placement.scale;
+        }
+        command::Keyed::Change& key = keyed.emplace_back(command::Keyed::Change{ .item = item, .before = scene::pose(*item), .after = scene::pose(*item) });
+        key.before.placement = was.placement;
+        key.before.flat = was.flat;
     }
-    commands_->push(command::Keyed::record(scene_, boost::make_shared<command::Transform>(changes, transformModeName(mode_)), keyed));
+    record(boost::make_shared<command::Transform>(changes, transformModeName(mode_)), keyed, written);
 }
 
 /**
  **/
-bool Transform::change(const boost::shared_ptr<scene::item::Item>& item, const command::Stand& before, const scene::Pose& shown,
-    std::vector<command::Transform::Change>* changes) {
-    const command::Stand after = command::standOf(*item);
-    command::Transform::Change& made = changes->emplace_back(command::Transform::Change{ .item = item, .before = before.placement, .after = after.placement });
-    if (!after.flat || !before.flat || !shown.flat) {
-        return !command::same(after.placement, before.placement);
+bool Transform::settle(const command::Stand& held, float travelled, command::Stand* was, command::Stand* after) {
+    // each step of a drag is measured on the screen, and is off by up to a few parts in a hundred
+    // thousand of its length
+    constexpr float SHARE = 1e-4F;
+    // in the parts of a quaternion, and in degrees for a 2D joint
+    constexpr float TURN = 1e-5F;
+    constexpr float DEGREES = 1e-3F;
+    bool left = false;
+    const auto number = [&left](float holds, float* from, float* to, float tolerance) {
+        if (std::abs(*to - *from) <= std::max(tolerance, rounding(*from))) {
+            *from = holds;
+            *to = holds;
+        } else {
+            left = true;
+        }
+    };
+    if (held.flat && was->flat && after->flat) {
+        const scene::item::flat::Placement& own = held.flat->own;
+        scene::item::flat::Placement& from = was->flat->own;
+        scene::item::flat::Placement& to = after->flat->own;
+        for (int axis = 0; axis < 2; axis++) {
+            number(own.translation[axis], &from.translation[axis], &to.translation[axis], travelled * SHARE);
+            number(own.scale[axis], &from.scale[axis], &to.scale[axis], 0.0F);
+            number(own.shear[axis], &from.shear[axis], &to.shear[axis], 0.0F);
+        }
+        number(own.rotation, &from.rotation, &to.rotation, DEGREES);
+        return left;
     }
-    made.flat = command::Transform::Flat{ .before = before.flat->own, .after = after.flat->own };
-    // one no motion reached holds what it held, which a curve may show elsewhere
-    return !command::same(after.flat->own, shown.flat->own) && !command::same(after.flat->own, before.flat->own);
+    const v3d::type::Transform& own = held.placement;
+    v3d::type::Transform& from = was->placement;
+    v3d::type::Transform& to = after->placement;
+    for (int axis = 0; axis < 3; axis++) {
+        number(own.position[axis], &from.position[axis], &to.position[axis], travelled * SHARE);
+        number(own.scale[axis], &from.scale[axis], &to.scale[axis], 0.0F);
+    }
+    // a quaternion and its negation are one rotation, and a whole turn ends at the negation
+    const float side = glm::dot(from.rotation, to.rotation) < 0.0F ? -1.0F : 1.0F;
+    const glm::quat apart = (side * to.rotation) - from.rotation;
+    if (std::max({ std::abs(apart.w), std::abs(apart.x), std::abs(apart.y), std::abs(apart.z) }) <= TURN) {
+        from.rotation = own.rotation;
+        to.rotation = own.rotation;
+    } else {
+        left = true;
+    }
+    return left;
+}
+
+/**
+ **/
+bool Transform::record(const boost::shared_ptr<command::Command>& edit, const std::vector<command::Keyed::Change>& keyed, bool written) const {
+    const boost::shared_ptr<command::Command> made = command::Keyed::record(scene_, edit, keyed);
+    if (!written && made == edit) {
+        return false;
+    }
+    commands_->push(made);
+    return true;
 }
 
 /**
@@ -381,7 +467,7 @@ void Transform::moveAlone(const manipulator::Manipulator& current, const glm::ve
     }
     current.apply(&dragged_, screen(), last_, position);
     std::vector<command::chain::Stay::Move> moves;
-    const scene::evaluation::Evaluation handled = scene_->evaluate();
+    const scene::evaluation::Evaluation handled = scene::evaluation::unsolved(*scene_, scene_->evaluate());
     for (const boost::shared_ptr<scene::item::Item>& item : scene_->selection()) {
         moves.push_back({ .item = item, .world = handled.placed(item->id()).world });
     }
@@ -408,6 +494,9 @@ void Transform::motion(const glm::vec2& position) {
         moveAlone(*current, position);
     } else if (dragging_ && current && !dragged_.empty() && view_) {
         current->apply(&dragged_, screen(), last_, position);
+        for (const manipulator::FigurePart& part : dragged_.figures()) {
+            part.reselect(&scene_->components());
+        }
     } else {
         hover(position);
     }
@@ -453,6 +542,7 @@ void Transform::button(unsigned int button, bool pressed, const glm::vec2& posit
     current->active(true);
     dragging_ = true;
     dragged_ = target;
+    dragged_.imageStays(meshes_ && meshes_->imageStays);
     before_.clear();
     shown_.clear();
     parts_ = {};

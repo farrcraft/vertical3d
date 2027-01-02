@@ -42,6 +42,17 @@ void Components::select(unsigned int item, Component kind, v3d::brep::Index inde
 
 /**
  **/
+void Components::replace(unsigned int item, Component kind, const std::vector<v3d::brep::Index>& parts) {
+    for (const v3d::brep::Index held : of(item, kind)) {
+        select(item, kind, held, false);
+    }
+    for (const v3d::brep::Index part : parts) {
+        select(item, kind, part, true);
+    }
+}
+
+/**
+ **/
 std::vector<v3d::brep::Index> Components::of(unsigned int item, Component kind) const {
     const auto found = parts_.find(item);
     if (found == parts_.end()) {

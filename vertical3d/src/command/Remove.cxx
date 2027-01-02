@@ -5,8 +5,11 @@
 
 #include "Remove.h"
 
+#include <vertical3d/src/command/constraint/Held.h>
+#include <vertical3d/src/command/constraint/Names.h>
 #include <vertical3d/src/command/figure/Held.h>
 #include <vertical3d/src/command/skin/Held.h>
+#include <vertical3d/src/scene/constraint/Constraint.h>
 #include <vertical3d/src/scene/deform/Deformer.h>
 #include <vertical3d/src/scene/deform/Skinning.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
@@ -44,12 +47,20 @@ skin::Held without(const boost::shared_ptr<scene::item::Mesh>& mesh, const std::
     return held;
 }
 
+/**
+ * Put a name at the end of some, after a comma when there are any.
+ **/
+void append(std::string* names, const std::string& name) {
+    *names += (names->empty() ? "" : ", ") + name;
+}
+
 };  // namespace
 
 /**
  **/
 Remove::Remove(const boost::shared_ptr<scene::Scene>& scene, const scene::Items& items) :
-    scene_(scene) {
+    scene_(scene),
+    constraints_(*scene) {
     for (const boost::shared_ptr<scene::item::Item>& item : scene_->uppermost(items)) {
         if (item && scene_->item(item->id()) == item && std::ranges::find(tops_, item) == tops_.end()) {
             tops_.push_back(item);
@@ -84,6 +95,14 @@ Remove::Remove(const boost::shared_ptr<scene::Scene>& scene, const scene::Items&
         const skin::Held held = without(mesh, gone);
         if (held.after != held.before) {
             meshes_.push_back(held);
+        }
+    }
+    for (const scene::constraint::Constraint& each : constraints_.list().constraints()) {
+        const bool posed = std::ranges::any_of(each.items, [&gone](std::int64_t item) { return gone.contains(item); });
+        if (posed) {
+            append(&unposed_, each.name);
+        } else if (gone.contains(each.target) || gone.contains(each.pole)) {
+            append(&idle_, each.name);
         }
     }
 }
@@ -124,6 +143,7 @@ void Remove::undo() {
     for (const skin::Held& each : meshes_) {
         skin::give(scene_.get(), *each.mesh, each.before);
     }
+    constraints_.restore(scene_.get());
     for (const boost::shared_ptr<scene::item::Item>& item : tops_) {
         item->selected(true);
     }
@@ -171,15 +191,17 @@ std::string Remove::lost() const {
             const scene::deform::Deformer& was = *each.before.named(deformer.name);
             const std::string named = deformer.name + " of " + each.mesh->name();
             if (deformer.skinning != was.skinning) {
-                bound += (bound.empty() ? "" : ", ") + named;
+                append(&bound, named);
             }
             if (deformer.item != was.item) {
-                bent += (bent.empty() ? "" : ", ") + named;
+                append(&bent, named);
             }
         }
     }
     return said + (bound.empty() ? "" : ". Skins no longer follow a joint that was removed: " + bound) +
-        (bent.empty() ? "" : ". Deformers no longer bend by an item that was removed: " + bent);
+        (bent.empty() ? "" : ". Deformers no longer bend by an item that was removed: " + bent) +
+        constraint::went(unposed_) +
+        (idle_.empty() ? "" : ". Constraints are idle without an item that was removed: " + idle_);
 }
 
 };  // namespace v3d::editor::command

@@ -30,6 +30,9 @@ set_target_properties("moya_osl" PROPERTIES PREFIX "" CXX_VISIBILITY_PRESET hidd
 # compiled shader's parameters with OSL's query. Each thread's shading context is held through
 # TBB. A group's closures are flattened as the kernel's bsdf/Nodes.h lays them out.
 target_link_libraries("moya_osl" PRIVATE v3dlib_moya_osl v3dlib_moya_kernel OSL::oslexec OSL::oslcomp OSL::oslquery OpenImageIO::OpenImageIO TBB::tbb)
+# A host such as moya may hold OpenImageIO and OpenEXR too, so the library keeps its own to itself
+# and exports the function that gives its table, which Module.h names.
+v3d_private_symbols("moya_osl" moya_osl_module)
 if(MSVC)
 	target_compile_options("moya_osl" PRIVATE /EHsc /utf-8)
 endif()

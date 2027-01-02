@@ -19,6 +19,8 @@
 #include <vertical3d/src/control/figure/RowPress.h>
 #include <vertical3d/src/control/Text.h>
 #include <vertical3d/src/document/Document.h>
+#include <vertical3d/src/scene/constraint/Constraint.h>
+#include <vertical3d/src/scene/constraint/List.h>
 #include <vertical3d/src/scene/Figures.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
@@ -32,6 +34,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <map>
 #include <optional>
 #include <set>
@@ -60,8 +63,14 @@ std::string Outliner::text(const Row& row) {
     if (row.deformer) {
         return row.deformer->name;
     }
-    const std::string named = label(*row.item);
-    return row.sharing > 1 ? named + " (shared by " + std::to_string(row.sharing) + ")" : named;
+    std::string named = label(*row.item);
+    if (row.sharing > 1) {
+        named += " (shared by " + std::to_string(row.sharing) + ")";
+    }
+    if (!row.posing.empty()) {
+        named += " (posed by " + (row.posing.size() == 1 ? row.posing.front() : std::to_string(row.posing.size()) + " constraints") + ")";
+    }
+    return named;
 }
 
 /**
@@ -154,7 +163,19 @@ std::vector<Outliner::Row> Outliner::rows(const scene::Scene& scene, const std::
             sharing[mesh->geometry().get()]++;
         }
     }
-    const Walk walk{ .scene = scene, .words = wanted, .folded = folded, .sharing = sharing };
+    // one whose target is gone poses nothing
+    std::set<std::int64_t> there;
+    std::ranges::transform(scene.items(), std::inserter(there, there.end()), [](const boost::shared_ptr<scene::item::Item>& item) { return item->documentId(); });
+    std::map<std::int64_t, std::vector<std::string>> posing;
+    const scene::constraint::List constraints = scene.constraints();
+    for (const scene::constraint::Constraint& each : constraints.constraints()) {
+        if (each.on && there.contains(each.target)) {
+            for (const std::int64_t posed : each.items) {
+                posing[posed].push_back(each.name);
+            }
+        }
+    }
+    const Walk walk{ .scene = scene, .words = wanted, .folded = folded, .sharing = sharing, .posing = posing };
     std::vector<Row> made;
     for (const boost::shared_ptr<scene::item::Item>& item : scene.children(0)) {
         gather(walk, item, 0, &made);
@@ -531,6 +552,9 @@ bool Outliner::gather(const Walk& walk, const boost::shared_ptr<scene::item::Ite
     Row row{ .item = item, .depth = depth, .hidden = !walk.scene.shown(item->id()).views };
     if (mesh) {
         row.sharing = walk.sharing.at(mesh->geometry().get());
+    }
+    if (const auto posed = walk.posing.find(item->documentId()); posed != walk.posing.end()) {
+        row.posing = posed->second;
     }
     return place(walk, row, label(*item), below, into);
 }

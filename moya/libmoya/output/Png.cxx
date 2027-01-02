@@ -72,7 +72,12 @@ std::vector<std::uint8_t> directions(const film::Snapshot & snapshot, std::uint3
 }
 
 std::expected<void, v3d::type::Failure> writePng(const std::string & path, const film::Snapshot & snapshot, const v3d::colour::Transform & display) {
-    const std::vector<std::uint8_t> bytes = displayed(snapshot, display);
+    return writePng(path, snapshot, 0, display);
+}
+
+std::expected<void, v3d::type::Failure> writePng(const std::string & path, const film::Snapshot & snapshot, std::uint32_t offset,
+    const v3d::colour::Transform & display) {
+    const std::vector<std::uint8_t> bytes = displayed(snapshot, offset, display);
     const auto image = boost::make_shared<image::Image>(glm::uvec2(snapshot.resolution.x, snapshot.resolution.y), 24);
     if (!bytes.empty()) {
         std::memcpy(image->data(), bytes.data(), bytes.size());

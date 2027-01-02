@@ -42,6 +42,8 @@ struct Channel {
     std::vector<glm::vec4> values;
     std::vector<glm::vec4> inTangents;
     std::vector<glm::vec4> outTangents;
+
+    bool operator==(const Channel&) const = default;
 };
 
 /**

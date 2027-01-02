@@ -76,6 +76,7 @@ joint is selected instead of the figure. One undo removes what was made.
 | Draw Joints | D | Turns on the tool that draws a chain of joints, one with each click |
 | 2D Joint | | Adds a joint of a cut-out figure, which stays in a plane, at the end of the selected joint, or at the origin when no one joint is selected |
 | Figure | | Adds a cut-out figure with one joint, at the origin |
+| Figure from PSD | | Asks for a PSD or PSB file, and makes a cut-out figure with a part for each of its layers |
 | Figure Images | | Asks for image files, and shows each on the selected joint of a figure |
 | Group | | Puts the selected items under a new group |
 
@@ -125,6 +126,8 @@ to the Vertex mask, and selects the points of the selected mesh that are in no w
 | Weights > Add Group | | Adds an empty weight group to the selected mesh |
 | Weights > Normalize | | Scales the weights of each point to sum to one |
 | Weights > Smooth | | Moves the weights of each point toward those of its neighbours |
+| Weights > Limit to 4 Groups | | Leaves each point the four groups it has most weight in |
+| Weights > Prune | | Takes each point out of the groups its weight is below 0.01 in |
 | Weights > Automatic | | Weighs each point again by the joints near it, for a mesh that is bound to joints |
 | Paint Weights > Brush | B | Turns on the brush that [paints weights](Characters.md#paint-weights) |
 | Paint Weights > Add, Remove, Replace, Smooth | | Turns on the brush, and chooses what it does |
@@ -161,9 +164,21 @@ to the Vertex mask, and selects the points of the selected mesh that are in no w
 | Figure Skin > Add | | Adds an empty skin to the selected figure |
 | Figure Skin > Duplicate | | Copies the skin the figure wears |
 | Figure Skin > Remove | | Removes the skin the figure wears, and the parts no other skin has |
+| Figure Image > Read Painted File Again | | Reads the PSD or PSB file of the selected figure again, after it was painted over |
 | Figure Mesh > Make Mesh | | Makes the image of the selected 2D joint a mesh of the same rectangle, which can bend |
-| Figure Mesh > Bind to Joints | | Binds that mesh to the joints of its figure where they stand now. It works on a clip, a bounding box and a path too |
+| Figure Mesh > Bind to Joints | | Binds that mesh to the joints of its figure where they stand now, and weighs its points by how near each joint is. It works on a clip, a bounding box and a path too |
 | Figure Mesh > Unbind | | Lets the mesh follow the joint of its slot alone again |
+| Figure Mesh > Trace | | Makes the image a mesh whose outline follows its paint, or traces a mesh again |
+| Figure Mesh > Link Mesh | | Adds to the slot a mesh that has the shape of the one it shows |
+| Figure Mesh > Weld | | Joins the mesh of the first of two chosen slots to the mesh of the second, so that they bend as one where they meet |
+| Figure Mesh > Unweld | | Takes the weld of the chosen slot's mesh away. The mesh keeps its weights |
+| Figure Mesh > Draw | | Turns on the tool that adds points and fixed edges to the mesh. While it is on, the item is checked |
+| Figure Mesh > Erase | | Turns on the tool that removes points and releases fixed edges. While it is on, the item is checked |
+| Figure Mesh > Image Stays | | While checked, moving a mesh's points leaves the image where it is |
+| Figure Mesh > Remove Points | | Removes the selected points |
+| Figure Mesh > Add Point on Edge | | Adds a point in the middle of the selected edge |
+| Figure Mesh > Fix Edges | | Fixes the selected edges, or the one between two selected points, so that no triangle crosses them |
+| Figure Mesh > Release Edges | | Lets triangles cross the selected edges again |
 
 [Characters.md](Characters.md) describes the Weights, Paint Weights, Joints and Skin items. The
 Joints items keep a bound mesh as it shows, but for Go to Rest Pose and Go to Bind Pose, which pose
@@ -173,12 +188,13 @@ they are in.
 The Figure Slot and Figure Mesh items act on the chosen slot, or on the only one on the selected
 joint. Click a part in a view, or a slot in the outliner, to choose it. With several slots chosen,
 the items that change the draw order move all of them. The Figure Skin items act on the figure the
-selection is in. [CutOutFigures.md](CutOutFigures.md) describes all of these.
+selection is in. The items for points and edges act on those you select in a view.
+[CutOutFigures.md](CutOutFigures.md) describes all of these.
 
 [Deformers.md](Deformers.md) describes the Add Deformer, Blend Shape, Lattice and Wrap items.
 
-Normalize, Smooth and Automatic change the selected points of one mesh, or all of them when none is
-selected.
+The Weights items change one mesh, which is the selected one or the mesh of the chosen slot. All but
+Add Group change its selected points, or all of them when none is selected.
 
 [Modelling.md](Modelling.md#change-a-meshs-shape) describes the operations, and
 [Modelling.md](Modelling.md#shade-smooth-or-flat) the items that follow them.
@@ -220,6 +236,11 @@ Every item acts on one view, and each view keeps its own settings.
 | Set Key | | Keys every property of each selected item at the current frame |
 | Auto Key | | Turns auto key on or off. Checked while it is on |
 | Delete Keys | Delete | Deletes the keys chosen in the timeline |
+| Constrain > IK | | Bends the selected chain of joints so that its end follows the last selected item |
+| Constrain > Aim | | Turns the selected items to face the last of them |
+| Constrain > Parent | | Has the selected items follow the last of them, as if they were beneath it |
+| Constrain > Point | | Has the selected items follow the position of the last of them |
+| Constrain > Put in Order | | Solves each constraint after those it depends on |
 | Play | Space | Plays the frame range at the frame rate, starting again after the last frame |
 | Stop | Space | Stops playback |
 | Next Frame, Previous Frame | | Steps one frame, staying within the range |
@@ -228,6 +249,9 @@ Every item acts on one view, and each view keeps its own settings.
 | First Key, Last Key | | Goes to the earliest or the latest keyed frame |
 
 The key items use the keys of the selected items, or of every item when nothing is selected.
+
+For the Constrain items, the last of the selected items is the one that was made last, whatever
+order you click in. [Animation.md](Animation.md#make-an-item-follow-another) describes them.
 
 ### Render
 
@@ -271,6 +295,7 @@ rests on it. A rule sets the manipulators apart from the modelling operations un
 | Select, Move, Rotate, Scale | The Modify menu's items of those names. The one in use is checked |
 | Draw Joints | Create > Draw Joints. It is checked while the tool is on |
 | Paint Weights | Modify > Paint Weights > Brush. It is checked while the brush is on |
+| Draw Mesh, Erase Mesh | Modify > Figure Mesh > Draw and Erase. The one in use is checked |
 | Extrude Face, Inset Face, Split Face, Split Edge, Merge Vertices | The Modify menu's items of those names |
 
 ## An area's header

@@ -147,6 +147,39 @@
         "context": "diorama",
         "name": "toggleStatistics"
       }
+    },
+    {
+      "source": {
+        "context": "keyboard",
+        "name": "l",
+        "state": "pressed"
+      },
+      "destination": {
+        "context": "diorama",
+        "name": "toggleFloatScene"
+      }
+    },
+    {
+      "source": {
+        "context": "keyboard",
+        "name": "=",
+        "state": "pressed"
+      },
+      "destination": {
+        "context": "diorama",
+        "name": "raiseExposure"
+      }
+    },
+    {
+      "source": {
+        "context": "keyboard",
+        "name": "-",
+        "state": "pressed"
+      },
+      "destination": {
+        "context": "diorama",
+        "name": "lowerExposure"
+      }
     }
   ]
 }

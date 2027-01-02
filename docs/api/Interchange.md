@@ -27,10 +27,10 @@ Background: [ADR-0123](../adr/scene/0123-interchange-file-readers-fill-a-neutral
 
 ## The scene
 
-`interchange::Scene` ([api/interchange/Scene.h](../../api/interchange/Scene.h)) holds eleven
-lists and a timeline. Up is +y, and every length is in metres. A reader fills one, and the
-editor fills one to export. Each list holds one kind of record, and each kind has a header of
-its own beside `Scene.h`, named after it, such as `Node.h` and `Mesh.h`.
+`interchange::Scene` ([api/interchange/Scene.h](../../api/interchange/Scene.h)) holds thirteen
+lists, the constraints of its nodes and a timeline. Up is +y, and every length is in metres. A
+reader fills one, and the editor fills one to export. Each list holds one kind of record, and each
+kind has a header of its own beside `Scene.h`, named after it, such as `Node.h` and `Mesh.h`.
 
 - **Nodes.** Each has a name, a parent, a placement and up to one mesh, one camera, one light and
   one set of curves, each by its index in the scene. A node with none of them only groups its
@@ -135,6 +135,26 @@ its own beside `Scene.h`, named after it, such as `Node.h` and `Mesh.h`.
   `weightKeys` holds their keys, one `WeightKeys` at most for a node. Its `values` have one weight
   for each target at each time, and a cubic spline has as many tangents on each side. `fits()` says
   whether the keys match a number of targets, and `sample()` gives the weights at a time.
+- **Clips.** A `clip::Clip` ([api/interchange/clip/Clip.h](../../api/interchange/clip/Clip.h)) is a
+  named set of keys, such as a walk, that plays apart from the scene's own timeline. It has channels
+  and weight keys of its own, in the forms above, with one at most for each part of a node.
+  - The scene's `channels` and `weightKeys` are its timeline's, and no clip changes them.
+  - A clip's times are its own. A part that it does not key stays as it is.
+  - Each clip has a name no other of the scene's has. `clip::addClip()` numbers a name that is
+    taken, and calls a clip with no name `clip`.
+  - The clips that play a cut-out figure are the figure's, and none of these.
+- **Constraints.** `constraints`, a `constraint::Constraints`
+  ([api/interchange/constraint/Constraints.h](../../api/interchange/constraint/Constraints.h)),
+  holds what poses nodes after their keys have, such as a leg that reaches for a target.
+  - `solvers` holds the engine's own constraints, in the order they solve.
+    [Animation.md](Animation.md#constraints) describes each kind. `joints` holds the node of each
+    joint they number, each node once. Such a node need not be a joint of a skin.
+  - A constraint that measures a joint locally measures it from its node's parent.
+  - `constraintKeys` keys their numbers and switches on the scene's timeline, and resets their
+    springs. A clip has `constraintKeys` of its own.
+  - A slider's clip has the keys of the nodes of the scene's clip of its name, or of the timeline
+    when it has no name.
+  - The constraints of a cut-out figure are its rig's, and none of these.
 - **Figures.** A `figure::Figure`
   ([api/interchange/figure/Figure.h](../../api/interchange/figure/Figure.h)) is a cut-out figure:
   the engine's `animation::rig::Rig`, the clips that play it, and the node each of its joints is.
@@ -159,6 +179,10 @@ into it, and the editor scales a scene the other way to export it. The lengths o
 points, its targets' offsets and its keyed points. Node positions and the translation of a skin's
 matrices are lengths. The rest are the keys and tangents of a translation, a magnification or a
 clipping, curve points, handles and widths, and a camera's clipping planes and orthographic extent.
+The keys are those of the scene's channels and of each clip's.
+The lengths of a constraint are its tip, its offset, its curve and a range of a translation. A place
+along a path is one when it is measured as a length. A spring's wind, gravity and limit are lengths
+too, and the keys of each of these are scaled with it.
 A figure's are its joints' places and lengths, its attachments' points and sizes, its curves'
 lengths, and what its constraints and its clips measure in lengths.
 A material's transmission depth, subsurface radius and displacement are lengths too, and a depth or
@@ -167,7 +191,7 @@ weights and knots, and a light's power are kept.
 
 The USD reader also notes each mesh that has keyed points. A caller that does not play them, as the
 editor's import does not, so tells its user what it leaves out. The glTF reader does not note a
-figure. A caller that cannot use the scene's `figures` has to say so itself.
+figure or a clip. A caller that cannot use the scene's `figures` or `clips` has to say so itself.
 
 ## Reading glTF
 
@@ -183,8 +207,8 @@ read, its materials have no surface, and a note says why. It returns an `interch
 
 A file that cannot be read, parsed or validated is a `type::Failure` instead. Its reason names
 the file and says which: it could not be read, it is not glTF, it is not valid JSON, it is glTF
-1.0, or it is not valid glTF. A file with a broken rig is refused too, in the words a game's loader
-has for it.
+1.0, or it is not valid glTF. A file with a broken rig or a broken constraint is refused too, in the
+words a game's loader has for it.
 
 What it reads:
 
@@ -216,12 +240,18 @@ What it reads:
   identity. Every skin is linear, since glTF has no other method. A skin's `skeleton` is not read,
   since it moves nothing.
 - **Figures.** Each rig of the file, as [below](#rigs-in-gltf).
+- **Constraints.** Those `V3D_rig` gives a model, as [below](#constraints-read-from-gltf).
 - **Visibility.** A node `KHR_node_visibility` makes invisible is neither seen nor rendered.
 - **Cameras and lights.** Lights come from `KHR_lights_punctual`. A directional light is a
   distant one. glTF gives a light in candela or lux, which the reader divides by 683 lumens per
   watt.
 - **Animation.** Every channel of every animation that moves, turns or scales a read node. A
   file whose animations each move one node, as Blender writes one, plays as one scene.
+- **Clips.** Each animation that keys a part of the scene is also a clip, under its name and with
+  every key it has. A file with a walk and a run of one skeleton gives both, where the scene's own
+  channels have the first alone. An animation that keys only a cut-out figure is a clip of the
+  figure's. In a file whose `generator` is `Vertical3D`, an animation with no name is the scene's
+  own timeline and no clip, and one with a name is a clip alone.
 - **Keyed lenses and lights.** A channel through `KHR_animation_pointer` that keys a camera's
   `yfov`, `xmag`, `ymag`, `znear` or `zfar`, or a light's `color`, `intensity` or spot cone
   angles, is a channel of every node that holds the camera or light. `xmag` and `ymag` join
@@ -238,8 +268,9 @@ Left out, each with a note:
 - a mesh's tangents, with those of its targets, its material variants, and an attribute of its own
   that holds matrices
 - an attribute that some of a mesh's primitives have and others do not
-- a second channel for a part of a node that an earlier channel already keys, and the second of
-  a pair of numbers keyed at other times than the first
+- a second channel for a part of a node that an earlier channel already keys. When the two are of
+  two animations, the note is of the scene's own channels, and each clip has its own
+- the second of a pair of numbers keyed at other times than the first
 - a pointer to anything else, such as one of a node's weights or a mesh's, and one whose keys do not
   each have a value
 
@@ -252,6 +283,22 @@ for (const std::string& note : read->notes) {
     logger_->get()->warn("{}", note);
 }
 ```
+
+### Constraints read from glTF
+
+`V3D_rig` holds a model's constraints, as [Models.md](Models.md#constraints-in-gltf) describes them.
+The reader reads them by the code a game's loader does, so the two refuse the same files.
+
+- Each constraint names joints of the first skin that a mesh of the scene wears, in the order a game
+  meets the nodes. `constraints.joints` lists those joints and every node above one.
+- What a constraint measures from rest is worked out from where the nodes stand.
+- An animation's keys of a constraint and its resets are its clip's `constraintKeys`. The scene's
+  timeline has the first track of each number and switch, and the resets of the first animation that
+  has any. In a file the writer made, they are those of the animation with no name.
+- A slider's clip has the keys its animation has of the skin's joints and of the nodes between them.
+- A file whose skin has a joint outside the scene that is read gives no constraints, with a note.
+- A game measures a local joint from the joint above it, and the scene from the node above it. A
+  note names each joint for which the two differ.
 
 ### Rigs in glTF
 
@@ -360,7 +407,7 @@ What it writes:
 - **Skins.** Each skin a node wears, with its joints and their matrices. `JOINTS_0` and `WEIGHTS_0`
   hold the four largest influences of each point, with weights that sum to one, since many readers
   take one set alone. A note says how many of a mesh's points had more. A dual quaternion skin is
-  written as a linear one, with a note. glTF asks for three things a
+  written as a linear one, with a note. glTF and the extension ask for four things a
   scene does not have, and the writer adds each only where it is needed:
   - glTF places a skinned mesh by its joints alone. A node that has a parent, or a placement that
     is keyed or is not the identity, therefore stays where it is without its mesh. A node added at
@@ -369,29 +416,35 @@ What it writes:
     that holds it as one more joint, which moves the point as that node would.
   - glTF requires a skin's joints to have an ancestor in common. Joints that have none are put
     beneath one node, `skeletons`, which does not move them.
+  - The first skin is given the joints that the scene's constraints need and it lacks, as
+    [below](#constraints-written-as-gltf). No point follows them.
 
-  The three are marked in `extras` as `vertical3d:holds`, `vertical3d:still` and
-  `vertical3d:generated`. `read()` takes them out again, but only from a file whose `generator` is
-  `Vertical3D`, since another tool can keep `extras` and number the nodes anew. Blender, a game and
-  any other reader take them as the nodes and the joint they are.
+  The four are marked in `extras` as `vertical3d:holds`, `vertical3d:still`,
+  `vertical3d:generated` and `vertical3d:added`. `read()` takes them out again, but only from a file
+  whose `generator` is `Vertical3D`, since another tool can keep `extras` and number the nodes anew.
+  Blender, a game and any other reader take them as the nodes and the joint they are.
 - **Cameras.** A perspective camera's `yfov`, its `aspectRatio` when it has one, and `znear`,
   with `zfar` when it has a far plane. An orthographic camera's `xmag`, `ymag`, `znear` and
   `zfar`.
 - **Lights.** `KHR_lights_punctual`, with a point or spot light's power times 683 lumens per
   watt as candela, and a distant light's as lux.
+- **Constraints.** As [below](#constraints-written-as-gltf).
 - **Cut-out figures.** Each figure is a rig of `V3D_rig`, as [below](#rigs-written-as-gltf). Its
   clips are animations after the scene's own.
-- **Animation.** One animation holds every channel of the scene, each with its keys and its
-  interpolation. A channel on a camera's lens or a light's emission is written through
+- **Animation.** One animation, with no name, holds every channel of the scene, each with its keys
+  and its interpolation. A channel on a camera's lens or a light's emission is written through
   `KHR_animation_pointer`, one channel for each property it keys. `Magnification` is `xmag` and
   `ymag`, `Clipping` is `znear` and `zfar`, and `Cone` is the outer and inner cone angles. A node's
   keyed weights are a `weights` channel with their own interpolation.
+- **Clips.** Each is an animation of its name, in the same form, between the scene's own and the
+  figures'. A clip with no name is written as `clip`.
 
 Left out, each with a note:
 
 - creases, which glTF cannot hold
 - curves
 - a cut-out figure, or a part of one, that a file cannot hold, as [below](#rigs-written-as-gltf)
+- a constraint that a file cannot hold, as [below](#constraints-written-as-gltf)
 - a mesh's keyed points, which glTF has no form for. The mesh is written at rest
 - a target that does not hold one offset for each point, which is written as one that moves nothing
 - keyed weights that do not match the targets of a mesh their node holds
@@ -404,6 +457,7 @@ Left out, each with a note:
 - keys on a camera or light the node does not have, or on a property its camera or light does
   not hold, such as the extent of a perspective camera
 - keys that do not each have a value
+- a clip that then has no keys, since a glTF animation has at least one channel
 
 The files the tests write are checked by the Khronos glTF validator, as
 [Testing.md](../contributing/Testing.md) describes.
@@ -419,6 +473,36 @@ for (const std::string& note : *written) {
 ```
 
 Background: [ADR-0295](../adr/scene/0295-interchange-the-gltf-writer-is-the-reader-reversed.md)
+
+### Constraints written as glTF
+
+The scene's constraints are the `constraints` of `V3D_rig`, which
+[Models.md](Models.md#constraints-in-gltf) describes, and each clip's keys and resets of them are in
+its animation. A game solves them to the pose the scene has.
+
+- **A constraint names joints of the first skin a game meets.** That skin is given a joint for each
+  node that a constraint names and it lacks, such as a target. It is given one for each node that a
+  joint is measured from locally, and for each node above its joints that is keyed, since a game
+  plays the keys of joints alone. They come after the skin's own joints, and `read()` takes them
+  out.
+- **A path's curve** is written as the points and the handles of a Bezier curve. A curve of straight
+  lines and a smooth one come back as Bezier curves of the same shape.
+- **A slider** slides through the animation of the scene's clip of its clip's name, or of the
+  timeline, when that keys the joints as its own clip does. Any other clip is written as one more
+  animation, with a note, and reads back as one more of the scene's clips.
+
+Left out, each with a note:
+
+- every constraint of a scene with no skin that is written
+- a constraint that `read()` would refuse, such as one whose target moves with a joint it poses
+- a constraint of a kind a game wrote itself, or that names a node the scene does not have
+- a path on a NURBS curve, and a slider whose clip keys nothing a file holds
+- keys whose times do not rise from 0 with a value for each, and keys of one number of a vector at
+  other times than another's
+
+A file says nothing of where a constraint measures rest from, so a note names each one whose rest is
+not where its joints stand. A slider's clip lasts until its last key, and a note names one that
+lasted another time when that moves the joints.
 
 ### Rigs written as glTF
 
@@ -802,6 +886,8 @@ What it writes:
 
 Left out, each with a note:
 
+- each of the scene's `clips`, since a stage has one timeline
+- each of its `constraints`, which a stage does not hold. The joints have their own keys alone
 - a cut-out figure of `figures`. Its joints are written as the nodes they are, without its keys
 - a skin that does not fit its node's mesh, or that has a matrix with no inverse. The mesh is
   written at rest

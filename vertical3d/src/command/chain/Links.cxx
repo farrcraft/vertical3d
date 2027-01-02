@@ -6,11 +6,13 @@
 #include "Links.h"
 
 #include <api/type/Failure.h>
+#include <vertical3d/src/command/constraint/Change.h>
 #include <vertical3d/src/command/Create.h>
 #include <vertical3d/src/command/figure/bone/Length.h>
 #include <vertical3d/src/command/Parent.h>
 #include <vertical3d/src/command/Remove.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
+#include <vertical3d/src/scene/evaluation/Unsolved.h>
 #include <vertical3d/src/scene/item/Bone.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/Item.h>
@@ -96,6 +98,11 @@ std::expected<void, v3d::type::Failure> takeOut(const boost::shared_ptr<scene::S
             return std::unexpected(handed.error());
         }
         steps->make(*handed);
+    }
+    // a chain that a constraint bends does not hang together without the joint, so it goes first
+    if (const boost::shared_ptr<constraint::Change> released = constraint::Change::release(scene, *joint); !released->empty()) {
+        steps->make(released);
+        *said += released->said();
     }
     const boost::shared_ptr<Item> parent = scene->parent(joint->id());
     for (const boost::shared_ptr<Item>& child : scene->children(joint->id())) {
@@ -193,7 +200,7 @@ Made connect(const boost::shared_ptr<scene::Scene>& scene, const Link& link) {
     }
     bool stands = true;
     if (link.tip) {
-        const scene::evaluation::Evaluation shown = scene->evaluate();
+        const scene::evaluation::Evaluation shown = scene::evaluation::unsolved(*scene, scene->evaluate());
         glm::mat4 world = shown.placed(link.joint->id()).world;
         world[3] = shown.placed(link.to->id()).world * glm::vec4(figure::bone::Length::boneOf(link.to)->tip(), 1.0F);
         const Stay::Made put = Stay::displace(scene, { { .item = link.joint, .world = world, .beneath = true } }, what);

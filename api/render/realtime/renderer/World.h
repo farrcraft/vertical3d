@@ -28,6 +28,7 @@
 #include <compare>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -58,6 +59,10 @@ namespace v3d::render::realtime::renderer {
  * its pipeline. Normal and additive pictures and text share one, and multiply and screen have
  * one each. Each of the three has a two-colour twin for pictures with a dark colour. A batch
  * whose texture is stored straight is premultiplied after sampling.
+ *
+ * **Colours are what the target holds**: display values, or linear light for an _SRGB or a
+ * floating-point target. Text has its display weight in each. A floating-point target keeps
+ * light above white, and there screen's scaling of what is behind a quad is held between 0 and 1.
  **/
 class World final {
  public:
@@ -134,6 +139,27 @@ class World final {
      * transparent parts overlap.
      **/
     void createPipelines(const vulkan::pipeline::Formats & formats);
+
+    /**
+     * What the target a pipeline draws into holds, which chooses its fragment stage and how it
+     * blends by screen.
+     **/
+    enum class Target : uint8_t {
+        Display,        /**< display values **/
+        Encoded,        /**< linear light, encoded as it is stored and cut off at white **/
+        Float,          /**< linear light above white too, on a device that blends from two colours **/
+        FloatOneColour  /**< the same on a device that does not, where a screened quad is held at white **/
+    };
+
+    /**
+     * @return what a target of a colour format holds, on this device
+     **/
+    Target holds(VkFormat colour) const noexcept;
+
+    /**
+     * @return the fragment stage of one world quad pipeline
+     **/
+    static std::span<const uint32_t> fragmentStage(canvas::World::Blend blend, bool dark, Target target);
 
     /**
      * Compile one world quad pipeline.

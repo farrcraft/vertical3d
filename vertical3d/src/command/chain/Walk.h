@@ -25,6 +25,9 @@ namespace v3d::editor::command::chain {
 /**
  * A walk down from joints that move. It works out what each item becomes, and where each joint
  * stands afterwards. It changes nothing.
+ *
+ * Every place is the one the items' own values give, with no constraint counted. A constraint would
+ * otherwise hide the move of a joint that it poses.
  **/
 class Walk final {
  public:
@@ -33,7 +36,7 @@ class Walk final {
      **/
     struct Move final {
         boost::shared_ptr<scene::item::Item> item;
-        std::optional<glm::mat4> world{};       /**< where it is to stand, or nothing to stay **/
+        std::optional<glm::mat4> world{};       /**< where it is to stand by its own values, or nothing to stay **/
         bool beneath = false;                   /**< whether what is beneath it moves with it, rather than staying where it is **/
         std::optional<scene::item::Joint::Axis> axis{};     /**< the way its bone runs, which only a 3D joint has **/
         std::optional<float> length{};          /**< how far its bone runs **/

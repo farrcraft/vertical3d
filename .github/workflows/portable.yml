@@ -1,27 +1,29 @@
 # Builds the tree on Linux, so it keeps building with compilers other than MSVC. The clang job
 # builds the api libraries that need neither a window nor a device, and moya, with Clang and
-# under the sanitizers, through scripts/portable/build.sh. Its five stages run as a job each: the
-# libraries and their suites, moya and its suite, and moya's RGB build and its suite. The other two
-# fuzz each fuzz target, and run the editor's evaluator under the thread sanitizer. Their packages
-# are Clang's, from the feed that packages.yml fills. The arm64 job runs the moya stage on an arm64
-# runner, so moya's CPU device builds there and its suite passes against the references the x86-64
-# jobs check. The macos job runs the libraries stage on macOS, with Apple's Clang and libc++,
-# outside the image. whole.yml, one of the long checks, builds the whole tree on Linux with Clang
-# and with GCC, and on macOS with Apple's Clang. The rest of CI builds with MSVC on Windows. Every
-# job but macos runs in the image scripts/portable/Dockerfile defines.
+# under the sanitizers, through scripts/portable/build.sh. Its six stages run as a job each: the
+# libraries and their suites, api/render's suite that needs neither, moya and its suite, and moya's
+# RGB build and its suite. The other two fuzz each fuzz target, and run the editor's evaluator under
+# the thread sanitizer. Their packages are Clang's, from the feed that packages.yml fills. The
+# arm64 job runs the moya stage on an arm64 runner, so moya's CPU device builds there and its suite
+# passes against the references the x86-64 jobs check. The macos job runs the libraries stage on
+# macOS, with Apple's Clang and libc++, outside the image. whole.yml, one of the long checks, builds
+# the whole tree on Linux with Clang and with GCC, and on macOS with Apple's Clang. The rest of CI
+# builds with MSVC on Windows. Every job but macos runs in the image scripts/portable/Dockerfile
+# defines.
 # scripts\portable.cmd runs the builds locally in the same image.
 name: portable
 
 # push is filtered to the default branch and pull_request is not. A branch in this repository
 # fires both events, so an unfiltered "on: [push, pull_request]" runs every job twice for the
 # whole life of a pull request.
-# A change to documents alone does not run it: no build or test reads docs/ or a Markdown file.
+# A push of documents alone does not run it: no build or test reads docs/ or a Markdown file. A
+# pull request of documents alone runs only the job changes and the one that reports the check a
+# merge requires.
 on:
   push:
     branches: [main]
     paths-ignore: ['docs/**', '**/*.md']
   pull_request:
-    paths-ignore: ['docs/**', '**/*.md']
 
 concurrency:
   group: portable-${{ github.ref }}
@@ -37,8 +39,17 @@ env:
   V3D_FEED_USER: ${{ github.repository_owner }}
 
 jobs:
-  # build.sh's five stages, a job each, from Clang's packages.
+  # Whether the pull request changes more than documents. Any other event skips it and runs every
+  # job, and so does a pull request on which it fails.
+  changes:
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/changes.yml
+
+  # build.sh's six stages, a job each, from Clang's packages.
   clang:
+    name: clang (${{ matrix.stage }})
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-26.04
     timeout-minutes: ${{ matrix.timeout }}
 
@@ -53,6 +64,8 @@ jobs:
         include:
           - stage: libraries
             timeout: 45
+          - stage: render
+            timeout: 30
           - stage: moya
             timeout: 75
           - stage: rgb
@@ -89,6 +102,8 @@ jobs:
   # build.sh's moya stage on arm64, from Clang's packages for arm64-linux, which packages.yml's
   # linux-arm64 job builds. The CPU device there has one library, for Advanced SIMD.
   arm64:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 75
 
@@ -119,6 +134,8 @@ jobs:
   # the packages for arm64-osx, which packages.yml's macos job builds. No image runs on macOS, so
   # the script runs on the runner, with the tree at V3D_SRC and its build under V3D_WORK.
   macos:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: macos-26
     timeout-minutes: 60
 
@@ -146,3 +163,29 @@ jobs:
           V3D_SRC: ${{ github.workspace }}
           V3D_WORK: ${{ runner.temp }}/portable
         run: bash scripts/portable/build.sh libraries
+
+  # The check a merge into main requires of this workflow. It is reported on every pull
+  # request, and its name holds no detail of a job. It fails unless every job it needs passed, or
+  # was left out because the pull request changes documents alone. The macos job is not one of them:
+  # GitHub cancels it when no macOS runner is free, which would block the merge.
+  passed:
+    name: portable passed
+    needs: [changes, clang, arm64]
+    if: ${{ always() }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions: {}
+
+    steps:
+      - name: Check each job's result
+        env:
+          CODE: ${{ needs.changes.outputs.code }}
+          RESULTS: ${{ needs.clang.result }} ${{ needs.arm64.result }}
+        run: |
+          echo "changes more than documents: ${CODE:-not asked}"
+          for result in $RESULTS; do
+            echo "$result"
+            if [ "$result" != success ] && ! { [ "$result" = skipped ] && [ "$CODE" = false ]; }; then
+              exit 1
+            fi
+          done

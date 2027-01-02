@@ -18,6 +18,7 @@
 #include <api/render/realtime/vulkan/frame/Capture.h>
 #include <api/render/realtime/vulkan/memory/TextureFactory.h>
 #include <api/render/tests/device/support/Headless.h>
+#include <api/render/tests/device/support/Light.h>
 
 #include <vulkan/vulkan.h>
 
@@ -151,20 +152,24 @@ v3d::render::realtime::canvas::World::Corners square(float from, float to, float
 
 /**
  * Draw world glyphs of the square sorted by depth, through a camera measuring the world in
- * pixels, and read the target back.
+ * pixels, and read the target back. The target is of the format the headless context was made
+ * with, and light in a floating-point one is encoded as an _SRGB one encodes it.
  **/
 boost::shared_ptr<v3d::image::Image> drawWorld(v3d::test::Headless* headless, const v3d::render::realtime::canvas::DepthOrder& order,
-    const std::string& path) {
+    const std::string& path, VkFormat format = kColourFormat) {
     v3d::render::realtime::canvas::World world;
     order.into(&world);
     const boost::shared_ptr<v3d::render::realtime::frame::RenderTarget> target = boost::make_shared<v3d::render::realtime::frame::RenderTarget>(*headless->context,
-        v3d::render::realtime::frame::RenderTarget::Spec{ .width = kSize, .height = kSize, .colour = kColourFormat });
+        v3d::render::realtime::frame::RenderTarget::Spec{ .width = kSize, .height = kSize, .colour = format });
     v3d::render::realtime::frame::Frame frame;
     const boost::shared_ptr<v3d::render::realtime::frame::Pass> pass = frame.pass("world");
     pass->target(target);
     pass->clearColour(glm::vec4(0.0F, 0.0F, 0.0F, 1.0F));
     pass->camera(glm::mat4(1.0F), pixels());
     headless->context->worldQuads()->submit(world, pass.get());
+    if (format == VK_FORMAT_R16G16B16A16_SFLOAT) {
+        return v3d::test::readLight(headless, &frame, target, { .format = VK_FORMAT_R8G8B8A8_SRGB, .path = path });
+    }
     return headless->picture(frame, *target, path);
 }
 
@@ -262,6 +267,38 @@ BOOST_AUTO_TEST_CASE(a_colour_program_draws_its_layers) {
     BOOST_CHECK_GT(texel(9, 16).x, texel(9, 16).z);
     BOOST_CHECK_GT(texel(23, 16).z, texel(23, 16).x);
     BOOST_CHECK(texel(2, 16) == glm::ivec3(0));
+}
+
+/**
+ * A colour glyph standing in the world shows the same colours in a floating-point target as in
+ * an _SRGB one, since each is given them decoded to linear light.
+ **/
+BOOST_AUTO_TEST_CASE(a_world_colour_glyph_is_decoded_into_a_float_target) {
+    const auto shown = [](VkFormat format, const std::string& path) {
+        v3d::test::Headless headless(format, kSize, kSize);
+        const boost::shared_ptr<v3d::render::realtime::resource::Textures> textures = headless.context->textures();
+        const v3d::render::realtime::canvas::World::Glyph glyph{
+            .em = { glm::vec2(0.0F, 0.0F), glm::vec2(1.0F, 0.0F), glm::vec2(1.0F, 1.0F), glm::vec2(0.0F, 1.0F) },
+            .bands = kProgramStart | kColourProgram,
+            .curveTexture = textures->texture(TextureFactory::Texels{ .data = kCurves.data(), .width = 8, .height = 1 }).value(),
+            .bandTexture = textures->texture(TextureFactory::Texels{ .data = kProgram.data(), .width = 22, .height = 1 }).value() };
+        v3d::render::realtime::canvas::DepthOrder order;
+        order.glyph(1.0F, square(0.0F, 32.0F, 0.5F), glyph, glm::vec4(0.0F, 1.0F, 0.0F, 1.0F));
+        const boost::shared_ptr<v3d::image::Image> picture = drawWorld(&headless, order, path, format);
+        BOOST_REQUIRE(picture);
+        BOOST_CHECK(headless.silent());
+        const unsigned char* at = picture->data() + (((std::size_t{16} * kSize) + 16) * 4);
+        return glm::ivec3(at[0], at[1], at[2]);
+    };
+    const glm::ivec3 srgb = shown(VK_FORMAT_R8G8B8A8_SRGB, "data_out/curve_colour_world_srgb.png");
+    const glm::ivec3 light = shown(VK_FORMAT_R16G16B16A16_SFLOAT, "data_out/curve_colour_world_float.png");
+    // the middle of the gradient halved under half green, as the case above has it
+    for (const glm::ivec3& middle : { srgb, light }) {
+        BOOST_TEST_MESSAGE(middle.x << " " << middle.y << " " << middle.z);
+        BOOST_CHECK_LE(std::abs(middle.x - 60), 2);
+        BOOST_CHECK_LE(std::abs(middle.y - 128), 2);
+        BOOST_CHECK_LE(std::abs(middle.z - 67), 2);
+    }
 }
 
 BOOST_AUTO_TEST_SUITE_END()

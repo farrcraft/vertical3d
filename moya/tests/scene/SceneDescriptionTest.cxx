@@ -11,6 +11,10 @@
 #include <moya/libmoya/scene/Schema.h>
 #include <moya/libmoya/scene/Value.h>
 
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -139,6 +143,50 @@ BOOST_AUTO_TEST_CASE(moya_scene_a_description_writes_six_digits_and_no_negative_
     const std::string text = describe(scene);
     BOOST_TEST(text.find("    roughness float = 0.333333\n") != std::string::npos);
     BOOST_TEST(text.find("    normal normal = (0, 1.23457e+08, 1e-07)\n") != std::string::npos);
+}
+
+// a scene holds a float in a parameter of each type that has floats, and in a sample's time. The
+// next float after any of them leaves the rounded description as it is and changes the exact one
+BOOST_AUTO_TEST_CASE(moya_scene_an_exact_description_tells_neighbouring_floats_apart_test) {
+    // the values of a number, of a triple, of a matrix's diagonal and of a sample's time
+    using Held = std::array<float, 4>;
+    constexpr Held kFrom { 0.3F, 0.3F, 0.3F, 0.3F };
+    const auto described = [](const Held & held, scene::Floats floats) {
+        const auto [number, triple, cell, time] = held;
+        scene::Scene scene(schema());
+        const scene::Handle look = scene.create("look", "grey");
+        scene.set(look, "roughness", scene::Value::number(number));
+        scene.set(look, "normal", scene::Value::normal(glm::vec3(0.0F, 0.0F, triple)));
+        const scene::Handle shape = scene.create("shape", "a");
+        scene.set(shape, "transform", scene::Value::matrix(glm::mat4(cell)));
+        scene.set(shape, "P", { 0.0F, time }, { scene::Value::points({ glm::vec3(0.0F) }), scene::Value::points({ glm::vec3(1.0F) }) });
+        scene.commit();
+        scene.apply();
+        return describe(scene, floats);
+    };
+    for (const scene::Floats floats : { scene::Floats::Rounded, scene::Floats::Exact }) {
+        const bool alike = floats == scene::Floats::Rounded;
+        const std::string from = described(kFrom, floats);
+        BOOST_TEST(from == described(kFrom, floats));
+        for (std::size_t changed = 0; changed < kFrom.size(); ++changed) {
+            Held held = kFrom;
+            held.at(changed) = std::nextafter(held.at(changed), 1.0F);
+            BOOST_TEST((from == described(held, floats)) == alike, "the changed float is " << changed);
+        }
+    }
+}
+
+// an exact float is its bits, so a negative zero and an infinity are written as they are held
+BOOST_AUTO_TEST_CASE(moya_scene_an_exact_description_writes_a_floats_bits_test) {
+    scene::Scene scene(schema());
+    const scene::Handle look = scene.create("look", "grey");
+    scene.set(look, "normal", scene::Value::normal(glm::vec3(0.0F, -0.0F, std::numeric_limits<float>::infinity())));
+    scene.set(look, "roughness", scene::Value::number(1.0F));
+    scene.commit();
+    scene.apply();
+    const std::string text = describe(scene, scene::Floats::Exact);
+    BOOST_TEST(text.find("    normal normal = (0, 80000000, 7f800000)\n") != std::string::npos, text);
+    BOOST_TEST(text.find("    roughness float = 3f800000\n") != std::string::npos, text);
 }
 
 // a string that names the colour space of its image names it after the string, as a colour does

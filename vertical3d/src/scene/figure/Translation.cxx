@@ -43,6 +43,7 @@
 #include <limits>
 #include <optional>
 #include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -168,10 +169,39 @@ std::optional<rig::attachment::Images> imagesOf(const item::flat::Attachment& at
 }
 
 /**
+ * Which attachments of a source have the form they had in an earlier rig, by their places.
+ *
+ * The form holds the places of joints, slots, images and other attachments, and can depend on how
+ * the joints rest. When any of those is another, none is kept.
+ **/
+std::vector<bool> keptOf(const Source& source, const Source& before) {
+    const std::vector<item::flat::Attachment>& now = source.setup.attachments;
+    const std::vector<item::flat::Attachment>& then = before.setup.attachments;
+    std::vector<bool> kept(now.size(), false);
+    if (source.joints != before.joints || source.images != before.images || source.setup.slots != before.setup.slots ||
+        !std::ranges::equal(now, then, {}, &item::flat::Attachment::id, &item::flat::Attachment::id)) {
+        return kept;
+    }
+    // only an attachment with a geometry has a count of its changes
+    std::size_t shape = 0;
+    std::size_t shapeThen = 0;
+    for (std::size_t place = 0; place < now.size(); place++) {
+        const bool counted = now[place].geometry() != nullptr;
+        const bool countedThen = then[place].geometry() != nullptr;
+        kept[place] = now[place] == then[place] && (!counted || source.shapes[shape] == before.shapes[shapeThen]);
+        shape += counted ? 1 : 0;
+        shapeThen += countedThen ? 1 : 0;
+    }
+    return kept;
+}
+
+/**
  * Add the attachments to a translation, and the name of each to its slot, unless another attachment
  * has given the slot that name.
+ * @param kept by place, whether an attachment has the form it has in the earlier translation
+ * @param earlier that translation, or null when nothing is kept
  **/
-std::expected<void, v3d::type::Failure> addAttachments(const Source& source, Translation* made) {
+std::expected<void, v3d::type::Failure> addAttachments(const Source& source, const std::vector<bool>& kept, const Translation* earlier, Translation* made) {
     // a linked mesh can come before its source, so every attachment has its place first
     for (const item::flat::Attachment& attachment : source.setup.attachments) {
         made->attachments.add(attachment.id);
@@ -179,6 +209,7 @@ std::expected<void, v3d::type::Failure> addAttachments(const Source& source, Tra
     std::vector<glm::mat3> setup;
     rig::world(made->rig, rig::rest(made->rig), &setup);
     for (const item::flat::Attachment& attachment : source.setup.attachments) {
+        const std::size_t place = made->rig.attachments.size();
         const std::optional<rig::attachment::Images> images = imagesOf(attachment, *made);
         const std::optional<std::size_t> slot = made->slots.of(attachment.slot);
         if (!images || !slot) {
@@ -186,7 +217,8 @@ std::expected<void, v3d::type::Failure> addAttachments(const Source& source, Tra
         }
         const std::size_t joint = made->rig.slots[*slot].joint;
         const Among among{ .made = *made, .setup = setup, .standing = { .joint = made->joints.ids()[joint], .setup = setup[joint] }, .images = *images };
-        const Shaped shape = std::visit([&among](const auto& each) { return formOf(each, among); }, attachment.shape);
+        const Shaped shape = kept[place] ? Shaped(earlier->rig.attachments[place]) :
+            std::visit([&among](const auto& each) { return formOf(each, among); }, attachment.shape);
         if (!shape) {
             return v3d::type::fail("the attachment '" + attachment.name + "' " + shape.error().reason);
         }
@@ -240,11 +272,10 @@ std::expected<void, v3d::type::Failure> addSkins(const Source& source, Translati
     return {};
 }
 
-};  // namespace
-
 /**
+ * Translate a figure, with what is kept of an earlier translation when there is one.
  **/
-std::expected<Translation, v3d::type::Failure> Translation::of(const Source& source) {
+std::expected<Translation, v3d::type::Failure> translated(const Source& source, const std::vector<bool>& kept, const Translation* earlier) {
     if (source.joints.size() > MOST || source.setup.slots.size() > MOST) {
         return v3d::type::fail("the figure '" + source.name + "' has more joints or slots than the engine can number");
     }
@@ -256,7 +287,7 @@ std::expected<Translation, v3d::type::Failure> Translation::of(const Source& sou
         made.rig.images.push_back({ .texture = image.path, .min = image.min, .max = image.max });
     }
     addJoints(source, &made);
-    const std::expected<void, v3d::type::Failure> shown = addSlots(source, &made).and_then([&]() { return addAttachments(source, &made); });
+    const std::expected<void, v3d::type::Failure> shown = addSlots(source, &made).and_then([&]() { return addAttachments(source, kept, earlier, &made); });
     if (!shown) {
         return std::unexpected(shown.error());
     }
@@ -264,7 +295,21 @@ std::expected<Translation, v3d::type::Failure> Translation::of(const Source& sou
         rig::Slot& slot = made.rig.slots[place];
         slot.attachment = named(slot, source.setup.slots[place].shows);
     }
-    return addSkins(source, &made).transform([&made]() { return made; });
+    return addSkins(source, &made).transform([&made]() { return std::move(made); });
+}
+
+};  // namespace
+
+/**
+ **/
+std::expected<Translation, v3d::type::Failure> Translation::of(const Source& source) {
+    return translated(source, std::vector<bool>(source.setup.attachments.size(), false), nullptr);
+}
+
+/**
+ **/
+std::expected<Translation, v3d::type::Failure> Translation::of(const Source& source, const Translation& made, const Source& before) {
+    return translated(source, keptOf(source, before), &made);
 }
 
 /**

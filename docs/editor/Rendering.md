@@ -225,7 +225,7 @@ and no other.
 | Setting | Default | Range |
 |---|---|---|
 | Width and height | 640 by 480 | 1 to `RenderSettings::LARGEST_SIDE`, 16384, each |
-| Samples along each side of a pixel | 2 | 1 to `RenderSettings::MOST_SAMPLES`, 16 |
+| Samples along each side of a pixel | 4, the 16 samples a pixel needs to be denoised | 1 to `RenderSettings::MOST_SAMPLES`, 16 |
 
 ## A rendered view
 
@@ -292,8 +292,8 @@ Render Stop, which stops the batch as well.
 - **Every render view shows the same render, each in a channel of its own**: Beauty, Denoised,
   Albedo or Normal. The channel is kept in the editor's state as `channel`, with the value
   `beauty`, `denoised`, `albedo` or `normal`, so a saved workspace keeps it. A state that names
-  none of them is the beauty. The channel is not a render setting, and choosing one does not
-  render again.
+  none of them is the denoised beauty. The channel is not a render setting, and choosing one does
+  not render again.
 - **Pictures are denoised, and show the albedo and the normal, only while a view shows that
   channel.** A channel first shown once the render has finished is made from its latest picture,
   without sampling again.

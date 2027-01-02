@@ -8,13 +8,10 @@
 #include <api/ui/Immediate.h>
 #include <vertical3d/src/command/weight/Change.h>
 #include <vertical3d/src/control/shading/NameField.h>
-#include <vertical3d/src/scene/item/Mesh.h>
 
 #include <string>
 
 #include "Parts.h"
-
-#include <boost/shared_ptr.hpp>
 
 namespace v3d::editor::control::rig {
 
@@ -31,16 +28,34 @@ class GroupRows final {
      * the chosen one, a button that takes it out and one that adds a group.
      *
      * A lock is on a group's name, and the brush holds it. It follows a name that is changed here.
+     *
+     * Each row of a figure's mesh names the joint its group follows, or None. A button under them
+     * weighs the selected points again by the joints, or every point when none is selected.
+     *
+     * @param subject the mesh, whose weights are its own
      **/
-    void draw(v3d::ui::Immediate* ui, const boost::shared_ptr<scene::item::Mesh>& mesh);
+    void draw(v3d::ui::Immediate* ui, const command::weight::Change::Subject& subject);
 
  private:
     using Subject = command::weight::Change::Subject;
 
     /**
+     * What a row shows of a group beside its name.
+     **/
+    struct Look final {
+        std::string label;      /**< what the row says **/
+        bool chosen = false;
+    };
+
+    /**
      * Draw one group.
      **/
-    void row(v3d::ui::Immediate* ui, const std::string& group, bool chosen) const;
+    void row(v3d::ui::Immediate* ui, const std::string& group, const Look& look) const;
+
+    /**
+     * Add a group, and choose it.
+     **/
+    void add(const Subject& subject) const;
 
     /**
      * Give a group another name, and choose and lock it as it was.
@@ -51,6 +66,11 @@ class GroupRows final {
      * Take a group out, and choose the one that is then in its place.
      **/
     void remove(const Subject& subject, const std::string& group) const;
+
+    /**
+     * Weigh points of a figure's mesh by the joints it is bound to, and leave the locked groups.
+     **/
+    void weigh(const Subject& subject) const;
 
     Parts parts_;
     shading::NameField name_;

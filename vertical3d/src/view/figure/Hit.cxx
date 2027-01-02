@@ -49,20 +49,6 @@ float cross(const glm::vec2& one, const glm::vec2& other) {
 }
 
 /**
- * How much of each corner of a triangle a point is made of, or nothing for a point outside it.
- **/
-std::optional<glm::vec3> within(const std::array<glm::vec2, CORNERS>& corners, const glm::vec2& point) {
-    const float area = cross(corners[1] - corners[0], corners[2] - corners[0]);
-    if (area == 0.0F) {
-        return std::nullopt;
-    }
-    const float second = cross(point - corners[0], corners[2] - corners[0]) / area;
-    const float third = cross(corners[1] - corners[0], point - corners[0]) / area;
-    const glm::vec3 shares(1.0F - second - third, second, third);
-    return shares.x < 0.0F || shares.y < 0.0F || shares.z < 0.0F ? std::nullopt : std::optional(shares);
-}
-
-/**
  * Where on its image a part shows at a point, or nothing where the part is not.
  **/
 std::optional<glm::vec2> imagePoint(const Part& part, const glm::vec2& point) {
@@ -108,6 +94,19 @@ bool inside(const std::vector<glm::vec2>& polygon, const glm::vec2& point) {
 }
 
 };  // namespace
+
+/**
+ **/
+std::optional<glm::vec3> within(const std::array<glm::vec2, 3>& corners, const glm::vec2& point) {
+    const float area = cross(corners[1] - corners[0], corners[2] - corners[0]);
+    if (area == 0.0F) {
+        return std::nullopt;
+    }
+    const float second = cross(point - corners[0], corners[2] - corners[0]) / area;
+    const float third = cross(corners[1] - corners[0], point - corners[0]) / area;
+    const glm::vec3 shares(1.0F - second - third, second, third);
+    return shares.x < 0.0F || shares.y < 0.0F || shares.z < 0.0F ? std::nullopt : std::optional(shares);
+}
 
 /**
  **/

@@ -5,6 +5,9 @@
 
 #pragma once
 
+#include <api/animation/constraint/Keys.h>
+#include <api/interchange/clip/Clip.h>
+#include <api/interchange/constraint/Constraints.h>
 #include <api/interchange/figure/Figure.h>
 #include <api/interchange/figure/Look.h>
 #include <api/interchange/skin/Skin.h>
@@ -23,7 +26,8 @@
 
 /**
  * Scenes read from and written to files in no format's terms: nodes, polygon meshes, cameras,
- * lights, curves, materials, keys, skins, the shapes a mesh deforms to, and cut-out figures.
+ * lights, curves, materials, keys, clips, constraints, skins, the shapes a mesh deforms to, and
+ * cut-out figures.
  **/
 namespace v3d::interchange {
 
@@ -36,6 +40,12 @@ namespace v3d::interchange {
  *
  * weightKeys holds the keyed weights of a mesh's targets, once at most for a node, apart from
  * channels, since a node has as many weights as its mesh has targets.
+ *
+ * channels and weightKeys are the keys of the scene's own timeline. clips holds each named set of
+ * keys that plays apart from it, such as a walk.
+ *
+ * constraints holds what poses nodes after their keys have, and constraintKeys the keys that the
+ * scene's own timeline has of it.
  *
  * figures holds each cut-out figure as the engine's rig. Its joints are nodes, whose keys are in
  * the figure's clips and not in channels.
@@ -64,6 +74,9 @@ struct Scene {
     std::vector<Curves> curves;
     std::vector<Channel> channels;
     std::vector<WeightKeys> weightKeys;
+    std::vector<clip::Clip> clips {};
+    constraint::Constraints constraints {};
+    v3d::animation::constraint::Keys constraintKeys {};
     std::vector<v3d::material::Material> materials;
     std::vector<Image> images;
     Timeline timeline;

@@ -1,8 +1,9 @@
 # ADR-0191: Offline: one C++ kernel source for every device
 
-**Status**: accepted
+**Status**: amended
 **Date**: 2026-11-06
 **Tags**: offline, build
+**Amended by**: ADR-0345
 **Documented in**: [offline/Kernel.md](../../offline/Kernel.md)
 
 ## Context

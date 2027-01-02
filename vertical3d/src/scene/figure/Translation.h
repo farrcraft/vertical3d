@@ -49,6 +49,15 @@ struct Translation final {
     [[nodiscard]] static std::expected<Translation, v3d::type::Failure> of(const Source& source);
 
     /**
+     * Make the rig of a figure that was translated before. The result is what of() makes, and it
+     * takes the attachments that are as they were from the rig the figure had.
+     *
+     * @param made the earlier translation
+     * @param before what that was made from
+     **/
+    [[nodiscard]] static std::expected<Translation, v3d::type::Failure> of(const Source& source, const Translation& made, const Source& before);
+
+    /**
      * The figure as an evaluation found it: each joint from the pose it has there, and each slot in
      * its setup state. A joint that is no longer in the scene is at its rest.
      *

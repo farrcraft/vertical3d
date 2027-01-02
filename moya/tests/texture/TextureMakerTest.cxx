@@ -87,6 +87,9 @@ namespace texture = v3d::moya::texture;
 /** What the maker logs of the image oddImage() writes, before it writes the texture. **/
 constexpr const char * kOdd = "has an unrecognized colour space";
 
+/** What a render logs once it has named an image's texture, before it reads the image for it. **/
+constexpr const char * kNamed = "making the texture";
+
 /**
  * A directory of its own per case, removed with everything under it, so a case that leaves a file
  * behind fails the case that looks for it rather than the next run.
@@ -126,13 +129,14 @@ class Sandbox {
 };
 
 /**
- * Does something once, on another thread, while a logger writes the first line that holds a text.
- * The thread that logs waits for it. A case steps in with it at one point of a texture's making.
+ * Does something on another thread while a logger writes a line that holds a text, for the first
+ * such lines up to a count. The thread that logs waits for it. A case steps in with it at one point
+ * of a texture's making.
  **/
 class Meanwhile {
  public:
-    Meanwhile(std::shared_ptr<spdlog::logger> logger, const std::string & text, std::function<void()> action) :
-        logger_(std::move(logger)), sink_(std::make_shared<Sink>(text, std::move(action))) {
+    Meanwhile(std::shared_ptr<spdlog::logger> logger, const std::string & text, std::function<void()> action, int times = 1) :
+        logger_(std::move(logger)), sink_(std::make_shared<Sink>(text, std::move(action), times)) {
         logger_->sinks().push_back(sink_);
     }
 
@@ -152,7 +156,7 @@ class Meanwhile {
     /** It takes no lock, since the action logs through the same logger. **/
     class Sink final : public spdlog::sinks::base_sink<spdlog::details::null_mutex> {
      public:
-        Sink(std::string text, std::function<void()> action) : text_(std::move(text)), action_(std::move(action)) {
+        Sink(std::string text, std::function<void()> action, int times) : text_(std::move(text)), action_(std::move(action)), left_(times) {
         }
 
         bool done() const {
@@ -162,7 +166,7 @@ class Meanwhile {
      protected:
         void sink_it_(const spdlog::details::log_msg & message) override {
             const std::string_view line(message.payload.data(), message.payload.size());
-            if (line.find(text_) == std::string_view::npos || begun_.exchange(true)) {
+            if (line.find(text_) == std::string_view::npos || left_.fetch_sub(1) <= 0) {
                 return;
             }
             std::thread(action_).join();
@@ -175,7 +179,7 @@ class Meanwhile {
      private:
         std::string text_;
         std::function<void()> action_;
-        std::atomic<bool> begun_ { false };
+        std::atomic<int> left_;
         std::atomic<bool> done_ { false };
     };
 
@@ -693,6 +697,84 @@ BOOST_AUTO_TEST_CASE(moya_texture_a_render_reads_the_texture_another_process_mak
         BOOST_TEST(!heard.said("could not read image"), wrap);
         BOOST_TEST(sandbox.names(wrap) == std::vector<std::string>({ name }), boost::test_tools::per_element());
     }
+}
+
+/** Writes a colour image of one texel, red and blue by the values given. **/
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the red, then the blue
+void texelImage(const std::string & path, float red, float blue) {
+    writeSource(path, 1, 1, { "R", "G", "B" }, { red, 0.0F, blue }, Imf::HALF, std::nullopt);
+}
+
+// an image saved after its texture is named and before it is read gives the texture of the new
+// picture, under the new picture's name. Nothing is left under the old one's, so the old picture
+// saved again gives its own texture
+BOOST_AUTO_TEST_CASE(moya_texture_an_image_saved_while_its_texture_is_made_test) {
+    const Sandbox sandbox("saved");
+    const v3d::colour::Config config;
+    const std::string picture = sandbox.file("paint.exr");
+    texelImage(picture, 0.0F, 1.0F);
+    BOOST_TEST_REQUIRE(opened(*texturesOf(picture, sandbox.file("blue"), config)));
+    BOOST_TEST_REQUIRE(sandbox.names("blue").size() == 1U);
+    const std::string blue = sandbox.names("blue").front();
+    texelImage(picture, 1.0F, 0.0F);
+    BOOST_TEST_REQUIRE(opened(*texturesOf(picture, sandbox.file("red"), config)));
+    BOOST_TEST_REQUIRE(sandbox.names("red").size() == 1U);
+    const std::string red = sandbox.names("red").front();
+    BOOST_TEST_REQUIRE(red != blue);
+
+    {
+        const Meanwhile meanwhile(logOf()->get(), kNamed, [&picture]() { texelImage(picture, 0.0F, 1.0F); });
+        BOOST_TEST(opened(*texturesOf(picture, sandbox.file("made"), config)));
+        BOOST_TEST_REQUIRE(meanwhile.done());
+    }
+    BOOST_TEST(sandbox.names("made") == std::vector<std::string>({ blue }), boost::test_tools::per_element());
+    BOOST_TEST((bytesOf(sandbox.file("made/" + blue)) == bytesOf(sandbox.file("blue/" + blue))));
+
+    texelImage(picture, 1.0F, 0.0F);
+    BOOST_TEST(opened(*texturesOf(picture, sandbox.file("made"), config)));
+    BOOST_TEST((bytesOf(sandbox.file("made/" + red)) == bytesOf(sandbox.file("red/" + red))));
+}
+
+// an image that does not read while it is being saved is read again once it is whole
+BOOST_AUTO_TEST_CASE(moya_texture_an_image_half_saved_is_read_again_test) {
+    const Sandbox sandbox("half_saved");
+    const v3d::colour::Config config;
+    const std::string picture = sandbox.file("paint.exr");
+    texelImage(picture, 1.0F, 0.0F);
+    const v3d::moya::handling::Heard heard(logOf()->get());
+    int saves = 0;
+    const auto save = [&picture, &saves]() {
+        if (++saves == 1) {
+            std::ofstream(picture, std::ios::binary) << "half of an image";
+            return;
+        }
+        texelImage(picture, 0.0F, 1.0F);
+    };
+    const Meanwhile meanwhile(logOf()->get(), kNamed, save, 2);
+    BOOST_TEST(opened(*texturesOf(picture, sandbox.file("made"), config)));
+    BOOST_TEST(saves == 2);
+    BOOST_TEST(!heard.said("could not read image"));
+    BOOST_TEST(sandbox.names("made").size() == 1U);
+}
+
+// an image that changes each time it is read gives no texture, and the render says why
+BOOST_AUTO_TEST_CASE(moya_texture_an_image_that_keeps_changing_is_refused_test) {
+    const Sandbox sandbox("changing");
+    const v3d::colour::Config config;
+    const std::string picture = sandbox.file("paint.exr");
+    texelImage(picture, 1.0F, 0.0F);
+    const v3d::moya::handling::Heard heard(logOf()->get());
+    float saves = 0.0F;
+    const auto save = [&picture, &saves]() {
+        saves += 1.0F;
+        texelImage(picture, 1.0F, saves);
+    };
+    const Meanwhile meanwhile(logOf()->get(), kNamed, save, 100);
+    BOOST_TEST(!opened(*texturesOf(picture, sandbox.file("made"), config)));
+    BOOST_TEST_REQUIRE(meanwhile.done());
+    BOOST_TEST(heard.said("could not read image " + picture));
+    BOOST_TEST(heard.said("it changed each time it was read"));
+    BOOST_TEST(sandbox.names("made").empty());
 }
 
 /**

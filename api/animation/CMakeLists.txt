@@ -13,6 +13,7 @@ v3d_add_api_library(animation
 	"Springs.h" "Springs.cxx"
 	"SpriteClip.h" "SpriteClip.cxx"
 	"Track.h"
+	"constraint/ChainIk.h" "constraint/ChainIk.cxx"
 	"constraint/Constraint.h" "constraint/Constraint.cxx"
 	"constraint/Ik.h" "constraint/Ik.cxx"
 	"constraint/Keys.h"
@@ -30,6 +31,7 @@ v3d_add_api_library(animation
 	"internal/Chain.h" "internal/Chain.cxx"
 	"internal/Constraints.h" "internal/Constraints.cxx"
 	"internal/Damped.h" "internal/Damped.cxx"
+	"internal/Fabrik.h" "internal/Fabrik.cxx"
 	"internal/Keyed.h"
 	"internal/Laid.h" "internal/Laid.cxx"
 	"internal/Local.h" "internal/Local.cxx"
@@ -63,6 +65,7 @@ v3d_add_api_library(animation
 	"rig/attachment/Point.h"
 	"rig/attachment/Region.h"
 	"rig/attachment/Vertices.h"
+	"rig/constraint/ChainIk.h" "rig/constraint/ChainIk.cxx"
 	"rig/constraint/Ik.h" "rig/constraint/Ik.cxx"
 	"rig/constraint/Mapping.h" "rig/constraint/Mapping.cxx"
 	"rig/constraint/Path.h" "rig/constraint/Path.cxx"
@@ -81,6 +84,7 @@ v3d_add_api_library(animation
 	"rig/internal/Property.h" "rig/internal/Property.cxx"
 	"rig/internal/Reach.h"
 	"rig/internal/Sample.h" "rig/internal/Sample.cxx"
+	"rig/internal/Turn.h"
 )
 
 # PUBLIC: every header here holds glm values, constraint/Path.h holds a curve, and Curve, Event,

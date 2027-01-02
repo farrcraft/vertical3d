@@ -18,7 +18,8 @@ another repository against the api is covered in [UsingTheApi.md](../api/UsingTh
 
 ## Configure and build
 
-The tree builds with MSVC on Windows, using CMake and Ninja.
+Everyday work is done on Windows, where the tree builds with MSVC, CMake and Ninja. It also builds
+[on Linux](#building-off-msvc) and [on macOS](#building-on-macos), through scripts of their own.
 [CMakePresets.json](../../CMakePresets.json) names every build directory and the options it is
 configured with. Each preset builds into `out/build/<preset name>`:
 
@@ -241,7 +242,8 @@ every pull request that changes more than documents.
 long checks, on a pull request with the label `long-checks` and on every push to `main`, as
 [CI.md](CI.md#what-runs-when) describes. Each job is a matrix, and both build in the same Ubuntu
 26.04 image, [scripts/portable/Dockerfile](../../scripts/portable/Dockerfile). Each workflow also
-has a `macos` job, which runs on macOS, outside the image.
+has a `macos` job, which runs on macOS, outside the image. [Building on macOS](#building-on-macos)
+says how to build on a Mac.
 
 - **The `whole` job builds the whole tree, once with Clang and once with GCC.**
   [scripts/portable/whole.sh](../../scripts/portable/whole.sh) configures, builds and runs every
@@ -254,20 +256,21 @@ has a `macos` job, which runs on macOS, outside the image.
   cores. They open no window, and one at a time they take longer than the job's limit. The other
   suites then run one at a time on the virtual display. The Clang build leaves moya's suites out,
   with `V3D_WHOLE_MOYA=0`, since the `clang` job runs them with Clang under the sanitizers.
-- **The `clang` job builds the libraries that need neither a window nor a device, and moya**,
-  under `V3D_SANITIZE`, so their suites run under both sanitizers. See
-  [Testing.md](Testing.md#sanitizers).
-  [scripts/portable/build.sh](../../scripts/portable/build.sh) holds the list: asset,
-  asset_media, brep, curve, database, ecs, event, font, grid, image, interchange,
-  interchange_gltf, interchange_rig, log, material, material_materialx, rib and type. It configures
-  with `-DVCPKG_MANIFEST_NO_DEFAULT_FEATURES=ON`, which leaves out the manifest's `platform` and
-  `usd` features. The script has five stages, and the job runs each on a runner of its own.
-  `libraries` builds the libraries and runs their
-  suites, `moya` builds moya and runs its suite, `rgb` does the same for moya's RGB build, and
-  `fuzz` builds the fuzz targets alone and fuzzes each. `threads` runs the editor's evaluator
-  [under the thread sanitizer](Testing.md#sanitizers). A suite that hangs is stopped and fails,
-  after 5 minutes in `libraries` and 30 in `moya` and `rgb`. The five install the same packages, and
-  only `libraries` saves them to the cache. [CI.md](CI.md#the-jobs) lists each job's time.
+- **The `clang` job builds the libraries that need neither a window nor a device, and moya**, under
+  `V3D_SANITIZE`, so their suites run under both sanitizers. See
+  [Testing.md](Testing.md#sanitizers). [scripts/portable/build.sh](../../scripts/portable/build.sh)
+  holds the list: asset, asset_media, brep, curve, database, ecs, event, font, grid, image,
+  interchange, interchange_gltf, interchange_rig, log, material, material_materialx, rib and type.
+  It configures with `-DVCPKG_MANIFEST_NO_DEFAULT_FEATURES=ON`, which leaves out the manifest's
+  `platform` and `usd` features. The script has six stages, and the job runs each on a runner of its
+  own. `libraries` builds the libraries and runs their suites. `render` builds `v3dlib_render` and
+  runs the suite `render`, whose cases need neither a window nor a device. Its library links SDL3
+  and Vulkan, so the stage installs the `platform` feature and no other. `moya` builds moya and runs
+  its suite, `rgb` does the same for moya's RGB build, and `fuzz` builds the fuzz targets alone and
+  fuzzes each. `threads` runs the editor's evaluator [under the thread
+  sanitizer](Testing.md#sanitizers). A suite that hangs is stopped and fails, after 5 minutes in
+  `libraries` and `render`, and 30 in `moya` and `rgb`. Each stage reads its packages from [the
+  feed](CI.md#the-caches). [CI.md](CI.md#the-jobs) lists each job's time.
 - **whole.yml's `macos` job builds the whole tree on macOS** and runs every suite, moya's included,
   through the same whole.sh. The device suites draw with Homebrew's lavapipe, and the window suites
   open their windows on the runner's desktop. The job sets `V3D_WHOLE_SKIPS=0`, with which whole.sh
@@ -293,17 +296,16 @@ has a `macos` job, which runs on macOS, outside the image.
 - **A test that needs a device or a window starts in two ways.** Boost.Test is a DLL on Windows,
   where the suite's `main` probes and then calls `unit_test_main`. On Linux it is static and
   brings its own `main`, and the probe runs in `init_unit_test_suite`, which that `main` calls.
-- **`scripts\portable.cmd` runs a job locally**, with Docker Desktop running. With no argument
-  it runs every stage of the `clang` job, and `libraries`, `moya`, `rgb` or `fuzz` runs one.
-  `whole` builds the whole tree with Clang, and `whole gcc` with GCC. It builds the same image
-  and runs the same script, with the tree mounted read-only. The builds, the vcpkg
+- **`scripts\portable.cmd` runs a job locally**, with Docker Desktop running. With no argument it
+  runs every stage of the `clang` job but `threads`. `libraries`, `render`, `moya`, `rgb`, `fuzz` or
+  `threads` runs one. `whole` builds the whole tree with Clang, and `whole gcc` with GCC. It builds
+  the same image and runs the same script, with the tree mounted read-only. The builds, the vcpkg
   checkout and the binary cache live in the Docker volume `v3d-portable`, apart from the Windows
   build, so a second run reuses them. The first run of each compiler builds every dependency from
   source. `docker volume rm v3d-portable` starts again from cold. The container is given 10 GB of
-  memory and no swap, and builds and runs suites with 6 jobs at once. `V3D_PORTABLE_MEMORY`, such
-  as `20g`, and `V3D_PORTABLE_JOBS` set others. A compiler that needs more memory than there is left
-  is killed, and the build fails, so raise the one or lower
-  the other.
+  memory and no swap, and builds and runs suites with 6 jobs at once. `V3D_PORTABLE_MEMORY`, such as
+  `20g`, and `V3D_PORTABLE_JOBS` set others. A compiler that needs more memory than there is left is
+  killed, and the build fails, so raise the one or lower the other.
 - **`scripts\portable.cmd syntax` checks the C++ files a branch changes with GCC and Clang**,
   without building them. Under `-Werror` each refuses code that MSVC and the other accept. GCC
   refuses a loop over string literals by reference to a `std::string`, and Clang a lambda that
@@ -323,20 +325,56 @@ has a `macos` job, which runs on macOS, outside the image.
   Windows, of OSL or of a GPU's toolkit, or it is code for a GPU's compiler. It does not find what a
   compiler warns of only while it optimises, or an include whose case differs from its file's. A
   changed header is checked, and the unchanged files that include it are not.
-- **`scripts/portable/mac.sh` runs one library's suite on a Mac**, under the same sanitizers as
-  portable.yml's `macos` job. It builds the packages the suite needs on the Mac, so it needs no
-  account, no feed and no particular version of Xcode. Name the library, then the vcpkg ports it
-  needs besides Boost and glm: `bash scripts/portable/mac.sh material_materialx materialx`. It
-  needs Homebrew's `cmake` and `ninja`, writes under `out/mac`, and ends by printing what the
-  sanitizers reported, with the functions named.
-- **`scripts/portable/whole.sh` builds the whole tree on a Mac** and runs every suite, with
-  Apple's Clang: `bash scripts/portable/whole.sh`. It names the Homebrew packages it lacks, builds
-  every vcpkg package from source the first time, and writes under `out/mac`. The build goes on
-  past a source that fails, and the script ends by printing what failed. It prints what each
-  skipped suite wrote, which says why it was skipped. The full output is in `out/mac/whole.log`.
-  The device suites draw with Homebrew's lavapipe, and `VK_DRIVER_FILES` names another driver. The
-  window suites open their windows on the desktop, so leave the Mac unlocked while they run.
-  `build` or `test` as an argument runs that stage alone.
+- Clang's GNU driver on Windows is no substitute. It rejects MSVC's flag spellings, but it
+  compiles against MSVC's standard library and the Windows headers, so it misses what only Linux
+  shows.
+
+Background: [ADR-0107](../adr/project/0107-build-the-api-libraries-build-with-clang-off-windows.md),
+[ADR-0159](../adr/project/0159-build-the-portable-job-runs-in-an-image-built-locally-too.md),
+[ADR-0160](../adr/project/0160-build-the-portable-job-uses-the-oldest-supported-clang.md),
+[ADR-0181](../adr/project/0181-build-linux-builds-with-clang-and-gcc.md)
+
+### Building on macOS
+
+The tree builds on a Mac with Apple Silicon and macOS 26 or later, with Apple's Clang. No preset is
+for macOS. [scripts/portable/whole.sh](../../scripts/portable/whole.sh) configures the tree, builds
+it and runs every suite.
+
+1. Install Xcode's command line tools, with `xcode-select --install`, and
+   [Homebrew](https://brew.sh).
+2. Install the tools the build needs:
+
+   ```
+   brew install autoconf autoconf-archive automake cmake jq libtool mesa ninja node pkgconf \
+     python shaderc vulkan-validationlayers
+   ```
+
+   `release.sh` also needs `bison` and `flex`. whole.sh names each package it lacks.
+3. Build the tree and run every suite:
+
+   ```
+   bash scripts/portable/whole.sh
+   ```
+
+`build` or `test` as an argument runs that stage alone.
+
+- **Everything is written under `out/mac`**, and the build directory is `out/mac/whole-cc`. vcpkg is
+  cloned there too, at the manifest's baseline, so `vendor/vcpkg` is not needed.
+- **The first build takes hours**, since vcpkg builds every package from source. The packages are
+  kept in `out/mac/vcpkg-cache`, and a later build takes them from there.
+- **Build again with `whole.sh build`, not with `ninja`.** It compiles only what changed. It also
+  gives vcpkg the compilers' versions. A configure without them builds every package again.
+- **The build goes on past a source that fails**, and the script ends by printing what failed. It
+  prints what each skipped suite wrote, which says why it was skipped. The full output is in
+  `out/mac/whole.log`.
+- **The device suites draw with Homebrew's lavapipe**, and `VK_DRIVER_FILES` names another driver.
+  The window suites open their windows on the desktop, so leave the Mac unlocked while they run.
+- **The tree is built for macOS 26 or later.** The root CMakeLists.txt sets
+  `CMAKE_OSX_DEPLOYMENT_TARGET` to the version the macOS triplets build for, and the three change
+  together.
+
+The other scripts for a Mac are beside whole.sh:
+
 - **`scripts/portable/apps.sh` starts each app on a Mac** for a person to look at, once `whole.sh`
   has built them: `bash scripts/portable/apps.sh`. They draw with KosmicKrisp, from Homebrew's
   `mesa`, under the validation layer. The script starts the next app when one is quit, asks whether
@@ -348,21 +386,34 @@ has a `macos` job, which runs on macOS, outside the image.
   holds, signs it ad hoc and has `codesign` verify it. Each program is run through a link outside
   its bundle, and may load no library from outside it but macOS's own. Each windowed app is also
   opened as Finder does. moya denoises a RIB file and a USD file, and the headless editor renders a
-  batch. It needs Node, and ends by listing what passed and failed. The pictures the apps drew are
-  in `out/mac/bundles-pictures`, and the full output in `out/mac/bundles.log`. `check` as an
-  argument checks the last build again. `V3D_BUNDLES_LAVAPIPE=1` draws with lavapipe, on a machine
-  whose GPU KosmicKrisp does not run on.
-- **The tree is built for macOS 26 or later.** The root CMakeLists.txt sets
-  `CMAKE_OSX_DEPLOYMENT_TARGET` to the version the macOS triplets build for, and the three change
-  together.
-- Clang's GNU driver on Windows is no substitute. It rejects MSVC's flag spellings, but it
-  compiles against MSVC's standard library and the Windows headers, so it misses what only Linux
-  shows.
+  batch. `codesign` then verifies each bundle again. It needs Node, and ends by listing what passed
+  and failed. The pictures the apps drew are in `out/mac/bundles-pictures`, and the full output in
+  `out/mac/bundles.log`. `check` as an argument checks the last build again.
+  `V3D_BUNDLES_LAVAPIPE=1` draws with lavapipe, on a machine whose GPU KosmicKrisp does not run on.
+- **`scripts/portable/release.sh` builds the macOS release on a Mac**:
+  `bash scripts/portable/release.sh`. It builds the tree in Release with moya's support for OSL,
+  in a build directory of its own, `out/mac/release-cc`. It then runs every suite and every app,
+  and writes the archive to `out/mac/package`. Its packages are built in Release alone, apart from
+  those of the Debug build, and take more than two hours the first time. `V3D_WHOLE_RELEASE` names
+  the version, and `whole.sh` and `bundles.sh` read it too.
+  [Releasing.md](Releasing.md#the-macos-archive) describes the stages.
+- **`scripts/portable/metal.sh` tries moya's kernel on an Apple GPU**:
+  `bash scripts/portable/metal.sh`. It asks what Metal's compiler takes of the kernel's C++, runs
+  one BSDF on the GPU against the CPU's values, and traces through Metal's own structures. It
+  builds only the sources in `scripts/portable/metal`, and opens no window. It takes glm and
+  NanoVDB from a build of the tree or from Homebrew, and fetches them where there is neither. It
+  names each tool it lacks and goes on without it. The findings are in
+  `out/mac/metal/findings.txt`, beside every compiler's full output. The run before is kept in
+  `out/mac/metal-previous`.
+- **`scripts/portable/mac.sh` runs one library's suite on a Mac**, under the same sanitizers as
+  portable.yml's `macos` job. It builds the packages the suite needs on the Mac, so it needs no
+  account, no feed and no particular version of Xcode. Name the library, then the vcpkg ports it
+  needs besides Boost and glm: `bash scripts/portable/mac.sh material_materialx materialx`. It
+  needs Homebrew's `cmake` and `ninja`, writes under `out/mac`, and ends by printing what the
+  sanitizers reported, with the functions named.
 
-Background: [ADR-0107](../adr/project/0107-build-the-api-libraries-build-with-clang-off-windows.md),
-[ADR-0159](../adr/project/0159-build-the-portable-job-runs-in-an-image-built-locally-too.md),
-[ADR-0160](../adr/project/0160-build-the-portable-job-uses-the-oldest-supported-clang.md),
-[ADR-0181](../adr/project/0181-build-linux-builds-with-clang-and-gcc.md)
+Background: [ADR-0304](../adr/project/0304-releases-macos-on-apple-silicon-from-the-oldest-patched-version.md),
+[ADR-0310](../adr/project/0310-ci-macos-builds-on-the-standard-runner-renders-on-lavapipe.md)
 
 ### The manifest is checked on every configure
 
@@ -437,7 +488,7 @@ guard has to cover the whole file.
 | `v3d_add_app_data(<target>)` | Copies `<app>/data` into `data/<executable>/` beside the executable, and installs it there. See [The install tree](#the-install-tree) |
 | `v3d_install_app(<target> <name>)` | Installs an app's executable into the install root, gives it a version resource, and names its Start menu entry. On macOS it names the app's bundle. See [The install tree](#the-install-tree) |
 | `v3d_position_independent(<target>)` | Compiles every static library of the tree's that a shared library or a module links, directly or not, position independent, which Linux needs to link them into it. vcpkg's packages already are |
-| `v3d_private_symbols(<target>)` | Makes a module that is loaded by its path export no symbol, so that it runs its own copies of the static libraries it links. See [Hydra.md](../offline/Hydra.md#the-module) |
+| `v3d_private_symbols(<target> [<function>...])` | Makes a module that is loaded by its path export no symbol but the functions named, so that it runs its own copies of the static libraries it links. `hdMoya` exports none, and `moya_osl` the function that gives its table. See [Hydra.md](../offline/Hydra.md#the-module) |
 | `v3d_add_app_icon(<target> <svg>)` | On Windows, draws the SVG into an `.ico` with `appicon` and embeds it as the executable's icon. On macOS it is the bundle's icon. See [App icons](#app-icons) |
 | `v3d_add_test(<lib> <sources>)` | Builds `v3dtest_<lib>` and registers it with ctest. See [Testing.md](Testing.md#writing-a-test) |
 | `v3d_test_parts(<lib> PART <name> [RENDERS] CASES <pattern>... [PART ...])` | Declares, before `v3d_add_test`, the parts a suite runs as, each a ctest entry `<lib>_<name>`, and the entry `<lib>_parts` that checks each case is in one. See [Testing.md](Testing.md#writing-a-test) |
@@ -623,10 +674,11 @@ The rules differ from the other platforms' in these ways:
   the engine starts. The loader finds it by itself only when macOS can say which bundle the app
   is in. An environment that already sets `VK_DRIVER_FILES` or `VK_ICD_FILENAMES` is left as it
   is.
-- **The install signs nothing.** A bundle is signed as a whole once nothing in it will change.
+- **The install signs nothing.** A bundle is signed as a whole once nothing in it will change, as
+  [Releasing.md](Releasing.md#the-macos-signature) describes.
 
 `bash scripts/portable/bundles.sh` installs the bundles on a Mac and checks them, as
-[Building off MSVC](#building-off-msvc) describes.
+[Building on macOS](#building-on-macos) describes.
 
 Background: [ADR-0309](../adr/project/0309-releases-an-unnotarized-macos-release-installed-by-a-homebrew-formula.md),
 [ADR-0176](../adr/project/0176-releases-the-windows-release-links-its-libraries-as-dlls.md),

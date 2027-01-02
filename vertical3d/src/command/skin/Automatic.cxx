@@ -12,6 +12,8 @@
 #include <api/brep/weight/Bones.h>
 #include <api/brep/weight/Groups.h>
 #include <api/brep/weight/Influence.h>
+#include <api/brep/weight/Part.h>
+#include <api/brep/weight/Spread.h>
 #include <api/brep/weight/Weighed.h>
 #include <api/type/Failure.h>
 #include <vertical3d/src/command/Deform.h>
@@ -25,9 +27,11 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <expected>
+#include <optional>
 #include <string>
-#include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "Bones.h"
@@ -36,67 +40,141 @@
 #include "Weighed.h"
 #include "Weighing.h"
 
+#include <glm/mat4x4.hpp>
+#include <glm/matrix.hpp>
+
 namespace v3d::editor::command::skin {
 
 using scene::deform::Skinning;
 using v3d::brep::Index;
 using v3d::brep::weight::Influences;
 
+namespace {
+
+/**
+ * The binds of every piece in the space the pieces share, each joint once. The pieces were bound in
+ * one place, so any bind of a joint says where it was.
+ **/
+Skinning together(const std::vector<Piece>& pieces) {
+    Skinning made;
+    for (const Piece& piece : pieces) {
+        const bool moved = piece.placed != glm::mat4(1.0F);
+        for (Skinning::Bind bind : piece.skinning.binds) {
+            if (pieces.size() > 1 && std::ranges::find(made.binds, bind.joint, &Skinning::Bind::joint) != made.binds.end()) {
+                continue;
+            }
+            bind.matrix = moved ? bind.matrix * glm::inverse(piece.placed) : bind.matrix;
+            made.binds.push_back(bind);
+        }
+    }
+    return made;
+}
+
+/**
+ * The weights each point of a geometry has.
+ **/
+std::vector<Influences> heldOf(const v3d::brep::BRep& geometry) {
+    const auto* const lists = geometry.attributes().values<Influences>(v3d::brep::Attributes::WEIGHTS);
+    return lists == nullptr ? std::vector<Influences>(geometry.vertexCount()) : *lists;
+}
+
+/**
+ * Share the weight each joint gave among the groups that follow it, at the points reached.
+ * @param held the weights of each point from before
+ **/
+void share(const Piece& piece, const Shares& shares, const std::vector<Influences>& held, const std::vector<Index>& unweighed) {
+    auto* const made = piece.geometry->attributes().values<Influences>(v3d::brep::Attributes::WEIGHTS);
+    if (made == nullptr) {
+        return;
+    }
+    std::vector<bool> reached(piece.geometry->vertexCount(), false);
+    for (const Index point : piece.weighing.points) {
+        reached[point] = true;
+    }
+    for (const Index point : unweighed) {
+        reached[point] = false;
+    }
+    for (std::size_t point = 0; point < reached.size(); point++) {
+        if (reached[point]) {
+            (*made)[point] = shares.share(held[point], (*made)[point]);
+        }
+    }
+}
+
+};  // namespace
+
+/**
+ **/
+std::expected<std::vector<Weighed>, v3d::type::Failure> weighByJoints(const std::vector<Piece>& pieces, const scene::Scene& scene,
+    const v3d::brep::weight::Spread& spread) {
+    std::vector<Shares> shares;
+    std::vector<std::vector<Influences>> held;
+    std::vector<std::int64_t> joints;
+    for (const Piece& piece : pieces) {
+        if (piece.skinning.binds.empty()) {
+            return v3d::type::fail("the skin follows no joint");
+        }
+        const std::expected<Shares, v3d::type::Failure> own = Shares::of(*piece.geometry, piece.skinning, piece.weighing);
+        if (!own) {
+            return std::unexpected(own.error());
+        }
+        for (const Shares::Follower& follower : own->followers()) {
+            if (std::ranges::find(joints, follower.joint) == joints.end()) {
+                joints.push_back(follower.joint);
+            }
+        }
+        shares.push_back(*own);
+        held.push_back(heldOf(*piece.geometry));
+    }
+    const Skinning whole = together(pieces);
+    const scene::evaluation::Evaluation evaluation = scene.evaluate();
+    std::vector<std::vector<v3d::brep::weight::Bones::Segment>> segments;
+    std::vector<std::string> names;
+    for (const std::int64_t joint : joints) {
+        const Skinning::Bind& bind = *std::ranges::find(whole.binds, joint, &Skinning::Bind::joint);
+        segments.push_back(bones(scene, evaluation, whole, bind));
+        const auto item = std::ranges::find_if(scene.items(), [joint](const auto& each) { return each->documentId() == joint; });
+        names.push_back(item == scene.items().end() ? bind.group : (*item)->name());
+    }
+
+    std::vector<v3d::brep::weight::Part> parts;
+    for (std::size_t each = 0; each < pieces.size(); each++) {
+        const Piece& piece = pieces[each];
+        v3d::brep::weight::Part part{ .mesh = piece.geometry, .placed = piece.placed, .points = piece.weighing.points };
+        for (const std::int64_t joint : joints) {
+            const std::vector<Shares::Follower>& followers = shares[each].followers();
+            const auto follower = std::ranges::find(followers, joint, &Shares::Follower::joint);
+            part.groups.push_back(follower == followers.end() ? std::nullopt : std::optional(follower->groups.front()));
+        }
+        for (const std::string& group : piece.weighing.locked) {
+            part.locked.push_back(*v3d::brep::weight::groupNamed(*piece.geometry, group));
+        }
+        parts.push_back(std::move(part));
+    }
+    const std::expected<std::vector<v3d::brep::weight::Weighed>, v3d::type::Failure> done = v3d::brep::weight::automatic(parts, segments, spread);
+    if (!done) {
+        return std::unexpected(done.error());
+    }
+    std::vector<Weighed> results;
+    for (std::size_t each = 0; each < pieces.size(); each++) {
+        const v3d::brep::weight::Weighed& weighed = (*done)[each];
+        share(pieces[each], shares[each], held[each], weighed.unweighed);
+        Weighed result{ .weighed = pieces[each].weighing.points.size() - weighed.unweighed.size(), .unreached = weighed.unweighed };
+        for (const Index group : weighed.outside) {
+            const auto joint = std::ranges::find(parts[each].groups, std::optional(group));
+            result.outside.push_back(names[static_cast<std::size_t>(joint - parts[each].groups.begin())]);
+        }
+        results.push_back(std::move(result));
+    }
+    return results;
+}
+
 /**
  **/
 std::expected<Weighed, v3d::type::Failure> weighByJoints(v3d::brep::BRep* geometry, const scene::Scene& scene, const Skinning& skinning,
     const Weighing& weighing) {
-    if (skinning.binds.empty()) {
-        return v3d::type::fail("the skin follows no joint");
-    }
-    const std::expected<Shares, v3d::type::Failure> shares = Shares::of(*geometry, skinning, weighing);
-    if (!shares) {
-        return std::unexpected(shares.error());
-    }
-    const scene::evaluation::Evaluation evaluation = scene.evaluate();
-    std::vector<v3d::brep::weight::Bones> joints;
-    joints.reserve(shares->followers().size());
-    std::unordered_map<Index, std::string> names;
-    for (const Shares::Follower& follower : shares->followers()) {
-        const Skinning::Bind& bind = *std::ranges::find(skinning.binds, follower.joint, &Skinning::Bind::joint);
-        joints.push_back({ .group = follower.groups.front(), .segments = bones(scene, evaluation, skinning, bind) });
-        const auto joint = std::ranges::find_if(scene.items(), [&bind](const auto& each) { return each->documentId() == bind.joint; });
-        names[follower.groups.front()] = joint == scene.items().end() ? bind.group : (*joint)->name();
-    }
-    std::vector<Index> locked;
-    locked.reserve(weighing.locked.size());
-    for (const std::string& group : weighing.locked) {
-        locked.push_back(*v3d::brep::weight::groupNamed(*geometry, group));
-    }
-
-    const auto* const lists = geometry->attributes().values<Influences>(v3d::brep::Attributes::WEIGHTS);
-    const std::vector<Influences> held = lists == nullptr ? std::vector<Influences>(geometry->vertexCount()) : *lists;
-    const std::expected<v3d::brep::weight::Weighed, v3d::type::Failure> done =
-        v3d::brep::weight::automatic(*geometry, weighing.points, joints, weighing.spread, locked);
-    if (!done) {
-        return std::unexpected(done.error());
-    }
-    auto* const made = geometry->attributes().values<Influences>(v3d::brep::Attributes::WEIGHTS);
-    if (made != nullptr) {
-        std::vector<bool> reached(geometry->vertexCount(), false);
-        for (const Index point : weighing.points) {
-            reached[point] = true;
-        }
-        for (const Index point : done->unweighed) {
-            reached[point] = false;
-        }
-        for (std::size_t point = 0; point < reached.size(); point++) {
-            if (reached[point]) {
-                (*made)[point] = shares->share(held[point], (*made)[point]);
-            }
-        }
-    }
-    Weighed result{ .weighed = weighing.points.size() - done->unweighed.size(), .unreached = done->unweighed.size() };
-    result.outside.reserve(done->outside.size());
-    for (const Index group : done->outside) {
-        result.outside.push_back(names.at(group));
-    }
-    return result;
+    return weighByJoints({ { .geometry = geometry, .skinning = skinning, .weighing = weighing } }, scene, weighing.spread)
+        .transform([](const std::vector<Weighed>& weighed) { return weighed.front(); });
 }
 
 /**

@@ -145,7 +145,8 @@ class RenderView final : public Panel {
     static std::string_view name(Channel channel);
 
     /**
-     * @return the channel an editor's state names, or the beauty when it names none of the four
+     * @return the channel an editor's state names, or the denoised beauty when it names none of
+     *         the four
      **/
     static Channel channelOf(const boost::json::object& state);
 

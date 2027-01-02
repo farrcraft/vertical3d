@@ -8,6 +8,7 @@
 #include <vertical3d/src/control/figure/LiveChange.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/document/Outcome.h>
+#include <vertical3d/src/tool/MeshSettings.h>
 
 #include <functional>
 #include <string>
@@ -28,6 +29,7 @@ struct Parts final {
     std::function<void(const document::Outcome& outcome)> report;   /**< told what each change did **/
     boost::shared_ptr<LiveChange> live;                             /**< follows the widgets that are dragged **/
     std::function<void(const std::string& command)> run{};          /**< runs a command by its name **/
+    boost::shared_ptr<tool::MeshSettings> meshes{};                 /**< how a mesh is traced and edited **/
 };
 
 };  // namespace v3d::editor::control::figure::properties

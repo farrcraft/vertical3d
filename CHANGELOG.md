@@ -10,6 +10,169 @@ that section to its version, and the section becomes the release's notes.
 
 ## [Unreleased]
 
+### Added
+
+- `v3d::image::production::layer::read()` gives the layers of a PSD or PSB file: their pixels,
+  names, ids, places, groups, masks, opacity and blend modes. It names what it cannot give, such as
+  clipping groups, adjustment layers, layer effects and artboards. `v3dlib_image_production` now
+  needs zlib.
+- A scene can hold the layers of a painted file, each kept as a PNG in the project's
+  `assets/layers/`. Save As takes them to the new project, and a save removes those nothing uses.
+  An older build cannot open a scene with figures' images saved by this one.
+- The editor's scripts can change the record of an image file that figures show: its name, its path,
+  its pixels to a unit and its parts. They can also remove one that nothing shows. Each is one undo.
+- The command `create::figure_from_psd` makes a cut-out figure from a layered PSD or PSB file. Each
+  layer gets a slot and a region, at its place and in its order. The region has the layer's opacity,
+  masks and blend mode. It is one undo, and the console names what the figure does not show.
+- A figure made from a PSD follows tags in the names of its layers and groups: `[slot:name]`,
+  `[skin:name]`, `[mesh]` and `[ignore]`.
+- `image::read_again` reads a painted PSD or PSB file again as one undo. Poses, keys and moved
+  regions are kept, a new layer gains a slot beside its neighbours, and a layer that is gone is
+  marked missing. The console says when a painted file changes on disk.
+- The editor's menus make a figure from a PSD, with Create > Figure from PSD, and read its file
+  again, with Modify > Figure Image > Read Painted File Again.
+- The properties editor shows which layer of a painted file a part is, and whether it is missing. A
+  layer is matched by hand there, or with `image::match_layer` and `image::split_layer`.
+- The example script `robin.ts` makes a cut-out figure from a layered PSD, gives it joints and keys,
+  and reads the file again after it was painted over. The manual says how to make a figure from a
+  painted file.
+- The example script `sleeve.ts` traces a painted sleeve into a mesh, fixes edges round its elbow,
+  bends it, and links a second sleeve to it in another skin. The manual says how to trace an image,
+  draw points and edges on its mesh, and trace it again after it is painted larger.
+- The points and edges of a cut-out figure's mesh can be selected and moved in the views, with a
+  click, a rectangle or the handles, on a posed figure too. A linked mesh shows those of its source.
+  The mesh is cut again when a triangle would turn over, and `transform::poly::move` takes these
+  parts by number.
+- The editor's scripts can trace a cut-out figure's region or mesh around what is painted on its
+  image, with `region::trace`. They can add, move and remove a mesh's points, and fix and release
+  its edges. The image follows the points or stays where it is. Each is one undo.
+- The editor edits a cut-out figure's mesh in the views. Draw Mesh adds points and draws fixed
+  edges, and Erase Mesh removes them. The Figure menu and the properties editor have the trace with
+  its settings, Link Mesh, and whether the image stays under the points a drag moves.
+- `region::draw_edge` draws an edge from a script. The commands that remove points, and those that
+  fix, release or split edges, take the selected ones when none are given.
+- `v3d::brep::flat::Chart` takes a place on a flat mesh to its UV and back. `flat::slidePoints()`
+  moves points under an image that stays, and `flat::replaceOutlines()` gives a mesh other outlines.
+- `image::outline::trace()` traces the painted parts of an image into simplified outlines, with a
+  threshold, a tolerance, a padding and a smallest island. Holes are filled, no outline touches
+  another, and with a padding of 0 or more no painted pixel is left outside.
+- `v3d::brep::flat::cut()` cuts outlines, the points inside them and fixed edges into triangles, and
+  can add evenly spaced points inside. It uses the CDT library, a new dependency.
+- `v3d::brep::flat` adds, moves and removes the points and fixed edges of a flat mesh, and cuts it
+  into triangles again when an edit needs it. Points that stay keep their weights, targets and UVs.
+- `v3d::brep::Surface` finds the place on a mesh nearest to a point.
+- `renderer::Grade` shows a scene in an `R16G16B16A16_SFLOAT` target through moya's display
+  transform, with an exposure in stops. `renderer::FullScreen` takes push constants.
+- A lit scene can keep light brighter than white. `LitScene::Spec::colour` takes
+  `R16G16B16A16_SFLOAT`, and each `Shot` has an exposure in stops.
+- World quads, particles and text are drawn into a floating-point scene as light, and colours above
+  white are kept. Screen blending no longer takes light away there. On a GPU without
+  `dualSrcBlend`, a screened colour stops at white. `vulkan::pipeline::holdsLight()` and
+  `Device::dualSourceBlend()` are new.
+- A lit scene in a floating-point target can have an exposure that follows its brightness.
+  `LitScene::Shot::follow` gives the rates, the limits and the time that passed. `renderer::Meter`
+  does the same for an app that composes its own passes. It is off by default.
+- Diorama can draw its village into a floating-point scene, with L, and = and - move its exposure.
+  The choice is kept in the player's settings, and an sRGB scene is the default.
+- Binding a figure's mesh to joints weighs its points by the shape of the mesh, so it bends smoothly
+  with no weight set by hand. A point no joint reaches goes to the nearest joint, and the message
+  counts them.
+- `v3d::brep::weight::automatic()` weighs several meshes as one, and `transferWithin()` takes the
+  weights of points from another mesh within a distance.
+- The weight commands, and the selections by weight group, take a mesh of a figure as well as a mesh
+  item. With nothing named they take the chosen slot's mesh. Modify > Weights can also limit points
+  to 4 groups and prune slight weights.
+- A view that shows weights colours the meshes of a cut-out figure too, half transparent over their
+  images and where the joints bend them, and marks the points that need work. `view::weights` takes
+  a group that only a figure's mesh has.
+- A mesh of a figure can be welded to another, so that the two bend as one where they meet, with
+  `region::weld`, `region::unweld`, and Figure Mesh > Weld and Unweld. The weld holds through later
+  changes to either mesh. Figure attachments are saved at version 2, and version 1 still reads.
+- The weight brush and `weight::paint` paint a mesh of a cut-out figure where its joints bend it,
+  from both sides. A stroke on a linked mesh paints its source. `weight::paint` takes `figure`,
+  `slot`, `region` and `skin`.
+- The properties editor shows the weights of a figure's mesh: its weight groups with the joint each
+  follows, the weights of the selected points, and the weight brush. Make Weights weighs the points
+  again by the joints.
+- Meshes of a cut-out figure that are welded are treated as one. A bind of one binds them all at the
+  same pose, and automatic weights measure through all of them. A stroke of the weight brush paints
+  each one it reaches as one change. The seam stays closed while points are dragged, when joints are
+  changed or removed, and after a painted file is read again. The properties editor lists a mesh's
+  welds with their distances, and has Weld To and Unweld.
+- The example script `arm.ts` makes an arm of two meshes that meet at the elbow, welds them, weighs
+  them as one, paints the elbow and bends it. The manual says how to weigh, paint and weld the
+  meshes of a cut-out figure.
+- A scene read from glTF by `api/interchange` lists each of its animations as a named clip, so a
+  file with a walk and a run of one skeleton keeps both. The glTF writer writes each clip as an
+  animation of its name. The USD writer leaves clips out with a note. The editor's import is
+  unchanged.
+- IK bends a chain of three joints or more, on a skeleton and on a cut-out rig, with
+  `constraint::ChainIk`. A single joint can aim with an up direction, by a `pole` and a `side`. A
+  glTF file does not hold either yet.
+- The macOS release installs with Homebrew: `brew install farrcraft/tap/vertical3d`. It gives the
+  commands `vertical3d`, `vertical3d-headless`, `moya`, `imagetool`, `diorama`, `odyssey`, `pong`,
+  `tetris` and `voxel`.
+- The manual says how to install Vertical|3D on a Mac, with Homebrew or from the release's archive,
+  and how to allow the archive's apps in System Settings. It needs Apple Silicon and macOS 26.
+- A scene document can hold constraints of three kinds, IK, aim and parent, in one ordered list.
+  The views, renders and the game preview show where they put the items, and the status bar names
+  those of the selected item. Duplicate, Delete and the mirror commands carry them along. An older
+  build cannot open a scene saved by this one.
+- Constraints can be made and changed in the editor. Animate > Constrain and the `constraint::`
+  commands put a chain on IK, or have items aim at, follow or stay on another, in place or snapped
+  to it. The properties editor lists an item's constraints with their switch, weight, target, pole,
+  offset and order, and marks one that is solved too early. The outliner says what poses an item.
+- `v3d::interchange::Scene` holds the constraints of its nodes, and the glTF reader and writer keep
+  them with each clip's keys. A target in no skin is added to the skin's joints. `V3D_rig` gains the
+  constraint type `chainIk` and the `ik` field `side`, which both loaders read. The USD writer
+  leaves constraints out with a note.
+- `v3d::script::expression` parses and runs expressions: arithmetic in TypeScript's syntax over
+  named inputs. A failure to parse gives its place in the text.
+
+### Changed
+
+- `moya --denoise` writes the denoised picture to a PNG file, in place of the noisy one. An EXR
+  file still holds both.
+- A moya checkpoint is refused when any float of its scene has changed, in any digit. A change past
+  the sixth digit was accepted, and the picture mixed two scenes' samples. A checkpoint written by
+  an earlier build no longer resumes: render again without `--resume`. Resume with the build that
+  wrote the checkpoint.
+- A new scene in the editor renders with 4 samples along each side of a pixel, where it took 2, and
+  a render view shows the denoised picture unless another channel was chosen. A saved scene keeps
+  its samples.
+- Reading a MaterialX surface notes an input that differs from its default only in a late digit,
+  where the translation onto OpenPBR has no use for it.
+- `moya_bench` writes a low rate to two significant digits, so a slow rate is not printed as zero.
+- `LitScene` throws for a colour format that is neither an `_SRGB` one nor `R16G16B16A16_SFLOAT`.
+  It drew a wrong picture before.
+
+### Fixed
+
+- Moving or turning a mirrored item in the editor no longer flattens it, and scaling one keeps it
+  mirrored.
+- In the editor, turning an item beneath a mirrored parent turns it the way the cursor goes, and its
+  local handles line up with it. Auto key no longer keys a number that a drag only rounded, and the
+  angles it keys at a quarter or a half turn no longer depend on rounding.
+- With auto key on, a drag keys only what it moved. It no longer keys another axis that a curve
+  drives. Dragging an item or a lattice point to exactly the value it held before is keyed.
+- With auto key on, setting one number of a turned item by a command no longer keys its rotation as
+  well.
+- A joint no longer turns the wrong way to a target almost exactly behind it. IK, path and physics
+  constraints share the fix.
+- A project's manifest and a painted layer's image are held to the project's directory alike on
+  every platform. A path with a drive letter was accepted on macOS and Linux, and a manifest's path
+  that starts with `/` on Windows.
+- moya: a shader input keeps every digit its float holds. It kept six, so an edit in a later digit
+  changed nothing in a render.
+- moya: an image saved while a render makes its texture no longer leaves the new picture's texture
+  under the old picture's name. The image is read again.
+- A PSD or PSB file with a layer group reads as an image. `v3d::image::production::read()` and
+  imagetool refused the files Krita, GIMP and PhotoCraft save with a group. A fault in a layer no
+  longer stops the merged picture from being read.
+- A `resource::MeshRegistry` may be destroyed while its meshes are still being uploaded or drawn. It
+  destroyed their buffers at once, which could crash a program that closed soon after loading a
+  model.
+
 ## [0.4.0] - 2026-12-29
 
 ### Added

@@ -9,6 +9,7 @@
 #include <api/animation/constraint/Space.h>
 #include <api/animation/rig/Clip.h>
 #include <api/animation/rig/Rig.h>
+#include <api/animation/rig/constraint/ChainIk.h>
 #include <api/animation/rig/constraint/Ik.h>
 #include <api/animation/rig/constraint/Mapping.h>
 #include <api/animation/rig/constraint/Path.h>
@@ -217,6 +218,29 @@ BOOST_AUTO_TEST_CASE(gltf_rig_constraints_defaults_test) {
     BOOST_TEST((follow.from == Space::World));
     BOOST_TEST((follow.translation == glm::vec2(1.0F)));
     BOOST_TEST(!follow.add);
+}
+
+/**
+ * A chain of a rig is read with its length, which is its last joint's when the file gives none.
+ * One that lists a joint which does not stand below the one before it is refused.
+ **/
+BOOST_AUTO_TEST_CASE(gltf_rig_constraints_chain_test) {
+    const auto asset = changed([](json::object& document) {
+        extensionOf(document["nodes"].as_array()[3].as_object())["length"] = 1.5;
+        rigOf(document)["constraints"] = json::parse(R"([{"type":"chainIk","name":"trunk","joints":[3],"target":5,"length":2,"softness":0.25},
+            {"type":"chainIk","joints":[3],"target":5}])");
+    });
+    const rig::Rig& held = *asset->figures()[0].rig;
+    const auto& trunk = settingsOf<rig::constraint::ChainIk>(held, 0);
+    BOOST_TEST(trunk.name == "trunk");
+    BOOST_TEST(trunk.joints == std::vector<std::uint16_t>{ 2 });
+    BOOST_TEST(trunk.target == 1U);
+    BOOST_TEST(trunk.length == 2.0F);
+    BOOST_TEST(trunk.softness == 0.25F);
+    BOOST_TEST(settingsOf<rig::constraint::ChainIk>(held, 1).length == 1.5F);
+    refused<RigAsset>(EFFECTS, "does not stand below the one before it", [](json::object& document) {
+        rigOf(document)["constraints"] = json::parse(R"([{"type":"chainIk","joints":[3,5],"target":7}])");
+    });
 }
 
 /**

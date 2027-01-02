@@ -18,7 +18,9 @@
 
 #include <vulkan/vulkan.h>
 
+#include <cstddef>
 #include <cstdint>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -35,6 +37,9 @@ namespace v3d::render::realtime::renderer {
  * binds a texture. Set 0 is declared, as every pipeline in the engine declares it, and need
  * not be read. The pass that draws it must name what it samples in Pass::reads(), so the
  * frame records whatever drew them first.
+ *
+ * A pass may also read push constants, which are given with each draw, for what changes from one
+ * frame to the next.
  **/
 class FullScreen final {
  public:
@@ -51,13 +56,19 @@ class FullScreen final {
          * still built against, or undefined for a pass with no depth.
          **/
         VkFormat depth = VK_FORMAT_UNDEFINED;
+        /**
+         * The bytes of push constants the fragment stage reads, a multiple of 4 and at most
+         * DrawItem::pushCapacity, or 0 for a stage that declares none.
+         **/
+        uint32_t push = 0;
     };
 
     /**
      * @param services the device, pipeline cache, resources, ring and frame uniforms the
      *        pipeline is built on
      * @param spec the fragment shader, how many images it samples, and the formats it draws into
-     * @throw std::runtime_error if the pipeline cannot be built, or names no source
+     * @throw std::runtime_error if the pipeline cannot be built, names no source, or declares
+     *        push constants of a size a draw cannot carry
      **/
     FullScreen(const Services& services, const Spec& spec);
 
@@ -93,14 +104,19 @@ class FullScreen final {
     bool release(const resource::MaterialHandle& source);
 
     /**
-     * @return the one draw that covers the pass, reading the source given
+     * @param source what the draw reads
+     * @param push the push constants, as many bytes as the spec declared. They are copied
+     * @return the one draw that covers the pass
+     * @throw std::runtime_error if push is not the size the spec declared
      **/
-    frame::DrawItem item(const resource::MaterialHandle& source) const;
+    frame::DrawItem item(const resource::MaterialHandle& source, std::span<const std::byte> push = {}) const;
 
     /**
      * Submit item() into a pass.
+     *
+     * @throw std::runtime_error if push is not the size the spec declared
      **/
-    void submit(const resource::MaterialHandle& source, frame::Pass* pass) const;
+    void submit(const resource::MaterialHandle& source, frame::Pass* pass, std::span<const std::byte> push = {}) const;
 
     /**
      * @return the pipeline
@@ -118,6 +134,7 @@ class FullScreen final {
     boost::shared_ptr<resource::Resources> resources_;
     boost::shared_ptr<vulkan::pipeline::DescriptorPool> sources_;
     uint32_t count_;
+    uint32_t push_;  /**< the bytes of push constants each draw is given **/
     resource::PipelineHandle pipeline_;
 };
 

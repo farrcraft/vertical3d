@@ -12,11 +12,13 @@
 #include <vertical3d/src/scene/deform/Skinning.h>
 #include <vertical3d/src/scene/deform/Stack.h>
 #include <vertical3d/src/scene/exchange/Import.h>
+#include <vertical3d/src/scene/image/File.h>
 #include <vertical3d/src/scene/image/Part.h>
 #include <vertical3d/src/scene/item/flat/Attachment.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/flat/LinkedMesh.h>
+#include <vertical3d/src/scene/item/flat/Mesh.h>
 #include <vertical3d/src/scene/item/flat/outline/Clipping.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/item/flat/Skin.h>
@@ -25,6 +27,7 @@
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/store/Project.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -32,6 +35,7 @@
 #include <string>
 #include <unordered_set>
 #include <variant>
+#include <vector>
 
 #include "figure/Held.h"
 #include "figure/Records.h"
@@ -49,6 +53,13 @@ namespace flat = scene::item::flat;
  * The ids of a setup's parts, of whatever kind, by the ids they had.
  **/
 using Ids = std::map<std::int64_t, std::int64_t>;
+
+/**
+ * Whether an image file has layers of a painted file.
+ **/
+bool isPainted(const scene::image::File& file) {
+    return std::ranges::any_of(file.parts, [](const scene::image::Part& each) { return each.layer.has_value(); });
+}
 
 /**
  * Give an attachment's images other ids.
@@ -77,7 +88,11 @@ flat::Setup placed(flat::Setup setup, const Ids& records, const Ids& joints) {
         attachment.id = records.at(attachment.id);
         attachment.slot = records.at(attachment.slot);
         attachment.bindTo([&joints](std::int64_t joint) { return joints.at(joint); });
-        if (auto* const linked = std::get_if<flat::LinkedMesh>(&attachment.shape)) {
+        if (auto* const mesh = std::get_if<flat::Mesh>(&attachment.shape)) {
+            for (flat::Mesh::Weld& weld : mesh->welds) {
+                weld.source = records.at(weld.source);
+            }
+        } else if (auto* const linked = std::get_if<flat::LinkedMesh>(&attachment.shape)) {
             linked->source = records.at(linked->source);
         } else if (auto* const clip = std::get_if<flat::outline::Clipping>(&attachment.shape); clip != nullptr && clip->end != 0) {
             clip->end = records.at(clip->end);
@@ -92,6 +107,8 @@ flat::Setup placed(flat::Setup setup, const Ids& records, const Ids& joints) {
             joint = joints.at(joint);
         }
     }
+    // 0 is the default skin, and no record's id
+    setup.worn = setup.worn == 0 ? 0 : records.at(setup.worn);
     return setup;
 }
 
@@ -115,6 +132,16 @@ std::expected<boost::shared_ptr<Import>, v3d::type::Failure> Import::make(const 
     std::int64_t next = scene->nextDocumentId();
     Ids images;
     for (const scene::exchange::Import::Picture& picture : imported.pictures) {
+        if (isPainted(picture.file)) {
+            const std::expected<std::vector<std::int64_t>, v3d::type::Failure> held = records.painted(picture.file, &next);
+            if (!held) {
+                return std::unexpected(held.error());
+            }
+            for (std::size_t index = 0; index < held->size(); index++) {
+                images[picture.file.parts[index].id] = (*held)[index];
+            }
+            continue;
+        }
         for (const scene::image::Part& part : picture.file.parts) {
             const std::expected<std::int64_t, v3d::type::Failure> held = records.part(picture.file, part, picture.measured, &next);
             if (!held) {

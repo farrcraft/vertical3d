@@ -11,20 +11,18 @@
 #include <api/animation/constraint/Subject.h>
 #include <api/animation/constraint/Values.h>
 #include <api/animation/internal/Chain.h>
+#include <api/animation/internal/Numbers.h>
 #include <api/animation/internal/Turn.h>
 
 #include <cmath>
 #include <cstdint>
-#include <limits>
 #include <optional>
 
 #include <glm/geometric.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <glm/mat3x3.hpp>
 #include <glm/mat4x4.hpp>
-#include <glm/matrix.hpp>
 #include <glm/vec3.hpp>
-#include <glm/vec4.hpp>
 
 namespace v3d::animation::constraint {
 
@@ -34,24 +32,6 @@ namespace {
  * Two directions whose angle has a smaller sine than this are taken to be parallel.
  **/
 constexpr float PARALLEL = 1e-4F;
-
-/**
- * An axis whose angle to a chain has a smaller sine than this is too near it to bend about.
- **/
-constexpr float TOO_NEAR = 0.4F;
-
-bool hasLength(float length) {
-    return std::isfinite(length) && length > std::numeric_limits<float>::min();
-}
-
-/**
- * A joint turned where it stands.
- **/
-glm::mat4 turned(const glm::mat4& world, const glm::quat& turn) {
-    glm::mat4 result = glm::mat4_cast(turn) * world;
-    result[3] = world[3];
-    return result;
-}
 
 };  // namespace
 
@@ -93,7 +73,7 @@ void Ik::aim(const Values& values, Solved* pose) const {
     const glm::vec3 wanted = glm::vec3(pose->world(settings_.target)[3]) - glm::vec3(world[3]);
     const float length = glm::length(along);
     const float distance = glm::length(wanted);
-    if (!hasLength(length) || !std::isfinite(distance)) {
+    if (!internal::hasLength(length) || !std::isfinite(distance)) {
         return;
     }
     const float weight = values.weight();
@@ -105,11 +85,24 @@ void Ik::aim(const Values& values, Solved* pose) const {
         const glm::vec3 axis = glm::normalize(settings_.tip);
         world = world * glm::mat4(glm::mat3(1.0F) + (glm::outerProduct(axis, axis) * (growth - 1.0F)));
     }
-    if (hasLength(distance)) {
+    if (internal::hasLength(distance)) {
         const glm::vec3 from = along / length;
-        world = turned(world, internal::shortestTurn(from, wanted / distance, internal::squareTo(from), weight));
+        world = internal::turned(world, aimed(world, from, wanted / distance, *pose, weight));
     }
     pose->place(settings_.first, world);
+}
+
+glm::quat Ik::aimed(const glm::mat4& world, const glm::vec3& from, const glm::vec3& onto, const Solved& pose, float weight) const {
+    if (settings_.pole.has_value() && settings_.side.has_value()) {
+        const glm::vec3 side = glm::mat3(world) * *settings_.side;
+        const glm::vec3 about = glm::cross(side, from);
+        const float size = glm::length(about);
+        // a side that runs along the joint's length cannot be turned to face anything
+        if (internal::hasLength(size) && size > PARALLEL * glm::length(side)) {
+            return internal::swing(from, onto, about / size, glm::vec3(pose.world(*settings_.pole)[3]) - glm::vec3(world[3]), weight);
+        }
+    }
+    return internal::shortestTurn(from, onto, internal::squareTo(from), weight);
 }
 
 void Ik::reach(std::uint16_t second, const Values& values, Solved* pose) const {
@@ -122,7 +115,7 @@ void Ik::reach(std::uint16_t second, const Values& values, Solved* pose) const {
     const float upperLength = glm::length(upper);
     const float lowerLength = glm::length(lower);
     const float distance = glm::length(wanted);
-    if (!hasLength(upperLength) || !hasLength(lowerLength) || !std::isfinite(distance)) {
+    if (!internal::hasLength(upperLength) || !internal::hasLength(lowerLength) || !std::isfinite(distance)) {
         return;
     }
 
@@ -146,9 +139,9 @@ void Ik::reach(std::uint16_t second, const Values& values, Solved* pose) const {
     if (settings_.pole.has_value()) {
         towards = (glm::vec3(pose->world(*settings_.pole)[3]) - origin) * (bend ? 1.0F : -1.0F);
     }
-    const glm::quat swung = swing(tip, onto, axis, towards, weight);
-    pose->place(settings_.first, turned(start, swung));
-    pose->place(second, turned(pose->world(second), glm::angleAxis(turn * weight, swung * axis)));
+    const glm::quat swung = internal::swing(tip, onto, axis, towards, weight);
+    pose->place(settings_.first, internal::turned(start, swung));
+    pose->place(second, internal::turned(pose->world(second), glm::angleAxis(turn * weight, swung * axis)));
 }
 
 glm::vec3 Ik::hinge(const glm::mat4& world, const glm::vec3& along, const glm::vec3& across) {
@@ -157,31 +150,7 @@ glm::vec3 Ik::hinge(const glm::mat4& world, const glm::vec3& along, const glm::v
     if (sine > PARALLEL) {
         return square / sine;
     }
-    for (const glm::vec3& own : { glm::vec3(world[0]), glm::vec3(world[1]) }) {
-        const glm::vec3 about = glm::cross(own, along);
-        const float size = glm::length(about);
-        if (hasLength(size) && size > TOO_NEAR * glm::length(own)) {
-            return about / size;
-        }
-    }
-    return internal::squareTo(along);
-}
-
-glm::quat Ik::swing(const glm::vec3& from, const glm::vec3& onto, const glm::vec3& axis, const std::optional<glm::vec3>& towards, float weight) {
-    if (towards.has_value()) {
-        const glm::vec3 aside = *towards - (onto * glm::dot(onto, *towards));
-        const float size = glm::length(aside);
-        // a pole in line with the target gives no side to bend to
-        if (hasLength(size) && size > PARALLEL * glm::length(*towards)) {
-            const glm::vec3 side = glm::cross(from, axis);
-            const glm::vec3 wanted = aside / size;
-            const glm::mat3 now(from, side, glm::cross(from, side));
-            const glm::mat3 then(onto, wanted, glm::cross(onto, wanted));
-            const glm::quat whole = glm::normalize(glm::quat_cast(then * glm::transpose(now)));
-            return glm::slerp(glm::identity<glm::quat>(), whole, weight);
-        }
-    }
-    return internal::shortestTurn(from, onto, axis, weight);
+    return internal::hingeOf(glm::mat3(world), along);
 }
 
 };  // namespace v3d::animation::constraint

@@ -308,6 +308,30 @@ BOOST_AUTO_TEST_CASE(standard_surface_passes_thin_walled) {
     BOOST_TEST(sheet.nodes.empty());
 }
 
+// an input no translation takes is noted when it is off its default in the last digit a float
+// holds, and is not noted at its default
+BOOST_AUTO_TEST_CASE(an_input_just_off_its_default_is_noted) {
+    const auto read = [](const std::string& occlusion) {
+        return v3d::material::materialx::readText(R"(<?xml version="1.0"?>
+<materialx version="1.39">
+  <gltf_pbr name="shaded" type="surfaceshader">
+    <input name="occlusion" type="float" value=")" + occlusion + R"(" />
+  </gltf_pbr>
+  <surfacematerial name="sheet" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="shaded" />
+  </surfacematerial>
+</materialx>
+)",
+            libraries());
+    };
+    const std::expected<Read, v3d::type::Failure> off = read("0.9999999");
+    BOOST_TEST_REQUIRE(off.has_value());
+    BOOST_TEST(notes(*off, "occlusion has no counterpart"));
+    const std::expected<Read, v3d::type::Failure> rest = read("1.0");
+    BOOST_TEST_REQUIRE(rest.has_value());
+    BOOST_TEST(!notes(*rest, "occlusion has no counterpart"));
+}
+
 // a texture keeps through its translation what scales it, a normal map keeps its strength and the
 // way its green points, and an input no translation takes is noted
 BOOST_AUTO_TEST_CASE(textures_read_through_a_translation) {

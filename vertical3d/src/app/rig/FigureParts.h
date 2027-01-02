@@ -65,6 +65,18 @@ using Subjected = std::expected<command::figure::Change::Subject, v3d::type::Fai
     const std::string& what);
 
 /**
+ * Whether a command that takes a mesh item or a mesh of a figure acts on a figure's.
+ *
+ * It does when a parameter names one. With neither named, it does when a slot is chosen, and when
+ * what is selected is a figure or its joints and no mesh item.
+ *
+ * @param what what the command does, which begins a refusal
+ * @return whether it does, or why it cannot be told: both are named, or both are selected
+ **/
+[[nodiscard]] std::expected<bool, v3d::type::Failure> actsOnFigure(const document::Document& document, const selection::ChosenSlots& chosen,
+    const script::Arguments& arguments, const std::string& what);
+
+/**
  * Slots of figures as a script names them together: the figure's name, a slash and the slot's, as
  * "Puppet/arm".
  **/

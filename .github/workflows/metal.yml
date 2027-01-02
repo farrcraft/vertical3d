@@ -1,0 +1,51 @@
+# Tries moya's kernel on the virtual GPU of GitHub's macOS 27 runner, by scripts/portable/metal.sh.
+# A person runs the same script on a Mac. Its findings say what that GPU can check of a renderer.
+#
+# A tag whose name begins with metal-trial starts it, and nothing else does: no push of a branch, no
+# pull request and no release. A run reads this file at the commit the tag names, so it needs no
+# copy of the file on main. To start one run from the branch plan/images-in, once it is pushed:
+#
+#   git push origin plan/images-in:refs/tags/metal-trial-1
+#
+# The tag is then deleted, since a build names its version by the newest tag it finds:
+#
+#   git push origin --delete refs/tags/metal-trial-1
+name: metal
+
+on:
+  push:
+    tags: ['metal-trial-*']
+
+permissions:
+  contents: read
+
+jobs:
+  # What the GPU lacks or refuses is printed as a finding, and the script still succeeds. The job
+  # fails when the script stops, or when it reaches its limit.
+  trial:
+    runs-on: xcode-27
+    timeout-minutes: 75
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The step's limit is below the job's, so that what was found by then is still kept
+      - name: The trial
+        timeout-minutes: 60
+        run: bash scripts/portable/metal.sh
+
+      # The findings, and beside them each text that was compiled and each compiler's output
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: metal-trial
+          path: |
+            out/mac/metal/**/*.txt
+            out/mac/metal/**/*.log
+            out/mac/metal/**/*.metal
+            !out/mac/metal/fetched/**
+            !out/mac/metal/include/**
+          retention-days: 30
+          if-no-files-found: error

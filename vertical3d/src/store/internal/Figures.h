@@ -22,7 +22,7 @@ namespace v3d::editor::store::internal {
  * beside it.
  **/
 inline constexpr std::int64_t SLOT_VERSION = 1;
-inline constexpr std::int64_t ATTACHMENT_VERSION = 1;
+inline constexpr std::int64_t ATTACHMENT_VERSION = 2;
 inline constexpr std::int64_t SKIN_VERSION = 2;
 
 /**

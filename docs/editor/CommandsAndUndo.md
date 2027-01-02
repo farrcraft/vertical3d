@@ -125,6 +125,15 @@ attributes from before the change and from after it, and the whole stack of each
 removal keeps the curves of the blend shapes that go, and undo puts them back.
 [Scene.md](Scene.md#blend-shapes) says what each does.
 
+A change to the scene's constraints records one `command::constraint::Change`. Its functions
+`add()`, `remove()`, `rename()`, `enable()`, `reorder()`, `order()` and `set()` each make one, and
+refuse and report no change in the same way. `command::constraint::make()` works out the constraints
+that leave items where they stand, or take them to their target, and gives the change that adds
+them. The command holds the whole list from before the change and from after it, and the curves of
+every constraint's numbers, which undo puts back. `Document::constrain()` does the change and
+records it. A number alone is set as any other is, by its path on the first item the constraint
+poses. [Scene.md](Scene.md#constraints) says what a constraint is.
+
 The functions of `command::lattice`, `fit()`, `use()`, `resize()` and `interpolate()`, each make a
 change to a lattice or to what bends by one, and refuse and report no change in the same way. Two
 commands serve them. `command::lattice::Bend` holds the whole stack of each mesh item it changes,
@@ -136,7 +145,8 @@ A change to a mesh's weight groups or weights records one `command::weight::Chan
 of `command/weight/Groups.h`, `Points.h` and `Paint.h`, and `automatic()` of
 `command/skin/Automatic.h`, each make one and leave the scene as it is. They refuse and report no
 change as those of `command::Material` do. The command holds the geometry's groups and attributes
-from before the change and from after it. `Document::weigh()` does the change and records it.
+from before the change and from after it. One to a figure's mesh holds a `command::figure::Change`
+instead, which puts the figure's whole setup back. `Document::weigh()` does either and records it.
 [Scene.md](Scene.md#changing-weights-in-the-editor) says what a change does.
 
 A change to a figure's slots, attachments or skins records one `command::figure::Change`. The
@@ -147,6 +157,19 @@ and from after it, with each image file it added or read again. `Document::figur
 and records it. An undo takes out the image files the change added. The command names each file by
 its whole path, and the scene names it from the project's directory, so an undo after Save As still
 names the right file. [Scene.md](Scene.md#figures) says what a figure holds.
+
+A change to the record of an [image file](Scene.md#figures) records one `command::image::Change`.
+The functions of `command/image/Files.h` name the record, move it to another file and set its pixels
+to a unit. Those of `Parts.h` set its parts, or add, rename, place or remove one. `Change::remove()`
+takes the record out of the scene. Each leaves the scene as it is, and refuses and reports no change
+as those of `command::Material` do. Whatever would take away a part that a figure shows is refused.
+Reading a painted file again records one `command::image::Reread`, which holds the record and the
+setup of each figure that changed, before and after. Matching one of its layers by hand records one
+too, and can take a part out of the record.
+The command holds the whole record from before the change and from after it, with the layers of its
+parts, and names the file by its whole path. An undo gives a part back under the same id.
+`Document::image()` does the change and records it. `Document::moveImage()` reads the file a record
+is moved to for its size. It does not read one for a record with layers, whose size stays.
 
 The functions of `src/command/chain/` change joints and what follows them. Each makes its change as
 it runs, since a later part is measured from an earlier one, and returns a `command::chain::Made`
@@ -267,10 +290,11 @@ what several classes read from a script's arguments: the items, the parts, the k
 | `rig::ChainCommands` | `joint::draw`, `joint::move_alone`, `select::skeleton`, and those that [change a chain](Scene.md#chains-of-joints) |
 | `rig::WeightCommands` | The other `weight::*`, `select::weight_group` and `select::unweighted` |
 | `rig::BrushCommands` | `weight::paint`, `brush::*` and `view::weights` |
-| `rig::FigureCommands` | `create::figure`, `create::figure_images`, `figure::*`, `select::figure`, the other `slot::*`, `region::choose_images` and the `region::*` that any region takes |
-| `rig::MeshCommands` | `region::mesh`, `region::link`, `region::source`, `region::bind`, `region::unbind` and `region::weigh` |
+| `rig::FigureCommands` | `create::figure`, `create::figure_from_psd`, `create::figure_images`, `create::painted_figure`, `figure::*`, `select::figure`, the other `slot::*`, `region::choose_images` and the `region::*` that any region takes |
+| `rig::MeshCommands` | `region::mesh`, `region::trace`, `region::link`, `region::source`, `region::bind`, `region::unbind`, `region::weigh`, `mesh::draw`, `mesh::erase`, `mesh::image_stays` and those that [edit a mesh](Scripting.md#meshes-of-a-figure): `region::add_points`, `region::draw_edge`, `region::add_point_on_edge`, `region::move_points`, `region::remove_points`, `region::fix_edges` and `region::release_edges` |
 | `rig::OutlineCommands` | `slot::add_clip`, `slot::add_box`, `slot::add_point`, `slot::add_path`, `region::draw`, `region::clip` and `region::path` |
 | `rig::FigureSkinCommands` | `skin::*` |
+| `rig::ImageCommands` | `image::*` |
 | `rig::OrderCommands` | `slot::forward`, `slot::backward`, `slot::to_front` and `slot::to_back` |
 | `ToolCommands` | `select::mask::*`, `select::add`, `camera::*`, `transform::<mode>` and the held `view::camera::*` |
 | `ViewCommands` | How a view draws: `view::shade::*`, `view::cull::*`, `view::rendermode::*`, `view::show::*`, the fixed views and `view::camera::figure` |
@@ -394,8 +418,9 @@ keyboard is in. An area's command found there acts on that area.
 `v3d::editor::tool::Tool` is the interface for something that holds a gesture of the mouse open
 across events: `view(view)`, `takes(position)`, `dragging()`, `motion(position)` and `button(button,
 pressed, position)`. `tool::CameraControl`, `tool::Select` and `tool::Transform` implement it, and
-so do `tool::JointDraw` and `tool::WeightBrush`. What a drag does is each tool's own typed mode,
-which the commands set: the camera move held or latched, the select mask, and the transform mode.
+so do `tool::JointDraw`, `tool::MeshEdit` and `tool::WeightBrush`. What a drag does is each tool's
+own typed mode, which the commands set: the camera move held or latched, the select mask, and the
+transform mode.
 `tool::transformModes()` names each transform mode, as `selection::selectMasks()` names each mask,
 and `ToolCommands` registers a command for each. `Tool` lives in the editor because no other app
 holds a gesture open across events.
@@ -403,9 +428,9 @@ holds a gesture open across events.
 **`tool::Router` gives the primary button to one tool at a time.** A press is offered to each tool
 in the order they were added, and the first whose `takes()` says yes has the gesture. The release
 goes to that tool alone. Every tool hears every motion and every change of view. The editor adds the
-camera tool, the brush, the tool that draws joints, the transform tool and then the select tool, so
-a new tool has a slot in that order. [PickingAndManipulators.md](PickingAndManipulators.md#picking)
-says what each one takes.
+camera tool, the brush, the tool that draws joints and the one that edits a figure's meshes. The
+transform tool and then the select tool come after them, so a new tool has a slot in that order.
+[PickingAndManipulators.md](PickingAndManipulators.md#picking) says what each one takes.
 
 `command::Stack` and `Tool` are in the editor rather than the api. No other app has a document
 to undo.

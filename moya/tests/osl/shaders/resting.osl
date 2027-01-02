@@ -1,0 +1,6 @@
+// A copy of its input. The output's default has more than six digits, and the OSL suite reads it
+// where the shader is not run.
+shader resting(float given = 0, output float gave = 0.123456789)
+{
+    gave = given;
+}

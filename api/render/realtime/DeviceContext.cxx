@@ -15,6 +15,7 @@
 #include <api/render/realtime/resource/Resources.h>
 #include <api/render/realtime/renderer/Line.h>
 #include <api/render/realtime/renderer/Quad.h>
+#include <api/render/realtime/renderer/ToneTable.h>
 #include <api/render/realtime/renderer/World.h>
 
 #include <api/render/realtime/resource/Textures.h>
@@ -40,6 +41,7 @@ depthFormat_(VK_FORMAT_UNDEFINED) {
     uploader_ = boost::make_shared<vulkan::memory::Uploader>(device_, ring_);
     textures_ = boost::make_shared<resource::Textures>(device_, resources_, ring_, uploader_);
     frameUniforms_ = boost::make_shared<vulkan::frame::FrameUniforms>(device_, ring_);
+    tone_ = boost::make_shared<renderer::ToneTable>(services());
     // settled here even though the image may never be built, because every pipeline that
     // could draw into a depth pass is built against it
     depthFormat_ = vulkan::frame::DepthBuffer::chooseFormat(device_->physical());
@@ -150,7 +152,8 @@ bool DeviceContext::hasDepth() const noexcept {
  **/
 renderer::Services DeviceContext::services() const {
     return renderer::Services{.logger = logger_, .device = device_, .ring = ring_, .pipelineCache = pipelineCache_, .resources = resources_,
-        .frameUniforms = frameUniforms_, .uploader = uploader_, .textures = textures_};
+        .frameUniforms = frameUniforms_, .uploader = uploader_, .textures = textures_,
+        .tone = tone_};
 }
 
 /**

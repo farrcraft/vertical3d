@@ -17,9 +17,14 @@
 namespace v3d::editor::store::internal {
 
 /**
- * The version of an image file's payload and of its parts', which their rows store beside them.
+ * The version of an image file's payload, which its row stores beside it.
  **/
 inline constexpr std::int64_t IMAGE_VERSION = 1;
+
+/**
+ * The version of an image part's payload. One of version 1 names no layer, and is not one.
+ **/
+inline constexpr std::int64_t PART_VERSION = 2;
 
 /**
  * Every image file a document holds, with its parts, once its next id is read. A document from

@@ -92,6 +92,17 @@ modules:
         url: https://github.com/gabime/spdlog/archive/refs/tags/v1.17.0.tar.gz
         sha256: d8862955c6d74e5846b3f580b1605d2428b11d97a410d86e2fb13e857cd3a744
 
+  - name: cdt
+    buildsystem: cmake-ninja
+    subdir: CDT
+    # its package configuration is in a directory of its own, and not under lib
+    cleanup:
+      - /cmake
+    sources:
+      - type: archive
+        url: https://github.com/artem-ogre/CDT/archive/refs/tags/2.0.2.tar.gz
+        sha256: 43e22918907f354a300674222d63595afe121ec16ced8f6d2bac90a3db88892b
+
   - name: cgltf
     buildsystem: simple
     build-commands:

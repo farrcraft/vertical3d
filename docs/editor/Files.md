@@ -13,6 +13,7 @@ A project is a directory, held by `v3d::editor::store::Project`:
   scenes/          scene documents; the first one listed is the one the editor edits
   assets/          textures and imported source files, as ordinary files
     textures/      images an import found within a file, which a save does not make
+    layers/        the layers of painted files as PNGs, which a save does not make
   cache/           data that can be rebuilt; safe to delete
   renders/         pictures the renderer writes
   autosave/        recovery data
@@ -34,7 +35,9 @@ The manifest is a JSON document, written atomically by `asset::writeDocument`:
   migrated forward one version at a time by `asset::readForward`, and a newer one is refused.
 - `format` must be `v3d-project`, so a JSON file that is not a manifest is refused.
 - `scenes` lists at least one scene, each a path relative to the project directory. A path that
-  is absolute, or that climbs out of the directory with `..`, is refused.
+  is absolute, or that climbs out of the directory with `..`, is refused. Each platform refuses
+  the same paths: one that starts with a drive letter is absolute, and a `\` separates directories
+  as a `/` does, on macOS and Linux too. `scene::image::File::inProject()` is the check.
 
 A file the project refers to is named by its path relative to the project directory. A save
 makes every directory of the layout that is missing, then writes the scene, then the manifest,
@@ -49,9 +52,9 @@ A scene document is a SQLite database, read and written by `v3d::editor::store::
 
 **The header.** The database's `application_id` is `0x56334453` ("V3DS"), so a database another
 program wrote is refused. Its `user_version` is the version of the tables,
-`store::Scene::SCHEMA_VERSION`, which is 10.
+`store::Scene::SCHEMA_VERSION`, which is 11.
 
-**The tables.** All fourteen are `STRICT`, so a value of the wrong type is refused as it is written.
+**The tables.** All fifteen are `STRICT`, so a value of the wrong type is refused as it is written.
 
 | Table | Column | Holds |
 |---|---|---|
@@ -97,15 +100,22 @@ program wrote is refused. Its `user_version` is the version of the tables,
 | | `role` | `rest`, where each vertex of the surface was, three floats each, or `places`, one for each point of the mesh: three 32 bit vertex numbers and the share of each as a float |
 | | `count` | How many entries `data` holds |
 | | `data` | The entries, little-endian |
+| `constraints` | `id` | The [constraint](Scene.md#constraints)'s id, which nothing else of the document has, the primary key |
+| | `position` | Its place in the order, from 0 for the first to be solved |
+| | `name` | What the constraint is called, which no other is |
+| | `kind` | The name of its kind: `ik`, `aim` or `parent` |
+| | `enabled` | 1 when it is on, and 0 when it is off |
+| | `type_version` | The version of its payload, `store::Scene::CONSTRAINT_VERSION`, which is 1 |
+| | `payload` | `items`, a list of the document ids of the items it poses, in order. `target` and `pole`, each the document id of an item, or 0 for none, which the document need not hold. `numbers`, an object with one number for each of its kind's settings, by the setting's name. The table checks that it is JSON |
 | `images` | `id` | The image file's id, a UUID as text in lower case, the primary key |
 | | `name` | What the image file is called |
-| | `type_version` | The version of its payload, which is 1, as is that of each table below but `skins`, which is 2 |
+| | `type_version` | The version of its payload, which is 1, as is that of each table below but `image_parts` and `skins`, which are 2 |
 | | `payload` | `path`, `size` as two whole numbers of pixels, and `pixels_per_unit`, above zero |
 | `image_parts` | `image` | The image file it is a part of. Deleting the file's row deletes its parts |
 | | `id` | The part's document id, which with `image` is the primary key |
 | | `position` | Its place among the file's parts, from 0 |
 | | `name`, `type_version` | What it is called, and the version of its payload |
-| | `payload` | `area`: `null` for the whole image, or the left, the top, the width and the height of a rectangle in pixels |
+| | `payload` | `area`: `null` for the whole image or a layer, or the left, the top, the width and the height of a rectangle in pixels. `layer`: `null` for a part of the image itself, or a layer of a painted file, whose fields are [below](#layers-of-painted-files). Version 1 has `area` alone, and reads as a part that is no layer |
 | `slots` | `figure` | The figure item it is in. Deleting the item deletes its slots, and so its attachments, and its skins |
 | | `id` | Its document id, which with `figure` is the primary key |
 | | `position` | Its place in the setup draw order, from 0 at the back |
@@ -115,7 +125,7 @@ program wrote is refused. Its `user_version` is the version of the tables,
 | `attachments` | `figure`, `id`, `position`, `name`, `type_version` | As in `slots`. The position is its place among the figure's attachments |
 | | `slot` | The id of its slot, in the same figure |
 | | `kind` | `region`, `mesh`, `linked`, `clip`, `box`, `point` or `path` |
-| | `payload` | `translation`, `scale` and `size` as two numbers each, `rotation` in degrees, `colour` as four numbers, `images`, a list of the ids of image parts, and `shown`, the place in the list of the one shown at rest. A mesh has `geometry`, the id of its geometry, and `binds` in place of the first four: a list of objects, each with a weight `group`, a `joint` by its id and a `matrix` of six numbers, its three columns of x and y. A linked mesh has `source`, the id of the mesh it takes its shape from, in place of those four. The other kinds have none of these but what follows. A clip has a mesh's `geometry` and `binds`, `end`, the id of its end slot or 0, and `outside`, a boolean. A box has `geometry` and `binds`. A point has `translation` and `rotation`. A path has `closed` and `constant_speed`, two booleans, `points`, `binds` and `weights`. Each of its points is an object of `position`, `left` and `right`, two numbers each, with the `left_type` and the `right_type` of its handles: `free`, `aligned`, `vector` or `automatic`. Each of its binds is a `joint` and a `matrix`. Its weights are a list for the left handle, the point and the right handle of each point in turn, each of objects with a `joint` and a `weight`, or empty for a path that was never bound |
+| | `payload` | `translation`, `scale` and `size` as two numbers each, `rotation` in degrees, `colour` as four numbers, `images`, a list of the ids of image parts, and `shown`, the place in the list of the one shown at rest. A mesh has `geometry`, the id of its geometry, and `binds` in place of the first four: a list of objects, each with a weight `group`, a `joint` by its id and a `matrix` of six numbers, its three columns of x and y. It has `welds` too, a list of objects, each with the id of the mesh it takes weights from, its `source`, and a `distance`. A linked mesh has `source`, the id of the mesh it takes its shape from, in place of those four. The other kinds have none of these but what follows. A clip has a mesh's `geometry` and `binds`, `end`, the id of its end slot or 0, and `outside`, a boolean. A box has `geometry` and `binds`. A point has `translation` and `rotation`. A path has `closed` and `constant_speed`, two booleans, `points`, `binds` and `weights`. Each of its points is an object of `position`, `left` and `right`, two numbers each, with the `left_type` and the `right_type` of its handles: `free`, `aligned`, `vector` or `automatic`. Each of its binds is a `joint` and a `matrix`. Its weights are a list for the left handle, the point and the right handle of each point in turn, each of objects with a `joint` and a `weight`, or empty for a path that was never bound |
 | `skins` | `figure`, `id`, `position`, `name`, `type_version` | As in `slots`. The skin at position 0 is the default one |
 | | `payload` | `attachments`, a list of the ids of the attachments it holds. `joints`, a list of the document ids of the joints it owns. `worn`, a boolean, true for the one skin the figure wears and for none when that is the default one. Version 1 has `attachments` alone, and reads as a skin that owns no joint and is not worn |
 
@@ -255,9 +265,14 @@ caller's bug and throws `std::invalid_argument`.
   [wrap](Scene.md#wraps) follows one that is not a mesh
 - a wrap's binding is not whole, has a place on a vertex it does not hold, or has a number that is
   not finite. One that no longer fits its meshes is read
+- a constraint's kind is not one this build has, its name is empty or another's, its id is not one
+  the document has given, or it breaks one of [the rules of a constraint](Scene.md#constraints). A
+  target or a pole the document does not hold is read, and the constraint is idle
 - an image file's id is not a UUID in lower case, or its path is empty
 - an image file's size or its pixels to a unit are not above zero, or a part's rectangle is not
   within the size
+- a part is both a rectangle and a layer, a layer's frame has no pixels, or its PNG is not named by
+  a path within the project
 - a figure's slot stands on an item that is not one of the figure's joints
 - a slot, an attachment or a skin breaks one of [the rules of a figure](Scene.md#figures), such as a
   region that shows an image part the document does not hold
@@ -265,6 +280,8 @@ caller's bug and throws `std::invalid_argument`.
   two skins
 - a mesh, a clip, a box or a path of a figure is bound to a joint of another figure, or a linked
   mesh has a source that is not a mesh
+- a mesh of a figure is welded to what is not a mesh of the figure, to one mesh twice or in a loop,
+  or by a distance below zero
 - a clip ends at its own slot, or at one its figure does not have
 - an id of an image part, a slot, an attachment or a skin is another record's, or is not one the
   document has given
@@ -302,6 +319,9 @@ write to that document:
 - writes the row of each material that is new or differs from the one saved, and deletes the row of
   each the scene no longer holds
 - does the same for each image file, whose parts are written with it
+- writes the row of each constraint that is new, differs from the one saved or has another place in
+  the order, and deletes the row of each the scene no longer holds. The first item a constraint
+  poses holds its numbers, so a changed number writes that item's row too
 - writes `next_id`, the timeline, the render settings and the unit of length
 
 An item's material is written only for a slot its geometry has, and only when the scene holds the
@@ -327,29 +347,32 @@ that does not move it is not saved.
   field its version does not define, so an older build refuses a newer document rather than
   dropping the fields it cannot read.
 
-Schema version 1 has no `parent` column, and versions 1 and 2 have no `curves` table. Versions
-1 to 3 have no `name` column, and versions 1 to 4 have no `views` or `renders` column.
-Versions 1 to 5 have no `geometry` or `geometry_buffers` table, and versions 1 to 6 have no
-`materials` table. Versions 1 to 7 have no `deformers` table. Versions 1 to 8 have none of the
-tables from `images` to `skins`, and so hold no figure. Versions 1 to 9 have no `deformer_buffers`
-table, and so hold no wrap. A read takes an older document
-as it is. Every item of a version 1 document is at the top of the scene, and nothing in a
-version 1 or 2 document is animated. Every item of a version 1 to 3 document has an empty name,
-and every item of a version 1 to 4 document is shown in the views and in renders. A version 1 to 6
-document has no materials, and no mesh of a version 1 to 7 document is deformed. The first
-write to it adds what it lacks and sets the version to 10, in the same transaction as the rest of
+Schema version 1 has no `parent` column, and versions 1 and 2 have no `curves` table. Versions 1 to
+3 have no `name` column, and versions 1 to 4 have no `views` or `renders` column. Versions 1 to 5
+have no `geometry` or `geometry_buffers` table, and versions 1 to 6 have no `materials` table.
+Versions 1 to 7 have no `deformers` table. Versions 1 to 8 have none of the tables from `images` to
+`skins`, and so hold no figure. Versions 1 to 9 have no `deformer_buffers` table, and so hold no
+wrap. Versions 1 to 10 have no `constraints` table, and so hold no constraint. A read takes an
+older document as it is. Every item of a version 1 document is at the top of the scene, and nothing
+in a version 1 or 2 document is animated. Every item of a version 1 to 3 document has an empty
+name, and every item of a version 1 to 4 document is shown in the views and in renders. A version 1
+to 6 document has no materials, and no mesh of a version 1 to 7 document is deformed. The first
+write to it adds what it lacks and sets the version to 11, in the same transaction as the rest of
 the write.
 
-The geometry is at version 4, and a mesh and a figure at version 3. The other kinds, the materials
-and the deformers are at version 2, and the curves, the image files and a figure's records at
-version 1. A skin at version 1 has no `skinning`, and reads as one that follows no joint. A material
-at version 1 has no `position` on its shaders and nodes, and reads with none. Its row is written at
-version 2 when the material changes. A geometry at version 1 has its three blobs alone, and reads
-with no attributes, so every face is flat. One at version 2 has no `slots` blob, and reads with no
-material slots. One at version 3 has no `groups` blob and no weights, and reads with no weight
-groups. A mesh at version 2 has no `materials`, and reads with none on any slot. A figure at version
-2 has no `lit`, and reads as one that is not lit. The first write to
-the document writes every geometry at an older version again at version 4, under its id, whether it
+The geometry is at version 4, and a mesh and a figure at version 3. The other kinds, the materials,
+the deformers, the image parts, and a figure's attachments and skins are at version 2. The curves,
+the constraints, the image files and the slots are at version 1. A mesh of a figure at version 1
+has no `welds`, and reads as one with no weld. The other kinds of attachment have the same fields
+at both versions. An image part at version 1 has no `layer`, and its row is written at version 2
+when its image file changes. A skin at version 1 has no `skinning`, and reads as one that follows
+no joint. A material at version 1 has no `position` on its shaders and nodes, and reads with none.
+Its row is written at version 2 when the material changes. A geometry at version 1 has its three
+blobs alone, and reads with no attributes, so every face is flat. One at version 2 has no `slots`
+blob, and reads with no material slots. One at version 3 has no `groups` blob and no weights, and
+reads with no weight groups. A mesh at version 2 has no `materials`, and reads with none on any
+slot. A figure at version 2 has no `lit`, and reads as one that is not lit. The first write to the
+document writes every geometry at an older version again at version 4, under its id, whether it
 changed or not. A row at version 1 of its kind has no `order` in its payload, and its item turns in
 `XYZ`. A mesh at version 1 has an empty payload and holds its geometry's three blobs in `buffers`,
 so each one reads back with geometry of its own. A read takes such a row as it is. The first write
@@ -368,6 +391,42 @@ Background: [ADR-0101](../adr/editor/0101-editor-a-scene-document-is-a-sqlite-da
 [ADR-0218](../adr/editor/0218-editor-shared-geometry-is-a-record-mesh-items-refer-to.md),
 [ADR-0339](../adr/editor/0339-editor-one-record-for-each-image-file-holds-its-parts.md)
 
+### Layers of painted files
+
+A part of an image file can be a layer of a painted file. Its pixels are in a PNG of the project, in
+`assets/layers/`, and whatever shows the part reads that PNG. The painted file is not needed to
+show, render or export the scene. The payload's `layer` holds what the painted file said of the
+layer when it was last read:
+
+| Field | Holds |
+|---|---|
+| `id` | The number the painted file gives the layer, or `null` when it gives none |
+| `name` | The layer's name in the painted file |
+| `frame` | The rectangle of the painting its PNG covers: the left, the top, the width and the height in pixels. The left and the top are below zero for one that starts before the canvas |
+| `image` | The PNG, by its path from the project's directory. It cannot be a whole path, nor climb out of the directory, by the [manifest's rule for a scene](#projects) |
+| `missing` | `true` when the painted file no longer had the layer |
+
+- **A PNG is named by its content**, as at least 32 hexadecimal digits in lower case. A layer
+  painted again therefore has another PNG, and an undo finds the pixels it had.
+  `store::Layers::keep()` writes one, and takes the name from the size, the channels and the pixels.
+  Layers that are alike share a PNG.
+- **A PNG has 8 or 16 bits a channel**, as the painted file has. The layers of a file of 32 bits are
+  linear, and are kept as sRGB in 16 bits, without what is above white.
+- **Save As copies the PNGs to the new project**: those of every layer the scene has had since it
+  was opened. An undo after it therefore finds them. A PNG that is not there is left out, and the
+  log names it. The painted files stay where they are.
+- **A save removes the PNGs that nothing uses.** It runs once the scene is saved. An autosave, an
+  open and a render remove nothing.
+- **What a save keeps** is the PNG of every layer the scene has had since it was opened, because the
+  history can put any of them back. One whose layer has gone is therefore removed by the first save
+  after the project is opened again. It also keeps each that a material or an image file names
+  directly, and each that another document in `scenes/` or `autosave/`, or in the manifest, names.
+- **Nothing is removed when one of those documents cannot be read.** The save still succeeds, and
+  the log says why the PNGs are kept.
+- **A file in `assets/layers/` with any other kind of name** is never removed.
+
+Background: [ADR-0355](../adr/editor/0355-editor-each-layer-is-kept-as-a-png-of-the-project.md)
+
 ## Open, Save and Save As
 
 - The current project starts as the directory `Vertical3D/project` in the user's documents
@@ -378,7 +437,8 @@ Background: [ADR-0101](../adr/editor/0101-editor-a-scene-document-is-a-sqlite-da
 - **Save** (Ctrl+S, or File > Save) writes to the current project without asking.
 - **Save As** (File > Save As) shows the platform's save dialog. The name typed is a new project
   directory, which must not exist yet. A successful write makes it the current project. The images
-  a figure shows stay where they are, and the scene names them from the new project.
+  a figure shows stay where they are, and the scene names them from the new project. The PNGs of
+  [layers](#layers-of-painted-files) are copied to it.
 - **A save that fails is refused**, Save, Save As and the Save answer alike. `Project` and
   `Document` return the store's `type::Failure`. The notice gives its reason, which names the
   file or directory that could not be written, and a script that saved stops there. The project

@@ -8,6 +8,7 @@
 #include <api/type/Failure.h>
 #include <vertical3d/src/command/figure/bone/Carry.h>
 #include <vertical3d/src/command/figure/Held.h>
+#include <vertical3d/src/command/figure/mesh/Seams.h>
 #include <vertical3d/src/command/Placement.h>
 #include <vertical3d/src/command/skin/Held.h>
 #include <vertical3d/src/scene/deform/Skinning.h>
@@ -148,6 +149,9 @@ std::expected<void, v3d::type::Failure> Stay::followFigures(const std::vector<Wa
         const std::expected<bool, v3d::type::Failure> kept = figure::bone::carry(&held.after, each);
         if (!kept) {
             return std::unexpected(kept.error());
+        }
+        if (const auto welded = figure::mesh::applyWelds(held.before, &held.after); !welded) {
+            return std::unexpected(welded.error());
         }
         exact_ = *kept && exact_;
         if (held.after != held.before) {

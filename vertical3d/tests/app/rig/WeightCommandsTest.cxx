@@ -251,6 +251,10 @@ BOOST_FIXTURE_TEST_CASE(what_can_be_told_is_left_out, Desk) {
     run("weight::add_group", {});
     run("weight::set", { { "weight", 1 } });
     BOOST_CHECK_EQUAL(line(), R"(weight.set({ item: "Cube", parts: ["Cube.v[0:7]"], group: "Group", weight: 1 }))");
+    run("weight::limit", {});
+    BOOST_CHECK_EQUAL(line(), R"(weight.limit({ item: "Cube", parts: ["Cube.v[0:7]"], count: 4 }))");
+    run("weight::prune", {});
+    BOOST_CHECK_EQUAL(line(), R"(weight.prune({ item: "Cube", parts: ["Cube.v[0:7]"], below: 0.01 }))");
 
     for (const auto& [kind, count] : { std::pair{ Component::Vertex, 1 }, std::pair{ Component::Edge, 2 }, std::pair{ Component::Face, 4 } }) {
         document->scene()->deselect();
@@ -332,7 +336,6 @@ BOOST_FIXTURE_TEST_CASE(what_cannot_be_done_is_refused, Desk) {
     BOOST_CHECK_EQUAL(refused("weight::set", { { "item", "Cube" }, { "group", "hip" }, { "weight", 1 }, { "parts", boost::json::array() } }),
         "set weights: no parts are given");
     BOOST_CHECK_EQUAL(refused("weight::limit", { { "item", "Cube" }, { "count", 0 } }), "limit weights: a count of at least 1 is given");
-    BOOST_CHECK_EQUAL(refused("weight::prune", { { "item", "Cube" } }), "prune weights: the argument below is given");
     BOOST_CHECK_EQUAL(refused("weight::reorder_group", { { "item", "Cube" }, { "group", "hip" } }),
         "reorder weight group: a place is given, from 0 for the first");
     BOOST_CHECK_EQUAL(refused("weight::mirror", { { "item", "Cube" }, { "from", "hip" }, { "axis", "w" } }),

@@ -6,9 +6,9 @@
 #pragma once
 
 #include <api/ui/Immediate.h>
+#include <vertical3d/src/command/weight/Target.h>
 #include <vertical3d/src/control/deform/Parts.h>
 #include <vertical3d/src/scene/item/Item.h>
-#include <vertical3d/src/scene/item/Mesh.h>
 
 #include <cstddef>
 #include <functional>
@@ -63,8 +63,9 @@ class Sections final {
 
     /**
      * Draw a mesh's weight groups, the weights of its selected points, and the brush.
+     * @param target the mesh item, or a figure's mesh that is linked to no other
      **/
-    void weights(v3d::ui::Immediate* ui, const boost::shared_ptr<scene::item::Mesh>& mesh, const Heading& heading);
+    void weights(v3d::ui::Immediate* ui, const command::weight::Target& target, const Heading& heading);
 
     /**
      * Record the change under way in an editor that is closing.

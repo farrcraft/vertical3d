@@ -55,24 +55,36 @@ using v3d::brep::Index;
 using Shares = std::vector<attachment::Vertices::Influence>;
 
 /**
+ * The UVs of each vertex of a geometry, each once, in the order the faces' corners have them.
+ **/
+std::vector<std::vector<glm::vec2>> uvsOf(const v3d::brep::BRep& mesh) {
+    const std::vector<glm::vec2>& uvs = *mesh.attributes().values<glm::vec2>(v3d::brep::Attributes::UV);
+    std::vector<std::vector<glm::vec2>> held(mesh.vertexCount());
+    for (Index face = 0; face < mesh.faceCount(); face++) {
+        for (const Index corner : v3d::brep::faceLoop(mesh, face)) {
+            std::vector<glm::vec2>& known = held[mesh.edge(corner)->vertex()];
+            if (std::ranges::find(known, uvs[corner]) == known.end()) {
+                known.push_back(uvs[corner]);
+            }
+        }
+    }
+    return held;
+}
+
+/**
  * Give the engine's mesh the UVs and the triangles of a geometry.
- * @return the vertex each of the engine's points is of. A vertex has a point for each of its UVs
+ * @return the vertex each of the engine's points is of, as vertexOfEach() gives them
  **/
 std::vector<Index> pointsOf(const v3d::brep::BRep& mesh, attachment::Mesh* made) {
     const std::vector<glm::vec2>& uvs = *mesh.attributes().values<glm::vec2>(v3d::brep::Attributes::UV);
-    std::vector<std::vector<glm::vec2>> held(mesh.vertexCount());
+    const std::vector<std::vector<glm::vec2>> held = uvsOf(mesh);
     // each corner of each triangle, as a vertex and the place of its UV among that vertex's
     std::vector<std::pair<Index, std::size_t>> corners;
     for (Index face = 0; face < mesh.faceCount(); face++) {
         std::map<Index, std::size_t> places;
         for (const Index corner : v3d::brep::faceLoop(mesh, face)) {
             const Index vertex = mesh.edge(corner)->vertex();
-            std::vector<glm::vec2>& known = held[vertex];
-            const auto found = std::ranges::find(known, uvs[corner]);
-            places[vertex] = static_cast<std::size_t>(found - known.begin());
-            if (found == known.end()) {
-                known.push_back(uvs[corner]);
-            }
+            places[vertex] = static_cast<std::size_t>(std::ranges::find(held[vertex], uvs[corner]) - held[vertex].begin());
         }
         for (const std::array<Index, 3>& triangle : v3d::brep::triangulateFace(mesh, face)) {
             for (const Index vertex : triangle) {
@@ -229,6 +241,17 @@ std::expected<attachment::Mesh, v3d::type::Failure> shapeOf(const item::flat::Me
         addTargets(*mesh.geometry, vertices, moved, &made);
         return made;
     });
+}
+
+/**
+ **/
+std::vector<Index> vertexOfEach(const v3d::brep::BRep& mesh) {
+    const std::vector<std::vector<glm::vec2>> held = uvsOf(mesh);
+    std::vector<Index> vertices;
+    for (Index vertex = 0; vertex < held.size(); vertex++) {
+        vertices.insert(vertices.end(), held[vertex].size(), vertex);
+    }
+    return vertices;
 }
 
 /**

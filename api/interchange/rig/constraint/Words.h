@@ -74,6 +74,12 @@ void write(const v3d::animation::constraint::Physics::Tuning& tuning, boost::jso
 void chain(const Joints& joints, const std::vector<std::uint16_t>& listed, Fields* fields);
 
 /**
+ * Refuse a longer chain for inverse kinematics that lists a joint which does not stand below the
+ * one before it.
+ **/
+void linked(const Joints& joints, const std::vector<std::uint16_t>& listed, Fields* fields);
+
+/**
  * Refuse a path that lists a joint before one it stands below.
  **/
 void inOrder(const Joints& joints, const std::vector<std::uint16_t>& listed, Fields* fields);

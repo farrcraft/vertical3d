@@ -36,6 +36,9 @@ enum class Across : std::uint8_t { X, Y, Z };
  * the joint above it. The first of a chain goes beneath the joint whose name is the opposite of its
  * parent's, and beneath the same parent when there is none.
  *
+ * A constraint that poses only joints that are mirrored is mirrored with them, as
+ * constraint::mirrored() says.
+ *
  * @param across x or y for a 2D joint
  **/
 [[nodiscard]] Made mirror(const boost::shared_ptr<scene::Scene>& scene, const scene::Items& items, Across across);

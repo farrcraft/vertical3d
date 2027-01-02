@@ -10,13 +10,14 @@ name: ctest
 # fires both events, so an unfiltered "on: [push, pull_request]" runs every job twice for the
 # whole life of a pull request. The cost of that is a second Vulkan SDK install and a second
 # boost build per push. A branch with no pull request open gets no run - open one to get CI.
-# A change to documents alone does not run it: no build or test reads docs/ or a Markdown file.
+# A push of documents alone does not run it: no build or test reads docs/ or a Markdown file. A
+# pull request of documents alone runs only the job changes and the one that reports the check a
+# merge requires.
 on:
   push:
     branches: [main]
     paths-ignore: ['docs/**', '**/*.md']
   pull_request:
-    paths-ignore: ['docs/**', '**/*.md']
   # release.yml and scheduled.yml call it with nothing restored from the cache
   workflow_call:
     inputs:
@@ -52,6 +53,12 @@ env:
   ROCM_INDEX: https://stable.repo.amd.com/rocm/whl-next/
 
 jobs:
+  # Whether the pull request changes more than documents. Any other event skips it and runs every
+  # job, and so does a pull request on which it fails.
+  changes:
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/changes.yml
+
   # A cold run's Release build ships moya with OSL, which brings LLVM, and with its HIP back end,
   # which brings HIP RT and OIDN's HIP device. LLVM and OpenUSD built cold take most of a hosted
   # job's limit, so this job builds the Release build's packages alone. It hands their archives to
@@ -156,9 +163,10 @@ jobs:
 
   test:
     # A cold run waits for the Release build's packages. Any other run skips that job, and a
-    # skipped job holds nothing up.
-    needs: release-packages
-    if: ${{ !cancelled() && needs.release-packages.result != 'failure' }}
+    # skipped job holds nothing up. A pull request of documents alone runs none of it.
+    name: test (${{ matrix.preset }}, ${{ matrix.part }})
+    needs: [changes, release-packages]
+    if: ${{ !cancelled() && needs.release-packages.result != 'failure' && needs.changes.outputs.code != 'false' }}
     runs-on: windows-2025-vs2026
     # A cold run restores nothing and builds every package from source, so it has the longest a
     # hosted job may run
@@ -169,20 +177,33 @@ jobs:
       contents: read
       packages: read
 
-    # Each build type runs on a runner of its own, beside the other rather than after it. A
-    # failure in one does not cancel the other, so a run reports both. The part "build" builds
-    # the tree and runs its suites. The part "beside" sets up the Debug build's toolchain and
-    # packages and builds nothing of the tree. It builds the starter example and runs the
-    # fails-first harness, which need only the packages, on a runner of their own.
+    # Each build type runs beside the other rather than after it. A failure in one job does not
+    # cancel the others, so a run reports every failure. "tree" names the part of the tree that
+    # scripts/treepart.ts builds and whose suites it runs. The entries of each build type
+    # together cover the whole tree, which a test of that script checks.
+    #
+    # One runner takes too long for the whole Debug tree. The part "editor" builds the editor
+    # with all it needs and runs the editor's suites, and the Debug part "build" builds and runs
+    # everything else. The Release part "build" has the whole tree, which its install needs.
+    #
+    # The part "beside" sets up the Debug build's toolchain and packages and builds nothing of
+    # the tree. It builds the starter example and runs the fails-first harness, which need only the
+    # packages, on a runner of their own.
     strategy:
       fail-fast: false
       matrix:
         include:
           - preset: ci
             part: build
+            tree: rest
+            timeout: 120
+          - preset: ci
+            part: editor
+            tree: editor
             timeout: 120
           - preset: ci-release
             part: build
+            tree: whole
             timeout: 120
           - preset: ci
             part: beside
@@ -482,11 +503,11 @@ jobs:
           Add-Content -Path $env:GITHUB_ENV -Value "VCPKG_BINARY_SOURCES=clear;nuget,$env:V3D_FEED,read;nugettimeout,3600"
           Add-Content -Path $env:GITHUB_ENV -Value "V3D_VCPKG_OPTIONS=-DVCPKG_INSTALL_OPTIONS=--only-binarycaching"
 
-      # Node runs the notices check, the install's notices and the fails-first harness directly,
-      # at the version the other gates run on in review-gates.yml. It comes before Configure,
-      # which records the node on the PATH for the install to run. npm ci installs the glTF
-      # validator. ctest runs it over the glTF files the suites write, and Configure adds that
-      # check only when the package is there.
+      # Node runs the notices check, the build, the suites, the install's notices and the
+      # fails-first harness directly, at the version the other gates run on in review-gates.yml.
+      # It comes before Configure, which records the node on the PATH for the install to run.
+      # npm ci installs the glTF validator. ctest runs it over the glTF files the suites write,
+      # and Configure adds that check only when the package is there.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
@@ -521,7 +542,7 @@ jobs:
       # A release shows a licence for everything it ships: every package in the install that
       # ships code has a copyright file, and every font has a licence. The check reads this job's
       # install, which the review gates' runner does not have. Both build types install the same
-      # packages, so the Debug build alone runs it.
+      # packages, so one Debug job alone runs it.
       - name: Everything a release ships has a licence
         if: matrix.preset == 'ci' && matrix.part == 'build'
         shell: pwsh
@@ -530,12 +551,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "the notices check exited $LASTEXITCODE" }
 
       - name: Build
-        if: matrix.part == 'build'
+        if: matrix.part != 'beside'
         # vcvars is a batch file, and each command checks its own exit
         shell: cmd  # zizmor: ignore[misfeature]
+        env:
+          TREE: ${{ matrix.tree }}
         run: |
           call "%RUNNER_TEMP%\vcvars.bat" >nul
-          cmake --build "%BUILD_DIR%" || exit /b 1
+          node scripts/treepart.ts build --tree "%BUILD_DIR%" --part "%TREE%" || exit /b 1
 
       # Synchronization validation is off by default and is separate from ordinary
       # validation. It reports hazards caused by a barrier's scopes being wrong, which are the
@@ -548,14 +571,15 @@ jobs:
       # ctest runs as many suites at once as the runner has cores. moya's suite is split into
       # parts so that its longest parts run beside each other.
       - name: Test
-        if: matrix.part == 'build'
+        if: matrix.part != 'beside'
         # vcvars is a batch file, and each command checks its own exit
         shell: cmd  # zizmor: ignore[misfeature]
         env:
+          TREE: ${{ matrix.tree }}
           VK_LAYER_VALIDATE_SYNC: "1"
         run: |
           call "%RUNNER_TEMP%\vcvars.bat" >nul
-          ctest --test-dir "%BUILD_DIR%" --output-on-failure -j %NUMBER_OF_PROCESSORS% -E "^(render_(device|window)|ui_device|vertical3d_device)$" || exit /b 1
+          node scripts/treepart.ts test --tree "%BUILD_DIR%" --part "%TREE%" -- --output-on-failure -j %NUMBER_OF_PROCESSORS% -E "^(render_(device|window)|ui_device|vertical3d_device|diorama_device)$" || exit /b 1
 
       # A skipped render suite is a failure here even though it is not one locally. A run where
       # the suite skipped is green but has checked nothing about the renderer. Locally the skip
@@ -605,9 +629,10 @@ jobs:
           }
           if ($exit -ne 0) { throw "the render suite exited $exit" }
 
-      # The editor's device suite is held to the same rule, on the same device.
+      # The editor's device suite is held to the same rule, on the same device, in the job that
+      # builds the editor.
       - name: The editor device suite ran rather than skipped
-        if: matrix.part == 'build'
+        if: matrix.tree == 'editor' || matrix.tree == 'whole'
         shell: pwsh
         env:
           VK_LAYER_VALIDATE_SYNC: "1"
@@ -648,6 +673,28 @@ jobs:
           Pop-Location
           if ($exit -eq 77) { throw "the ui device suite found no device and skipped" }
           if ($exit -ne 0) { throw "the ui device suite exited $exit" }
+
+      # Diorama's device suite is held to the same rule, on the same device.
+      - name: The diorama device suite ran rather than skipped
+        if: matrix.part == 'build'
+        shell: pwsh
+        env:
+          VK_LAYER_VALIDATE_SYNC: "1"
+        run: |
+          $tests = (Resolve-Path "$env:BUILD_DIR\demos\diorama\tests").Path
+          Push-Location $tests
+          & "$tests\v3dtest_diorama_device.exe" --detect_memory_leaks=0
+          $exit = $LASTEXITCODE
+          if ($exit -ne 0) {
+            $log = Join-Path $tests "v3d.log"
+            if (Test-Path $log) {
+              Write-Host "--- $log"
+              Get-Content $log
+            }
+          }
+          Pop-Location
+          if ($exit -eq 77) { throw "the diorama device suite found no device and skipped" }
+          if ($exit -ne 0) { throw "the diorama device suite exited $exit" }
 
       # The window suite is held to the same rule. This runner opens a window and lavapipe
       # presents to it, so a skip means one of the two stopped working, and the WindowRenderer cases
@@ -879,3 +926,28 @@ jobs:
         run: |
           node scripts/failsfirst.ts --build "$env:BUILD_DIR" --scratch "$env:RUNNER_TEMP\failsfirst" --base "origin/$env:BASE_REF"
           if ($LASTEXITCODE -ne 0) { throw "the fails-first harness exited $LASTEXITCODE" }
+
+  # The check a merge into main requires of this workflow. It is reported on every pull
+  # request, and its name holds no detail of a job. It fails unless every job passed, or was left
+  # out because the pull request changes documents alone.
+  passed:
+    name: ctest passed
+    needs: [changes, test]
+    if: ${{ always() }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions: {}
+
+    steps:
+      - name: Check each job's result
+        env:
+          CODE: ${{ needs.changes.outputs.code }}
+          RESULTS: ${{ needs.test.result }}
+        run: |
+          echo "changes more than documents: ${CODE:-not asked}"
+          for result in $RESULTS; do
+            echo "$result"
+            if [ "$result" != success ] && ! { [ "$result" = skipped ] && [ "$CODE" = false ]; }; then
+              exit 1
+            fi
+          done

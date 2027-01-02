@@ -6,20 +6,22 @@
 #include "Meshes.h"
 
 #include <api/brep/Assign.h>
-#include <api/brep/Attributes.h>
 #include <api/brep/BRep.h>
-#include <api/brep/build/Builder.h>
-#include <api/brep/build/Built.h>
-#include <api/brep/build/Options.h>
-#include <api/brep/build/Polygons.h>
 #include <api/brep/Index.h>
-#include <api/brep/Layer.h>
+#include <api/brep/weight/Bones.h>
 #include <api/brep/weight/Edit.h>
 #include <api/brep/weight/Groups.h>
-#include <api/brep/weight/Influence.h>
 #include <api/curve/Bezier.h>
 #include <api/curve/BezierPoint.h>
 #include <api/type/Failure.h>
+#include <vertical3d/src/command/figure/bone/Nearest.h>
+#include <vertical3d/src/command/figure/mesh/Automatic.h>
+#include <vertical3d/src/command/figure/mesh/Built.h>
+#include <vertical3d/src/command/figure/mesh/Freed.h>
+#include <vertical3d/src/command/figure/mesh/Rebind.h>
+#include <vertical3d/src/command/figure/mesh/Seams.h>
+#include <vertical3d/src/command/figure/mesh/Source.h>
+#include <vertical3d/src/command/skin/Loose.h>
 #include <vertical3d/src/scene/Figures.h>
 #include <vertical3d/src/scene/item/flat/Attachment.h>
 #include <vertical3d/src/scene/item/flat/Binds.h>
@@ -29,21 +31,16 @@
 #include <vertical3d/src/scene/item/flat/outline/Path.h>
 #include <vertical3d/src/scene/item/flat/Region.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
-#include <vertical3d/src/scene/item/flat/Skin.h>
 #include <vertical3d/src/scene/item/flat/Slot.h>
 #include <vertical3d/src/scene/RigNames.h>
 #include <vertical3d/src/scene/Scene.h>
-#include <vertical3d/src/scene/Slots.h>
 #include <vertical3d/src/store/Project.h>
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
-#include <limits>
-#include <optional>
 #include <set>
 #include <string>
 #include <unordered_set>
@@ -62,7 +59,6 @@
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 #include <glm/common.hpp>
-#include <glm/geometric.hpp>
 #include <glm/mat3x3.hpp>
 #include <glm/matrix.hpp>
 #include <glm/trigonometric.hpp>
@@ -80,119 +76,6 @@ using Joints = std::vector<boost::shared_ptr<flat::Joint>>;
 
 glm::vec2 moved(const glm::mat3& by, const glm::vec2& point) {
     return { by * glm::vec3(point, 1.0F) };
-}
-
-/**
- * From where on its image a point of a region is, with v running up, to where it is on the slot's
- * joint.
- **/
-glm::mat3 covering(const flat::Region& region) {
-    const float turn = glm::radians(region.rotation);
-    const glm::vec2 size = region.size * region.scale;
-    const glm::vec2 x = glm::vec2(std::cos(turn), std::sin(turn)) * size.x;
-    const glm::vec2 y = glm::vec2(-std::sin(turn), std::cos(turn)) * size.y;
-    return { glm::vec3(x, 0.0F), glm::vec3(y, 0.0F), glm::vec3(region.translation - ((x + y) * 0.5F), 1.0F) };
-}
-
-/**
- * Work out what a tracing leaves out: a mesh's points and UVs, one for each other, and the corners
- * of its triangles or of one face.
- **/
-std::expected<Tracing, v3d::type::Failure> completed(const flat::Region& region, const Tracing& tracing) {
-    Tracing made = tracing;
-    const glm::mat3 cover = covering(region);
-    if (made.points.empty() && made.uvs.empty()) {
-        if (!made.triangles.empty()) {
-            return v3d::type::fail("points are given with triangles, and there were none");
-        }
-        made.uvs = { { 0.0F, 0.0F }, { 1.0F, 0.0F }, { 1.0F, 1.0F }, { 0.0F, 1.0F } };
-        made.triangles = { 0, 1, 2, 0, 2, 3 };
-    }
-    if (made.points.empty()) {
-        for (const glm::vec2& uv : made.uvs) {
-            made.points.push_back(moved(cover, uv));
-        }
-    } else if (made.uvs.empty()) {
-        if (glm::determinant(cover) == 0.0F) {
-            return v3d::type::fail("UVs are given with the points for a region that is scaled to nothing");
-        }
-        const glm::mat3 back = glm::inverse(cover);
-        for (const glm::vec2& point : made.points) {
-            made.uvs.push_back(moved(back, point));
-        }
-    }
-    if (made.points.size() != made.uvs.size()) {
-        return v3d::type::fail("there are " + std::to_string(made.points.size()) + " points and " + std::to_string(made.uvs.size()) + " UVs");
-    }
-    if (made.triangles.size() % 3 != 0) {
-        return v3d::type::fail("a triangle has three points, and " + std::to_string(made.triangles.size()) + " numbers do not make whole triangles");
-    }
-    if (made.points.size() < 3) {
-        return v3d::type::fail("a mesh has at least three points");
-    }
-    return made;
-}
-
-/**
- * Turn the corners of one face to run counter-clockwise.
- **/
-void turn(const std::vector<glm::vec2>& points, std::vector<std::uint32_t>* face) {
-    float area = 0.0F;
-    for (std::size_t corner = 0; corner < face->size(); corner++) {
-        const glm::vec2& from = points[(*face)[corner]];
-        const glm::vec2& to = points[(*face)[(corner + 1) % face->size()]];
-        area += (from.x * to.y) - (to.x * from.y);
-    }
-    if (area < 0.0F) {
-        std::ranges::reverse(*face);
-    }
-}
-
-/**
- * The geometry of a tracing that is complete. Each point is the vertex of the same number.
- **/
-std::expected<boost::shared_ptr<brep::BRep>, v3d::type::Failure> built(const Tracing& tracing) {
-    std::vector<std::vector<std::uint32_t>> faces;
-    if (tracing.triangles.empty()) {
-        std::vector<std::uint32_t>& outline = faces.emplace_back();
-        for (std::size_t point = 0; point < tracing.points.size(); point++) {
-            outline.push_back(static_cast<std::uint32_t>(point));
-        }
-    }
-    for (std::size_t first = 0; first < tracing.triangles.size(); first += 3) {
-        faces.push_back({ tracing.triangles[first], tracing.triangles[first + 1], tracing.triangles[first + 2] });
-    }
-    brep::build::Polygons polygons;
-    for (const glm::vec2& point : tracing.points) {
-        polygons.points.emplace_back(point, 0.0F);
-    }
-    std::set<std::uint32_t> used;
-    std::vector<glm::vec2> uvs;
-    for (std::vector<std::uint32_t>& face : faces) {
-        for (const std::uint32_t point : face) {
-            if (point >= tracing.points.size()) {
-                return v3d::type::fail("a triangle names point " + std::to_string(point) + ", and the last is " + std::to_string(tracing.points.size() - 1));
-            }
-        }
-        turn(tracing.points, &face);
-        polygons.counts.push_back(static_cast<std::uint32_t>(face.size()));
-        for (const std::uint32_t point : face) {
-            polygons.indices.push_back(point);
-            uvs.push_back(tracing.uvs[point]);
-            used.insert(point);
-        }
-    }
-    if (used.size() != tracing.points.size()) {
-        return v3d::type::fail("each point is in a triangle, and " + std::to_string(tracing.points.size() - used.size()) + " are in none");
-    }
-    polygons.corners.push_back({ .name = std::string(brep::Attributes::UV), .domain = brep::Domain::Corner, .type = brep::Type::Uv, .values = uvs });
-    return brep::build::mesh(polygons, { .winding = brep::build::Winding::CounterClockwise, .weld = false })
-        .and_then([](const brep::build::Built& mesh) -> std::expected<boost::shared_ptr<brep::BRep>, v3d::type::Failure> {
-            if (mesh.skipped > 0) {
-                return v3d::type::fail("a triangle names one point twice");
-            }
-            return mesh.mesh;
-        });
 }
 
 /**
@@ -217,42 +100,6 @@ std::expected<std::vector<flat::Mesh::Bind>*, v3d::type::Failure> bindsOf(const 
             return v3d::type::fail(attachment->name + " is a " + std::string(attachment->kind()) + ", which has no points to bind");
         }
     }, attachment->shape);
-}
-
-/**
- * The attachment a linked mesh takes its shape from, when it is linked to one of a name.
- **/
-std::expected<const flat::Attachment*, v3d::type::Failure> sourceOf(flat::Setup* setup, const Named& named) {
-    const auto slot = std::ranges::find(setup->slots, named.slot, &flat::Slot::name);
-    const flat::Skin* const skin = setup->skin(named.skin);
-    if (skin == nullptr && !named.skin.empty()) {
-        return v3d::type::fail("there is no skin called " + named.skin);
-    }
-    const flat::Attachment* const found = slot == setup->slots.end() ? nullptr
-        : scene::attachmentNamed(setup, slot->id, named.region, skin == nullptr ? 0 : skin->id);
-    if (found == nullptr) {
-        return v3d::type::fail("there is no slot called " + named.slot + " with a region called " + named.region +
-            (named.skin.empty() ? "" : " in the skin " + named.skin));
-    }
-    if (const auto* const linked = std::get_if<flat::LinkedMesh>(&found->shape)) {
-        return setup->attachment(linked->source);
-    }
-    if (!std::holds_alternative<flat::Mesh>(found->shape)) {
-        return v3d::type::fail(found->name + " is not a mesh");
-    }
-    return found;
-}
-
-/**
- * How far a point is from a joint's bone.
- * @param placed from the joint's space to the point's
- **/
-float distance(const glm::mat3& placed, float length, const glm::vec2& point) {
-    const glm::vec2 from = moved(placed, glm::vec2(0.0F));
-    const glm::vec2 along = moved(placed, glm::vec2(length, 0.0F)) - from;
-    const float squared = glm::dot(along, along);
-    const float at = squared > 0.0F ? glm::clamp(glm::dot(point - from, along) / squared, 0.0F, 1.0F) : 0.0F;
-    return glm::distance(point, from + (along * at));
 }
 
 /**
@@ -289,20 +136,16 @@ std::expected<std::vector<Standing>, v3d::type::Failure> standing(const scene::S
 }
 
 /**
- * Which joint's bone a point is nearest to.
- * @param point in the figure's plane
+ * The bone of each joint by its own length, in the figure's plane.
  * @param stands one for each joint, in their order
  **/
-std::size_t nearestTo(const glm::vec2& point, const Joints& joints, const std::vector<Standing>& stands) {
-    std::size_t nearest = 0;
-    float least = std::numeric_limits<float>::infinity();
+std::vector<brep::weight::Bones::Segment> bonesOf(const Joints& joints, const std::vector<Standing>& stands) {
+    std::vector<brep::weight::Bones::Segment> bones;
+    bones.reserve(joints.size());
     for (std::size_t each = 0; each < joints.size(); each++) {
-        if (const float far = distance(stands[each].placed, joints[each]->length(), point); far < least) {
-            nearest = each;
-            least = far;
-        }
+        bones.push_back(bone::along(joints[each]->length(), stands[each].placed));
     }
-    return nearest;
+    return bones;
 }
 
 /**
@@ -333,30 +176,18 @@ std::expected<std::vector<flat::Mesh::Bind>, v3d::type::Failure> grouped(brep::B
 }
 
 /**
- * Give each point that is in none of the binds' groups to the nearest joint.
+ * Give points wholly to the nearest joint.
  *
- * @param joints one for each bind, in their order
- * @param stands one for each joint, in their order
+ * @param groups the weight group of each joint, in their order
+ * @param bones one for each joint, in their order
  * @param own from the space of the points to the figure's plane, where they are measured
- * @return how many points there were
  **/
-std::expected<std::size_t, v3d::type::Failure> assign(brep::BRep* geometry, const std::vector<flat::Mesh::Bind>& binds, const Joints& joints,
-    const std::vector<Standing>& stands, const glm::mat3& own) {
-    std::vector<brep::Index> groups;
-    groups.reserve(binds.size());
-    for (const flat::Mesh::Bind& bind : binds) {
-        groups.push_back(*brep::weight::groupNamed(*geometry, bind.group));
-    }
-    std::vector<std::vector<brep::Index>> given(binds.size());
-    const auto* const weights = geometry->attributes().values<brep::weight::Influences>(brep::Attributes::WEIGHTS);
-    std::size_t count = 0;
-    for (brep::Index id = 0; id < geometry->vertexCount(); id++) {
-        const auto bound = [&groups](const brep::weight::Influence& each) { return std::ranges::find(groups, each.group) != groups.end(); };
-        if (weights != nullptr && std::ranges::any_of((*weights)[id], bound)) {
-            continue;
-        }
-        given[nearestTo(moved(own, glm::vec2(geometry->vertex(id)->point())), joints, stands)].push_back(id);
-        count++;
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the points, then who takes them
+Checked assign(brep::BRep* geometry, const std::vector<brep::Index>& points, const std::vector<brep::Index>& groups,
+    const std::vector<brep::weight::Bones::Segment>& bones, const glm::mat3& own) {
+    std::vector<std::vector<brep::Index>> given(groups.size());
+    for (const brep::Index id : points) {
+        given[bone::nearest(moved(own, glm::vec2(geometry->vertex(id)->point())), bones)].push_back(id);
     }
     for (std::size_t each = 0; each < given.size(); each++) {
         const brep::Assigned done = given[each].empty() ? brep::Assigned(false) : brep::weight::set(*geometry, given[each], groups[each], 1.0F, {})
@@ -365,7 +196,43 @@ std::expected<std::size_t, v3d::type::Failure> assign(brep::BRep* geometry, cons
             return std::unexpected(done.error());
         }
     }
-    return count;
+    return {};
+}
+
+/**
+ * Bind the geometry of a mesh, a clip or a box to joints. The points of a clip or a box that are in
+ * none of their groups are weighed, and those of a mesh are left for mesh::weighLoose().
+ *
+ * @param held what it is bound to, which receives the new binds
+ * @param stands one for each joint, in their order
+ * @param own from the space of the points to the figure's plane
+ **/
+Checked bindGeometry(flat::Attachment* attachment, std::vector<flat::Mesh::Bind>* held, const Joints& joints, const std::vector<Standing>& stands,
+    const glm::mat3& own) {
+    const boost::shared_ptr<brep::BRep> was = attachment->geometry();
+    const boost::shared_ptr<brep::BRep> geometry = boost::make_shared<brep::BRep>(*was);
+    std::expected<std::vector<flat::Mesh::Bind>, v3d::type::Failure> binds = grouped(geometry.get(), *held, joints, stands);
+    if (!binds) {
+        return std::unexpected(binds.error());
+    }
+    std::vector<brep::Index> groups;
+    groups.reserve(binds->size());
+    for (const flat::Mesh::Bind& bind : *binds) {
+        groups.push_back(*brep::weight::groupNamed(*geometry, bind.group));
+    }
+    const bool later = std::holds_alternative<flat::Mesh>(attachment->shape);
+    const std::vector<brep::Index> points = later ? std::vector<brep::Index>() : skin::loose(*geometry, groups);
+    if (!points.empty()) {
+        if (const Checked done = assign(geometry.get(), points, groups, bonesOf(joints, stands), own); !done) {
+            return done;
+        }
+    }
+    *held = std::move(*binds);
+    // one that was bound as it is now keeps its geometry
+    if (!points.empty() || geometry->groups() != was->groups()) {
+        attachment->geometry(geometry);
+    }
+    return {};
 }
 
 /**
@@ -385,11 +252,12 @@ void bindPath(flat::outline::Path* path, const Joints& joints, const std::vector
     }
     const std::vector<v3d::curve::BezierPoint>& points = std::get<v3d::curve::Bezier>(path->curve.shape).points;
     path->influences.resize(points.size() * Path::CONTROLS);
+    const std::vector<brep::weight::Bones::Segment> bones = bonesOf(joints, stands);
     for (std::size_t control = 0; control < path->influences.size(); control++) {
         std::vector<Path::Influence>& influences = path->influences[control];
         const auto follows = [&bound](const Path::Influence& each) { return bound.contains(each.joint) && each.weight > 0.0F; };
         if (std::ranges::none_of(influences, follows)) {
-            const std::size_t nearest = nearestTo(moved(own, glm::vec2(points[control / Path::CONTROLS].position)), joints, stands);
+            const std::size_t nearest = bone::nearest(moved(own, glm::vec2(points[control / Path::CONTROLS].position)), bones);
             influences = { { .joint = joints[nearest]->documentId(), .weight = 1.0F } };
         }
     }
@@ -480,7 +348,7 @@ Change::Made makeMesh(const Change::Subject& subject, const Tracing& tracing) {
             return v3d::type::fail(attachment->name + " is a " + std::string(attachment->kind()) +
                 (attachment->kind().ends_with("mesh") ? " already" : ", and only a region is made a mesh"));
         }
-        return completed(*region, tracing).and_then(built).transform([&](const boost::shared_ptr<brep::BRep>& geometry) {
+        return mesh::built(*region, tracing).transform([&](const boost::shared_ptr<brep::BRep>& geometry) {
             attachment->shape = flat::Mesh{ .geometry = geometry, .colour = region->colour, .images = region->images, .shown = region->shown };
             draft->said = "made the region " + subject.region + " a mesh of " + std::to_string(geometry->vertexCount()) + " points";
         });
@@ -492,7 +360,8 @@ Change::Made makeMesh(const Change::Subject& subject, const Tracing& tracing) {
 Change::Made linkMesh(const Change::Subject& subject, const boost::shared_ptr<const store::Project>& project, const Linking& linking) {
     const Change::Subject into{ .scene = subject.scene, .figure = subject.figure, .slot = linking.slot, .skin = linking.skin };
     return Change::ofSlot(into, project, "link mesh", [&](Change::Draft* draft, flat::Slot* slot) -> Checked {
-        const std::expected<const flat::Attachment*, v3d::type::Failure> source = sourceOf(&draft->setup, { .slot = subject.slot, .region = subject.region, .skin = subject.skin });
+        const std::expected<const flat::Attachment*, v3d::type::Failure> source =
+            mesh::sourceOf(&draft->setup, { .slot = subject.slot, .region = subject.region, .skin = subject.skin });
         if (!source) {
             return std::unexpected(source.error());
         }
@@ -526,7 +395,7 @@ Change::Made changeSource(const Change::Subject& subject, const Named& source) {
         if (linked == nullptr) {
             return v3d::type::fail(attachment->name + " is not a linked mesh");
         }
-        return sourceOf(&draft->setup, source).transform([&](const flat::Attachment* found) {
+        return mesh::sourceOf(&draft->setup, source).transform([&](const flat::Attachment* found) {
             linked->source = found->id;
             draft->said = "linked the mesh " + subject.region + " to " + found->name + " of the slot " + draft->setup.slot(found->slot)->name;
         });
@@ -557,19 +426,15 @@ Change::Made bindRegion(const Change::Subject& subject, const Joints& joints) {
             bindPath(path, named, *stands, own);
             return {};
         }
-        const boost::shared_ptr<brep::BRep> was = attachment->geometry();
-        const boost::shared_ptr<brep::BRep> geometry = boost::make_shared<brep::BRep>(*was);
-        std::expected<std::vector<flat::Mesh::Bind>, v3d::type::Failure> binds = grouped(geometry.get(), **held, named, *stands);
-        if (!binds) {
-            return std::unexpected(binds.error());
+        const flat::Setup before = draft->setup;
+        const Checked bound = bindGeometry(attachment, *held, named, *stands, own);
+        if (!bound || !std::holds_alternative<flat::Mesh>(attachment->shape)) {
+            return bound;
         }
-        return assign(geometry.get(), *binds, named, *stands, own).transform([&](std::size_t given) {
-            **held = std::move(*binds);
-            // one that was bound as it is now keeps its geometry
-            if (given > 0 || geometry->groups() != was->groups()) {
-                attachment->geometry(geometry);
-            }
-        });
+        return mesh::rebindWelded(*subject.scene, before, attachment->id, &draft->setup).and_then([&](const std::string& rebound) {
+            draft->said += rebound;
+            return mesh::weighLoose(*subject.scene, attachment->id, &draft->setup);
+        }).transform([draft](const std::string& strayed) { draft->said += strayed; });
     });
 }
 
@@ -600,9 +465,15 @@ Change::Made weighRegion(const Change::Subject& subject, const Weighing& weighin
         if (!attachment->joints().contains(id)) {
             return v3d::type::fail(subject.region + " is not bound to " + joint);
         }
-        draft->said = "gave " + std::to_string(weighing.points.size()) + (weighing.points.size() == 1 ? " point" : " points") + " of " + subject.region +
-            " a weight on " + joint;
-        return path != nullptr ? weighPath(path, weighing) : weighGeometry(attachment, *std::ranges::find(**binds, id, &flat::Mesh::Bind::joint), weighing);
+        const std::expected<mesh::Freed, v3d::type::Failure> freed = mesh::freeOf(draft->setup, *attachment, weighing.points);
+        if (!freed) {
+            return std::unexpected(freed.error());
+        }
+        Weighing given = weighing;
+        given.points = freed->points;
+        draft->said = "gave " + std::to_string(given.points.size()) + (given.points.size() == 1 ? " point" : " points") + " of " + subject.region +
+            " a weight on " + joint + freed->said;
+        return path != nullptr ? weighPath(path, given) : weighGeometry(attachment, *std::ranges::find(**binds, id, &flat::Mesh::Bind::joint), given);
     });
 }
 

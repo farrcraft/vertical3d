@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <vertical3d/src/scene/image/File.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Inherit.h>
 #include <vertical3d/src/scene/item/flat/Placement.h>
@@ -48,9 +49,16 @@ struct Source final {
      **/
     struct Image final {
         std::int64_t part = 0;      /**< the id of the image::Part **/
-        std::string path;           /**< the image::File's **/
-        glm::vec2 min{ 0.0F };      /**< the part's top left corner on the image, from 0 to 1 with y running down **/
+        std::string path;           /**< the image::File's, or the PNG of a layer **/
+        glm::vec2 min{ 0.0F };      /**< the part's top left corner on that image, from 0 to 1 with y running down **/
         glm::vec2 max{ 1.0F };      /**< its bottom right corner **/
+
+        /**
+         * Find a part of an image file on the image that shows it. A layer has an image of its own,
+         * all of it the layer's.
+         * @param part the part's id. One the file does not hold is the whole image
+         **/
+        static Image of(const image::File& file, std::int64_t part);
 
         bool operator==(const Image& other) const = default;
     };

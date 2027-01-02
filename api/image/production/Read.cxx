@@ -11,12 +11,14 @@
 #include <api/image/production/Header.h>
 #include <api/image/production/Picture.h>
 #include <api/image/production/internal/Formats.h>
+#include <api/image/production/internal/MergedFile.h>
 #include <api/image/production/internal/Range.h>
 #include <api/image/production/internal/Selection.h>
 #include <api/image/production/internal/Source.h>
 #include <api/image/production/internal/Types.h>
 #include <api/image/reader/Bmp.h>
 #include <api/type/Failure.h>
+#include <OpenImageIO/filesystem.h>
 #include <OpenImageIO/imageio.h>
 #include <OpenImageIO/typedesc.h>
 
@@ -25,6 +27,7 @@
 #include <cstdint>
 #include <cstring>
 #include <expected>
+#include <memory>
 #include <span>
 #include <string>
 #include <string_view>
@@ -138,6 +141,15 @@ std::expected<internal::Source, v3d::type::Failure> open(const std::string & fil
     // the bmp reader otherwise gives a palette of greys as a grey image
     config.attribute("bmp:monochrome_detect", 0);
     internal::Source out;
+    out.merged = std::make_unique<internal::MergedFile>(filename);
+    if (!out.merged->found()) {
+        out.merged.reset();
+    }
+    if (out.merged) {
+        // open() gives the reader it makes the configuration's proxy, and not one it is passed
+        const OIIO::Filesystem::IOProxy * proxy = out.merged.get();
+        config.attribute("oiio:ioproxy", OIIO::TypeDesc::PTR, static_cast<const void*>(&proxy));
+    }
     out.input = OIIO::ImageInput::open(filename, &config);
     if (!out.input) {
         return v3d::type::fail(refused + OIIO::geterror());

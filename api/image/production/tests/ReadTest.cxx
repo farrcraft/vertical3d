@@ -246,6 +246,97 @@ BOOST_AUTO_TEST_CASE(a_file_is_told_by_its_contents_when_its_extension_does_not_
     BOOST_TEST(header->kind == "tif");
 }
 
+/** The value the merged pictures of the layered fixtures have, 0 where they are clear. **/
+float mergedOf(Image::ChannelType type, std::size_t channel, const glm::uvec2 & texel) {
+    if (texel.x >= 4) {
+        return 0.0F;
+    }
+    const float byte = 20.0F + (40.0F * static_cast<float>(texel.x)) + (10.0F * static_cast<float>(texel.y)) + (5.0F * static_cast<float>(channel));
+    switch (type) {
+    case WORD:
+        return channel == 3 ? 65535.0F : (byte * 257.0F) + 3.0F;
+    case FLOAT:
+        return channel == 3 ? 1.0F : (byte / 128.0F) - 0.25F;
+    default:
+        return channel == 3 ? 255.0F : byte;
+    }
+}
+
+// OpenImageIO refuses a file with a group, whose records have no size
+BOOST_AUTO_TEST_CASE(a_layered_file_with_a_group_reads_as_its_merged_picture_test) {
+    const std::vector<Expected> files = {
+        { .file = "merged8.psd", .kind = "psd", .format = RGB, .type = BYTE, .channels = 3, .space = "" },
+        { .file = "merged16.psb", .kind = "psd", .format = RGB, .type = WORD, .channels = 3, .space = "" },
+        { .file = "merged_grey16.psd", .kind = "psd", .format = GREY, .type = WORD, .channels = 1, .space = "" },
+        { .file = "merged_alpha8.psb", .kind = "psd", .format = RGBA, .type = BYTE, .channels = 4, .space = "" },
+        { .file = "merged_alpha16.psd", .kind = "psd", .format = RGBA, .type = WORD, .channels = 4, .space = "" },
+        { .file = "merged_alpha32.psb", .kind = "psd", .format = RGBA, .type = FLOAT, .channels = 4, .space = "" },
+        { .file = "merged_grey_alpha8.psd", .kind = "psd", .format = RGBA, .type = BYTE, .channels = 2, .space = "" },
+    };
+    for (const Expected & expected : files) {
+        BOOST_TEST_CONTEXT(expected.file) {
+            const std::string file = "production/layers/" + expected.file;
+            const std::expected<production::Header, v3d::type::Failure> header = production::readHeader(file);
+            const std::expected<production::Picture, v3d::type::Failure> read = production::read(file);
+            BOOST_REQUIRE_MESSAGE(read.has_value(), (read ? std::string() : read.error().reason));
+            BOOST_REQUIRE(header.has_value());
+            BOOST_TEST((header->size == glm::uvec2(8U, 6U)));
+            BOOST_TEST((read->header.size == header->size));
+            BOOST_TEST((header->format == expected.format));
+            BOOST_TEST((header->type == expected.type));
+            BOOST_TEST((header->alpha == expected.alpha));
+            BOOST_TEST(header->channels == expected.channels);
+            BOOST_TEST(header->kind == expected.kind);
+            const std::vector<float> values = valuesOf(*read->image);
+            const auto channels = static_cast<std::size_t>(expected.format);
+            const bool clears = expected.format == RGBA;
+            BOOST_REQUIRE(values.size() == 48 * channels);
+            for (std::size_t i = 0; i < values.size(); ++i) {
+                const std::size_t channel = i % channels;
+                const glm::uvec2 texel(static_cast<std::uint32_t>((i / channels) % 8), static_cast<std::uint32_t>(i / channels / 8));
+                const std::size_t stored = expected.channels < 3 && channel < 3 ? 0 : channel;
+                // the generator stores black as 3 in 16 bits, and a clear texel reads as 0
+                const float black = expected.type == WORD && !clears && texel.x >= 4 ? 3.0F : 0.0F;
+                BOOST_TEST(values[i] == mergedOf(expected.type, stored, texel) + black);
+            }
+        }
+    }
+}
+
+// the picture is apart from the layers, so what is wrong with one says nothing of the other
+BOOST_AUTO_TEST_CASE(a_fault_in_a_layer_leaves_the_merged_picture_readable_test) {
+    for (const char * const name : { "zip_short.psd", "runs_long.psd", "unknown_compression.psd", "group_without_end.psd", "huge_zip.psb" }) {
+        BOOST_TEST(refusalOf(std::string("production/layers/") + name) == "", name);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(a_layered_file_is_told_by_its_contents_test) {
+    const boost::filesystem::path copy = "layered.png";
+    boost::filesystem::copy_file("production/layers/merged8.psd", copy, boost::filesystem::copy_options::overwrite_existing);
+    const std::expected<production::Header, v3d::type::Failure> header = production::readHeader(copy.string());
+    BOOST_REQUIRE(header.has_value());
+    BOOST_TEST(header->kind == "psd");
+}
+
+/**
+ * A layered file is read through a stand-in for the part that holds its layers, and one that is cut
+ * short is refused wherever the cut is.
+ *
+ * Passes before the change: a file with a layer group was refused whether or not it was whole.
+ **/
+BOOST_AUTO_TEST_CASE(a_layered_file_cut_short_is_refused_test) {
+    std::ifstream whole("production/layers/merged_alpha16.psd", std::ios::binary);
+    const std::string bytes((std::istreambuf_iterator<char>(whole)), std::istreambuf_iterator<char>());
+    // in the header, in the layers, before the picture and in its last row
+    for (const std::size_t length : { std::size_t { 20 }, std::size_t { 200 }, bytes.size() - 386, bytes.size() - 10 }) {
+        {
+            std::ofstream file("cut.psd", std::ios::binary);
+            file.write(bytes.data(), static_cast<std::streamsize>(length));
+        }
+        BOOST_TEST(refusalOf("cut.psd").starts_with("cut.psd cannot be read as an image: "), length);
+    }
+}
+
 BOOST_AUTO_TEST_CASE(a_file_that_is_not_an_image_it_reads_is_refused_by_name_test) {
     BOOST_TEST(refusalOf("absent.tif").starts_with("absent.tif cannot be read as an image: "));
     BOOST_TEST(refusalOf("production/depth.exr") == "production/depth.exr cannot be read as an image: it holds neither R, G and B nor Y");

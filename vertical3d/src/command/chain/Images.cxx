@@ -119,6 +119,20 @@ const std::vector<Insert::Entry>& Images::entries() const noexcept {
 
 /**
  **/
+boost::shared_ptr<Item> Images::imageOf(const Item& item) const {
+    const auto found = images_.find(item.id());
+    return found == images_.end() ? nullptr : found->second;
+}
+
+/**
+ **/
+glm::mat4 Images::across(const Item& joint) const {
+    const glm::mat4 space = spaceOf(joint);
+    return space * plane_ * glm::inverse(space);
+}
+
+/**
+ **/
 Placed Images::atRest(const Item& item) const {
     const boost::shared_ptr<Item> parent = scene_.parent(item.id());
     const std::optional<Placed> above = parent ? std::optional(atRest(*parent)) : std::nullopt;

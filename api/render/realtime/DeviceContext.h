@@ -21,6 +21,7 @@
 namespace v3d::render::realtime::renderer {
 class Line;
 class Quad;
+class ToneTable;
 class World;
 };  // namespace v3d::render::realtime::renderer
 
@@ -202,6 +203,7 @@ class DeviceContext {
     VkExtent2D extent_;
     VkFormat depthFormat_;
     boost::shared_ptr<resource::Textures> textures_;
+    boost::shared_ptr<renderer::ToneTable> tone_;  /**< empty until a grade reads a float scene **/
     boost::shared_ptr<renderer::Quad> quads_;
     boost::shared_ptr<renderer::Line> lines_;
     boost::shared_ptr<renderer::World> worldQuads_;

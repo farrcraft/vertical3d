@@ -172,6 +172,52 @@ BOOST_AUTO_TEST_CASE(a_joint_turns_to_a_target_behind_it) {
     checkNear(at(pose, FOOT) - at(pose, SHIN), at(before, SHIN) - at(before, FOOT));
 }
 
+BOOST_AUTO_TEST_CASE(a_joint_turns_to_a_target_almost_behind_it) {
+    Skeleton skeleton = leg();
+    const Solved before = unsolved(skeleton);
+    const glm::vec3 length = at(before, FOOT) - at(before, SHIN);
+    for (const float aside : { 1e-7F, 3e-7F, 1e-6F, 3e-6F, 1e-5F, 1e-4F }) {
+        for (const glm::vec3& direction : { glm::vec3(1.0F, 0.0F, 0.0F), glm::vec3(0.0F, 1.0F, 0.0F), glm::vec3(0.0F, 0.0F, 1.0F) }) {
+            BOOST_TEST_CONTEXT("aside by " << aside) {
+                skeleton.joints[TARGET].translation = at(before, SHIN) - length + (direction * aside);
+                const Solved pose = solved(skeleton, aiming());
+                checkNear(glm::normalize(at(pose, FOOT) - at(pose, SHIN)), glm::normalize(at(pose, TARGET) - at(pose, SHIN)));
+            }
+        }
+    }
+}
+
+BOOST_AUTO_TEST_CASE(a_joints_side_faces_its_pole_as_it_aims) {
+    Ik::Settings settings = aiming();
+    settings.side = glm::vec3(0.3F, 0.5F, 1.0F);
+    const Solved without = solved(leg(), settings);
+    settings.pole = POLE;
+    for (const bool stretch : { false, true }) {
+        BOOST_TEST_CONTEXT("stretch " << stretch) {
+            settings.stretch = stretch;
+            const Solved pose = solved(leg(), settings);
+            const glm::vec3 line = glm::normalize(at(pose, TARGET) - at(pose, SHIN));
+            checkNear(glm::normalize(at(pose, FOOT) - at(pose, SHIN)), line);
+            // both seen square to the line to the target
+            const glm::vec3 side = glm::mat3(pose.world(SHIN)) * *settings.side;
+            const glm::vec3 pole = at(pose, POLE) - at(pose, SHIN);
+            checkNear(glm::normalize(side - (line * glm::dot(line, side))), glm::normalize(pole - (line * glm::dot(line, pole))));
+            BOOST_CHECK_GT(glm::distance(glm::vec3(pose.world(SHIN)[0]), glm::vec3(without.world(SHIN)[0])), 0.01F);
+        }
+    }
+}
+
+BOOST_AUTO_TEST_CASE(a_joint_aims_as_before_without_a_side_that_can_face_its_pole) {
+    Ik::Settings settings = aiming();
+    const Solved without = solved(leg(), settings);
+    // a pole alone is not used
+    settings.pole = POLE;
+    BOOST_CHECK(solved(leg(), settings).worlds() == without.worlds());
+    // a side that runs along the joint faces nothing
+    settings.side = settings.tip;
+    BOOST_CHECK(solved(leg(), settings).worlds() == without.worlds());
+}
+
 BOOST_AUTO_TEST_CASE(a_joint_stretches_to_a_far_target) {
     Skeleton skeleton = leg();
     skeleton.joints[TARGET].translation = glm::vec3(20.0F, 3.0F, -1.0F);

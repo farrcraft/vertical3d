@@ -9,6 +9,7 @@
 #include <api/type/Failure.h>
 #include <vertical3d/src/scene/item/flat/Attachment.h>
 #include <vertical3d/src/scene/item/flat/LinkedMesh.h>
+#include <vertical3d/src/scene/item/flat/Mesh.h>
 #include <vertical3d/src/scene/item/flat/outline/Clipping.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/item/flat/Skin.h>
@@ -32,6 +33,24 @@
 #include <boost/shared_ptr.hpp>
 
 namespace v3d::editor::scene {
+
+namespace {
+
+/**
+ * Weld a copied mesh to the copies of its sources.
+ *
+ * @param ids each copy's id, by its original's
+ * @param rebound whether the copy is bound to other joints than its original
+ **/
+void weldTo(const std::map<std::int64_t, std::int64_t>& ids, bool rebound, item::flat::Mesh* mesh) {
+    std::erase_if(mesh->welds, [&](const item::flat::Mesh::Weld& weld) { return rebound && !ids.contains(weld.source); });
+    for (item::flat::Mesh::Weld& weld : mesh->welds) {
+        const auto copy = ids.find(weld.source);
+        weld.source = copy == ids.end() ? weld.source : copy->second;
+    }
+}
+
+};  // namespace
 
 /**
  **/
@@ -79,8 +98,11 @@ item::flat::Setup renumbered(const item::flat::Setup& setup, const std::map<std:
         if (const boost::shared_ptr<v3d::brep::BRep> geometry = attachment.geometry()) {
             attachment.geometry(boost::make_shared<v3d::brep::BRep>(*geometry));
         }
+        const std::set<std::int64_t> bound = attachment.joints();
         attachment.bindTo([&](std::int64_t joint) { return by(joints, joint); });
-        if (auto* const linked = std::get_if<item::flat::LinkedMesh>(&attachment.shape)) {
+        if (auto* const mesh = std::get_if<item::flat::Mesh>(&attachment.shape)) {
+            weldTo(ids, attachment.joints() != bound, mesh);
+        } else if (auto* const linked = std::get_if<item::flat::LinkedMesh>(&attachment.shape)) {
             linked->source = by(ids, linked->source);
         } else if (auto* const clip = std::get_if<item::flat::outline::Clipping>(&attachment.shape)) {
             clip->end = by(ids, clip->end);
@@ -111,6 +133,11 @@ std::string parted(const item::flat::Setup& setup, const std::set<std::int64_t>&
         const auto* const linked = std::get_if<item::flat::LinkedMesh>(&attachment.shape);
         if (linked != nullptr && goes(setup.attachment(linked->source)->slot) != going) {
             return named + " is linked to one that would be in another figure";
+        }
+        const auto* const mesh = std::get_if<item::flat::Mesh>(&attachment.shape);
+        const auto apart = [&](const item::flat::Mesh::Weld& weld) { return goes(setup.attachment(weld.source)->slot) != going; };
+        if (mesh != nullptr && std::ranges::any_of(mesh->welds, apart)) {
+            return named + " is welded to one that would be in another figure";
         }
         const auto* const clip = std::get_if<item::flat::outline::Clipping>(&attachment.shape);
         if (clip != nullptr && clip->end != 0 && goes(clip->end) != going) {

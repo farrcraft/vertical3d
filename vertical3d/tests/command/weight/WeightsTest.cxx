@@ -257,7 +257,7 @@ BOOST_FIXTURE_TEST_CASE(weights_are_copied_from_where_a_mesh_stands, Shared) {
     first->scale(glm::vec3(2.0F));
     bare->translation(glm::vec3(5.0F, 1.0F, 0.0F));
     bare->scale(glm::vec3(2.0F));
-    const boost::shared_ptr<weight::Change> copied = done(weight::copyFrom(target, { .points = all }, first));
+    const boost::shared_ptr<weight::Change> copied = done(weight::copyFrom(target, { .points = all }, subject()));
     BOOST_CHECK(bare->geometry()->groups() == first->geometry()->groups());
     BOOST_CHECK_CLOSE(v3d::brep::weight::weightOf(*bare->geometry(), 0, 2), 1.0F, 0.01F);
     BOOST_CHECK_CLOSE(v3d::brep::weight::weightOf(*bare->geometry(), 1, 0), 1.0F, 0.01F);
@@ -266,14 +266,14 @@ BOOST_FIXTURE_TEST_CASE(weights_are_copied_from_where_a_mesh_stands, Shared) {
 
     // away to one side, every point is nearest to the side of the other that faces it
     bare->translation(first->translation() + 100.0F * (first->geometry()->vertex(0)->point()));
-    done(weight::copyFrom(target, { .points = all }, first));
+    done(weight::copyFrom(target, { .points = all }, subject()));
     for (const Index point : all) {
         BOOST_CHECK_CLOSE(v3d::brep::weight::weightOf(*bare->geometry(), point, 2), 1.0F, 0.01F);
     }
 
-    BOOST_CHECK(!refused(weight::copyFrom(target, { .points = all }, bare)).empty());
+    BOOST_CHECK(!refused(weight::copyFrom(target, { .points = all }, target)).empty());
     first->scale(glm::vec3(1.0F, 0.0F, 1.0F));
-    BOOST_CHECK_EQUAL(refused(weight::copyFrom(target, { .points = all }, first)), "copy weights: First is scaled to nothing on an axis");
+    BOOST_CHECK_EQUAL(refused(weight::copyFrom(target, { .points = all }, subject())), "copy weights: First is scaled to nothing on an axis");
 }
 
 BOOST_AUTO_TEST_SUITE_END()

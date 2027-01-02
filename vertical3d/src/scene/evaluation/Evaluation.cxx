@@ -58,6 +58,13 @@ void Evaluation::pose(unsigned int id, const Pose& pose) {
 
 /**
  **/
+v3d::type::Transform Evaluation::stands(const item::Item& item) const {
+    const Placed found = placed(item.id());
+    return found.solved ? *found.solved : pose(item).stands();
+}
+
+/**
+ **/
 Shape Evaluation::shape(const item::Mesh& mesh) const {
     const auto found = shapes_.find(mesh.id());
     if (found != shapes_.end()) {

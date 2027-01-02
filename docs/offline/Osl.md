@@ -22,7 +22,8 @@ builds it, and puts it beside moya, with OSL's standard headers in `osl/`.
   directory the first time it is asked for, and keeps it loaded. OSL's own libraries are loaded
   from beside it. Every later call gives what the first gave: the library, or why there is none.
 - **It exports one table of entry points**, `osl::library::Module`. A library that exports none,
-  or a table of another version, is not used, and the reason names the file.
+  or a table of another version, is not used, and the reason names the file. On Linux and macOS it
+  exports nothing else, so its own copies of OpenEXR and OpenImageIO stay apart from the host's.
 - **A build without OSL has no such library**, so every material that names an OSL shader
   reports that it cannot read it, as [Finding and reading a shader](#finding-and-reading-a-shader)
   says.

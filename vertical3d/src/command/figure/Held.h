@@ -29,7 +29,8 @@ struct Held final {
 
 /**
  * Give a figure of the scene the slots, attachments and skins a command kept for it. The figure's
- * selected points are let go when their numbers name others in the setup it is given.
+ * selected points and edges are let go when the numbers of its points name others in the setup it
+ * is given. Otherwise its selected edges stay selected by the numbers they have there.
  *
  * @throws std::logic_error when the scene refuses them, since the command worked them out for the
  *         scene as it now stands
@@ -38,7 +39,8 @@ void give(scene::Scene* scene, const scene::item::flat::Figure& figure, const sc
 
 /**
  * What the slots a change leaves have lost with what it took out. That is the linked meshes that
- * went with their source, what is bound to a joint that went, and the clips whose end slot went.
+ * went with their source, what is bound to a joint that went, the clips whose end slot went, and
+ * the meshes welded to one that went.
  *
  * @return the sentences to follow what the change did, or nothing when they have lost nothing
  **/

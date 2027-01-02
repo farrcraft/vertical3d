@@ -381,6 +381,31 @@ Parsed<flat::LinkedMesh> readLinked(const boost::json::object& payload) {
 }
 
 /**
+ * Read a mesh. One at version 1 has no weld.
+ **/
+Parsed<flat::Mesh> readMesh(const boost::json::object& payload, const Records& records) {
+    const auto weld = [](const boost::json::object& fields) -> Parsed<flat::Mesh::Weld> {
+        flat::Mesh::Weld made;
+        const std::int64_t* const source = fields.at("source").if_int64();
+        if (source == nullptr || !numbers(fields.at("distance"), 1, &made.distance)) {
+            return v3d::type::fail("a weld of it is not the id of a mesh and a distance");
+        }
+        made.source = *source;
+        return made;
+    };
+    return readShaped(payload, records, flat::Mesh{}).and_then([&payload](const flat::Mesh& mesh) { return readShown(payload, mesh); })
+        .and_then([&](flat::Mesh mesh) -> Parsed<flat::Mesh> {
+            if (!payload.contains("welds")) {
+                return mesh;
+            }
+            return readList<flat::Mesh::Weld>(payload.at("welds"), { "source", "distance" }, "weld", weld).transform([&mesh](const std::vector<flat::Mesh::Weld>& welds) {
+                mesh.welds = welds;
+                return mesh;
+            });
+        });
+}
+
+/**
  * Add the attachment a row describes, from its columns after the id.
  * @param records the geometries the document holds
  **/
@@ -395,10 +420,9 @@ std::expected<void, v3d::type::Failure> readAttachment(Columns* row, std::int64_
         read = parse(version, ATTACHMENT_VERSION, text, { "translation", "rotation", "scale", "size", "colour", "images", "shown" })
             .and_then(readRegion).transform(keep);
     } else if (kind == MESH) {
-        read = parse(version, ATTACHMENT_VERSION, text, { "geometry", "binds", "colour", "images", "shown" })
-            .and_then([&records](const boost::json::object& payload) {
-                return readShaped(payload, records, flat::Mesh{}).and_then([&payload](const flat::Mesh& mesh) { return readShown(payload, mesh); });
-            }).transform(keep);
+        read = (version == 1 ? parse(version, ATTACHMENT_VERSION, text, { "geometry", "binds", "colour", "images", "shown" })
+            : parse(version, ATTACHMENT_VERSION, text, { "geometry", "binds", "colour", "images", "shown", "welds" }))
+            .and_then([&records](const boost::json::object& payload) { return readMesh(payload, records); }).transform(keep);
     } else if (kind == LINKED) {
         read = parse(version, ATTACHMENT_VERSION, text, { "source", "colour", "images", "shown" }).and_then(readLinked).transform(keep);
     } else if (kind == CLIPPING) {
@@ -451,7 +475,13 @@ boost::json::object shaped(const Shape& shape, const Records& records) {
 }
 
 std::pair<const char*, boost::json::object> rowOf(const flat::Mesh& mesh, const Records& records) {
-    return { MESH, shaped(mesh, records) };
+    boost::json::object made = shaped(mesh, records);
+    boost::json::array welds;
+    for (const flat::Mesh::Weld& weld : mesh.welds) {
+        welds.push_back(boost::json::object{ { "source", weld.source }, { "distance", weld.distance } });
+    }
+    made["welds"] = welds;
+    return { MESH, made };
 }
 
 std::pair<const char*, boost::json::object> rowOf(const flat::outline::Clipping& clip, const Records& records) {

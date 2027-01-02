@@ -4,20 +4,31 @@
  */
 
 #include <api/animation/Curve.h>
+#include <api/animation/rig/attachment/Mesh.h>
+#include <api/animation/rig/attachment/Vertices.h>
+#include <api/animation/rig/Image.h>
+#include <api/animation/rig/Rig.h>
+#include <api/brep/BRep.h>
+#include <vertical3d/src/command/figure/Change.h>
+#include <vertical3d/src/command/figure/Meshes.h>
 #include <vertical3d/src/scene/figure/Rigs.h>
+#include <vertical3d/src/scene/figure/Source.h>
 #include <vertical3d/src/scene/figure/Translation.h>
 #include <vertical3d/src/scene/image/File.h>
+#include <vertical3d/src/scene/image/Layer.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/tests/support/Figures.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include <boost/shared_ptr.hpp>
@@ -117,6 +128,107 @@ BOOST_AUTO_TEST_CASE(a_rig_is_made_again_when_the_structure_changes) {
     BOOST_CHECK_EQUAL(last->rig.slots.size(), 3U);
     BOOST_CHECK_EQUAL(last->rig.joints.size(), 3U);
     BOOST_CHECK_EQUAL(last->rig.images.front().texture, "assets/other.png");
+}
+
+/**
+ * A rig made again takes the meshes that are as they were from the one before. It is the rig that
+ * is made from nothing, after a change to one mesh's weights or points and after one to a joint.
+ *
+ * Passes before the change: a mesh can be out of date only where `Rigs` keeps it from the rig
+ * before, and that reuse is part of the same change.
+ **/
+BOOST_AUTO_TEST_CASE(a_rig_made_again_is_the_one_made_from_nothing) {
+    namespace figure = v3d::editor::command::figure;
+    namespace rig = v3d::animation::rig;
+    const Puppet puppet;
+    const auto done = [](const figure::Change::Made& made) {
+        BOOST_REQUIRE_MESSAGE(made.has_value(), (made ? std::string() : made.error().reason));
+        (*made)->redo();
+    };
+    const figure::Change::Subject torso{ .scene = puppet.scene, .figure = puppet.figure, .slot = "body", .region = "torso" };
+    const figure::Change::Subject wave{ .scene = puppet.scene, .figure = puppet.figure, .slot = "arm", .region = "wave" };
+    for (const figure::Change::Subject& each : { torso, wave }) {
+        done(figure::makeMesh(each, {}));
+        done(figure::bindRegion(each, { puppet.body, puppet.arm }));
+    }
+    // every number of every mesh of a rig
+    const auto numbers = [](const Translation& made) {
+        std::vector<float> all;
+        for (const rig::Attachment& each : made.rig.attachments) {
+            const auto* const mesh = std::get_if<rig::attachment::Mesh>(&each);
+            if (mesh == nullptr) {
+                continue;
+            }
+            for (std::size_t point = 0; point < mesh->vertices.positions.size(); point++) {
+                all.push_back(mesh->vertices.positions[point].x);
+                all.push_back(mesh->vertices.positions[point].y);
+                for (const rig::attachment::Vertices::Influence& share : mesh->vertices.influences.at(point)) {
+                    all.push_back(static_cast<float>(share.joint));
+                    all.push_back(share.weight);
+                }
+            }
+        }
+        return all;
+    };
+    Rigs rigs;
+    std::vector<float> last = numbers(*rigOf(puppet, &rigs));
+    const std::vector<std::pair<std::string, std::function<void()>>> changes{
+        { "weights", [&]() { done(figure::weighRegion(torso, { .points = { 0 }, .joint = puppet.arm, .weight = 0.3F })); } },
+        { "the other's weights", [&]() { done(figure::weighRegion(wave, { .points = { 1 }, .joint = puppet.body, .weight = 0.6F })); } },
+        { "a point moved in place", [&]() {
+            const boost::shared_ptr<v3d::brep::BRep> geometry = puppet.figure->setup().attachments.front().geometry();
+            geometry->vertex(0)->point(glm::vec3(0.1F, 0.2F, 0.0F));
+            geometry->touch();
+            puppet.figure->translation(glm::vec3(1.0F));
+        } },
+        { "the joints in another order", [&]() {
+            BOOST_REQUIRE(puppet.scene->parent(puppet.arm->id(), puppet.figure->id()));
+            BOOST_REQUIRE(puppet.scene->parent(puppet.body->id(), puppet.arm->id()));
+        } },
+    };
+    for (const auto& [name, change] : changes) {
+        BOOST_TEST_CONTEXT(name) {
+            change();
+            const std::vector<float> again = numbers(*rigOf(puppet, &rigs));
+            const auto fresh = Translation::of(v3d::editor::scene::figure::Source::of(*puppet.scene, *puppet.figure));
+            BOOST_REQUIRE(fresh.has_value());
+            BOOST_TEST(again == numbers(*fresh), boost::test_tools::per_element());
+            BOOST_CHECK(again != last);
+            last = again;
+        }
+    }
+}
+
+/**
+ * A layer is shown by the whole of its own PNG, wherever its frame lies on the painting. Other
+ * pixels are another PNG, and so another rig. A layer marked missing shows what it did.
+ **/
+BOOST_AUTO_TEST_CASE(a_layer_is_shown_by_its_own_image) {
+    const Puppet puppet;
+    Rigs rigs;
+    v3d::editor::scene::image::File file = *puppet.atlas;
+    file.path = "art/cat.psd";
+    file.parts[1].area.reset();
+    v3d::editor::scene::image::Layer layer{ .name = "torso", .frame = { .corner = glm::ivec2(-8, 4), .size = glm::uvec2(16U, 32U) }, .image = "assets/layers/a.png" };
+    const auto torso = [&]() {
+        file.parts[1].layer = layer;
+        BOOST_REQUIRE(puppet.scene->replace(file).has_value());
+        const boost::shared_ptr<const Translation> made = rigOf(puppet, &rigs);
+        const auto& images = made->rig.images;
+        const auto found = std::ranges::find_if(images, [](const auto& each) { return each.texture.starts_with("assets/layers/"); });
+        BOOST_REQUIRE(found != images.end());
+        BOOST_CHECK(found->min == glm::vec2(0.0F));
+        BOOST_CHECK(found->max == glm::vec2(1.0F));
+        // the parts that are not layers are still on the file itself
+        BOOST_CHECK_EQUAL(std::ranges::count(images, "art/cat.psd", &v3d::animation::rig::Image::texture), 2);
+        return found->texture;
+    };
+    BOOST_CHECK_EQUAL(torso(), "assets/layers/a.png");
+    layer.image = "assets/layers/b.png";
+    BOOST_CHECK_EQUAL(torso(), "assets/layers/b.png");
+    layer.missing = true;
+    BOOST_CHECK_EQUAL(torso(), "assets/layers/b.png");
+    BOOST_CHECK_EQUAL(rigs.made(), 2U);
 }
 
 /**

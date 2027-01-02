@@ -46,8 +46,8 @@ and the delegate's suite take OpenUSD through that feature.
 
 What moya alone uses is in the manifest's `moya` feature, also a default one: oneTBB, OpenEXR,
 Imath, OpenSubdiv, OIDN, OpenVDB, and OpenUSD with its imaging. `cmake/v3dDependencies.cmake` looks
-for them only when moya is built. The feature also holds one package for each of three api
-libraries: OpenColorIO for `v3dlib_colour`, OpenImageIO for `v3dlib_image_production`, and MaterialX
+for them only when moya is built. The feature also holds the packages of three api libraries:
+OpenColorIO for `v3dlib_colour`, OpenImageIO and zlib for `v3dlib_image_production`, and MaterialX
 for `v3dlib_material_materialx`. `v3dlib_material_textures` uses the first two of those libraries. A
 consumer of the api that builds none of the four leaves the feature out. A build of the api
 libraries with moya, as the Linux clang job is, names the feature with
@@ -56,6 +56,7 @@ libraries with moya, as the Linux clang job is, names the feature with
 | Port | Notes |
 |---|---|
 | boost-filesystem, boost-foreach, boost-headers, boost-json, boost-lexical-cast, boost-optional, boost-program-options, boost-smart-ptr, boost-system, boost-test, boost-unordered | One port per boost library the tree uses. The manifest does not use the `boost` metapackage. See [Adding a boost library](#adding-a-boost-library) |
+| cdt | CDT, which cuts an area into triangles by constrained Delaunay triangulation. `v3dlib_brep` cuts flat meshes through it, as the `CDT::CDT` target of the `CDT` config package, linked PRIVATE because no public header includes it. It is headers alone, with none of its features, so it is compiled into the library. It is under the MPL 2.0, so its notice says where its source is. The Flatpak builds it as a module |
 | cgltf | A single header with no CMake config. [Build.md](Build.md#traps) says how it is found and where its implementation is compiled |
 | entt | |
 | freetype | |
@@ -89,6 +90,7 @@ libraries with moya, as the Linux clang job is, names the feature with
 | vulkan | |
 | vulkan-loader | Linux only. On Windows the loader comes with the GPU driver. **It must have its `wayland`, `xcb` and `xlib` features.** Without them the loader has no surface for a window, and no app can present |
 | vulkan-memory-allocator | Used by `memory::Allocator`, which suballocates unless an app asks for one allocation per resource. It is a single header. Its implementation is compiled once, in `api/render/realtime/vulkan/memory/VmaImpl.cxx`, and it is linked PRIVATE because no public header includes it |
+| zlib | zlib, in the `moya` feature. `v3dlib_image_production` inflates the ZIP channels of a layered PSD through it, as the `ZLIB::ZLIB` target, linked PRIVATE because no public header includes it. libpng, OpenImageIO and other packages bring it too. The Flatpak takes it from the runtime |
 
 The configure looks only for the packages that the selected api libraries need. A build of this
 repository always selects every library, so it needs all of them. Boost is always looked for,
@@ -256,8 +258,8 @@ Clang cannot build the editor's USD reader. MSVC and GCC accept it.
 
 - One patch is added to vcpkg's.
   [fix-schema-registry-incomplete-type.patch](../../ports/usd/fix-schema-registry-incomplete-type.patch)
-  moves the three lookups out of the class body into `schemaRegistry.cpp`, as OpenUSD's open
-  pull request #4212 does for its development branch.
+  moves the three lookups out of the class body into `schemaRegistry.cpp`, as OpenUSD's open pull
+  request #4212 does for its development branch.
 - When the baseline moves OpenUSD to a new version, add the patch to the new port's `PATCHES`
   again, and remake it if the header has changed. Drop the patch once OpenUSD's release holds the
   fix.
@@ -401,12 +403,14 @@ from NVIDIA's `NVIDIA/optix-dev` repository, at the commit of a release tag.
 - To update it, change the port's `version`, the commit and the archive's hash. A new OptiX may
   need a newer driver than the last, which its release notes name.
 
-Background: [ADR-0274](../adr/offline/0274-offline-cuda-kernels-are-compiled-ahead-of-time-by-nvcc.md)
+Background:
+[ADR-0274](../adr/offline/0274-offline-cuda-kernels-are-compiled-ahead-of-time-by-nvcc.md)
 
 ### The OSL overlay port
 
-vcpkg's registry holds no port for Open Shading Language. [ports/openshadinglanguage/](../../ports/openshadinglanguage/)
-builds it from the archive of a release tag, over vcpkg's LLVM and OpenImageIO.
+vcpkg's registry holds no port for Open Shading Language.
+[ports/openshadinglanguage/](../../ports/openshadinglanguage/) builds it from the archive of a
+release tag, over vcpkg's LLVM and OpenImageIO.
 
 - **The package is in the manifest's `osl` feature**, which the top-level CMakeLists.txt asks
   for when `V3D_MOYA_OSL` is on. It is off by default. A build without it installs no LLVM, and
@@ -485,7 +489,8 @@ when it does not match. Then check each change above against the new release:
 Change the Flatpak's module to the same archive, and check its options against the port's. Then
 build moya's OSL suite, `v3dtest_moya_osl`, in a tree with `V3D_MOYA_OSL` on.
 
-Background: [ADR-0284](../adr/offline/0284-offline-osl-comes-from-an-overlay-port-off-by-default.md),
+Background:
+[ADR-0284](../adr/offline/0284-offline-osl-comes-from-an-overlay-port-off-by-default.md),
 [ADR-0293](../adr/offline/0293-offline-osl-is-built-with-its-operations-as-bitcode.md)
 
 ## The Vulkan SDK
@@ -551,11 +556,11 @@ The CUDA toolkit's nvcc compiles moya's OptiX programs. It is needed only with `
 on, and is installed separately, not through vcpkg. Nothing of it ships with moya: the CUDA
 library reaches the GPU through NVIDIA's driver.
 
-**The toolkit is CUDA 13.5.0, from NVIDIA's redistributable archives.** They unpack with no
-admin rights and no driver, and nvcc runs on a machine with no NVIDIA GPU. The release's manifest,
+**The toolkit is CUDA 13.5.0, from NVIDIA's redistributable archives.** They unpack with no admin
+rights and no driver, and nvcc runs on a machine with no NVIDIA GPU. The release's manifest,
 [redistrib_13.5.0.json](https://developer.download.nvidia.com/compute/cuda/redist/redistrib_13.5.0.json),
-names an archive and its sha256 for each component and platform. The build needs five
-components: `cuda_nvcc`, `cuda_cudart`, `cuda_crt`, `libnvvm` and `cccl`.
+names an archive and its sha256 for each component and platform. The build needs five components:
+`cuda_nvcc`, `cuda_cudart`, `cuda_crt`, `libnvvm` and `cccl`.
 
 1. For each component, download the archive the manifest gives for `windows-x86_64` or
    `linux-x86_64`, and check its sha256.
@@ -682,7 +687,8 @@ least two weeks earlier. Then run `npm run typecheck` and `npm run lint` and com
 with the lockfile. `oxlint-tsgolint` is built for one TypeScript version, so it moves with
 `typescript`. An update to oxfmt is followed by `npm run format`, in the same commit.
 
-Background: [ADR-0158](../adr/project/0158-tooling-typescript-is-type-checked-through-a-package-json.md),
+Background:
+[ADR-0158](../adr/project/0158-tooling-typescript-is-type-checked-through-a-package-json.md),
 [ADR-0311](../adr/project/0311-tooling-a-test-may-import-a-development-dependency.md)
 
 ## Setting up vcpkg
@@ -721,7 +727,9 @@ A release shows a licence for everything it ships, in one notices file.
 2. each font family's licence from `data/fonts/`;
 3. the notice of each third-party data table the tree carries in its source, from the file
    `DATA` in `notices.ts` names for it;
-4. the copyright file of each vcpkg package that ships code;
+4. the copyright file of each vcpkg package that ships code. Where a licence asks a release to
+   say where the source is, as the MPL does, `SOURCES` in `notices.ts` gives it and the notice
+   starts with it;
 5. when the install holds moya's HIP back end, the notices in `scripts/notices/` of what is
    compiled into it: ROCm's device libraries, HIP, Clang's wrapper headers, Orochi and HIPEW;
 6. when the install holds KosmicKrisp, its notice, `scripts/notices/KosmicKrisp.txt`.
@@ -771,7 +779,8 @@ lines are the same in both builds.
 The thorvg, OpenUSD, OSL, HIP RT and OIDN modules apply the patches in `ports/` by path, so a remade
 patch applies to both builds.
 
-Background: [ADR-0182](../adr/project/0182-releases-the-flatpak-takes-the-runtimes-libraries-and-builds-the-rest.md)
+Background:
+[ADR-0182](../adr/project/0182-releases-the-flatpak-takes-the-runtimes-libraries-and-builds-the-rest.md)
 
 ## Adding a package
 
@@ -803,7 +812,8 @@ The package is installed at the next configure. Then:
 
 The manifest lists one `boost-*` port per boost library, so a boost header with no port in the
 manifest does not compile. To include `<boost/signals2.hpp>`, add `boost-signals2` to
-[vcpkg.json](../../vcpkg.json) and to [examples/starter/vcpkg.json](../../examples/starter/vcpkg.json).
+[vcpkg.json](../../vcpkg.json) and to
+[examples/starter/vcpkg.json](../../examples/starter/vcpkg.json).
 
 A compiled boost library needs one more step. Add it to the `COMPONENTS` list of the
 `find_package(Boost ...)` call in [cmake/v3dDependencies.cmake](../../cmake/v3dDependencies.cmake).

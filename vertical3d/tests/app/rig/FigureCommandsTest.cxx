@@ -17,6 +17,7 @@
 #include <vertical3d/src/app/rig/MeshCommands.h>
 #include <vertical3d/src/app/rig/OutlineCommands.h>
 #include <vertical3d/src/app/Scripting.h>
+#include <vertical3d/src/app/Tools.h>
 #include <vertical3d/src/command/Command.h>
 #include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/document/Document.h>
@@ -32,11 +33,13 @@
 #include <vertical3d/src/scene/item/flat/Slot.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
+#include <vertical3d/src/script/Journal.h>
 #include <vertical3d/src/selection/ChosenSlots.h>
 #include <vertical3d/tests/support/Dialogs.h>
 #include <vertical3d/tests/support/Look.h>
 #include <vertical3d/tests/support/Pictures.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <optional>
 #include <string>
@@ -75,7 +78,7 @@ struct Desk {
         choice({ .reporter = reporter, .dialog = dialog, .prompt = prompt }),
         joints({ .reporter = reporter, .document = document }),
         figures({ .reporter = reporter, .document = document, .slots = slots, .choice = choice }),
-        meshes({ .reporter = reporter, .document = document, .slots = slots }),
+        meshes({ .reporter = reporter, .document = document, .tools = tools }),
         outlines({ .reporter = reporter, .document = document, .slots = slots }),
         skins({ .reporter = reporter, .document = document, .slots = slots }) {
         boost::filesystem::remove_all(project);
@@ -146,7 +149,8 @@ struct Desk {
     boost::shared_ptr<v3d::ui::shell::FileDialog> dialog;
     boost::shared_ptr<v3d::ui::shell::Prompt> prompt;
     boost::shared_ptr<v3d::editor::document::Document> document;
-    boost::shared_ptr<v3d::editor::selection::ChosenSlots> slots = boost::make_shared<v3d::editor::selection::ChosenSlots>();
+    v3d::editor::app::Tools tools;
+    const boost::shared_ptr<v3d::editor::selection::ChosenSlots>& slots = tools.slots;
     v3d::editor::app::project::FileChoice choice;
     v3d::editor::app::rig::JointCommands joints;
     v3d::editor::app::rig::FigureCommands figures;
@@ -243,6 +247,32 @@ BOOST_FIXTURE_TEST_CASE(a_figure_takes_the_scenes_light_or_not, Desk) {
     BOOST_CHECK(!figure->lit());
     std::ignore = document->undo();
     BOOST_CHECK(figure->lit());
+}
+
+/**
+ * A script makes a figure from the layers of a PSD, which is one entry of the history.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_script_makes_a_figure_from_a_psd, Desk) {
+    boost::filesystem::copy_file(boost::filesystem::path(V3D_PAINTED_DATA) / "painted.psd", project / "cat.psd");
+    BOOST_CHECK_EQUAL(refused("create::figure_from_psd"), "figure from psd: a file is given");
+    scripting.line(R"(create.figure_from_psd({ file: "cat.psd", name: "Figure", pixels: 48 }))");
+    BOOST_REQUIRE_EQUAL(held().slots.size(), 8U);
+    BOOST_CHECK(std::get<flat::Region>(held().attachments.front().shape).size == glm::vec2(1.0F));
+    const std::string made = look(*document->scene());
+    BOOST_CHECK(history() == std::vector<std::string>{ "import cat.psd" });
+    BOOST_CHECK_EQUAL(look(*document->scene()), made);
+    std::ignore = document->undo();
+    BOOST_CHECK(!document->scene()->named("Figure"));
+    // the console names what the figure does not show
+    boost::filesystem::copy_file(boost::filesystem::path(V3D_PAINTED_DATA) / "figure.psd", project / "dog.psd");
+    run("create::figure_from_psd", { { "file", "dog.psd" } });
+    const auto& entries = reporter.journal->entries();
+    BOOST_CHECK(std::ranges::any_of(entries, [](const v3d::editor::script::Journal::Entry& entry) {
+        return entry.kind == v3d::editor::script::Journal::Kind::Said && entry.text.starts_with("the layer Curves, with an adjustment layer,");
+    }));
+    // the file's name is the figure's when none is given
+    run("create::figure_from_psd", { { "file", "cat.psd" } });
+    BOOST_CHECK(document->scene()->named("cat"));
 }
 
 /**
@@ -458,6 +488,30 @@ BOOST_AUTO_TEST_CASE(the_menu_adds_images_as_a_script_does) {
     BOOST_CHECK_EQUAL(look(*desk.document->scene()), scripted);
     BOOST_CHECK(desk.history() == history);
     BOOST_CHECK_EQUAL(history.size(), 2U);
+}
+
+/**
+ * The menu asks for a painted file, and makes a figure of it with the command a script does. A
+ * cancel makes nothing.
+ **/
+BOOST_FIXTURE_TEST_CASE(the_menu_makes_a_figure_from_a_painted_file, Desk) {
+    const boost::filesystem::path file = boost::filesystem::path(V3D_PAINTED_DATA) / "painted.psd";
+    commands.invoke(v3d::event::Event("create::painted_figure"));
+    BOOST_REQUIRE_EQUAL(dialogs.asked.size(), 1U);
+    BOOST_CHECK(dialogs.asked.back().location == project);
+    BOOST_REQUIRE_EQUAL(dialogs.asked.back().filters.size(), 1U);
+    BOOST_TEST(dialogs.asked.back().filters.front().extensions == (std::vector<std::string>{ ".psd", ".psb" }), boost::test_tools::per_element());
+    dialogs.answer(std::optional<boost::filesystem::path>());
+    BOOST_CHECK_EQUAL(document->history()->undoDepth(), 0U);
+    commands.invoke(v3d::event::Event("create::painted_figure"));
+    dialogs.answer(std::optional(file));
+    const std::string made = look(*document->scene());
+    BOOST_CHECK(document->scene()->named("painted"));
+    BOOST_CHECK_EQUAL(document->history()->undoDepth(), 1U);
+    std::ignore = document->undo();
+    Desk other;
+    other.run("create::figure_from_psd", { { "file", file.generic_string() } });
+    BOOST_CHECK_EQUAL(look(*other.document->scene()), made);
 }
 
 /**

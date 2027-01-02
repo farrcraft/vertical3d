@@ -47,7 +47,8 @@ out/build/x64-Debug/api/image/tests/v3dtest_image.exe --run_test=compare_identic
 ```
 
 CI runs every suite on each pull request and on each push to `main`: in a Debug and a Release
-build on Windows, with Clang and with GCC on Linux, and under the sanitizers.
+build on Windows, with Clang and with GCC on Linux, and under the sanitizers. The Debug build runs
+the editor's suites in a job of their own.
 [CI.md](CI.md#the-jobs) lists the jobs and how long each takes, and
 [Build.md](Build.md#building-off-msvc) says how the Linux builds are made.
 
@@ -83,6 +84,10 @@ build on Windows, with Clang and with GCC on Linux, and under the sanitizers.
   `vertical3d/tests/device/`. It draws the editor's shaded pass through the render device
   suite's headless device, whose `Headless.cpp` it compiles. It skips where there is no device,
 as that suite does, and CI fails it on a skip, as it does that suite.
+- **One more for diorama on a real device**, `diorama_device`, from
+  `demos/diorama/tests/device/`. It draws the village into an sRGB scene and into a
+  floating-point one, through the same headless device. It skips where there is no device, and
+  CI fails it on a skip.
 
 - **A check of the glTF files a suite writes**, `<suite>_gltf_valid`, for `interchange_gltf` and
   `vertical3d`. The suite writes each file into `written/` beside its executable, and ctest
@@ -175,9 +180,9 @@ are grouped.
 
 You link the library under test yourself, and every other library whose header the suite
 includes, rather than reaching it through the library under test. Each suite's `TestMain`
-defines `BOOST_TEST_MODULE` and nothing else. The exceptions are `render_device`, `ui_device`
-and `vertical3d_device`, whose `main` checks for a device first, and `render_window`, whose `main`
-checks for a window.
+defines `BOOST_TEST_MODULE` and nothing else. The exceptions are `render_device`, `ui_device`,
+`vertical3d_device` and `diorama_device`, whose `main` checks for a device first, and
+`render_window`, whose `main` checks for a window.
 
 A test file puts everything after its includes in one anonymous namespace, its suites and cases
 as well as its fixtures and helpers. `BOOST_AUTO_TEST_CASE` declares a struct named after the
@@ -412,7 +417,9 @@ tree is instrumented, not the vcpkg packages, so a fault inside a package goes u
   sanitizer turns off the randomizing of addresses and Docker's default profile refuses that.
 
 - **CI** builds the Linux job's libraries with both sanitizers, and every suite there runs
-  under them. See [Build.md](Build.md#building-off-msvc) for which libraries those are.
+  under them. See [Build.md](Build.md#building-off-msvc) for which libraries those are. Of the
+  renderer's suites it runs `render` alone, through build.sh's `render` stage, since the others
+  need a device or a window. `scripts\portable.cmd render` runs that stage in the image.
 - **On Windows**, the `asan` preset builds the whole tree with MSVC's AddressSanitizer. MSVC has
   no undefined behaviour sanitizer. Run it before a change to code that only Windows builds,
   such as the renderer, the window or an app:
@@ -443,6 +450,7 @@ makes its parser misbehave. Whether the parser accepts the input does not matter
 |---|---|---|
 | `v3dfuzz_tga` | `image::reader::Tga` | [api/image/tests/data](../../api/image/tests/data) |
 | `v3dfuzz_bmp` | `image::reader::Bmp` | [api/image/tests/data](../../api/image/tests/data) |
+| `v3dfuzz_psd` | `image::production::layer::decode` | [api/image/production/tests/data/layers](../../api/image/production/tests/data/layers) |
 | `v3dfuzz_rib` | `rib::Reader` and its lexer | [api/rib/tests/data](../../api/rib/tests/data) |
 
 **Every build builds the targets, and ctest runs each over its corpus once**, as the ctest entry
@@ -456,10 +464,10 @@ inputs that reach new code.
 
 **A pull request fuzzes each target for 60 seconds**, in the Linux job's `fuzz` stage, under both
 sanitizers. [scripts/portable/build.sh](../../scripts/portable/build.sh) configures the libraries
-that declare a target, image and rib, and builds the targets alone. It keeps the inputs it finds
-under the job's work directory, and `FUZZ_SECONDS` changes the time.
-`scripts\portable.cmd` runs the same script locally and keeps its work in a Docker volume, so
-each local run carries on from the corpus of the last.
+that declare a target, image, image_production and rib, and builds the targets alone. It keeps the
+inputs it finds under the job's work directory, and `FUZZ_SECONDS` changes the time.
+`scripts\portable.cmd` runs the same script locally and keeps its work in a Docker volume, so each
+local run carries on from the corpus of the last.
 
 **A scheduled run fuzzes each target for 90 minutes**, twice a week, from the corpus the last one
 kept. [CI.md](CI.md#the-scheduled-run) describes the run.
@@ -476,8 +484,8 @@ and register it in the suite's `CMakeLists.txt`:
 v3d_add_fuzzer(<name> "fuzz/<Format>Fuzzer.cxx" LIBRARIES <target>... CORPUS <directory>...)
 ```
 
-The corpus is the suite's fixtures, which hold a valid file of the format and the malformed
-ones its tests already check. A target in a library other than image and rib also adds the
+The corpus is the suite's fixtures, which hold a valid file of the format and the malformed ones its
+tests already check. A target in a library other than image, image_production and rib also adds the
 library to the `fuzz` stage's list in `scripts/portable/build.sh`, or CI never fuzzes it.
 
 Background: [ADR-0174](../adr/project/0174-testing-the-hand-written-parsers-are-fuzzed.md)
@@ -493,7 +501,8 @@ back with `vulkan::frame::Capture`. Every case asserts two things:
   reports `firstError()` and `firstWarning()` when a count is not zero. A warning is a call the
   layer accepts but expects to be a mistake, such as a vertex attribute no shader reads.
   `silent()` is false when the layer is not on, whether it is not installed or its library cannot
-  be loaded, so the case fails.
+  be loaded, so the case fails. `Headless` counts the errors again when it is destroyed, and fails
+  the case if there are any, because `silent()` runs before the case's own objects are destroyed.
 - The pixels or values are what was drawn. A few cases compare against a committed reference
   image (see [Reference images](#reference-images)). The rest check chosen pixels or values by
   hand.

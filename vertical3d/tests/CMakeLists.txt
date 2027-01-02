@@ -9,13 +9,21 @@ v3d_add_test(vertical3d
 	"support/Deformers.h"
 	"support/Dialogs.h"
 	"support/Figures.h"
+	"support/figure/Arm.h"
+	"support/figure/Example.h"
 	"support/figure/Fan.h"
+	"support/figure/Halves.h"
+	"support/figure/MeshBench.h"
+	"support/figure/Painted.h"
+	"support/figure/Sleeve.h"
 	"support/Look.h"
 	"support/Pictures.h"
 	"support/Exports.h" "support/Exports.cxx"
 	"support/Evaluations.h" "support/Evaluations.cxx"
 	"support/Headless.h" "support/Headless.cxx"
 	"support/Limb.h"
+	"support/constraint/Hold.h"
+	"support/constraint/Reach.h"
 	"support/render/Framed.h" "support/render/Framed.cxx"
 
 	"view/AreaLayoutTest.cxx"
@@ -40,15 +48,21 @@ v3d_add_test(vertical3d
 	"scene/SlotsTest.cxx"
 	"scene/game/ShapesTest.cxx"
 	"scene/game/TranslationTest.cxx"
+	"scene/figure/PixelsTest.cxx"
 	"scene/figure/RenderedTest.cxx"
 	"scene/figure/RigsTest.cxx"
 	"scene/figure/SurfacesTest.cxx"
 	"scene/figure/TranslationTest.cxx"
+	"scene/item/flat/EdgesTest.cxx"
 	"scene/item/flat/FigureTest.cxx"
 	"scene/item/flat/JointTest.cxx"
 	"scene/item/JointTest.cxx"
 	"scene/item/lattice/CageTest.cxx"
 	"scene/MaterialsTest.cxx"
+	"scene/constraint/OrderTest.cxx"
+	"scene/constraint/RulesTest.cxx"
+	"scene/constraint/SceneTest.cxx"
+	"scene/constraint/SolvedTest.cxx"
 	"scene/deform/BlendTest.cxx"
 	"scene/deform/LatticeTest.cxx"
 	"scene/deform/ReferenceTest.cxx"
@@ -62,6 +76,7 @@ v3d_add_test(vertical3d
 	"scene/evaluation/PlaybackTest.cxx"
 	"scene/evaluation/ShotTest.cxx"
 	"scene/evaluation/SkinnedTest.cxx"
+	"scene/evaluation/GroupsTest.cxx"
 	"scene/evaluation/ThreadsTest.cxx"
 	"scene/PropertiesTest.cxx"
 	"scene/CreateItemTest.cxx"
@@ -77,6 +92,12 @@ v3d_add_test(vertical3d
 	"scene/exchange/ImportSkinTest.cxx"
 	"scene/exchange/cutout/ExportedTest.cxx"
 	"scene/exchange/cutout/FiguresTest.cxx"
+	"scene/exchange/painted/ArrangementTest.cxx"
+	"scene/exchange/painted/FigureTest.cxx"
+	"scene/exchange/painted/LayersTest.cxx"
+	"scene/exchange/painted/TagsTest.cxx"
+	"scene/exchange/painted/again/MatchTest.cxx"
+	"scene/exchange/painted/again/ReadingTest.cxx"
 	"scene/exchange/drawn/DrawnTest.cxx"
 	"scene/exchange/shape/BeneathTest.cxx"
 	"scene/exchange/shape/ShapesTest.cxx"
@@ -95,10 +116,12 @@ v3d_add_test(vertical3d
 	"render/MaterialsTest.cxx"
 	"render/PatternReferenceTest.cxx"
 	"render/RobotTest.cxx"
+	"store/LayersTest.cxx"
 	"store/PathsTest.cxx"
 	"store/ProjectTest.cxx"
 	"store/codec/CodecTest.cxx"
 	"store/internal/BlendsTest.cxx"
+	"store/internal/ConstraintsTest.cxx"
 	"store/internal/DeformersTest.cxx"
 	"store/internal/FiguresTest.cxx"
 	"store/internal/LatticesTest.cxx"
@@ -115,15 +138,20 @@ v3d_add_test(vertical3d
 	"command/AttributeTest.cxx"
 	"command/ModellingTest.cxx"
 
+	"document/ArmFilesTest.cxx"
 	"document/CatFilesTest.cxx"
 	"document/CharacterFilesTest.cxx"
 	"document/DocumentTest.cxx"
 	"document/ExportFiguresTest.cxx"
 	"document/FiguresTest.cxx"
 	"document/ImportFiguresTest.cxx"
+	"document/PaintedAgainTest.cxx"
+	"document/PaintedFigureTest.cxx"
 	"document/ImportMaterialsTest.cxx"
 	"document/LamplighterFilesTest.cxx"
+	"document/RobinFilesTest.cxx"
 	"document/RobotFilesTest.cxx"
+	"document/SleeveFilesTest.cxx"
 	"document/TexturesTest.cxx"
 
 	"control/PlaybackTest.cxx"
@@ -135,9 +163,11 @@ v3d_add_test(vertical3d
 	"control/chrome/DividerHintTest.cxx"
 	"control/chrome/NoticesTest.cxx"
 	"control/OutlinerTest.cxx"
+	"control/constraint/PropertiesTest.cxx"
 	"control/deform/OutlinerTest.cxx"
 	"control/deform/PropertiesTest.cxx"
 	"control/figure/OutlinerTest.cxx"
+	"control/rig/FigureSectionsTest.cxx"
 	"control/rig/JointRowsTest.cxx"
 	"control/rig/OutlinerTest.cxx"
 	"control/rig/Pane.h"
@@ -154,6 +184,7 @@ v3d_add_test(vertical3d
 	"app/CommandSetTest.cxx"
 	"app/CommandTableTest.cxx"
 	"app/MaterialCommandsTest.cxx"
+	"app/constraint/ConstraintCommandsTest.cxx"
 	"app/deform/BlendCommandsTest.cxx"
 	"app/deform/DeformerCommandsTest.cxx"
 	"app/deform/LatticeCommandsTest.cxx"
@@ -163,9 +194,13 @@ v3d_add_test(vertical3d
 	"app/rig/ChainCommandsTest.cxx"
 	"app/rig/FigureCommandsTest.cxx"
 	"app/rig/FigureViewTest.cxx"
+	"app/rig/FigureWeightCommandsTest.cxx"
 	"app/rig/OrderCommandsTest.cxx"
 	"app/rig/SlotEditsTest.cxx"
+	"app/rig/ImageCommandsTest.cxx"
 	"app/rig/JointCommandsTest.cxx"
+	"app/rig/MeshCommandsTest.cxx"
+	"app/rig/MeshPartsTest.cxx"
 	"app/rig/WeightCommandsTest.cxx"
 	"app/project/FileChoiceTest.cxx"
 	"app/project/FilesTest.cxx"
@@ -187,12 +222,21 @@ v3d_add_test(vertical3d
 	"command/DuplicateTest.cxx"
 	"command/RemoveTest.cxx"
 	"command/chain/FlatChainTest.cxx"
+	"command/PosedTest.cxx"
+	"command/constraint/ChangeTest.cxx"
+	"command/constraint/CopiesTest.cxx"
+	"command/constraint/MakeTest.cxx"
+	"command/figure/MeshEditTest.cxx"
 	"command/figure/MeshesTest.cxx"
+	"command/figure/MeshTraceTest.cxx"
 	"command/figure/OrderTest.cxx"
 	"command/figure/OutlinesTest.cxx"
 	"command/figure/RegionsTest.cxx"
 	"command/figure/SkinsTest.cxx"
 	"command/figure/SlotsTest.cxx"
+	"command/figure/WeldTest.cxx"
+	"command/figure/WholeTest.cxx"
+	"command/image/ImageTest.cxx"
 	"command/ShowTest.cxx"
 	"command/keys/KeyTest.cxx"
 	"command/keys/KeyedTest.cxx"
@@ -208,6 +252,7 @@ v3d_add_test(vertical3d
 	"command/blend/BlendTest.cxx"
 	"command/skin/AutomaticTest.cxx"
 	"command/skin/SkinTest.cxx"
+	"command/weight/FigureWeightsTest.cxx"
 	"command/weight/PaintTest.cxx"
 	"command/weight/WeightsTest.cxx"
 
@@ -217,16 +262,21 @@ v3d_add_test(vertical3d
 	"render/FigureExportTest.cxx"
 	"render/FigurePicturesTest.cxx"
 	"render/FigureRenderTest.cxx"
+	"render/PaintedFigureTest.cxx"
 	"render/FigureStageTest.cxx"
 
 	"tool/CameraControlTest.cxx"
 	"tool/CameraLockTest.cxx"
+	"tool/FigureBrushTest.cxx"
+	"tool/FigureMeshTest.cxx"
 	"tool/FigurePickTest.cxx"
 	"tool/JointDrawTest.cxx"
+	"tool/MeshEditTest.cxx"
 	"tool/PickerTest.cxx"
 	"tool/LatticeTest.cxx"
 	"tool/SelectTest.cxx"
 	"tool/RouterTest.cxx"
+	"tool/RoundingTest.cxx"
 	"tool/TransformTest.cxx"
 	"tool/WeightBrushTest.cxx"
 
@@ -293,6 +343,9 @@ target_compile_definitions(v3dtest_vertical3d PRIVATE V3D_MOYA="$<TARGET_FILE:mo
 add_dependencies(v3dtest_vertical3d vertical3d-headless)
 target_compile_definitions(v3dtest_vertical3d PRIVATE V3D_HEADLESS="$<TARGET_FILE:vertical3d-headless>")
 
+# the cases of the arm and sleeve examples read them and their images where they are kept
+target_compile_definitions(v3dtest_vertical3d PRIVATE V3D_EXAMPLES="${CMAKE_CURRENT_SOURCE_DIR}/../data/scripts/examples")
+
 # the diorama demo places the robot example's glTF export, and the robot case holds that file
 # to what the example exports now
 target_compile_definitions(v3dtest_vertical3d PRIVATE V3D_DIORAMA_ROBOT="${CMAKE_SOURCE_DIR}/demos/diorama/data/models/robot.glb")
@@ -321,6 +374,10 @@ endif()
 target_compile_definitions(v3dtest_vertical3d PRIVATE V3D_INTERCHANGE_DATA="${V3D_ROOT}/api/interchange/tests/data"
 	V3D_RIG_DATA="${V3D_ROOT}/api/asset/tests/data/rigs")
 
+# the cases of painted figures read the layered files of the image production suite
+set(V3D_PAINTED_DATA "${V3D_ROOT}/api/image/production/tests/data/layers")
+target_compile_definitions(v3dtest_vertical3d PRIVATE V3D_PAINTED_DATA="${V3D_PAINTED_DATA}")
+
 v3d_copy_data(v3dtest_vertical3d app "${CMAKE_CURRENT_SOURCE_DIR}/../data")
 v3d_copy_usd_plugins(v3dtest_vertical3d)
 
@@ -329,11 +386,19 @@ v3d_copy_usd_plugins(v3dtest_vertical3d)
 # which ctest reports as a skip.
 v3d_add_test(vertical3d_device
 	"device/TestMain.cxx"
+	"device/ArmPictureTest.cxx"
 	"device/FigurePassTest.cxx"
+	"device/PaintedFigureTest.cxx"
 	"device/RenderedViewTest.cxx"
+	"device/RobinPictureTest.cxx"
 	"device/ShadedPassTest.cxx"
+	"device/SleevePictureTest.cxx"
 	"support/CutOut.h"
+	"support/figure/Arm.h"
+	"support/figure/Example.h"
 	"support/figure/Fan.h"
+	"support/figure/Painted.h"
+	"support/figure/Sleeve.h"
 	"support/Deformers.h"
 
 	"../../api/render/tests/device/support/Headless.cpp")
@@ -348,6 +413,13 @@ target_link_libraries(v3dtest_vertical3d_device PRIVATE
 	v3dlib_material
 	v3dlib_render
 	v3dlib_type)
+target_compile_definitions(v3dtest_vertical3d_device PRIVATE V3D_PAINTED_DATA="${V3D_PAINTED_DATA}")
+
+# the cases of the arm, robin and sleeve examples run each with the headless program, on the files
+# kept beside it
+add_dependencies(v3dtest_vertical3d_device vertical3d-headless)
+target_compile_definitions(v3dtest_vertical3d_device PRIVATE V3D_HEADLESS="$<TARGET_FILE:vertical3d-headless>"
+	V3D_EXAMPLES="${CMAKE_CURRENT_SOURCE_DIR}/../data/scripts/examples")
 set_tests_properties(vertical3d_device PROPERTIES SKIP_RETURN_CODE 77)
 
 # The panels' cases measure through the ui suite's monospaced fixture face.

@@ -13,12 +13,15 @@
 #include <vertical3d/src/scene/Properties.h>
 
 #include "PoseNode.h"
+#include "SolveNode.h"
+
+#include <cstddef>
 
 namespace v3d::editor::scene::node {
 
 /**
  **/
-PlacedNode::PlacedNode(const Link& link) : Node(declare(link)) {
+PlacedNode::PlacedNode(const Link& link) : Node(declare(link)), link_(link) {
 }
 
 /**
@@ -28,14 +31,27 @@ graph::Declaration PlacedNode::declare(const Link& link) {
     if (link.parent != 0) {
         declaration.inputs.push_back({ .from = { .item = link.parent, .value = OUTPUT } });
     }
+    if (link.solve != 0) {
+        declaration.inputs.push_back({ .from = { .item = link.solve, .value = SolveNode::OUTPUT } });
+    }
     return declaration;
 }
 
 /**
  **/
 graph::Value PlacedNode::compute(const graph::Reads& reads) const {
-    const evaluation::Placed* const above = declaration().inputs.size() > 1 ? &reads.get<evaluation::Placed>(1) : nullptr;
-    return graph::Value::of(evaluation::under(reads.get<Pose>(0), above));
+    const evaluation::Placed* const above = link_.parent != 0 ? &reads.get<evaluation::Placed>(1) : nullptr;
+    evaluation::Placed made = evaluation::under(reads.get<Pose>(0), above);
+    if (link_.solve != 0) {
+        const std::size_t input = link_.parent != 0 ? 2 : 1;
+        const SolveNode::Places& places = reads.get<SolveNode::Places>(input);
+        if (const auto found = places.find(link_.item); found != places.end()) {
+            made.local = found->second.local;
+            made.world = found->second.world;
+            made.solved = found->second.stands;
+        }
+    }
+    return graph::Value::of(made);
 }
 
 };  // namespace v3d::editor::scene::node

@@ -72,14 +72,17 @@ class World final {
         Additive,
 
         /**
-         * What is there multiplied by the picture's colour, by its alpha, so it only darkens: a
-         * shadow, a stain.
+         * What is there multiplied by the picture's colour, by its alpha, so a colour up to white
+         * only darkens: a shadow, a stain. In a floating-point target a colour above white
+         * brightens.
          **/
         Multiply,
 
         /**
-         * What is there lightened by the picture's colour as the inverse of multiply, so it
-         * never goes past white: a glow, a mist.
+         * What is there lightened by the picture's colour as the inverse of multiply, so a colour
+         * up to white takes nothing past white: a glow, a mist. In a floating-point target a
+         * colour above white replaces what is there. Light there that is already above white can
+         * come out darker, and additive never does that.
          **/
         Screen
     };

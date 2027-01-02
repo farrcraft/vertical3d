@@ -10,12 +10,16 @@
 #include <api/log/Logger.h>
 #include <api/ui/paint/Type.h>
 #include <api/ui/tests/support/Typeset.h>
+#include <vertical3d/src/command/figure/Meshes.h>
 #include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/control/chrome/Status.h>
 #include <vertical3d/src/control/chrome/StatusBar.h>
 #include <vertical3d/src/document/Counted.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Joint.h>
+#include <vertical3d/src/scene/constraint/Constraint.h>
+#include <vertical3d/src/scene/constraint/Kinds.h>
+#include <vertical3d/src/scene/constraint/List.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -23,11 +27,15 @@
 #include <vertical3d/src/selection/SelectMask.h>
 #include <vertical3d/src/tool/CameraControl.h>
 #include <vertical3d/src/tool/JointDraw.h>
+#include <vertical3d/src/tool/MeshEdit.h>
 #include <vertical3d/src/tool/Select.h>
 #include <vertical3d/src/tool/Transform.h>
 #include <vertical3d/src/tool/WeightBrush.h>
 #include <vertical3d/src/view/weight/Shown.h>
+#include <vertical3d/tests/support/constraint/Hold.h>
+#include <vertical3d/tests/support/CutOut.h>
 
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -35,6 +43,7 @@
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 #include <boost/test/unit_test.hpp>
+#include <glm/vec2.hpp>
 
 namespace {
 
@@ -117,6 +126,27 @@ BOOST_FIXTURE_TEST_CASE(the_middle_button_orbits_a_perspective_view, Tools) {
 }
 
 /**
+ * While the brush is on and a figure's joint holds several meshes, the left button says to choose
+ * the slot of one.
+ **/
+BOOST_FIXTURE_TEST_CASE(the_left_button_says_to_choose_a_slot, Tools) {
+    namespace figure = v3d::editor::command::figure;
+    v3d::editor::test::CutOut cut("status_brush");
+    const boost::shared_ptr<v3d::editor::scene::Scene> held(boost::shared_ptr<void>(), &cut.scene);
+    for (const std::string& name : std::vector<std::string>{ "one", "two" }) {
+        cut.slot(name, *cut.root, name + ".png", { .size = glm::vec2(1.0F) });
+        const auto made = figure::makeMesh({ .scene = held, .figure = cut.figure, .slot = name, .region = name }, {});
+        BOOST_REQUIRE(made.has_value());
+        (*made)->redo();
+    }
+    v3d::editor::tool::WeightBrush brush({ .scene = held, .commands = boost::make_shared<v3d::editor::command::Stack>(),
+        .shown = boost::make_shared<v3d::editor::view::weight::Shown>(), .refuse = {}, .figures = cut.figures });
+    brush.on(true);
+    cut.root->selected(true);
+    BOOST_CHECK_EQUAL(StatusBar::buttons(camera, handles, select, false, &brush).front().action, "Choose the slot of a mesh to paint");
+}
+
+/**
  * While the left button only selects, the keys held with it follow it, each with what it does.
  * While one of them is held, or a camera move takes the button, none follows.
  **/
@@ -185,6 +215,30 @@ BOOST_FIXTURE_TEST_CASE(the_left_button_draws_joints_with_their_tool_on, Tools) 
 }
 
 /**
+ * While a mesh is edited, the left button says what it does to one, or to open one first.
+ **/
+BOOST_FIXTURE_TEST_CASE(the_left_button_edits_a_mesh_with_its_tool_on, Tools) {
+    v3d::editor::test::CutOut cut("status_mesh");
+    cut.slot("sheet", *cut.root, "sheet.png", {});
+    // the case's scene, which outlives the tool
+    const boost::shared_ptr<v3d::editor::scene::Scene> held(boost::shared_ptr<void>(), &cut.scene);
+    const auto made = v3d::editor::command::figure::makeMesh({ .scene = held, .figure = cut.figure, .slot = "sheet", .region = "sheet" }, {});
+    BOOST_REQUIRE(made.has_value());
+    (*made)->redo();
+    held->deselect();
+    v3d::editor::tool::MeshEdit mesh({ .scene = held, .figures = cut.figures, .change = {}, .refuse = {} });
+    const auto shown = [&]() { return StatusBar::buttons(camera, handles, select, false, nullptr, nullptr, &mesh); };
+    BOOST_CHECK_EQUAL(shown().front().action, "Select");
+    mesh.mode(v3d::editor::tool::MeshEdit::Mode::Draw);
+    BOOST_REQUIRE_EQUAL(shown().size(), 3U);
+    BOOST_CHECK_EQUAL(shown().front().action, "Select a figure or a joint with a mesh first");
+    cut.root->selected(true);
+    BOOST_CHECK_EQUAL(shown().front().action, "Add a point, or drag from one to draw an edge");
+    mesh.mode(v3d::editor::tool::MeshEdit::Mode::Erase);
+    BOOST_CHECK_EQUAL(shown().front().action, "Remove a point or a fixed edge");
+}
+
+/**
  * The frame is given against the timeline's last, and the frame rate's health against the
  * monitor's rate, or against 60 when that is not known.
  **/
@@ -200,6 +254,34 @@ BOOST_AUTO_TEST_CASE(the_frame_and_the_rates_health_read_plainly) {
     BOOST_CHECK(StatusBar::health({ .mean = 8'333'333, .refresh = 144.0 }) == Status::Health::Low);
     BOOST_CHECK(StatusBar::health({ .mean = 25'000'000, .refresh = 0.0 }) == Status::Health::Low);
     BOOST_CHECK(StatusBar::health({ .mean = 0, .refresh = 60.0 }) == Status::Health::Good);
+}
+
+/**
+ * One selected item is shown with the constraints that pose it, in order. A constraint that is off,
+ * or whose target is not there, is not named, and neither is one that only reads the item.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_posed_item_names_its_constraints, Tools) {
+    using v3d::editor::selection::SelectMask;
+    const boost::shared_ptr<v3d::editor::scene::item::Light> light = boost::make_shared<v3d::editor::scene::item::Light>();
+    scene->add(light);
+    const auto parented = [this](const std::string& name, std::int64_t target) {
+        return v3d::editor::test::constrain(scene.get(), { .name = name, .kind = v3d::editor::scene::constraint::kindNamed("parent"),
+            .items = { cube->documentId() }, .target = target });
+    };
+    const std::int64_t held = parented("Held", light->documentId());
+    parented("Lost", 999);
+    parented("Carried", light->documentId());
+    v3d::editor::scene::constraint::List list = scene->constraints();
+    light->selected(true);
+    BOOST_CHECK_EQUAL(StatusBar::selection(*scene, SelectMask::Object).find("Posed"), std::string::npos);
+    light->selected(false);
+    cube->selected(true);
+    BOOST_CHECK_EQUAL(StatusBar::selection(*scene, SelectMask::Object), "Mesh · Vertices 8 · Faces 6 · Posed by Held and Carried");
+    v3d::editor::scene::constraint::Constraint off = *list.at(held);
+    off.on = false;
+    BOOST_REQUIRE(list.replace(off));
+    BOOST_REQUIRE(scene->constraints(list).has_value());
+    BOOST_CHECK_EQUAL(StatusBar::selection(*scene, SelectMask::Object), "Mesh · Vertices 8 · Faces 6 · Posed by Carried");
 }
 
 /**

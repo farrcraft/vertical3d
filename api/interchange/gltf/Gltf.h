@@ -41,6 +41,11 @@ namespace v3d::interchange::gltf {
  * every node that holds that camera or light. A number of a property that no pointer keys keeps
  * its value at rest.
  *
+ * Each animation that keys a part of the scene is also a clip of the scene, by its name and with
+ * every key it has. The scene's own channels have only the first animation to key each part. In a
+ * file the writer made, an animation with no name is the scene's own timeline and no clip, and one
+ * with a name is a clip alone.
+ *
  * A mesh's morph targets are its targets, named by the targetNames of its extras. A node's weights
  * are its own, or else its mesh's. A channel that keys them, or a pointer to all of a node's
  * weights, is read as keys of the node's weights.
@@ -53,6 +58,13 @@ namespace v3d::interchange::gltf {
  * not read. The keys of its parts are in its clips and are no channels. Its images are named as a
  * material's are. A rig with a joint outside the scene that is read is left out with a note, and
  * its nodes, its materials and its keys are read as any other is.
+ *
+ * The constraints that V3D_rig gives a model are the scene's, in the order it lists them, read as a
+ * game's loader reads them. Each names joints of the first skin that a mesh wears. The keys that an
+ * animation has of them, and its resets of their springs, are those of its clip, or of the scene's
+ * own timeline. A slider slides through the clip of its animation. In a file the writer made, the
+ * joints it added to the skin for them are taken out of it. Constraints whose skin has a joint
+ * outside the scene are left out with a note.
  *
  * Every material is read, and each is OpenPBR Surface, translated as moya translates glTF's own
  * surface to render it. The mesh has a slot for each material its primitives name, and a face is
@@ -68,8 +80,8 @@ namespace v3d::interchange::gltf {
  * @param path the file to read
  * @param materialx the directory of MaterialX's standard libraries, which a file with materials is
  *        read against. Without them each material is read with no surface, with a note
- * @return the scene, or why the file cannot be read, parsed or validated, or which of its rigs is
- *         broken
+ * @return the scene, or why the file cannot be read, parsed or validated, or which of its rigs
+ *         or its constraints is broken
  **/
 [[nodiscard]] Read read(const std::string& path, const boost::filesystem::path& materialx);
 
@@ -99,9 +111,17 @@ namespace v3d::interchange::gltf {
  * ancestor in common. A joint moves the points that follow none. Each is marked in extras, and
  * read() leaves it out.
  *
+ * The scene's constraints are those V3D_rig gives a model, with the keys each clip has of them. A
+ * game reads them with the first skin, so that skin is given a joint for each node they name and it
+ * lacks, and for each node above its joints that is keyed. No point follows such a joint, and it is
+ * marked in extras too. A slider slides through the animation of its clip, and through one of its
+ * own, with a note, when its clip is none of the scene's. A constraint that read() would refuse is
+ * left out with a note, and every one is in a file with no skin.
+ *
  * A light's intensity is multiplied by 683 lumens per watt. Each channel is written with its
  * keys and its interpolation. One that keys a camera's lens or a light's emission is written
- * through KHR_animation_pointer, a channel for each property it keys.
+ * through KHR_animation_pointer, a channel for each property it keys. The scene's own channels and
+ * weight keys are one animation with no name, and each clip is one of its name after it.
  *
  * A mesh is one primitive to each of its slots that has a material, and one of the faces that wear
  * none. Those wear a plain white matte material the writer adds, marked in its extras so that
@@ -130,8 +150,8 @@ namespace v3d::interchange::gltf {
  *
  * Left out, each with a note: creases, curves, a mesh with no face to write, a mesh's keyed
  * points, and keys on a camera, a light or targets the node does not have. A skin that does not fit
- * its node's mesh, or that no node wears, is left out too. A node that is seen and not rendered is
- * written as rendered, with a note.
+ * its node's mesh, or that no node wears, is left out too, and so is a clip with no keys. A node
+ * that is seen and not rendered is written as rendered, with a note.
  *
  * @param scene the scene to write
  * @param path the file to write, whose extension is .glb or .gltf

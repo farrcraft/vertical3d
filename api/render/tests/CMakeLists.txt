@@ -39,7 +39,9 @@ target_compile_definitions(v3dtest_render PRIVATE V3D_ASSET_FIXTURES="${CMAKE_CU
 # binary exits before the test framework starts.
 v3d_add_test(render_device
 	"device/TestMain.cpp"
+	"device/support/FloatScene.cpp"
 	"device/support/Headless.cpp"
+	"device/support/Light.cpp"
 	"device/support/Reference.cpp"
 	"device/support/Shapes.cpp"
 	"device/frame/DepthTargetTest.cpp"
@@ -49,21 +51,29 @@ v3d_add_test(render_device
 	"device/frame/RenderTargetTest.cpp"
 	"device/frame/SceneSetTest.cpp"
 	"device/lighting/CascadeTest.cpp"
+	"device/lighting/LitCostTest.cpp"
 	"device/lighting/LitCrowdTest.cpp"
+	"device/lighting/LitFloatTest.cpp"
+	"device/lighting/LitFollowTest.cpp"
 	"device/lighting/LitPassTest.cpp"
 	"device/lighting/LitSceneTest.cpp"
 	"device/lighting/LitShadowTest.cpp"
+	"device/lighting/LitSparkTest.cpp"
 	"device/lighting/LitWorldTest.cpp"
 	"device/lighting/SkinTest.cpp"
 	"device/renderer/CurveTextTest.cpp"
 	"device/renderer/EffectsTest.cpp"
 	"device/renderer/FieldEffectTest.cpp"
+	"device/renderer/MeterTest.cpp"
 	"device/renderer/PostTest.cpp"
 	"device/renderer/TextBlendTest.cpp"
+	"device/renderer/ToneGradeTest.cpp"
+	"device/renderer/ToneTest.cpp"
 	"device/renderer/WorldBlendTest.cpp"
 	"device/renderer/WorldClipTest.cpp"
 	"device/renderer/WorldDepthTest.cpp"
 	"device/renderer/WorldFigureTest.cpp"
+	"device/renderer/WorldLightTest.cpp"
 	"device/renderer/WorldTrianglesTest.cpp"
 	"device/renderer/WorldPaintTest.cpp"
 	"device/resource/MeshEventsTest.cpp"
@@ -80,6 +90,15 @@ v3d_add_test(render_device
 	"device/vulkan/pipeline/PipelineBuilderTest.cpp"
 	"device/vulkan/pipeline/TextureArrayTest.cpp"
 	"device/vulkan/pipeline/TextureSamplerTest.cpp")
+
+# The tone table is checked against OpenColorIO's own answers, so its cases are built where the
+# colour library is. A selection of libraries without it lists the file and does not compile it.
+if("colour" IN_LIST V3D_API_BUILD)
+	v3d_add_shader(v3dtest_render_device "shaders/tone_error.frag")
+	target_link_libraries(v3dtest_render_device PRIVATE v3dlib_colour)
+else()
+	set_source_files_properties("device/renderer/ToneTest.cpp" PROPERTIES HEADER_FILE_ONLY TRUE)
+endif()
 
 # A committed reference image is opened relative to the working directory. v3d_add_test sets
 # that to the executable's directory, so the references are copied there.
@@ -100,6 +119,16 @@ v3d_add_shader(v3dtest_render_device "shaders/scene.frag")
 
 # a full-screen pass that copies by position, so the identity case is exact on any implementation
 v3d_add_shader(v3dtest_render_device "shaders/copy.frag")
+
+# a full-screen pass that copies by position and scales what it copies, so a case can read light
+# brighter than white
+v3d_add_shader(v3dtest_render_device "shaders/scaled.frag")
+
+# writes the bytes of one float, so a case can read a target of one texel exactly
+v3d_add_shader(v3dtest_render_device "shaders/bits.frag")
+
+# a full-screen pass that writes the colour it is pushed
+v3d_add_shader(v3dtest_render_device "shaders/pushed.frag")
 
 # writes the texture at a pushed slot of the array at set 1, so a case can show which texture a
 # draw was recorded with

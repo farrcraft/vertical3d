@@ -4,6 +4,8 @@
  */
 
 #include <vertical3d/src/scene/figure/Paint.h>
+#include <vertical3d/src/scene/image/File.h>
+#include <vertical3d/src/scene/image/Layer.h>
 #include <vertical3d/src/view/figure/Images.h>
 #include <vertical3d/tests/support/CutOut.h>
 
@@ -116,6 +118,60 @@ BOOST_FIXTURE_TEST_CASE(a_file_no_longer_named_is_let_go, Shown) {
     const std::uint64_t first = figures->images().of("body.png").revision;
     figures->images().refresh({});
     BOOST_CHECK(figures->images().of("body.png").revision != first);
+}
+
+/**
+ * A layer's PNG is kept while the scene has the layer, and let go after it.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_layers_image_is_kept_while_the_scene_has_it, Shown) {
+    image("layer.png", plain(glm::u8vec4(40U, 0U, 0U, 255U)));
+    const auto held = scene.add(v3d::editor::scene::image::File{ .id = {}, .name = "cat", .path = "cat.psd",
+        .parts = { { .name = "hat", .layer = v3d::editor::scene::image::Layer{ .image = "layer.png" } } } });
+    BOOST_REQUIRE(held.has_value());
+    const std::uint64_t first = figures->images().of("layer.png").revision;
+    look();
+    BOOST_CHECK_EQUAL(figures->images().of("layer.png").revision, first);
+    BOOST_REQUIRE(scene.removeImage((*held)->id));
+    look();
+    BOOST_CHECK(figures->images().of("layer.png").revision != first);
+}
+
+/**
+ * A painted file is not read, and a change to it is reported once it settles. A file that is gone
+ * is not reported until it is back with a change.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_painted_file_that_changes_is_reported, Shown) {
+    BOOST_REQUIRE(scene.add(v3d::editor::scene::image::File{ .id = {}, .name = "cat", .path = "cat.psd",
+        .parts = { { .name = "hat", .layer = v3d::editor::scene::image::Layer{ .image = "layer.png" } } } }).has_value());
+    const auto paint = [this](const std::string& what, int time) {
+        std::ofstream((project / "cat.psd").string(), std::ios::binary) << what;
+        boost::filesystem::last_write_time(project / "cat.psd", time);
+    };
+    paint("one", 1000);
+    look();
+    look();
+    BOOST_CHECK(reports.empty());
+    paint("two", 2000);
+    look();
+    paint("three", 3000);
+    look();
+    BOOST_CHECK(reports.empty());
+    look();
+    look();
+    BOOST_REQUIRE_EQUAL(reports.size(), 1U);
+    BOOST_CHECK_EQUAL(reports.front(), "The painted file cat.psd has changed on disk. Run image::read_again to show the change.");
+
+    boost::filesystem::remove(project / "cat.psd");
+    look();
+    look();
+    paint("three", 3000);
+    look();
+    look();
+    BOOST_CHECK_EQUAL(reports.size(), 1U);
+    paint("four", 4000);
+    look();
+    look();
+    BOOST_CHECK_EQUAL(reports.size(), 2U);
 }
 
 /**

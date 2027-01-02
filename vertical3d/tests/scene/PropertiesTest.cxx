@@ -11,6 +11,7 @@
 #include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/tests/support/Deformers.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -235,6 +236,60 @@ BOOST_AUTO_TEST_CASE(properties_euler_order_lock_test) {
                 BOOST_CHECK_SMALL(read[last], 0.01F);
                 BOOST_CHECK_SMALL(std::abs(read[middle]) - 90.0F, 0.01F);
             }
+        }
+    }
+}
+
+/**
+ * In each order, a rotation at a quarter turn about the middle axis, or none, reads as the same
+ * angles whichever way rounding leaves its last bits. The first and last angles go round in steps
+ * of 45 degrees, which takes in the half turns and the angles that two sets are as close to.
+ **/
+BOOST_AUTO_TEST_CASE(properties_euler_steady_test) {
+    // a few times what a composed rotation is rounded by
+    constexpr float rounding = 2.5e-7F;
+    for (const Ordered& each : ORDERS) {
+        for (const float middle : { 90.0F, -90.0F, 0.0F }) {
+            for (int step = 0; step < 64; step++) {
+                const int first = (step % 8) - 4;
+                const int last = (step / 8) - 4;
+                glm::vec3 angles(0.0F);
+                angles[each.letters[0] - 'x'] = static_cast<float>(first) * 45.0F;
+                angles[each.letters[1] - 'x'] = middle;
+                angles[each.letters[2] - 'x'] = static_cast<float>(last) * 45.0F;
+                const glm::quat exact = v3d::editor::scene::fromEuler(angles, each.order);
+                const glm::vec3 read = v3d::editor::scene::eulerNear(exact, glm::vec3(0.0F), each.order);
+                float apart = 0.0F;
+                for (int bits = 0; bits < 16; bits++) {
+                    glm::quat rounded = exact;
+                    for (int part = 0; part < 4; part++) {
+                        rounded[part] += (bits & (1 << part)) != 0 ? rounding : -rounding;
+                    }
+                    apart = std::max(apart, glm::distance(v3d::editor::scene::eulerNear(rounded, glm::vec3(0.0F), each.order), read));
+                }
+                BOOST_TEST_CONTEXT("order " << each.letters << " at " << angles.x << ", " << angles.y << ", " << angles.z) {
+                    BOOST_CHECK_SMALL(apart, 0.01F);
+                }
+            }
+        }
+    }
+}
+
+/**
+ * A rotation near the lock, and not at it, reads as the angles it was made from.
+ *
+ * Passes before the change: no angle was counted as at the lock unless it was exactly there. This
+ * guards against a margin that is too wide.
+ **/
+BOOST_AUTO_TEST_CASE(properties_euler_near_the_lock_test) {
+    for (const Ordered& each : ORDERS) {
+        BOOST_TEST_CONTEXT("order " << each.letters) {
+            glm::vec3 angles(0.0F);
+            angles[each.letters[0] - 'x'] = 25.0F;
+            angles[each.letters[1] - 'x'] = 89.9F;
+            angles[each.letters[2] - 'x'] = -40.0F;
+            const glm::vec3 read = v3d::editor::scene::eulerNear(v3d::editor::scene::fromEuler(angles, each.order), glm::vec3(0.0F), each.order);
+            BOOST_CHECK_SMALL(glm::distance(read, angles), 0.1F);
         }
     }
 }

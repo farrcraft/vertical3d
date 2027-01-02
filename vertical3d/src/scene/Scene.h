@@ -11,6 +11,7 @@
 #include <api/material/Material.h>
 #include <api/type/Failure.h>
 #include <api/type/Transform.h>
+#include <vertical3d/src/scene/constraint/List.h>
 #include <vertical3d/src/scene/deform/Kinds.h>
 #include <vertical3d/src/scene/deform/Stack.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
@@ -118,6 +119,12 @@ using Images = std::vector<boost::shared_ptr<const image::File>>;
  * its document id. While the scene does not have that item the deformer goes on without it, and
  * finds it again when an undo puts it back.
  *
+ * **Constraints.** The scene holds them in one list, in the order they are solved, for items of
+ * every kind. Each names by document id the items it poses and those it reads. It goes when an
+ * item it poses does. While the scene does not have an item it reads it is idle, and it finds the
+ * item again when an undo puts it back. A parent that would break one of constraint::Rules is
+ * refused.
+ *
  * **Pending edits.** A keyed property is pending when its value in its item has changed since
  * the frame was last set, or since the item was added. An evaluation of the current frame shows
  * a pending property's value from the item instead of from the curve. Setting the frame drops
@@ -141,11 +148,11 @@ class Scene final {
      * A point in the scene's history. Two scenes never share one, and one scene shows the same
      * thing at two equal revisions.
      *
-     * The scene counts its own changes: an item added or removed, a link, a curve, a material, an
-     * image file, the frame, the timeline, the render settings, the unit and the next document id.
-     * Its items count theirs, a change to their values or their geometry, which only go up.
-     * Between two of the scene's own changes it holds the same items, so the sum of their counts
-     * goes up with every change to one.
+     * The scene counts its own changes: an item added or removed, a link, a curve, a constraint, a
+     * material or an image file. The frame, the timeline, the render settings, the unit and the
+     * next document id count too. Its items count theirs, a change to their values or their
+     * geometry, which only go up. Between two of the scene's own changes it holds the same items,
+     * so the sum of their counts goes up with every change to one.
      **/
     struct Revision final {
         std::uint64_t scene = 0;
@@ -201,7 +208,8 @@ class Scene final {
     /**
      * Take an item out of the scene, and everything beneath it. The links among them and their
      * curves go too, so adding the items back does not bring back the hierarchy or the keys. A
-     * figure that stays loses the slots on each joint that goes, with their attachments.
+     * figure that stays loses the slots on each joint that goes, with their attachments. A
+     * constraint that poses an item that goes is taken out.
      *
      * @return whether an item of that id was there to remove
      **/
@@ -212,9 +220,9 @@ class Scene final {
      * wherever that places it under the new parent.
      *
      * @param parent the new parent, or 0 to leave the child with none
-     * @return false, changing nothing, when either item is not in the scene, or when the
-     *         parent is the child or beneath it, or when cutOff() finds slots or skins that
-     *         would lose a joint
+     * @return false, changing nothing, when either item is not in the scene, or when the parent is
+     *         the child or beneath it. It is false too when cutOff() finds slots or skins that
+     *         would lose a joint, or parentable() refuses it
      **/
     bool parent(unsigned int child, unsigned int parent);
 
@@ -309,6 +317,39 @@ class Scene final {
     [[nodiscard]] std::expected<void, v3d::type::Failure> bendable(unsigned int id, const deform::Stack& deformers) const;
 
     /**
+     * @return the scene's constraints in the order they are solved, each with the numbers that the
+     *         first item it poses holds for it
+     **/
+    constraint::List constraints() const;
+
+    /**
+     * Give the scene its constraints. The first item that each poses holds its numbers, so a curve
+     * that drives one is that item's. When another item becomes the first, it takes the numbers,
+     * with their curves and with the edits pending on them. A curve that drives a number of a
+     * constraint that is gone goes too.
+     *
+     * A new constraint takes its id from nextDocumentId(), which the caller moves on.
+     *
+     * @return nothing, or a failure, which changes nothing, when constrainable() refuses them
+     **/
+    [[nodiscard]] std::expected<void, v3d::type::Failure> constraints(const constraint::List& list);
+
+    /**
+     * @return nothing, or a failure that names the items when the constraints break one of
+     *         constraint::Rules
+     **/
+    [[nodiscard]] std::expected<void, v3d::type::Failure> constrainable(const constraint::List& list) const;
+
+    /**
+     * Whether the scene's constraints allow an item to go beneath another.
+     *
+     * @param parent what it is to go beneath, or 0 for nothing
+     * @return nothing, or a failure that names the items when a chain would no longer hang
+     *         together, an item would follow one beneath it, or parent is the child or beneath it
+     **/
+    [[nodiscard]] std::expected<void, v3d::type::Failure> parentable(unsigned int child, unsigned int parent) const;
+
+    /**
      * Give a figure its slots, attachments and skins. A new record takes its id from
      * nextDocumentId(), which the caller moves on.
      *
@@ -332,6 +373,13 @@ class Scene final {
      * @return the image file that holds a part, or an empty pointer when none does
      **/
     boost::shared_ptr<const image::File> imageOf(std::int64_t part) const;
+
+    /**
+     * The PNG of every layer the image files have had since the scene was made or last cleared, by
+     * its path from the project's directory. A layer that has gone stays in it, because undoing a
+     * change can put the layer back.
+     **/
+    const std::set<std::string>& layersNamed() const noexcept;
 
     /**
      * Hold an image file, under a name no other has, made as a material's is. An empty name is
@@ -554,16 +602,16 @@ class Scene final {
     std::size_t count() const noexcept;
 
     /**
-     * Drop everything, the hierarchy, the curves, the materials and the images with it, as closing
-     * a document does. The next document id goes back to 1, and the timeline and the render
-     * settings to their defaults.
+     * Drop everything, the hierarchy, the curves, the constraints, the materials and the images
+     * with it, as closing a document does. The next document id goes back to 1, and the timeline
+     * and the render settings to their defaults.
      **/
     void clear() noexcept;
 
     /**
-     * The document id the next item without one is given, or the next deformer, record of a figure
-     * or part of an image file. Reading a document sets it to the document's own, which is above
-     * every id the document has held.
+     * The document id the next item without one is given, or the next deformer, constraint, record
+     * of a figure or part of an image file. Reading a document sets it to the document's own,
+     * which is above every id the document has held.
      **/
     std::int64_t nextDocumentId() const noexcept;
     void nextDocumentId(std::int64_t id) noexcept;
@@ -669,6 +717,18 @@ class Scene final {
     Imaged hold(const image::File& file);
 
     /**
+     * Take constraints that keep to the rules.
+     **/
+    void constrain(const constraint::List& list);
+
+    /**
+     * Take out each constraint that poses an item that is about to go.
+     *
+     * @param gone the items' document ids, which are still in the scene
+     **/
+    void unconstrain(const std::unordered_set<std::int64_t>& gone);
+
+    /**
      * Give a figure records made from its own, which it always takes.
      **/
     static void put(item::flat::Figure* figure, const item::flat::Setup& setup);
@@ -732,7 +792,10 @@ class Scene final {
     Materials materials_;
     // in the order of their names
     Images images_;
+    std::set<std::string> layersNamed_;
     deform::Kinds kinds_;
+    // the first item each one poses holds its numbers, so those here are not read
+    constraint::List constraints_;
     Timeline timeline_;
     v3d::animation::Curve::Interpolation keying_ = v3d::animation::Curve::Interpolation::Bezier;
     RenderSettings renderSettings_;

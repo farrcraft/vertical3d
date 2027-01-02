@@ -1,8 +1,9 @@
 # ADR-0324: Images: production formats through OpenImageIO, colour apart
 
-**Status**: accepted
+**Status**: amended
 **Date**: 2026-12-20
 **Tags**: images, colour, textures, build, offline, editor
+**Amended by**: [ADR-0354](0354-images-layered-psds-through-a-reader-of-our-own.md)
 **Documented in**: [api/Images.md](../../api/Images.md), [api/Colour.md](../../api/Colour.md)
 
 ## Context

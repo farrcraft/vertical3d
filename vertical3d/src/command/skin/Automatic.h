@@ -6,6 +6,7 @@
 #pragma once
 
 #include <api/brep/BRep.h>
+#include <api/brep/weight/Spread.h>
 #include <api/type/Failure.h>
 #include <vertical3d/src/command/Deform.h>
 #include <vertical3d/src/command/weight/Change.h>
@@ -13,15 +14,28 @@
 #include <vertical3d/src/scene/Scene.h>
 
 #include <expected>
+#include <vector>
 
 #include "Weighed.h"
 #include "Weighing.h"
+
+#include <glm/mat4x4.hpp>
 
 /*
  * Weights made from the joints a skin follows, by each joint's distance through the inside of the
  * mesh. The joints are where they were when the mesh was bound to them, whatever pose is shown.
  */
 namespace v3d::editor::command::skin {
+
+/**
+ * One of several geometries that are weighed as one.
+ **/
+struct Piece final {
+    v3d::brep::BRep* geometry = nullptr;
+    scene::deform::Skinning skinning{};     /**< the joints it follows, each bound to it in its own space **/
+    Weighing weighing{};                    /**< with no points, it only joins the others. Its spread is not read **/
+    glm::mat4 placed{ 1.0F };               /**< from the space of its points to one that the pieces share **/
+};
 
 /**
  * Weigh points of a geometry by the joints of a skin.
@@ -40,6 +54,16 @@ namespace v3d::editor::command::skin {
  **/
 [[nodiscard]] std::expected<Weighed, v3d::type::Failure> weighByJoints(v3d::brep::BRep* geometry, const scene::Scene& scene,
     const scene::deform::Skinning& skinning, const Weighing& weighing);
+
+/**
+ * Weigh points of several geometries by the joints of all of them, as if they were one. Each keeps
+ * to the joints it follows itself, and a joint reaches its points through the others.
+ *
+ * @param pieces at least one, which were all bound in one pose
+ * @return what was done in each, in their order, or why nothing was, as for one geometry
+ **/
+[[nodiscard]] std::expected<std::vector<Weighed>, v3d::type::Failure> weighByJoints(const std::vector<Piece>& pieces, const scene::Scene& scene,
+    const v3d::brep::weight::Spread& spread);
 
 /**
  * Make the weights of a skinned mesh's points again, as weighByJoints() does. It is refused when no

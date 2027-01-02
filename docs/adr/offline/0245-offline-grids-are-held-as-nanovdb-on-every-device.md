@@ -1,9 +1,10 @@
 # ADR-0245: Offline: grids are held as NanoVDB on every device
 
-**Status**: accepted
+**Status**: amended
 **Date**: 2026-11-16
 **Tags**: offline, volumes, build
 **Amends**: ADR-0187
+**Amended by**: ADR-0345
 **Documented in**: [offline/Volumes.md](../../offline/Volumes.md)
 
 ## Context

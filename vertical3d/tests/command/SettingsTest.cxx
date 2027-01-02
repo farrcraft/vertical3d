@@ -20,7 +20,7 @@ BOOST_AUTO_TEST_CASE(settings_command_test) {
     const v3d::editor::scene::RenderSettings before = scene->renderSettings();
     v3d::editor::scene::RenderSettings after;
     after.size = glm::uvec2(320, 200);
-    after.samples = 4;
+    after.samples = 8;
 
     // the settings it is made from are the ones it puts back
     v3d::editor::command::Settings command(scene, after);
@@ -33,6 +33,8 @@ BOOST_AUTO_TEST_CASE(settings_command_test) {
 
 BOOST_AUTO_TEST_CASE(render_settings_valid_test) {
     BOOST_CHECK(v3d::editor::scene::RenderSettings().valid());
+    // a picture is denoised once its pixels hold 16 samples, so the defaults have to reach that
+    BOOST_CHECK_GE(v3d::editor::scene::RenderSettings().samples * v3d::editor::scene::RenderSettings().samples, 16U);
     v3d::editor::scene::RenderSettings settings;
     settings.size = glm::uvec2(0, 10);
     BOOST_CHECK(!settings.valid());

@@ -1,9 +1,10 @@
 # ADR-0066: Lighting: light in linear, draw to sRGB
 
-**Status**: accepted
+**Status**: amended
 **Date**: 2026-10-03
 **Tags**: lighting
 **Amends**: [ADR-0009](0009-colour-display-space-unorm-swapchain.md)
+**Amended by**: [ADR-0351](0351-colour-a-generated-shader-fills-the-tone-table.md)
 **Documented in**: [api/rendering/ColourAndPost.md](../../api/rendering/ColourAndPost.md)
 
 ## Context

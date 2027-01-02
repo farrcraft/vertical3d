@@ -67,11 +67,12 @@ The Alt, Ctrl and Shift bindings that are held are the left-hand keys only.
 | Ctrl+Page Up | Window > Previous Workspace | Shows the previous workspace |
 | Escape | File > Quit | Quits, asking first if the project has unsaved changes |
 
-Escape does something else in five cases. While the command search is open, it closes the search.
+Escape does something else in six cases. While the command search is open, it closes the search.
 While a divider is being dragged, it puts the divider back. While a node or a link of the pattern
 graph is being dragged, it drops the drag. While a stroke of the weight brush is being drawn, it
 takes the stroke back. While Draw Joints is on, it drops the joint being placed, or else ends the
-chain, or else turns the tool off.
+chain, or else turns the tool off. While Draw Mesh or Erase Mesh is on, it drops the press being
+made, or else turns the tool off.
 
 ## Keys held with the mouse
 
@@ -91,9 +92,12 @@ cursor is over a view.
 |---|---|---|
 | Left click | A view | Selects what is under the cursor, or nothing |
 | Left drag on a handle | A view | Moves, turns or scales the selection |
-| Left drag | A view, with the weight brush on and a mesh selected | Paints the mesh's weights |
+| Left drag | A view, with the weight brush on and a mesh to paint | Paints the mesh's weights |
 | Left click | A view, with Draw Joints on | Adds a joint beneath the selected one, or selects the joint under the cursor |
 | Left drag | A view, with Draw Joints on | Moves the new joint until you let go |
+| Left click | A view, with Draw Mesh on | Adds a point to the mesh, or selects the point under the cursor |
+| Left drag from a point | A view, with Draw Mesh on | Fixes an edge to another point, or to a new one where you let go |
+| Left click | A view, with Erase Mesh on | Removes the point under the cursor, or releases the fixed edge there |
 | Left drag from empty space | A view | Draws a rectangle, and selects what is inside it |
 | Left drag | A view, with a move chosen on View > Navigate | Moves the camera that way |
 | Left click on a ball | A perspective view's navigation gizmo | Looks along that axis |

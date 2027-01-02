@@ -6,6 +6,7 @@
 #include "Mirror.h"
 
 #include <api/type/Failure.h>
+#include <vertical3d/src/command/constraint/Mirrored.h>
 #include <vertical3d/src/command/Insert.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -43,7 +44,8 @@ Made mirror(const boost::shared_ptr<scene::Scene>& scene, const scene::Items& it
         }
         tops.push_back(*made);
     }
-    const boost::shared_ptr<Insert> command = boost::make_shared<Insert>(scene, images.entries(), tops, what);
+    const boost::shared_ptr<Insert> command = boost::make_shared<Insert>(scene, images.entries(), tops, what,
+        Insert::Others{ .constraints = constraint::mirrored(scene.get(), images) });
     command->redo();
     const std::size_t count = images.entries().size();
     return Change{ .command = command, .said = "mirrored " + std::to_string(count) + (count == 1 ? " joint" : " joints") + " as " + tops.front()->name() };

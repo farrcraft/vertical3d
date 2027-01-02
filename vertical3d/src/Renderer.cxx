@@ -44,15 +44,13 @@
 #include <vertical3d/src/control/chrome/Notices.h>
 #include <vertical3d/src/control/chrome/Pointer.h>
 #include <vertical3d/src/control/chrome/StatusBar.h>
-#include <vertical3d/src/tool/JointDraw.h>
+#include <vertical3d/src/tool/Previews.h>
 #include <vertical3d/src/tool/Select.h>
 #include <vertical3d/src/tool/Transform.h>
-#include <vertical3d/src/tool/WeightBrush.h>
 #include <vertical3d/src/view/OverlayLook.h>
 #include <vertical3d/src/view/OverlayMetrics.h>
 #include <vertical3d/src/view/frame/AreaFrame.h>
 #include <vertical3d/src/view/AreaLayout.h>
-#include <vertical3d/src/view/bone/Figure.h>
 #include <vertical3d/src/view/AreaViews.h>
 #include <vertical3d/src/view/ConstructionPlane.h>
 #include <vertical3d/src/view/figure/Depth.h>
@@ -61,7 +59,6 @@
 #include <vertical3d/src/view/figure/Pass.h>
 #include <vertical3d/src/view/figure/Traced.h>
 #include <vertical3d/src/view/game/Readout.h>
-#include <vertical3d/src/view/weight/Cursor.h>
 #include <vertical3d/src/view/weight/Marks.h>
 #include <vertical3d/src/view/weight/Shown.h>
 #include <vertical3d/src/view/RenderedViews.h>
@@ -328,9 +325,8 @@ void Renderer::selectTool(const boost::shared_ptr<tool::Select>& select) {
 
 /**
  **/
-void Renderer::previews(const boost::shared_ptr<const tool::WeightBrush>& brush, const boost::shared_ptr<const tool::JointDraw>& joints) {
-    brush_ = brush;
-    joints_ = joints;
+void Renderer::previews(const tool::Previews& previews) {
+    previews_ = previews;
 }
 
 /**
@@ -611,16 +607,8 @@ void Renderer::markWeights(const scene::Scene& scene, const view::ViewPort& view
     if (weights_ && weights_->in(view)) {
         view::weight::mark(scene, *weights_, canvas, shown);
     }
-}
-
-/**
- **/
-void Renderer::drawPreviews(const view::ViewPort& view, v3d::render::realtime::canvas::Line* canvas) const {
-    if (const std::optional<view::weight::Cursor> cursor = brush_ ? brush_->cursor(view) : std::nullopt) {
-        view::weight::draw(*cursor, canvas);
-    }
-    for (const view::bone::Figure& figure : joints_ ? joints_->preview() : std::vector<view::bone::Figure>()) {
-        view::bone::draw(figure, view::WireframeVisitor::selection, canvas);
+    if (weights_ && figures_ && weights_->inFigures(view)) {
+        view::weight::mark(figures_->of(scene), *weights_, view::figure::toward(*view.camera(), view::figure::OVER_PARTS), canvas);
     }
 }
 
@@ -661,18 +649,16 @@ void Renderer::drawViews(v3d::render::realtime::frame::Frame* frame, const std::
         const scene::evaluation::Evaluation* const shown = gameShapes(scene, *view);
         view->draw(scene, &canvases->scenes[index], mask, &canvases->handles[index], shown);
         markWeights(scene, *view, &canvases->scenes[index], shown);
-        if (figures_ && view->visible(mask).figures) {
-            view::figure::outline(figures_->of(scene), view::figure::toward(*view->camera(), view::figure::OVER_PARTS),
-                view::WireframeVisitor::selection, &canvases->scenes[index]);
-        }
         if (figures_) {
+            view::figure::outline(figures_->of(scene), view::figure::toward(*view->camera(), view::figure::OVER_PARTS), view->visible(mask),
+                view::WireframeVisitor::selection, &canvases->scenes[index]);
             view::figure::trace(figures_->of(scene), view::figure::toward(*view->camera(), view::figure::OVER_PARTS), view->visible(mask), scene.components(),
                 &canvases->scenes[index]);
         }
         if (manipulator && view->visible(mask).manipulator) {
             manipulator->draw(target, manipulator::Screen{ .camera = view->camera(), .region = view->region() }, &canvases->handles[index]);
         }
-        drawPreviews(*view, &canvases->handles[index]);
+        previews_.draw(*view, &canvases->handles[index]);
 
         const boost::shared_ptr<v3d::render::realtime::frame::Pass> pass = frame->pass(view->name());
         pass->viewport(view->region());
@@ -701,7 +687,8 @@ void Renderer::drawViews(v3d::render::realtime::frame::Frame* frame, const std::
         // the figures after the lines, which have written their depth, so a line shows through the
         // parts only where it is before them. Under a picture they are drawn already
         if (parts) {
-            parts_->submit(figures_.get(), scene, *view->camera(), pass.get());
+            parts_->submit(figures_.get(), scene, *view->camera(), pass.get(), view::figure::Pass::Depth::Tested,
+                weights_ && weights_->inFigures(*view) ? weights_.get() : nullptr);
         }
     }
 }

@@ -63,6 +63,9 @@ namespace v3d::editor::manipulator {
  * its placement put it, and writes the placement that puts it where it goes. The rest is left as
  * it is.
  *
+ * An object that a constraint poses has its handles where it is shown. A move changes the object's
+ * own values, which show as far as the constraint's weight lets them.
+ *
  * A 2D joint takes the part of a motion that lies in its figure's plane, as FlatJoint says, and
  * nothing moves it out of that plane.
  *
@@ -96,8 +99,9 @@ class Target final {
     };
 
     /**
-     * No scale factor, and no factor a distance from the pivot is scaled by, goes below
-     * this, so a drag cannot turn an object or a set inside out.
+     * A stretch leaves no scale smaller than this, whichever its sign. No factor a distance from
+     * the pivot is scaled by goes below it either. A drag therefore cannot turn an object or a set
+     * inside out.
      **/
     static constexpr float minimum = 0.01F;
 
@@ -130,9 +134,9 @@ class Target final {
     /**
      * The target the selection makes under a select mask. For a mask that selects whole items it is
      * the selected items of the kinds the mask takes. Otherwise it is the selected components of
-     * the selected meshes, curves, lattices and figures. The points of a figure are taken while it
-     * or the joint they stand on is selected. An item beneath another item the mask takes is left
-     * out, because it moves with that item already.
+     * the selected meshes, curves, lattices and figures. The points and the edges of a figure are
+     * taken while it or the joint they stand on is selected. An item beneath another item the mask
+     * takes is left out, because it moves with that item already.
      **/
     static Target selected(const scene::Scene& scene, selection::SelectMask mask);
 
@@ -173,13 +177,35 @@ class Target final {
     const std::vector<FigurePart>& figures() const noexcept;
 
     /**
+     * @return whether a move has written to one of an object target's items, by its place in
+     *         items(). Until one has, the item holds what it did, which a curve may show
+     *         elsewhere. A 2D joint that cannot be moved is not written to
+     **/
+    bool moved(std::size_t index) const noexcept;
+
+    /**
+     * @return how far the moves have taken one of an object target's items, by its place in
+     *         items(), in its parent's space. It is the length of the way there, so an item brought
+     *         back to where it began has travelled too. Rounding puts an item off its place by a
+     *         small share of it
+     **/
+    float travelled(std::size_t index) const noexcept;
+
+    /**
+     * Say whether the image of a figure's mesh stays where it is under the points that move, or
+     * else follows them, as it does until this says otherwise.
+     **/
+    void imageStays(bool stays) noexcept;
+
+    /**
      * @return the pivot in world space. The origin for an empty target
      **/
     glm::vec3 pivot() const;
 
     /**
      * @return the first object's rotation in the world, which the handles follow in its own
-     *         axes. A 2D joint's x and y are in its figure's plane
+     *         axes. Beneath a mirrored parent x and y run along the object's own, and z runs the
+     *         other way along its z. A 2D joint's x and y are in its figure's plane
      **/
     glm::quat axes() const;
 
@@ -223,11 +249,38 @@ class Target final {
         v3d::type::Transform rest;
         // a 2D joint, for which nothing else here is read
         std::optional<FlatJoint> flat{};
+        // whether a move has written to the object
+        bool moved = false;
+        // the length of the way the moves have taken its translation
+        float travelled = 0.0F;
+        // where constraints had the object stand, moved as its own values are since
+        std::optional<v3d::type::Transform> solved{};
 
         /**
-         * @return where the object stands in its parent's space
+         * @return where the object stands in its parent's space by its own values
+         **/
+        v3d::type::Transform own() const;
+
+        /**
+         * @return where the object is shown in its parent's space
          **/
         v3d::type::Transform stands() const;
+
+        /**
+         * @return whether the parent's world matrix turns what is beneath it inside out
+         **/
+        bool mirrored() const;
+
+        /**
+         * @return the object's rotation in the world, as Target::axes() gives it
+         **/
+        glm::quat axes() const;
+
+        /**
+         * @return the rotation in the parent's space that turns the object as a turn in the world
+         *         does. A mirrored parent shows a turn the other way round
+         **/
+        glm::quat beneath(const glm::quat& turn) const;
 
         /**
          * @return the object's origin in world space

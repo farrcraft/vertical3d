@@ -1,0 +1,77 @@
+/*
+ * Vertical3D
+ * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
+ */
+
+#pragma once
+
+#include <cstdint>
+
+// std::numeric_limits, for a compiler with no standard library. Metal has its own, and the values
+// here are Metal's. It says that a float does not follow IEC 559, which glm asserts of one before it
+// takes a dot product, so that answer is this file's.
+
+#ifdef __METAL_VERSION__
+
+namespace std {
+
+template <typename T>
+struct numeric_limits {
+    static constexpr bool is_iec559 = __is_floating_point(T);
+    static constexpr bool is_integer = metal::numeric_limits<T>::is_integer;
+    static constexpr bool is_signed = metal::numeric_limits<T>::is_signed;
+    static constexpr int digits = metal::numeric_limits<T>::digits;
+    static constexpr T epsilon() { return metal::numeric_limits<T>::epsilon(); }
+    static constexpr T infinity() { return metal::numeric_limits<T>::infinity(); }
+    static constexpr T lowest() { return metal::numeric_limits<T>::lowest(); }
+    static constexpr T max() { return metal::numeric_limits<T>::max(); }
+    static constexpr T min() { return metal::numeric_limits<T>::min(); }
+    static constexpr T quiet_NaN() { return metal::numeric_limits<T>::quiet_NaN(); }
+};
+
+};  // namespace std
+
+#else
+
+namespace std {
+
+template <typename T>
+struct numeric_limits;
+
+template <>
+struct numeric_limits<float> {
+    static constexpr bool is_iec559 = true;
+    static constexpr bool is_integer = false;
+    static constexpr bool is_signed = true;
+    static constexpr int digits = 24;
+    static constexpr float epsilon() { return __FLT_EPSILON__; }
+    static constexpr float infinity() { return __builtin_inff(); }
+    static constexpr float lowest() { return -__FLT_MAX__; }
+    static constexpr float max() { return __FLT_MAX__; }
+    static constexpr float min() { return __FLT_MIN__; }
+    static constexpr float quiet_NaN() { return __builtin_nanf(""); }
+};
+
+template <>
+struct numeric_limits<int> {
+    static constexpr bool is_iec559 = false;
+    static constexpr bool is_integer = true;
+    static constexpr bool is_signed = true;
+    static constexpr int digits = 31;
+    static constexpr int max() { return 2147483647; }
+    static constexpr int min() { return -2147483647 - 1; }
+};
+
+template <>
+struct numeric_limits<unsigned int> {
+    static constexpr bool is_iec559 = false;
+    static constexpr bool is_integer = true;
+    static constexpr bool is_signed = false;
+    static constexpr int digits = 32;
+    static constexpr unsigned int max() { return 4294967295U; }
+    static constexpr unsigned int min() { return 0U; }
+};
+
+};  // namespace std
+
+#endif

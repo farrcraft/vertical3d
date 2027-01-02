@@ -4,7 +4,7 @@
 **Date**: 2026-12-15
 **Tags**: releases, build
 **Amends**: [ADR-0166](0166-releases-a-windows-installer-and-a-flatpak-on-linux.md)
-**Amended by**: [ADR-0305](../rendering/0305-vulkan-kosmickrisp-is-the-driver-on-macos.md)
+**Amended by**: [ADR-0305](../rendering/0305-vulkan-kosmickrisp-is-the-driver-on-macos.md), [ADR-0346](../offline/0346-offline-metal-kernels-are-compiled-ahead-of-time.md)
 **Documented in**: [Releasing.md](../../contributing/Releasing.md#what-a-release-is)
 
 ## Context

@@ -8,6 +8,7 @@
 #include <api/animation/Clip.h>
 #include <api/animation/Pose.h>
 #include <api/animation/Skeleton.h>
+#include <api/animation/constraint/ChainIk.h>
 #include <api/animation/constraint/Ik.h>
 #include <api/animation/constraint/Mapping.h>
 #include <api/animation/constraint/Path.h>
@@ -19,7 +20,6 @@
 #include <api/interchange/rig/Fields.h>
 #include <api/type/Failure.h>
 
-#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -42,6 +42,7 @@
 #include "Fields.h"
 #include "Joints.h"
 #include "Kind.h"
+#include "SkeletonKinds.h"
 #include "Words.h"
 
 namespace v3d::interchange::rig::constraint {
@@ -49,6 +50,7 @@ namespace v3d::interchange::rig::constraint {
 namespace {
 
 namespace animation = v3d::animation;
+using animation::constraint::ChainIk;
 using animation::constraint::Ik;
 using animation::constraint::Mapping;
 using animation::constraint::Path;
@@ -56,76 +58,9 @@ using animation::constraint::Physics;
 using animation::constraint::Slider;
 using animation::constraint::Space;
 using animation::constraint::Transform;
-using Value = Kind::Value;
 
-// how many numbers a point, a turn and a weight for each axis hold
+// how many numbers a point holds
 constexpr std::size_t POINT = 3;
-constexpr std::size_t TURN = 4;
-
-constexpr std::array<Value, 5> IK{ {
-    { .field = "softness", .index = Ik::SOFTNESS },
-    { .field = "bend", .index = Ik::BEND, .width = 0 },
-    { .field = "compress", .index = Ik::COMPRESS, .width = 0 },
-    { .field = "stretch", .index = Ik::STRETCH, .width = 0 },
-    { .field = "uniform", .index = Ik::UNIFORM, .width = 0 },
-} };
-
-constexpr std::array<Value, 7> TRANSFORM{ {
-    { .field = "translation", .index = Transform::TRANSLATION, .width = POINT },
-    { .field = "rotation", .index = Transform::ROTATION },
-    { .field = "scale", .index = Transform::SCALE, .width = POINT },
-    { .field = "offsetTranslation", .index = Transform::OFFSET_TRANSLATION, .width = POINT },
-    { .field = "offsetRotation", .index = Transform::OFFSET_ROTATION, .width = TURN },
-    { .field = "offsetScale", .index = Transform::OFFSET_SCALE, .width = POINT },
-    { .field = "add", .index = Transform::ADD, .width = 0 },
-} };
-
-constexpr std::array<Value, 6> MAPPING{ {
-    { .field = "inputStart", .index = Mapping::INPUT_START },
-    { .field = "inputEnd", .index = Mapping::INPUT_END },
-    { .field = "outputStart", .index = Mapping::OUTPUT_START },
-    { .field = "outputEnd", .index = Mapping::OUTPUT_END },
-    { .field = "add", .index = Mapping::ADD, .width = 0 },
-    { .field = "clamp", .index = Mapping::CLAMP, .width = 0 },
-} };
-
-constexpr std::array<Value, 4> PATH{ {
-    { .field = "position", .index = Path::POSITION },
-    { .field = "spacing", .index = Path::SPACING },
-    { .field = "translation", .index = Path::TRANSLATION, .width = POINT },
-    { .field = "rotation", .index = Path::ROTATION },
-} };
-
-constexpr std::array<Value, 10> PHYSICS{ {
-    { .field = "inertia", .index = Physics::INERTIA },
-    { .field = "strength", .index = Physics::STRENGTH },
-    { .field = "damping", .index = Physics::DAMPING },
-    { .field = "mass", .index = Physics::MASS },
-    { .field = "wind", .index = Physics::WIND },
-    { .field = "gravity", .index = Physics::GRAVITY },
-    { .field = "limit", .index = Physics::LIMIT },
-    { .field = "translation", .index = Physics::TRANSLATION, .width = POINT },
-    { .field = "rotation", .index = Physics::ROTATION },
-    { .field = "scale", .index = Physics::SCALE },
-} };
-
-constexpr std::array<Value, 7> SLIDER{ {
-    { .field = "time", .index = Slider::TIME },
-    { .field = "inputStart", .index = Slider::INPUT_START },
-    { .field = "inputEnd", .index = Slider::INPUT_END },
-    { .field = "timeStart", .index = Slider::TIME_START },
-    { .field = "timeEnd", .index = Slider::TIME_END },
-    { .field = "add", .index = Slider::ADD, .width = 0 },
-    { .field = "loop", .index = Slider::LOOP, .width = 0 },
-} };
-
-const std::map<std::string, Mapping::Property, std::less<>>& properties() {
-    using Property = Mapping::Property;
-    static const std::map<std::string, Property, std::less<>> PROPERTIES{ { "translationX", Property::TranslationX }, { "translationY", Property::TranslationY },
-        { "translationZ", Property::TranslationZ }, { "rotationX", Property::RotationX }, { "rotationY", Property::RotationY },
-        { "rotationZ", Property::RotationZ }, { "scaleX", Property::ScaleX }, { "scaleY", Property::ScaleY }, { "scaleZ", Property::ScaleZ } };
-    return PROPERTIES;
-}
 
 };  // namespace
 
@@ -136,14 +71,15 @@ SkeletonConstraints::SkeletonConstraints(const cgltf_data& data, const Joints& j
     rest_.start(*skeleton, animation::rest(*skeleton));
 }
 
-const std::map<std::string, std::pair<Kind, SkeletonConstraints::Reader>, std::less<>>& SkeletonConstraints::readers() {
-    static const std::map<std::string, std::pair<Kind, Reader>, std::less<>> READERS{
-        { "ik", { { .type = "ik", .values = IK }, &SkeletonConstraints::readIk } },
-        { "transform", { { .type = "transform", .values = TRANSFORM }, &SkeletonConstraints::readTransform } },
-        { "mapping", { { .type = "mapping", .values = MAPPING }, &SkeletonConstraints::readMapping } },
-        { "path", { { .type = "path", .values = PATH }, &SkeletonConstraints::readPath } },
-        { "physics", { { .type = "physics", .values = PHYSICS, .springs = true }, &SkeletonConstraints::readPhysics } },
-        { "slider", { { .type = "slider", .values = SLIDER }, &SkeletonConstraints::readSlider } },
+const std::map<std::string, SkeletonConstraints::Reader, std::less<>>& SkeletonConstraints::readers() {
+    static const std::map<std::string, Reader, std::less<>> READERS{
+        { "ik", &SkeletonConstraints::readIk },
+        { "chainIk", &SkeletonConstraints::readChainIk },
+        { "transform", &SkeletonConstraints::readTransform },
+        { "mapping", &SkeletonConstraints::readMapping },
+        { "path", &SkeletonConstraints::readPath },
+        { "physics", &SkeletonConstraints::readPhysics },
+        { "slider", &SkeletonConstraints::readSlider },
     };
     return READERS;
 }
@@ -168,11 +104,26 @@ void SkeletonConstraints::readIk(Fields* fields) {
     if (joints.size() == 2) {
         settings.second = joints.back();
     }
+    if (fields->has("side")) {
+        settings.side = fields->vector("side", glm::vec3(0.0F));
+    }
     fields->apart("target", settings.target, joints);
     if (settings.pole) {
         fields->apart("pole", *settings.pole, joints);
     }
     skeleton_->constraints.push_back(boost::make_shared<const Ik>(settings));
+}
+
+void SkeletonConstraints::readChainIk(Fields* fields) {
+    const ChainIk::Settings settings{ .name = fields->word("name"), .joints = fields->joints("joints"), .target = fields->joint("target"),
+        .pole = fields->jointIf("pole"), .tip = tipOf(fields), .weight = fields->number("weight", 1.0F), .softness = fields->number("softness", 0.0F),
+        .on = fields->flag("on", true) };
+    linked(joints_, settings.joints, fields);
+    fields->apart("target", settings.target, settings.joints);
+    if (settings.pole) {
+        fields->apart("pole", *settings.pole, settings.joints);
+    }
+    skeleton_->constraints.push_back(boost::make_shared<const ChainIk>(settings));
 }
 
 void SkeletonConstraints::readTransform(Fields* fields) {
@@ -192,8 +143,8 @@ void SkeletonConstraints::readTransform(Fields* fields) {
 void SkeletonConstraints::readMapping(Fields* fields) {
     using Property = Mapping::Property;
     Mapping::Settings settings{ .name = fields->word("name"), .source = fields->joint("source"),
-        .from = fields->choice("sourceProperty", properties(), Property::TranslationX), .sourceSpace = fields->choice("sourceSpace", spaces(), Space::Local),
-        .joint = fields->joint("joint"), .to = fields->choice("jointProperty", properties(), Property::TranslationX),
+        .from = fields->choice("sourceProperty", skeletonProperties(), Property::TranslationX), .sourceSpace = fields->choice("sourceSpace", spaces(), Space::Local),
+        .joint = fields->joint("joint"), .to = fields->choice("jointProperty", skeletonProperties(), Property::TranslationX),
         .jointSpace = fields->choice("jointSpace", spaces(), Space::Local), .weight = fields->number("weight", 1.0F),
         .inputStart = fields->number("inputStart", 0.0F), .inputEnd = fields->number("inputEnd", 1.0F),
         .outputStart = fields->number("outputStart", 0.0F), .outputEnd = fields->number("outputEnd", 1.0F),
@@ -254,7 +205,7 @@ void SkeletonConstraints::readSlider(Fields* fields) {
         .add = fields->flag("add", false), .loop = fields->flag("loop", false) };
     if (const std::optional<std::uint16_t> source = fields->jointIf("source")) {
         const Space space = fields->choice("sourceSpace", spaces(), Space::Local);
-        settings.source = Slider::Source{ .joint = *source, .property = fields->choice("sourceProperty", properties(), Mapping::Property::TranslationX),
+        settings.source = Slider::Source{ .joint = *source, .property = fields->choice("sourceProperty", skeletonProperties(), Mapping::Property::TranslationX),
             .space = space, .rest = Transform::placeOf(rest_, *source, space).rotation };
     }
     found_.sliders.push_back({ .constraint = skeleton_->constraints.size(),
@@ -266,15 +217,16 @@ std::expected<void, v3d::type::Failure> SkeletonConstraints::readOne(const boost
     const std::string what = calledAt(object, found_.kinds.size());
     Fields fields(object, joints_, what);
     const std::string type = fields.word("type");
-    const auto kind = readers().find(type);
-    if (kind == readers().end()) {
+    const auto reader = readers().find(type);
+    const Kind* kind = skeletonKind(type);
+    if (reader == readers().end() || kind == nullptr) {
         return v3d::type::fail(what + " is of the type '" + type + "', which a skeleton does not hold");
     }
-    (this->*kind->second.second)(&fields);
+    (this->*reader->second)(&fields);
     if (Read<void> done = fields.checked(); !done) {
         return done;
     }
-    found_.kinds.push_back(kind->second.first);
+    found_.kinds.push_back(*kind);
     return {};
 }
 
