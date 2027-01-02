@@ -18,6 +18,7 @@
 #include <api/animation/rig/attachment/Point.h>
 #include <api/animation/rig/attachment/Region.h>
 #include <api/animation/rig/attachment/Vertices.h>
+#include <api/animation/rig/constraint/ChainIk.h>
 #include <api/animation/rig/constraint/Ik.h>
 #include <api/animation/rig/constraint/Mapping.h>
 #include <api/animation/rig/constraint/Path.h>
@@ -216,6 +217,9 @@ BOOST_AUTO_TEST_CASE(a_chain_still_reaches) {
     scalesWhole(figure, HAND);
     figure.rig.constraints = { boost::make_shared<const rig::constraint::Ik>(
         rig::constraint::Ik::Settings{ .first = HAND, .target = TARGET, .length = 0.3F, .stretch = true }) };
+    scalesWhole(figure, HAND);
+    figure.rig.constraints = { boost::make_shared<const rig::constraint::ChainIk>(
+        rig::constraint::ChainIk::Settings{ .joints = { ARM, HAND }, .target = TARGET, .length = 0.3F }) };
     scalesWhole(figure, HAND);
 }
 

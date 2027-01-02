@@ -71,6 +71,7 @@ class RigConstraints final {
     std::expected<void, v3d::type::Failure> readOne(const boost::json::object& object);
 
     void readIk(Fields* fields);
+    void readChainIk(Fields* fields);
     void readTransform(Fields* fields);
     void readMapping(Fields* fields);
     void readPath(Fields* fields);

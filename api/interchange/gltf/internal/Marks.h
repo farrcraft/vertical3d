@@ -38,6 +38,12 @@ inline constexpr std::string_view HOLDS = "vertical3d:holds";
 inline constexpr std::string_view STILL = "vertical3d:still";
 
 /**
+ * On a skin: the place among its joints of the first that is there for the constraints of the file
+ * and is none of the scene's skin. Each joint after it is another.
+ **/
+inline constexpr std::string_view ADDED = "vertical3d:added";
+
+/**
  * @return whether the writer made a file
  **/
 bool madeByWriter(const cgltf_data& data);

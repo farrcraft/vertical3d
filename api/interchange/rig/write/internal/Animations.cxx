@@ -9,6 +9,7 @@
 #include <api/interchange/rig/write/Buffer.h>
 #include <api/interchange/rig/write/Document.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -60,29 +61,34 @@ boost::json::object targetOf(const Track::Target& target) {
 
 };  // namespace
 
-std::size_t addAnimation(const std::string& name, const Played& played, std::size_t rig, Document* document) {
-    boost::json::array samplers;
-    boost::json::array channels;
+void addTracks(const std::vector<Track>& tracks, Buffer* buffer, boost::json::array* samplers, boost::json::array* channels) {
     std::map<std::vector<float>, std::size_t> times;
-    const auto timesOf = [&times, document](const std::vector<float>& keyed) {
+    const auto timesOf = [&times, buffer](const std::vector<float>& keyed) {
         const auto [found, made] = times.try_emplace(keyed, 0);
         if (made) {
-            found->second = document->buffer->addFloats(keyed, 1, std::nullopt, true);
+            found->second = buffer->addFloats(keyed, 1, std::nullopt, true);
         }
         return found->second;
     };
-    for (const Track& track : played.tracks) {
-        if (!track.target.node) {
-            document->extensions.emplace("KHR_animation_pointer");
-        }
-        channels.push_back(boost::json::object{ { "sampler", samplers.size() }, { "target", targetOf(track.target) } });
-        samplers.push_back(boost::json::object{ { "input", timesOf(track.times) }, { "output", valuesOf(track, document->buffer) },
+    for (const Track& track : tracks) {
+        channels->push_back(boost::json::object{ { "sampler", samplers->size() }, { "target", targetOf(track.target) } });
+        samplers->push_back(boost::json::object{ { "input", timesOf(track.times) }, { "output", valuesOf(track, buffer) },
             { "interpolation", nameOf(track.interpolation) } });
     }
-    if (channels.empty()) {
+    if (channels->empty()) {
         // an animation has at least one channel, and one that names no node keys nothing
-        channels.push_back(boost::json::object{ { "sampler", 0 }, { "target", { { "path", "translation" } } } });
-        samplers.push_back(boost::json::object{ { "input", timesOf({ 0.0F }) }, { "output", document->buffer->addFloats({ 0.0F, 0.0F, 0.0F }, 3, std::nullopt, false) } });
+        channels->push_back(boost::json::object{ { "sampler", 0 }, { "target", { { "path", "translation" } } } });
+        samplers->push_back(boost::json::object{ { "input", timesOf({ 0.0F }) }, { "output", buffer->addFloats({ 0.0F, 0.0F, 0.0F }, 3, std::nullopt, false) } });
+    }
+}
+
+std::size_t addAnimation(const std::string& name, const Played& played, std::size_t rig, Document* document) {
+    boost::json::array samplers;
+    boost::json::array channels;
+    addTracks(played.tracks, document->buffer, &samplers, &channels);
+    const bool points = std::ranges::any_of(played.tracks, [](const Track& track) { return !track.target.node; });
+    if (points) {
+        document->extensions.emplace("KHR_animation_pointer");
     }
     boost::json::object animation{ { "name", name }, { "channels", std::move(channels) }, { "samplers", std::move(samplers) } };
     if (!played.fields.empty()) {

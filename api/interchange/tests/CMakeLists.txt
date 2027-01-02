@@ -2,6 +2,7 @@
 v3d_add_test(interchange
 	"TestMain.cxx"
 	"InfluenceTest.cxx"
+	"RescaleConstraintTest.cxx"
 	"RescaleFigureTest.cxx"
 	"RescaleTest.cxx"
 	"SceneTest.cxx")

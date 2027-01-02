@@ -292,8 +292,7 @@ A pose holds a `constraint::Values` for each constraint, in the same order, and 
 from the setup. `weight()` holds the weight between 0 and 1, and gives 0 for one that is not finite.
 A constraint solves with its setup when the pose has no values for it, or values of another length.
 
-A glTF file can hold every kind of constraint but `ChainIk`, with its keys and resets. It does not
-hold the `side` of an `Ik`.
+A glTF file can hold every kind of constraint, with its keys and resets.
 [Models.md](Models.md#constraints-in-gltf) lists the fields.
 
 #### Keying a constraint

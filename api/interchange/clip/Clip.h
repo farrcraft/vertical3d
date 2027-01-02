@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <api/animation/constraint/Keys.h>
 #include <api/interchange/Channel.h>
 #include <api/interchange/WeightKeys.h>
 
@@ -27,14 +28,16 @@ inline constexpr const char* UNNAMED = "clip";
  *
  * Its times are its own. channels holds at most one channel for each part of a node, and
  * weightKeys one set at most for each node, as the scene's own lists do. A part of a node that no
- * channel keys is left as it is.
+ * channel keys is left as it is. constraintKeys keys the numbers and the switches of the scene's
+ * constraints.
  **/
 struct Clip {
     std::string name {};   /**< unique among the scene's clips **/
     std::vector<Channel> channels {};
     std::vector<WeightKeys> weightKeys {};
+    v3d::animation::constraint::Keys constraintKeys {};
 
-    bool operator==(const Clip&) const = default;
+    bool operator==(const Clip& other) const;
 };
 
 /**

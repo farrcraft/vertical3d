@@ -7,10 +7,12 @@
 
 #include <api/interchange/Channel.h>
 #include <api/interchange/clip/Clip.h>
+#include <api/interchange/constraint/Skeleton.h>
 #include <api/interchange/Mesh.h>
 #include <api/interchange/mesh/Influence.h>
 #include <api/interchange/Node.h>
 #include <api/interchange/rig/write/Buffer.h>
+#include <api/interchange/rig/write/SkeletonConstraints.h>
 #include <api/interchange/rig/write/Skin.h>
 #include <api/interchange/rig/write/Weighed.h>
 #include <api/interchange/Scene.h>
@@ -18,8 +20,11 @@
 #include <api/interchange/skin/Wearers.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
+#include <iterator>
 #include <optional>
 #include <set>
 #include <string>
@@ -29,7 +34,9 @@
 #include "Marks.h"
 
 #include <boost/json.hpp>
+#include <glm/geometric.hpp>
 #include <glm/mat4x4.hpp>
+#include <glm/matrix.hpp>
 
 namespace v3d::interchange::gltf::internal {
 
@@ -52,6 +59,26 @@ std::set<std::size_t> movedIn(const Scene& scene) {
         add(clip.channels);
     }
     return moved;
+}
+
+/**
+ * The matrix that takes a point from the scene's space into a node's, or the identity for a node
+ * that is scaled to nothing.
+ **/
+glm::mat4 unplaced(const Scene& scene, std::size_t node) {
+    glm::mat4 world(1.0F);
+    for (std::optional<std::size_t> at = node; at; at = constraint::above(scene.nodes, *at)) {
+        world = scene.nodes[*at].placement.matrix() * world;
+    }
+    glm::mat4 inverse = glm::inverse(world);
+    // the last row of an inverse is not exact, and a skin's has to be
+    for (glm::length_t column = 0; column < 4; column++) {
+        inverse[column][3] = column == 3 ? 1.0F : 0.0F;
+        if (!std::isfinite(glm::length(inverse[column]))) {
+            return glm::mat4(1.0F);
+        }
+    }
+    return inverse;
 }
 
 };  // namespace
@@ -167,14 +194,53 @@ boost::json::array SkinWriter::replaceGathered(std::size_t above, boost::json::a
     return beneath;
 }
 
-std::size_t SkinWriter::skinFor(std::size_t node, boost::json::array* skins) {
-    const skin::Skin& skin = scene_.skins[*scene_.nodes[node].skin];
+std::vector<std::size_t> SkinWriter::keyOf(std::size_t node) const {
     const Dressed& dressed = dressed_.at(*scene_.nodes[node].mesh);
     std::vector<std::size_t> key{ *scene_.nodes[node].skin };
     if (dressed.still) {
         key.insert(key.end(), { dressed.count, node });
     }
-    const auto [found, made] = written_.try_emplace(std::move(key), skins->size());
+    return key;
+}
+
+std::vector<std::size_t> SkinWriter::skeleton() const {
+    std::vector<std::size_t> joints = first_ ? jointsOf(*first_) : std::vector<std::size_t>();
+    joints.insert(joints.end(), added_.begin(), added_.end());
+    return joints;
+}
+
+void SkinWriter::choose(const std::vector<std::size_t>& wearers, const std::function<bool(std::size_t)>& stays, const std::set<std::size_t>& moved,
+    rig::write::SkeletonConstraints* constraints) {
+    const auto found = [&wearers, &stays] {
+        const auto own = std::ranges::find_if(wearers, stays);
+        return own != wearers.end() ? *own : wearers.front();
+    };
+    // a joint that is added can put a wearer beneath a node, which leaves another skin first. A
+    // wearer that is beneath one stays there, so the loop ends
+    while (first_ != found()) {
+        first_ = found();
+        added_.clear();
+        std::vector<std::size_t> joints = jointsOf(*first_);
+        const std::set<std::size_t> own(joints.begin(), joints.end());
+        if (!constraints->empty()) {
+            std::ranges::set_difference(constraints->needed(joints, moved), own, std::back_inserter(added_));
+        }
+        if (joints.size() + added_.size() > MOST_JOINTS) {
+            constraints->refuse("the skin that would hold their joints has more than can be numbered");
+            added_.clear();
+        }
+        if (!added_.empty()) {
+            joints.insert(joints.end(), added_.begin(), added_.end());
+            join(joints);
+        }
+    }
+}
+
+std::size_t SkinWriter::skinFor(std::size_t node, boost::json::array* skins) {
+    const skin::Skin& skin = scene_.skins[*scene_.nodes[node].skin];
+    const Dressed& dressed = dressed_.at(*scene_.nodes[node].mesh);
+    const std::vector<std::size_t> key = keyOf(node);
+    const auto [found, made] = written_.try_emplace(key, skins->size());
     if (!made) {
         return found->second;
     }
@@ -187,15 +253,27 @@ std::size_t SkinWriter::skinFor(std::size_t node, boost::json::array* skins) {
         // the mesh is in the node's own space, so the node moves a point as it would with no skin
         matrices.insert(matrices.begin() + static_cast<std::ptrdiff_t>(dressed.count), glm::mat4(1.0F));
     }
-    boost::json::object written = rig::write::skinOf(skin.name, jointsOf(node), matrices, buffer_);
+    std::vector<std::size_t> joints = jointsOf(node);
+    boost::json::object extras;
     if (dressed.still) {
-        written["extras"] = boost::json::object{ { STILL, dressed.count } };
+        extras[STILL] = dressed.count;
+    }
+    if (!added_.empty() && key == keyOf(*first_)) {
+        extras[ADDED] = joints.size();
+        for (const std::size_t joint : added_) {
+            joints.push_back(joint);
+            matrices.push_back(unplaced(scene_, joint));
+        }
+    }
+    boost::json::object written = rig::write::skinOf(skin.name, joints, matrices, buffer_);
+    if (!extras.empty()) {
+        written["extras"] = std::move(extras);
     }
     skins->push_back(std::move(written));
     return found->second;
 }
 
-void SkinWriter::place(boost::json::array* nodes, boost::json::array* roots, boost::json::object* document) {
+void SkinWriter::place(rig::write::SkeletonConstraints* constraints, boost::json::array* nodes, boost::json::array* roots, boost::json::object* document) {
     std::vector<std::size_t> wearers;
     for (std::size_t node = 0; node < worn_.size(); node++) {
         // a mesh with no face is not written, and then neither is its skin
@@ -206,6 +284,17 @@ void SkinWriter::place(boost::json::array* nodes, boost::json::array* roots, boo
     for (const std::size_t node : wearers) {
         join(jointsOf(node));
     }
+    const std::set<std::size_t> keyed = movedIn(scene_);
+    const auto stays = [this, nodes, &keyed](std::size_t node) {
+        const boost::json::object& own = (*nodes)[node].as_object();
+        const bool placed = own.contains("translation") || own.contains("rotation") || own.contains("scale") || keyed.contains(node);
+        return topOf(node) == node && !gathered_.contains(node) && !placed;
+    };
+    if (wearers.empty()) {
+        constraints->refuse("no node of the scene wears a skin that is written, and a file holds them with one");
+    } else {
+        choose(wearers, stays, keyed, constraints);
+    }
     if (!gathered_.empty()) {
         nodes->push_back(boost::json::object{ { "name", "skeletons" }, { "children", replaceGathered(nodes->size(), roots) },
             { "extras", { { GENERATED, true } } } });
@@ -213,13 +302,11 @@ void SkinWriter::place(boost::json::array* nodes, boost::json::array* roots, boo
     if (wearers.empty()) {
         return;
     }
-    const std::set<std::size_t> keyed = movedIn(scene_);
     boost::json::array skins;
     for (const std::size_t node : wearers) {
         const std::size_t skin = skinFor(node, &skins);
         boost::json::object& own = (*nodes)[node].as_object();
-        const bool placed = own.contains("translation") || own.contains("rotation") || own.contains("scale") || keyed.contains(node);
-        if (topOf(node) == node && !gathered_.contains(node) && !placed) {
+        if (stays(node)) {
             own["skin"] = skin;
             continue;
         }

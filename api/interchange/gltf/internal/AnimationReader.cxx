@@ -26,6 +26,7 @@
 #include <utility>
 #include <vector>
 
+#include "ConstraintReader.h"
 #include "Figures.h"
 
 // cgltf.h is a C header, and cpplint sorts it with the C system headers rather than with
@@ -37,9 +38,11 @@
 
 namespace v3d::interchange::gltf::internal {
 
-AnimationReader::AnimationReader(const cgltf_data& data, const Figures& figures, const Scene& scene, const Indices& indices, std::vector<std::string>* notes) :
+AnimationReader::AnimationReader(const cgltf_data& data, const Figures& figures, const ConstraintReader& constraints, const Scene& scene,
+    const Indices& indices, std::vector<std::string>* notes) :
     data_(data),
     figures_(figures),
+    constraints_(constraints),
     scene_(scene),
     nodes_(indices.nodes),
     cameras_(indices.cameras),
@@ -52,13 +55,14 @@ clip::Clip AnimationReader::read(std::span<const cgltf_animation* const> animati
         addAnimation(*animation);
     }
     joinPointers();
+    made_.constraintKeys = constraints_.keysOf(animations);
     return std::move(made_);
 }
 
 void AnimationReader::addAnimation(const cgltf_animation& animation) {
     for (cgltf_size index = 0; index < animation.channels_count; index++) {
         const cgltf_animation_channel& channel = animation.channels[index];
-        if (channel.sampler == nullptr || figures_.keys(channel)) {
+        if (channel.sampler == nullptr || figures_.keys(channel) || constraints_.keys(channel)) {
             continue;
         }
         if (channel.target_node == nullptr) {

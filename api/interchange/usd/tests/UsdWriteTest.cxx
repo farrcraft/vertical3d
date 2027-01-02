@@ -3,6 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/animation/constraint/Ik.h>
 #include <api/curve/Bezier.h>
 #include <api/curve/BezierPoint.h>
 #include <api/curve/CatmullRom.h>
@@ -56,6 +57,7 @@
 #include "Validate.h"
 
 #include <boost/filesystem/operations.hpp>
+#include <boost/make_shared.hpp>
 #include <boost/test/unit_test.hpp>
 
 #include <glm/geometric.hpp>
@@ -86,6 +88,13 @@ const float TOLERANCE = 0.0005F;
 std::string writtenPath(const std::string& name) {
     boost::filesystem::create_directories("written");
     return "written/" + name;
+}
+
+/** A stage's root layer as text. **/
+std::string textOf(const std::string& path) {
+    std::string text;
+    BOOST_REQUIRE(pxr::UsdStage::Open(path)->GetRootLayer()->ExportToString(&text));
+    return text;
 }
 
 bool hasNote(const std::vector<std::string>& notes, const std::string& text) {
@@ -795,11 +804,6 @@ BOOST_AUTO_TEST_CASE(usd_notes_what_it_cannot_write_test) {
  * written as they are with no clip.
  **/
 BOOST_AUTO_TEST_CASE(usd_leaves_clips_out_test) {
-    const auto textOf = [](const std::string& path) {
-        std::string text;
-        BOOST_REQUIRE(pxr::UsdStage::Open(path)->GetRootLayer()->ExportToString(&text));
-        return text;
-    };
     Scene scene = everything();
     BOOST_CHECK(!hasNote(writeFile(scene, writtenPath("clips_none.usda")), "the clip"));
     // the second lasts longer than the scene, and keys a node that the timeline does not
@@ -811,6 +815,22 @@ BOOST_AUTO_TEST_CASE(usd_leaves_clips_out_test) {
     BOOST_CHECK(hasNote(notes, "the clip Walk is left out, since a stage has one timeline"));
     BOOST_CHECK(hasNote(notes, "the clip Turn is left out"));
     BOOST_CHECK_EQUAL(textOf(writtenPath("clips.usda")), textOf(writtenPath("clips_none.usda")));
+}
+
+/**
+ * A stage holds no constraints, so each is left out with a note and the rest of the stage is the
+ * same.
+ **/
+BOOST_AUTO_TEST_CASE(usd_leaves_constraints_out_test) {
+    Scene scene = everything();
+    BOOST_CHECK(!hasNote(writeFile(scene, writtenPath("constraints_none.usda")), "the constraint"));
+    scene.constraints = { .joints = { 0, 1 },
+        .solvers = { boost::make_shared<const v3d::animation::constraint::Ik>(v3d::animation::constraint::Ik::Settings{ .name = "leg", .first = 0, .target = 1 }) } };
+
+    const std::vector<std::string> notes = writeFile(scene, writtenPath("constraints.usda"));
+
+    BOOST_CHECK(hasNote(notes, "the constraint leg is left out, since a stage holds none"));
+    BOOST_CHECK_EQUAL(textOf(writtenPath("constraints.usda")), textOf(writtenPath("constraints_none.usda")));
 }
 
 BOOST_AUTO_TEST_CASE(usd_refuses_what_it_cannot_write_test) {

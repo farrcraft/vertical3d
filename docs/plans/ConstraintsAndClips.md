@@ -169,7 +169,7 @@ Lane 1 is the editor, and lane 2 is the libraries.
 | [1](#step-1--the-records) | The records | Either | `docs/adr`, `docs/roadmap` | done |
 | [2](#step-2--ik-along-a-longer-chain) | IK along a longer chain, and an aim with an up direction | 2 | `api/animation` | done |
 | [3](#step-3--clips-in-the-neutral-scene) | Clips in the neutral scene and glTF | 2 | `api/interchange` | done |
-| [4](#step-4--a-skeletons-constraints-in-the-neutral-scene) | A skeleton's constraints in the neutral scene and glTF | 2 | `api/interchange` | open |
+| [4](#step-4--a-skeletons-constraints-in-the-neutral-scene) | A skeleton's constraints in the neutral scene and glTF | 2 | `api/interchange` | done |
 | [5](#step-5--expressions) | Expressions | 2 | `api/script` | open |
 | [6](#step-6--constraints-in-the-scene-and-the-document) | Constraints in the scene and the document | 1 | `vertical3d/src` | open |
 | [7](#step-7--constraints-solved) | Constraints solved in the evaluation | 1 | `vertical3d/src` | open |
@@ -364,6 +364,28 @@ same form.
 * A file with no constraint is written to the bytes it was before.
 
 **Done when** a leg held by IK is written, and the games' loader poses it within a stated tolerance.
+
+**State, 2027-01-01: done.** `Scene::constraints` is the record, in `api/interchange/constraint/`,
+and the timeline and each clip have `constraintKeys`. `rig::write::SkeletonConstraints` writes them
+with the fields a rig's share, in `rig/write/internal/solver/`. `gltf::internal::ConstraintReader`
+reads them.
+
+* **A leg held by IK** is on its target in the games' loader to a millimetre. Each joint of a figure
+  with all seven kinds is within 0.2 mm of where the scene has it, at each frame.
+* **More than targets join the skin**: the parent of a joint that is measured locally, and a keyed
+  node above a joint. A game keys joints alone, and measures from the joint above.
+* **The joints go to the first skin a game meets**, marked `vertical3d:added`, and the reader takes
+  them out.
+* **A slider's clip** is the scene's clip of its name when both key the joints alike. Another is
+  written as an animation of its own with a note.
+* **A file says nothing of a rest.** A reader works it out from where the nodes stand, and the
+  writer notes a constraint whose rest is elsewhere.
+* **The animation code moved** from `Writer` to `AnimationWriter`. Every file the suite wrote before
+  the step is the same byte for byte.
+* **For step 16**: `constraints.joints` holds every joint of the skin and every node above one. The
+  rests are the scene's, so the import has to keep the rest the constraint was given.
+* **Full now**: `api/interchange/usd/internal/Writer.cxx` has 993 lines. `gltf/internal` and
+  `rig/write/internal` have 15 headers each.
 
 ### Step 5 — Expressions
 

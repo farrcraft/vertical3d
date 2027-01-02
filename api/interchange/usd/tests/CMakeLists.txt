@@ -16,7 +16,7 @@ v3d_add_test(interchange_usd
 # OpenUSD itself, for the write cases to open what they wrote and validate it with the geometry,
 # light, shading, skeleton and utility validators. Boost.Filesystem makes the directory they write
 # into, and asset puts a file there to be replaced.
-target_link_libraries(v3dtest_interchange_usd PRIVATE v3dlib_interchange_usd v3dlib_interchange_gltf v3dlib_interchange v3dlib_asset v3dlib_curve v3dlib_material v3dlib_type
+target_link_libraries(v3dtest_interchange_usd PRIVATE v3dlib_interchange_usd v3dlib_interchange_gltf v3dlib_interchange v3dlib_animation v3dlib_asset v3dlib_curve v3dlib_material v3dlib_type
 	plug sdf usd usdGeom usdLux usdShade usdSkel usdValidation usdGeomValidators usdLuxValidators usdShadeValidators usdSkelValidators usdUtilsValidators Boost::filesystem Boost::json)
 target_compile_definitions(v3dtest_interchange_usd PRIVATE V3D_MATERIALX_LIBRARIES="${MATERIALX_STDLIB_DIR}")
 # The plugin that defines UsdPreviewSurface's nodes, which the shader validator holds a shader to.

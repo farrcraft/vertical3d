@@ -11,6 +11,7 @@ v3d_add_api_library(interchange_rig
 	"constraint/RigConstraints.h" "constraint/RigConstraints.cxx"
 	"constraint/RigKinds.h" "constraint/RigKinds.cxx"
 	"constraint/SkeletonConstraints.h" "constraint/SkeletonConstraints.cxx"
+	"constraint/SkeletonKinds.h" "constraint/SkeletonKinds.cxx"
 	"constraint/Words.h" "constraint/Words.cxx"
 	"internal/Named.h" "internal/Named.cxx"
 	"internal/RigAnimation.h" "internal/RigAnimation.cxx"
@@ -23,6 +24,7 @@ v3d_add_api_library(interchange_rig
 	"write/Buffer.h" "write/Buffer.cxx"
 	"write/Document.h" "write/Document.cxx"
 	"write/Figures.h" "write/Figures.cxx"
+	"write/SkeletonConstraints.h" "write/SkeletonConstraints.cxx"
 	"write/Skin.h" "write/Skin.cxx"
 	"write/Weighed.h" "write/Weighed.cxx"
 	"write/internal/Animations.h" "write/internal/Animations.cxx"
@@ -35,10 +37,14 @@ v3d_add_api_library(interchange_rig
 	"write/internal/Part.h"
 	"write/internal/Played.h"
 	"write/internal/Above.h"
+	"write/internal/Reading.h" "write/internal/Reading.cxx"
 	"write/internal/Setup.h" "write/internal/Setup.cxx"
 	"write/internal/Track.h"
 	"write/internal/Turn.h"
-	"write/internal/Turns.h" "write/internal/Turns.cxx")
+	"write/internal/Turns.h" "write/internal/Turns.cxx"
+	"write/internal/solver/Joints.h" "write/internal/solver/Joints.cxx"
+	"write/internal/solver/Keyed.h" "write/internal/solver/Keyed.cxx"
+	"write/internal/solver/Written.h")
 
 # PUBLIC: Rigs.h hands out animation::rig::Rig and its clips, and the readers return a
 # type::Failure. Extension.h hands out the JSON of an extension cgltf keeps as text.

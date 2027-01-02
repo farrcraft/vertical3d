@@ -5,6 +5,8 @@
 
 #include "Clip.h"
 
+#include <api/interchange/constraint/Keys.h>
+
 #include <algorithm>
 #include <cstddef>
 #include <string>
@@ -12,6 +14,10 @@
 #include <vector>
 
 namespace v3d::interchange::clip {
+
+bool Clip::operator==(const Clip& other) const {
+    return name == other.name && channels == other.channels && weightKeys == other.weightKeys && constraint::same(constraintKeys, other.constraintKeys);
+}
 
 std::size_t addClip(std::vector<Clip>* clips, Clip clip) {
     const std::string base = clip.name.empty() ? UNNAMED : clip.name;

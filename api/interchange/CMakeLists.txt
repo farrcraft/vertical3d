@@ -2,6 +2,11 @@ v3d_add_api_library(interchange
 	"Camera.h"
 	"Channel.h" "Channel.cxx"
 	"clip/Clip.h" "clip/Clip.cxx"
+	"constraint/Channels.h" "constraint/Channels.cxx"
+	"constraint/Constraints.h"
+	"constraint/Keys.h" "constraint/Keys.cxx"
+	"constraint/Rescale.h" "constraint/Rescale.cxx"
+	"constraint/Skeleton.h" "constraint/Skeleton.cxx"
 	"Curves.h"
 	"Image.h" "Image.cxx"
 	"Imported.h"
@@ -19,6 +24,7 @@ v3d_add_api_library(interchange
 	"figure/Look.h"
 	"figure/Part.h"
 	"figure/Rescale.h" "figure/Rescale.cxx"
+	"internal/Lengths.h" "internal/Lengths.cxx"
 	"internal/Span.h" "internal/Span.cxx"
 	"Node.h"
 	"Opacity.h" "Opacity.cxx"
@@ -32,7 +38,8 @@ v3d_add_api_library(interchange
 	"CgltfImpl.cxx")
 
 # PUBLIC: a scene places each node by a type::Transform and holds curve::Curve,
-# material::Material and animation::rig::Rig values. glm, for the points and values.
+# material::Material, animation::rig::Rig and animation::constraint::Solver values.
+# glm, for the points and values.
 # MaterialTools.h names a directory as a Boost.Filesystem path.
 target_link_libraries(v3dlib_interchange PUBLIC v3dlib_animation v3dlib_curve v3dlib_material v3dlib_type Boost::filesystem glm::glm)
 

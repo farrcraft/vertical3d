@@ -440,7 +440,7 @@ A joint is named by its node's index. Every constraint has these fields:
 
 | Field | Holds | Default |
 |---|---|---|
-| `type` | `ik`, `transform`, `mapping`, `path`, `physics` or `slider` | none, and it has to be given |
+| `type` | `ik`, `chainIk`, `transform`, `mapping`, `path`, `physics` or `slider` | none, and it has to be given |
 | `name` | what an editor shows | empty |
 | `weight` | how much of the constraint shows, from 0 to 1 | 1 |
 | `on` | whether it solves | true |
@@ -452,11 +452,18 @@ model and two for a rig.
 |---|---|---|---|
 | `ik` | `joints`* | one joint, or two with the second below the first | |
 | | `target`* | the joint to reach for | |
-| | `pole` | the joint a chain of two bends towards. A model's alone | none |
+| | `pole` | the joint a chain of two bends towards, and that the `side` of one joint faces. A model's alone | none |
+| | `side` | the direction in a single joint's own space that turns to face the pole, a vector. A model's alone | none, and the joint makes the shortest turn |
 | | `tip`* | the chain's end, in its last joint's space. A model's alone | |
 | | `length` | the chain's end along its last joint's x. A rig's alone | the joint's `length` |
 | | `softness` | how soon the chain slows as it straightens | 0 |
 | | `bend`, `compress`, `stretch`, `uniform` | the solver's switches | true, false, false, false |
+| `chainIk` | `joints`* | the joints that bend, each below the one before it | |
+| | `target`* | the joint to reach for | |
+| | `pole` | the joint the chain bends towards. A model's alone | none |
+| | `tip`* | the chain's end, in its last joint's space. A model's alone | |
+| | `length` | the chain's end along its last joint's x. A rig's alone | the joint's `length` |
+| | `softness` | how soon the chain slows as it straightens | 0 |
 | `transform` | `joints`* | the joints that follow | |
 | | `target`* | the joint they follow | |
 | | `targetSpace`, `jointSpace` | `world` or `local` | `world` |
@@ -494,6 +501,9 @@ model and two for a rig.
 | | `timeEnd` | the time it ends at | the animation's end |
 | | `add`, `loop` | the solver's switches | false |
 
+- **A model's constraints name joints of its first skin**, the one its skeleton is read from. The
+  [interchange writer](Interchange.md#constraints-written-as-gltf) gives that skin a joint for each
+  target it lacks, which no point follows.
 - **A skin of a rig owns constraints** by listing their indices in its own `constraints`.
 - **What a constraint measures from rest is worked out by the reader**, and is in no field. That is
   the place of a transform's target. On a model it is also the turn of each joint a mapping or a
@@ -514,6 +524,7 @@ fields can be keyed:
 |---|---|
 | every one | `weight`, `on` |
 | `ik` | `softness`, `bend`, `compress`, `stretch`, `uniform` |
+| `chainIk` | `softness` |
 | `transform` | `translation`, `rotation`, `scale`, `shear`, each `offset`, `add` |
 | `mapping` | `inputStart`, `inputEnd`, `outputStart`, `outputEnd`, `add`, `clamp` |
 | `path` | `position`, `spacing`, `translation`, `rotation`, `offset` |
@@ -539,7 +550,8 @@ A file is refused with the reason, and loads as nothing, when:
 - a constraint is of no type listed above, lacks a field it needs, or has a field of the wrong kind
 - a constraint names a node that is not a joint, or lists one twice
 - a target or a pole is one of the joints posed, or below one
-- a chain has more than two joints, or its second does not stand below its first
+- an `ik` has more than two joints, or its second does not stand below its first
+- a `chainIk` lists a joint that does not stand below the one before it
 - a path lists a joint before one above it, its points make no curve, its axis has no direction, or
   no skin gives its slot a path
 - a slider names an animation the file lacks, or one that keys no joint of the model or nothing of

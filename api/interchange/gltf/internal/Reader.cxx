@@ -7,6 +7,7 @@
 
 #include <api/interchange/Camera.h>
 #include <api/interchange/clip/Clip.h>
+#include <api/interchange/constraint/Keys.h>
 #include <api/interchange/Imported.h>
 #include <api/interchange/Light.h>
 #include <api/interchange/Mesh.h>
@@ -24,6 +25,7 @@
 #include <cstdint>
 #include <expected>
 #include <iterator>
+#include <map>
 #include <numeric>
 #include <optional>
 #include <string>
@@ -47,6 +49,7 @@
 #include <glm/vec4.hpp>
 
 #include "AnimationReader.h"
+#include "ConstraintReader.h"
 #include "Figures.h"
 #include "Marks.h"
 #include "Materials.h"
@@ -59,7 +62,8 @@ Reader::Reader(const cgltf_data& data, const std::string& path) :
     path_(path),
     figures_(data),
     materials_(data, boost::filesystem::path(path).parent_path()),
-    skins_(data) {
+    skins_(data),
+    constraints_(data) {
 }
 
 interchange::Read Reader::read(const boost::filesystem::path& materialx) {
@@ -75,7 +79,12 @@ interchange::Read Reader::read(const boost::filesystem::path& materialx) {
     for (const cgltf_node* root : roots()) {
         addTree(*root);
     }
-    addAnimations();
+    if (const std::expected<void, v3d::type::Failure> constraints = constraints_.read(path_, roots(), nodes_, scene_, &notes_); !constraints) {
+        return std::unexpected(constraints.error());
+    }
+    if (const std::expected<void, v3d::type::Failure> animations = addAnimations(); !animations) {
+        return std::unexpected(animations.error());
+    }
     skins_.finish(nodes_, &scene_, &notes_);
     figures_.finish(nodes_, &scene_, &notes_);
     Imported imported;
@@ -84,7 +93,7 @@ interchange::Read Reader::read(const boost::filesystem::path& materialx) {
     return imported;
 }
 
-void Reader::addAnimations() {
+std::expected<void, v3d::type::Failure> Reader::addAnimations() {
     // the writer names every clip, and gives the animation of the scene's own timeline no name
     const bool own = madeByWriter(data_);
     std::vector<const cgltf_animation*> timeline;
@@ -100,12 +109,14 @@ void Reader::addAnimations() {
         }
     }
     const AnimationReader::Indices indices{ .nodes = nodes_, .cameras = cameras_, .lights = lights_ };
-    clip::Clip played = AnimationReader(data_, figures_, scene_, indices, &notes_).read(timeline);
+    clip::Clip played = AnimationReader(data_, figures_, constraints_, scene_, indices, &notes_).read(timeline);
     scene_.channels = std::move(played.channels);
     scene_.weightKeys = std::move(played.weightKeys);
+    scene_.constraintKeys = std::move(played.constraintKeys);
+    std::map<const cgltf_animation*, std::size_t> made;
     for (const cgltf_animation* animation : clips) {
         std::vector<std::string> notes;
-        clip::Clip clip = AnimationReader(data_, figures_, scene_, indices, &notes).read({ &animation, 1 });
+        clip::Clip clip = AnimationReader(data_, figures_, constraints_, scene_, indices, &notes).read({ &animation, 1 });
         // most of what a clip leaves out the timeline has a note of already
         for (std::string& note : notes) {
             if (!std::ranges::contains(notes_, note)) {
@@ -113,11 +124,12 @@ void Reader::addAnimations() {
             }
         }
         // an animation can key a figure alone, or only nodes outside the scene
-        if (!clip.channels.empty() || !clip.weightKeys.empty()) {
+        if (!clip.channels.empty() || !clip.weightKeys.empty() || !constraint::same(clip.constraintKeys, {})) {
             clip.name = nameOf(animation->name);
-            clip::addClip(&scene_.clips, std::move(clip));
+            made.emplace(animation, clip::addClip(&scene_.clips, std::move(clip)));
         }
     }
+    return constraints_.finish(made, &scene_);
 }
 
 std::vector<const cgltf_node*> Reader::roots() const {

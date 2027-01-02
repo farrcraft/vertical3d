@@ -59,6 +59,13 @@ namespace v3d::interchange::gltf {
  * material's are. A rig with a joint outside the scene that is read is left out with a note, and
  * its nodes, its materials and its keys are read as any other is.
  *
+ * The constraints that V3D_rig gives a model are the scene's, in the order it lists them, read as a
+ * game's loader reads them. Each names joints of the first skin that a mesh wears. The keys that an
+ * animation has of them, and its resets of their springs, are those of its clip, or of the scene's
+ * own timeline. A slider slides through the clip of its animation. In a file the writer made, the
+ * joints it added to the skin for them are taken out of it. Constraints whose skin has a joint
+ * outside the scene are left out with a note.
+ *
  * Every material is read, and each is OpenPBR Surface, translated as moya translates glTF's own
  * surface to render it. The mesh has a slot for each material its primitives name, and a face is
  * in the slot of its primitive. An image the file holds within itself is one of the scene's, and
@@ -73,8 +80,8 @@ namespace v3d::interchange::gltf {
  * @param path the file to read
  * @param materialx the directory of MaterialX's standard libraries, which a file with materials is
  *        read against. Without them each material is read with no surface, with a note
- * @return the scene, or why the file cannot be read, parsed or validated, or which of its rigs is
- *         broken
+ * @return the scene, or why the file cannot be read, parsed or validated, or which of its rigs
+ *         or its constraints is broken
  **/
 [[nodiscard]] Read read(const std::string& path, const boost::filesystem::path& materialx);
 
@@ -103,6 +110,13 @@ namespace v3d::interchange::gltf {
  * at the top holds a skinned mesh whose own node is placed. A node stands above joints with no
  * ancestor in common. A joint moves the points that follow none. Each is marked in extras, and
  * read() leaves it out.
+ *
+ * The scene's constraints are those V3D_rig gives a model, with the keys each clip has of them. A
+ * game reads them with the first skin, so that skin is given a joint for each node they name and it
+ * lacks, and for each node above its joints that is keyed. No point follows such a joint, and it is
+ * marked in extras too. A slider slides through the animation of its clip, and through one of its
+ * own, with a note, when its clip is none of the scene's. A constraint that read() would refuse is
+ * left out with a note, and every one is in a file with no skin.
  *
  * A light's intensity is multiplied by 683 lumens per watt. Each channel is written with its
  * keys and its interpolation. One that keys a camera's lens or a light's emission is written

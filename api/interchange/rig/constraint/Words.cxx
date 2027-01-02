@@ -105,6 +105,14 @@ void chain(const Joints& joints, const std::vector<std::uint16_t>& listed, Field
     }
 }
 
+void linked(const Joints& joints, const std::vector<std::uint16_t>& listed, Fields* fields) {
+    for (std::size_t index = 1; index < listed.size(); index++) {
+        if (!joints.follows(listed[index], listed[index - 1])) {
+            fields->refuse("'s joints list one that does not stand below the one before it");
+        }
+    }
+}
+
 void inOrder(const Joints& joints, const std::vector<std::uint16_t>& listed, Fields* fields) {
     for (std::size_t later = 1; later < listed.size(); later++) {
         for (std::size_t earlier = 0; earlier < later; earlier++) {

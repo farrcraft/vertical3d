@@ -19,6 +19,7 @@
 #include <utility>
 #include <vector>
 
+#include "ConstraintReader.h"
 #include "Figures.h"
 
 #include <glm/vec4.hpp>
@@ -52,10 +53,12 @@ class AnimationReader final {
 
     /**
      * @param figures the figures of the file, whose keys are left to them
+     * @param constraints the constraints of the file, which read their own keys
      * @param scene the scene, whose nodes, meshes, cameras and lights are read
      * @param notes gains a line for each thing the animations hold that is left out
      **/
-    AnimationReader(const cgltf_data& data, const Figures& figures, const Scene& scene, const Indices& indices, std::vector<std::string>* notes);
+    AnimationReader(const cgltf_data& data, const Figures& figures, const ConstraintReader& constraints, const Scene& scene, const Indices& indices,
+        std::vector<std::string>* notes);
 
     /**
      * @return the keys of every one of the animations together, with no name
@@ -170,6 +173,7 @@ class AnimationReader final {
 
     const cgltf_data& data_;
     const Figures& figures_;
+    const ConstraintReader& constraints_;
     const Scene& scene_;
     const std::unordered_map<const cgltf_node*, std::size_t>& nodes_;
     const std::unordered_map<const cgltf_camera*, std::size_t>& cameras_;

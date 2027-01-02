@@ -5,19 +5,17 @@
 
 #include "Rescale.h"
 
-#include <api/curve/Bezier.h>
-#include <api/curve/BezierPoint.h>
-#include <api/curve/CatmullRom.h>
+#include <api/animation/constraint/Keys.h>
 #include <api/curve/Curve.h>
-#include <api/curve/Nurbs.h>
-#include <api/curve/Poly.h>
 #include <api/interchange/Camera.h>
 #include <api/interchange/Channel.h>
 #include <api/interchange/clip/Clip.h>
+#include <api/interchange/constraint/Rescale.h>
 #include <api/interchange/Curves.h>
 #include <api/interchange/figure/Figure.h>
 #include <api/interchange/figure/Look.h>
 #include <api/interchange/figure/Rescale.h>
+#include <api/interchange/internal/Lengths.h>
 #include <api/interchange/Mesh.h>
 #include <api/interchange/mesh/PointKey.h>
 #include <api/interchange/mesh/Target.h>
@@ -45,22 +43,6 @@ namespace {
 void scalePoints(std::vector<glm::vec3>* points, float factor) {
     for (glm::vec3& point : *points) {
         point *= factor;
-    }
-}
-
-void scaleCurve(v3d::curve::Curve* curve, float factor) {
-    if (auto* poly = std::get_if<v3d::curve::Poly>(&curve->shape)) {
-        scalePoints(&poly->points, factor);
-    } else if (auto* bezier = std::get_if<v3d::curve::Bezier>(&curve->shape)) {
-        for (v3d::curve::BezierPoint& point : bezier->points) {
-            point.position *= factor;
-            point.left *= factor;
-            point.right *= factor;
-        }
-    } else if (auto* smooth = std::get_if<v3d::curve::CatmullRom>(&curve->shape)) {
-        scalePoints(&smooth->points, factor);
-    } else if (auto* nurbs = std::get_if<v3d::curve::Nurbs>(&curve->shape)) {
-        scalePoints(&nurbs->points, factor);
     }
 }
 
@@ -141,15 +123,18 @@ void rescale(Scene* scene, float factor) {
         node.placement.position *= factor;
     }
     scaleChannels(&scene->channels, factor);
+    std::vector<v3d::animation::constraint::Keys*> keys{ &scene->constraintKeys };
     for (clip::Clip& clip : scene->clips) {
         scaleChannels(&clip.channels, factor);
+        keys.push_back(&clip.constraintKeys);
     }
+    constraint::rescale(&scene->constraints, keys, factor);
     for (figure::Figure& figure : scene->figures) {
         figure::rescale(&figure, factor);
     }
     for (Curves& curves : scene->curves) {
         for (v3d::curve::Curve& curve : curves.curves) {
-            scaleCurve(&curve, factor);
+            internal::scaleCurve(&curve, factor);
         }
         curves.width *= factor;
     }

@@ -10,10 +10,12 @@
 #include <api/interchange/mesh/Attribute.h>
 #include <api/interchange/Node.h>
 #include <api/interchange/Scene.h>
+#include <api/type/Failure.h>
 #include <api/type/Transform.h>
 
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <map>
 #include <optional>
 #include <set>
@@ -22,6 +24,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "ConstraintReader.h"
 #include "Figures.h"
 #include "Materials.h"
 #include "SkinReader.h"
@@ -47,7 +50,7 @@ class Reader final {
 
     /**
      * @param materialx the directory of MaterialX's standard libraries
-     * @return the scene, or why not: a cut-out figure of the file is broken
+     * @return the scene, or why not: a cut-out figure or a constraint of the file is broken
      **/
     interchange::Read read(const boost::filesystem::path& materialx);
 
@@ -189,8 +192,10 @@ class Reader final {
      * Read the animations: the keys of the scene's own timeline, and a clip for each. In a file the
      * writer made, one with no name is the timeline's and any other a clip. In any other file every
      * animation is a clip, and the timeline plays them all.
+     *
+     * @return nothing, or why not: a constraint slides through an animation that keys no joint
      **/
-    void addAnimations();
+    std::expected<void, v3d::type::Failure> addAnimations();
 
     /**
      * @return how many floats a value of an attribute holds
@@ -209,6 +214,7 @@ class Reader final {
     Figures figures_;
     Materials materials_;
     SkinReader skins_;
+    ConstraintReader constraints_;
     Scene scene_;
     std::vector<std::string> notes_;
     std::unordered_map<const cgltf_node*, std::size_t> nodes_;

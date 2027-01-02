@@ -299,7 +299,8 @@ void writeFigures(const Scene& scene, const std::vector<std::vector<std::size_t>
     }
     document->extensions.emplace("V3D_rig");
     boost::json::value& extensions = (*document->root)["extensions"];
-    (extensions.is_object() ? extensions.as_object() : extensions.emplace_object())["V3D_rig"] = boost::json::object{ { "rigs", std::move(rigs) } };
+    boost::json::value& held = (extensions.is_object() ? extensions.as_object() : extensions.emplace_object())["V3D_rig"];
+    (held.is_object() ? held.as_object() : held.emplace_object())["rigs"] = std::move(rigs);
 }
 
 };  // namespace v3d::interchange::rig::write

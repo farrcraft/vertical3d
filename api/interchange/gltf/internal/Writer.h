@@ -5,18 +5,15 @@
 
 #pragma once
 
-#include <api/interchange/Camera.h>
-#include <api/interchange/Channel.h>
 #include <api/interchange/Image.h>
-#include <api/interchange/Light.h>
 #include <api/interchange/MaterialTools.h>
 #include <api/interchange/Mesh.h>
 #include <api/interchange/mesh/Attribute.h>
 #include <api/interchange/mesh/Target.h>
 #include <api/interchange/Node.h>
 #include <api/interchange/rig/write/Buffer.h>
+#include <api/interchange/rig/write/SkeletonConstraints.h>
 #include <api/interchange/Scene.h>
-#include <api/interchange/WeightKeys.h>
 
 #include <array>
 #include <cstddef>
@@ -70,24 +67,6 @@ class Writer final {
     const std::vector<std::string>& notes() const;
 
  private:
-    /**
-     * glTF gives a point or spot light in candela and a distant one in lux, each the editor's
-     * watts per steradian or per square metre times the luminous efficacy of light at 555
-     * nanometres.
-     **/
-    static constexpr float LUMENS_PER_WATT = 683.0F;
-
-    /**
-     * Where a channel of a camera's or light's property points, and which of the channel's
-     * numbers it takes, from the first.
-     **/
-    struct Pointer {
-        std::string path;
-        std::size_t first;
-        std::size_t width;
-        float factor;
-    };
-
     /**
      * One attribute of a glTF primitive: its name, how many numbers each value has, and the
      * numbers of each corner's value, one corner after another. target is the index of the morph
@@ -235,46 +214,9 @@ class Writer final {
     void addLights();
 
     /**
-     * Add an animation of some keys.
-     *
-     * @param clip the name of the clip they are of, or empty for the scene's own timeline, whose
-     *        animation has no name
+     * Add the keys of the scene, and the constraints that they and its nodes have.
      **/
-    void addAnimation(const std::string& clip, const std::vector<Channel>& keyed, const std::vector<WeightKeys>& weightKeys);
-
-    /**
-     * Add a channel for the keyed weights of each node.
-     *
-     * @param where what a note says of the clip they are in
-     **/
-    void addWeightKeys(const std::vector<WeightKeys>& weightKeys, const std::string& where, boost::json::array* samplers, boost::json::array* channels);
-
-    /**
-     * Where a channel's numbers go when it keys a camera or a light, or nothing when the node
-     * has no camera or light that holds the property.
-     **/
-    std::vector<Pointer> pointersOf(const Channel& channel) const;
-
-    /**
-     * @return where a channel of a camera's property goes, or nothing when the camera has no
-     *         such property
-     **/
-    static std::vector<Pointer> lensPointersOf(Channel::Path path, const Camera& camera, std::size_t index);
-
-    /**
-     * @return where a channel of a light's property goes, or nothing when the light has no such
-     *         property
-     **/
-    static std::vector<Pointer> emissionPointersOf(Channel::Path path, const Light& light, std::size_t index);
-
-    /**
-     * Add one sampler of a channel's keys, from its first number for width numbers, each times
-     * factor.
-     *
-     * @return the sampler's index in samplers
-     **/
-    std::size_t addSampler(const Channel& channel, std::size_t times, std::size_t first, std::size_t width, float factor,
-        boost::json::array* samplers);
+    void addAnimations();
 
     void use(std::string_view extension);
 
@@ -285,6 +227,7 @@ class Writer final {
     boost::json::array roots_;  /**< the nodes at the top of the scene **/
     rig::write::Buffer buffer_;
     SkinWriter skins_;
+    rig::write::SkeletonConstraints constraints_;
     std::vector<std::string> notes_;
     std::vector<std::optional<std::size_t>> meshes_;
     std::vector<std::vector<float>> meshWeights_;

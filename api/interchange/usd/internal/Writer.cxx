@@ -5,6 +5,7 @@
 
 #include "Writer.h"
 
+#include <api/animation/constraint/Solver.h>
 #include <api/curve/Bezier.h>
 #include <api/curve/BezierPoint.h>
 #include <api/curve/CatmullRom.h>
@@ -247,6 +248,9 @@ pxr::UsdStageRefPtr Writer::run() {
     notes_.insert(notes_.end(), looks_.notes().begin(), looks_.notes().end());
     for (const clip::Clip& clip : scene_.clips) {
         notes_.push_back("the clip " + clip.name + " is left out, since a stage has one timeline");
+    }
+    for (const auto& held : scene_.constraints.solvers) {
+        notes_.push_back("the constraint " + held->constraint().name + " is left out, since a stage holds none, and its joints are written as their own keys have them");
     }
     for (const figure::Figure& figure : scene_.figures) {
         notes_.push_back("the cut-out figure " + figure.rig.name + " is left out, and its joints are written as nodes");

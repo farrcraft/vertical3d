@@ -114,6 +114,10 @@ that section to its version, and the section becomes the release's notes.
   `tetris` and `voxel`.
 - The manual says how to install Vertical|3D on a Mac, with Homebrew or from the release's archive,
   and how to allow the archive's apps in System Settings. It needs Apple Silicon and macOS 26.
+- `v3d::interchange::Scene` holds the constraints of its nodes, and the glTF reader and writer keep
+  them with each clip's keys. A target in no skin is added to the skin's joints. `V3D_rig` gains the
+  constraint type `chainIk` and the `ik` field `side`, which both loaders read. The USD writer
+  leaves constraints out with a note.
 
 ### Changed
 

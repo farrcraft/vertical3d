@@ -5,6 +5,7 @@
 
 #include "RigKinds.h"
 
+#include <api/animation/rig/constraint/ChainIk.h>
 #include <api/animation/rig/constraint/Ik.h>
 #include <api/animation/rig/constraint/Mapping.h>
 #include <api/animation/rig/constraint/Path.h>
@@ -26,6 +27,7 @@ namespace v3d::interchange::rig::constraint {
 
 namespace {
 
+using v3d::animation::rig::constraint::ChainIk;
 using v3d::animation::rig::constraint::Ik;
 using v3d::animation::rig::constraint::Mapping;
 using v3d::animation::rig::constraint::Path;
@@ -40,6 +42,10 @@ constexpr std::array<Value, 5> IK{ {
     { .field = "compress", .index = Ik::COMPRESS, .width = 0 },
     { .field = "stretch", .index = Ik::STRETCH, .width = 0 },
     { .field = "uniform", .index = Ik::UNIFORM, .width = 0 },
+} };
+
+constexpr std::array<Value, 1> CHAIN_IK{ {
+    { .field = "softness", .index = ChainIk::SOFTNESS },
 } };
 
 constexpr std::array<Value, 9> TRANSFORM{ {
@@ -95,8 +101,9 @@ constexpr std::array<Value, 7> SLIDER{ {
     { .field = "loop", .index = Slider::LOOP, .width = 0 },
 } };
 
-constexpr std::array<Kind, 6> KINDS{ {
+constexpr std::array<Kind, 7> KINDS{ {
     { .type = "ik", .values = IK },
+    { .type = "chainIk", .values = CHAIN_IK },
     { .type = "transform", .values = TRANSFORM },
     { .type = "mapping", .values = MAPPING },
     { .type = "path", .values = PATH },
@@ -114,6 +121,9 @@ const Kind* rigKind(std::string_view type) {
 const Kind* rigKind(const v3d::animation::rig::constraint::Solver& solver) {
     if (dynamic_cast<const Ik*>(&solver) != nullptr) {
         return rigKind("ik");
+    }
+    if (dynamic_cast<const ChainIk*>(&solver) != nullptr) {
+        return rigKind("chainIk");
     }
     if (dynamic_cast<const Transform*>(&solver) != nullptr) {
         return rigKind("transform");
