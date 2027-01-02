@@ -129,6 +129,9 @@ that section to its version, and the section becomes the release's notes.
 
 - `moya --denoise` writes the denoised picture to a PNG file, in place of the noisy one. An EXR
   file still holds both.
+- A new scene in the editor renders with 4 samples along each side of a pixel, where it took 2, and
+  a render view shows the denoised picture unless another channel was chosen. A saved scene keeps
+  its samples.
 - `moya_bench` writes a low rate to two significant digits, so a slow rate is not printed as zero.
 - `LitScene` throws for a colour format that is neither an `_SRGB` one nor `R16G16B16A16_SFLOAT`.
   It drew a wrong picture before.

@@ -32,7 +32,8 @@ struct RenderSettings final {
     static constexpr unsigned int MOST_SAMPLES = 16;
 
     glm::uvec2 size{ DEFAULT_WIDTH, DEFAULT_HEIGHT };
-    unsigned int samples = 2;
+    /** Along each axis. The default gives a pixel the 16 samples that denoising needs. **/
+    unsigned int samples = 4;
     Device device = Device::Cpu;
 
     /**

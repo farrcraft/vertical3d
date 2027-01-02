@@ -324,19 +324,19 @@ BOOST_AUTO_TEST_CASE(choosing_a_channel_shows_its_picture) {
 
 /**
  * A layout saved with a render view's channel chosen reads back with it, and a state that names
- * none of the four channels is the beauty.
+ * none of the four channels is the denoised beauty. The beauty is kept when it is chosen.
  **/
 BOOST_AUTO_TEST_CASE(a_saved_workspace_keeps_the_channel) {
     const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
     v3d::editor::view::AreaLayout layout;
     BOOST_REQUIRE(layout.load(boost::json::parse(R"({"root": {"editors": [{"kind": "render-view"}]}})").as_object()));
-    BOOST_CHECK(RenderView::channelOf(layout.areas()[0].editor().state) == RenderView::Channel::Beauty);
-    BOOST_REQUIRE(layout.set(layout.areas()[0].editor().id, RenderView::CHANNEL, boost::json::string(RenderView::name(RenderView::Channel::Denoised))));
+    BOOST_CHECK(RenderView::channelOf(layout.areas()[0].editor().state) == RenderView::Channel::Denoised);
+    BOOST_REQUIRE(layout.set(layout.areas()[0].editor().id, RenderView::CHANNEL, boost::json::string(RenderView::name(RenderView::Channel::Beauty))));
 
     v3d::editor::view::AreaLayout again;
     BOOST_REQUIRE(again.load(layout.save()));
-    BOOST_CHECK(RenderView::channelOf(again.areas()[0].editor().state) == RenderView::Channel::Denoised);
-    BOOST_CHECK(RenderView::channelOf(boost::json::parse(R"({"channel": "depth"})").as_object()) == RenderView::Channel::Beauty);
+    BOOST_CHECK(RenderView::channelOf(again.areas()[0].editor().state) == RenderView::Channel::Beauty);
+    BOOST_CHECK(RenderView::channelOf(boost::json::parse(R"({"channel": "depth"})").as_object()) == RenderView::Channel::Denoised);
 }
 
 /**
