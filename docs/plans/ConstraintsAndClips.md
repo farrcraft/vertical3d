@@ -170,7 +170,7 @@ Lane 1 is the editor, and lane 2 is the libraries.
 | [2](#step-2--ik-along-a-longer-chain) | IK along a longer chain, and an aim with an up direction | 2 | `api/animation` | done |
 | [3](#step-3--clips-in-the-neutral-scene) | Clips in the neutral scene and glTF | 2 | `api/interchange` | done |
 | [4](#step-4--a-skeletons-constraints-in-the-neutral-scene) | A skeleton's constraints in the neutral scene and glTF | 2 | `api/interchange` | done |
-| [5](#step-5--expressions) | Expressions | 2 | `api/script` | open |
+| [5](#step-5--expressions) | Expressions | 2 | `api/script` | done |
 | [6](#step-6--constraints-in-the-scene-and-the-document) | Constraints in the scene and the document | 1 | `vertical3d/src` | done |
 | [7](#step-7--constraints-solved) | Constraints solved in the evaluation | 1 | `vertical3d/src` | open |
 | [8](#step-8--constraints-by-command-and-in-the-panels) | Constraints by command and in the panels | 1 | `vertical3d/src` | open |
@@ -404,6 +404,21 @@ the editor. Parsing gives the names it reads, or a failure with the place in the
 * Text nested without end is refused, and does not overflow the stack.
 
 **Done when** the cases pass, and the document lists the whole language.
+
+**State, 2027-01-01: done.** `expression::Expression` parses a text over named inputs into a flat
+list of steps, which a run goes through with a fixed array of numbers. It never changes, so
+threads share it. [Scripting.md](../api/Scripting.md#expressions) lists the language.
+
+* **The files** are `api/script/expression/`, its `internal/`, `api/script/tests/expression/`, the
+  two `CMakeLists.txt` and the README of `api/script`, and `Scripting.md`.
+* **A comparison is not a number**, as in TypeScript's types. It is the test of a choice, or has a
+  sign before it, as in `+(a > b)`.
+* **`&&`, `||` and `!` are refused**, since ADR-0364 does not list them. They can be added without
+  changing what a saved expression gives.
+* **Nesting is limited to 32 levels.** A sum or a chain of choices can be any length.
+* **For step 12**: `parse()` takes the names of a driver's inputs, and refuses a name that could
+  not be written in the text. `reads()` gives those the text uses. `run()` takes a value for every
+  input, used or not.
 
 ### Step 6 — Constraints in the scene and the document
 

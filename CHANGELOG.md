@@ -121,6 +121,8 @@ that section to its version, and the section becomes the release's notes.
   them with each clip's keys. A target in no skin is added to the skin's joints. `V3D_rig` gains the
   constraint type `chainIk` and the `ik` field `side`, which both loaders read. The USD writer
   leaves constraints out with a note.
+- `v3d::script::expression` parses and runs expressions: arithmetic in TypeScript's syntax over
+  named inputs. A failure to parse gives its place in the text.
 
 ### Changed
 

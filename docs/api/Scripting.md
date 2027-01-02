@@ -1,7 +1,8 @@
 # Scripting
 
 `v3dlib_script` runs TypeScript. A host binds the functions a script may call, and runs
-sources in one shared scope. The editor's console and scripts are built on it, as
+sources in one shared scope. It also parses [expressions](#expressions), which are arithmetic over
+named numbers. The editor's console and scripts are built on the library, as
 [editor/Scripting.md](../editor/Scripting.md) describes.
 
 ## The runtime
@@ -79,3 +80,73 @@ TypeScript decides. A place where an arrow function did not read is remembered, 
 read twice is not read again at every level.
 
 Background: [ADR-0153](../adr/editor/0153-editor-scripts-are-typescript-run-on-quickjs.md)
+
+## Expressions
+
+`v3d::script::expression::Expression` is arithmetic in TypeScript's syntax over named inputs, such
+as `0.5 * turn + Math.max(left, right)`. It is parsed once and then run on numbers. It does not
+use QuickJS, and needs no `Runtime`.
+
+- **`parse(text, inputs)`** reads the text, where `inputs` lists the names it may use. It returns a
+  `std::expected<Expression, v3d::type::Failure>`. A failure names the line and column in the text
+  where the part refused begins.
+- **`reads()`** gives the inputs the text names, each once, in the order it first names them.
+- **`run(values)`** takes a number for each input `parse()` was given, in that order, and throws
+  `std::invalid_argument` when the count differs. It returns a `Result`: the value, and whether it
+  is finite. A division by zero gives an infinity or NaN, as it does in TypeScript.
+- **A result depends only on the inputs.** An expression cannot read a clock, a file or a scene, and
+  keeps nothing between runs. Text from a stranger is safe to parse and to run.
+- **Any number of threads may run one expression at once.** It does not change once parsed.
+
+The value is the number that QuickJS gives for the same text and the same inputs, to the last bit.
+The suite runs both over many inputs to check this.
+
+### The language
+
+This is the whole language. Anything else is refused. An expression is one value, which is a
+number.
+
+| Part | Written |
+|---|---|
+| Number | In decimal: `12`, `0.5`, `.5`, `5.`, `1e-3` |
+| Input | Its name |
+| Constant | `Math.E`, `Math.LN10`, `Math.LN2`, `Math.LOG10E`, `Math.LOG2E`, `Math.PI`, `Math.SQRT1_2`, `Math.SQRT2` |
+| Brackets | `(a + b)` |
+| Sign | `-a`, `+a` |
+| Arithmetic | `a + b`, `a - b`, `a * b`, `a / b`, `a % b`, `a ** b` |
+| Comparison | `a < b`, `a <= b`, `a > b`, `a >= b`, `a == b`, `a != b`, `a === b`, `a !== b` |
+| Choice | `test ? a : b` |
+| Function of one number | `Math.abs`, `acos`, `acosh`, `asin`, `asinh`, `atan`, `atanh`, `cbrt`, `ceil`, `cos`, `cosh`, `exp`, `expm1`, `floor`, `log`, `log10`, `log1p`, `log2`, `round`, `sign`, `sin`, `sinh`, `sqrt`, `tan`, `tanh`, `trunc` |
+| Function of two numbers | `Math.atan2(y, x)`, `Math.pow(a, b)` |
+| Function of any count of numbers | `Math.hypot`, `Math.max`, `Math.min` |
+
+Every function is written with `Math.` before it. Angles are in radians, as in TypeScript. Spaces
+and line breaks may come between any two parts.
+
+**Precedence** is TypeScript's. From the first applied to the last, it is: `**`, the signs, then
+`*` `/` `%`, then `+` `-`, then `<` `<=` `>` `>=`, then `==` `!=` `===` `!==`, then `? :`.
+Operators of one level apply from the left, and `**` and `? :` from the right. A sign before the
+left side of a power is refused, as TypeScript refuses it: write `-(a ** b)` or `(-a) ** b`.
+
+**A comparison is not a number**, as in TypeScript's types. It can be the test of a choice, or be
+compared with another comparison by `==`, `!=`, `===` or `!==`. A sign makes a number of it, so
+`+(a > b)` is 1 when it is true and 0 when it is false. Anywhere else it is refused. Both values
+of a choice are numbers, or both are comparisons. A test that is a number is false when it is 0 or
+NaN.
+
+**An input's name** is made of the letters `a` to `z` and `A` to `Z`, digits, `_` and `$`, and
+does not start with a digit. It is not `Math`, a word TypeScript reserves, or a built-in value
+such as `NaN`. `parse()` refuses an input with another name, and two inputs of one name.
+
+**What is refused** includes:
+
+- a name that is not an input, and a call of anything but the functions above;
+- `Math.random`, and the functions of `Math` that round to fewer bits or work on them;
+- an assignment, `++` and `--`;
+- a string, a template and a comment;
+- `&&`, `||`, `!`, `??` and the operators on bits. A choice can do the work of the first three;
+- a number in another base, with separators, or with a size outside what a double holds;
+- text that nests more than 32 levels. Each bracket, call, sign, power and middle of a choice is a
+  level. A long sum is not nested, and neither is a chain such as `a ? 1 : b ? 2 : 3`.
+
+Background: [ADR-0364](../adr/editor/0364-editor-a-drivers-expression-is-arithmetic-in-typescripts-syntax.md)
