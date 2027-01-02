@@ -230,6 +230,11 @@ and aliases by the scale. The fix is the one a split's step needs: the program c
 value's change across the footprint, or running again at its edges.
 [Textures.md](offline/Textures.md#looking-up-a-texture) states the rule.
 
+[] **An OSL texture read at a MaterialX coordinate takes the finest level.** moya gives an OSL
+group its inputs without derivatives, so a `texture()` in the group has no footprint to filter
+over, and aliases at a distance. Found by reading the code, and no test shows it yet. The two
+entries above need the same change of each value across the footprint.
+
 [] **A pass's records of what its samples cover grow with the picture.** A render of a
 Cryptomatte layer or a deep file gives each camera sample of a pass a record of 32 bytes, in one
 device buffer of every pixel's samples. A 3840 by 2160 picture at 16 samples a pass needs 4.2 GB
