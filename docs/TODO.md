@@ -42,10 +42,11 @@ only what the Vulkan specification determines exactly. Blending, filtered sampli
 and text are therefore checked only by a silent validation log and by spot checks. Checking them
 more strongly needs a second Vulkan implementation to compare against, and this tree has none.
 
-[] **The `render` suite crashed once on macOS.** In `whole.yml`'s macOS job on `3dd69a773` it ended
-with SIGTRAP after 0.7 seconds and printed nothing, so the case is not known. It had passed on the
-commit before in CI, and nothing under `api/render` had changed. Run it many times on a Mac to find
-the case, and have the job keep a crash report.
+[] **CI's sanitizers do not run the suite `render`.** It needs no device, but its library needs the
+packages of the manifest feature `platform`, so the `clang` job leaves it out. A case that wrote to
+freed memory went unseen there, and showed only as a crash on macOS. Run the suite under
+`V3D_SANITIZE` in that job. It builds in the Linux image with `V3D_LIBRARIES=render` and that
+feature.
 
 ## Known review findings
 

@@ -20,8 +20,8 @@ BOOST_AUTO_TEST_SUITE(retirement_test)
  * frames in flight, that is certain only once frame n + 2 begins.
  **/
 BOOST_AUTO_TEST_CASE(a_destruction_waits_for_the_frames_in_flight) {
-    Retirement retirement(2);
     bool destroyed = false;
+    Retirement retirement(2);
 
     retirement.retire(5, [&destroyed]() { destroyed = true; });
 
@@ -37,8 +37,9 @@ BOOST_AUTO_TEST_CASE(a_destruction_waits_for_the_frames_in_flight) {
  * Collecting runs only what is due and leaves the rest, in the order it was retired.
  **/
 BOOST_AUTO_TEST_CASE(only_what_is_due_is_collected) {
-    Retirement retirement(2);
+    // declared first, because the retirement's destructor runs the destruction that is still held
     std::vector<int> destroyed;
+    Retirement retirement(2);
 
     retirement.retire(1, [&destroyed]() { destroyed.push_back(1); });
     retirement.retire(1, [&destroyed]() { destroyed.push_back(2); });
