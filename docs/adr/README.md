@@ -148,7 +148,7 @@ The next record is ADR-0366.
 | [0188](offline/0188-offline-a-retained-scene-interface-moya-owns.md) | Offline: a retained scene interface moya owns | accepted | offline, editor, interchange |
 | [0189](offline/0189-offline-light-is-carried-as-sampled-spectra.md) | Offline: light is carried as sampled spectra | accepted | offline, colour |
 | [0190](offline/0190-offline-materials-are-a-bsdf-library-and-materialx-graphs.md) | Offline: materials are a BSDF library and MaterialX graphs | accepted | offline, shaders, interchange |
-| [0191](offline/0191-offline-one-c-kernel-source-for-every-device.md) | Offline: one C++ kernel source for every device | accepted | offline, build |
+| [0191](offline/0191-offline-one-c-kernel-source-for-every-device.md) | Offline: one C++ kernel source for every device | amended by 0345 | offline, build |
 | [0192](offline/0192-offline-path-stages-run-fused-on-the-cpu-queued-on-the-gpu.md) | Offline: path stages run fused on the CPU, queued on the GPU | accepted | offline |
 | [0193](offline/0193-offline-moya-owns-its-ray-acceleration-structure.md) | Offline: moya owns its ray acceleration structure | accepted | offline |
 | [0194](offline/0194-offline-stateless-samples-one-picture-per-device.md) | Offline: stateless samples, one picture per device | amended by 0298 | offline, testing |
@@ -197,7 +197,7 @@ The next record is ADR-0366.
 | [0242](offline/0242-offline-media-follow-usdvols-volumes-and-fields.md) | Offline: media follow UsdVol's volumes and fields | accepted | offline, volumes, interchange |
 | [0243](offline/0243-offline-nested-media-are-resolved-by-instance-priority.md) | Offline: nested media are resolved by instance priority | accepted | offline, volumes, interchange |
 | [0244](offline/0244-offline-media-are-tracked-by-null-scattering-with-spectral-mis.md) | Offline: media are tracked by null scattering with spectral MIS | accepted | offline, volumes |
-| [0245](offline/0245-offline-grids-are-held-as-nanovdb-on-every-device.md) | Offline: grids are held as NanoVDB on every device | accepted | offline, volumes, build |
+| [0245](offline/0245-offline-grids-are-held-as-nanovdb-on-every-device.md) | Offline: grids are held as NanoVDB on every device | amended by 0345 | offline, volumes, build |
 | [0246](offline/0246-offline-subsurface-is-a-random-walk-inside-the-surface.md) | Offline: subsurface is a random walk inside the surface | amended by 0252 | offline, volumes |
 | [0247](offline/0247-offline-hair-scatters-by-chiangs-model.md) | Offline: hair scatters by Chiang's model | accepted | offline, interchange |
 | [0248](offline/0248-offline-an-emitting-volume-is-a-subtree-of-the-light-tree.md) | Offline: an emitting volume is a subtree of the light tree | accepted | offline, volumes, lighting |
@@ -247,6 +247,7 @@ The next record is ADR-0366.
 | [0327](offline/0327-offline-an-instance-lists-the-materials-of-its-slots.md) | Offline: an instance lists the materials of its slots | accepted | offline, materials |
 | [0342](offline/0342-offline-a-figures-parts-are-ordered-by-number.md) | Offline: a figure's parts are ordered by number | accepted | offline, editor, interchange |
 | [0344](offline/0344-offline-a-blend-mode-adds-light-and-passes-each-colour.md) | Offline: a blend mode adds light and passes each colour | accepted | offline, materials, interchange |
+| [0345](offline/0345-offline-kernel-code-compiles-as-metal-4-1-source.md) | Offline: kernel code compiles as Metal 4.1 source | accepted | offline, build, code, volumes |
 
 ### User interface
 

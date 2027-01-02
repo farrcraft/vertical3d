@@ -184,6 +184,7 @@ reported, so the table lists only tags in use.
 | [0310](project/0310-ci-macos-builds-on-the-standard-runner-renders-on-lavapipe.md) | CI: macOS builds on the standard runner, renders on lavapipe |
 | [0324](scene/0324-images-production-formats-through-openimageio-colour-apart.md) | Images: production formats through OpenImageIO, colour apart |
 | [0326](scene/0326-interchange-files-carry-the-editors-openpbr-materials.md) | Interchange: files carry the editor's OpenPBR materials |
+| [0345](offline/0345-offline-kernel-code-compiles-as-metal-4-1-source.md) | Offline: kernel code compiles as Metal 4.1 source |
 | [0358](editor/0358-editor-cdt-triangulates-a-figures-mesh.md) | Editor: CDT triangulates a figure's mesh |
 
 ### camera
@@ -223,6 +224,7 @@ reported, so the table lists only tags in use.
 | [0260](project/0260-code-a-public-header-never-includes-an-internal-one.md) | Code: a public header never includes an internal one |
 | [0261](project/0261-code-expected-failures-are-values-bugs-throw.md) | Code: expected failures are values, bugs throw |
 | [0275](offline/0275-offline-gpu-back-ends-share-one-layer.md) | Offline: GPU back ends share one layer |
+| [0345](offline/0345-offline-kernel-code-compiles-as-metal-4-1-source.md) | Offline: kernel code compiles as Metal 4.1 source |
 
 ### colour
 
@@ -681,6 +683,7 @@ reported, so the table lists only tags in use.
 | [0342](offline/0342-offline-a-figures-parts-are-ordered-by-number.md) | Offline: a figure's parts are ordered by number |
 | [0343](editor/0343-editor-a-figure-shows-its-own-colours-unless-lit.md) | Editor: a figure shows its own colours unless lit |
 | [0344](offline/0344-offline-a-blend-mode-adds-light-and-passes-each-colour.md) | Offline: a blend mode adds light and passes each colour |
+| [0345](offline/0345-offline-kernel-code-compiles-as-metal-4-1-source.md) | Offline: kernel code compiles as Metal 4.1 source |
 
 ### particles
 
@@ -915,6 +918,7 @@ reported, so the table lists only tags in use.
 | [0300](offline/0300-offline-every-device-trains-the-guiding-field-in-kernel-code.md) | Offline: every device trains the guiding field in kernel code |
 | [0301](offline/0301-offline-mnee-finds-refracted-caustics-through-marked-casters.md) | Offline: MNEE finds refracted caustics through marked casters |
 | [0302](offline/0302-offline-smooth-dispersion-ends-the-secondary-wavelengths.md) | Offline: smooth dispersion ends the secondary wavelengths |
+| [0345](offline/0345-offline-kernel-code-compiles-as-metal-4-1-source.md) | Offline: kernel code compiles as Metal 4.1 source |
 
 ### vulkan
 

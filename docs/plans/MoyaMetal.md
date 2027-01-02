@@ -13,8 +13,9 @@ the CPU's within a statistical tolerance, and gives the same bytes on every run.
 The plan follows these records:
 
 * [ADR-0191](../adr/offline/0191-offline-one-c-kernel-source-for-every-device.md): one C++ kernel
-  source compiles for every device. Metal puts this one to the test, and [step
-  2](#step-2--the-record-how-kernel-code-reaches-metal) may amend it.
+  source compiles for every device.
+  [ADR-0345](../adr/offline/0345-offline-kernel-code-compiles-as-metal-4-1-source.md) adds Metal to
+  them.
 * [ADR-0197](../adr/offline/0197-offline-kernel-code-uses-glm-for-vectors-and-matrices.md): kernel
   code uses glm's vectors and matrices.
 * [ADR-0193](../adr/offline/0193-offline-moya-owns-its-ray-acceleration-structure.md): a GPU's
@@ -23,6 +24,8 @@ The plan follows these records:
   gives one picture on every run, and a GPU's picture is compared with the CPU's statistically.
 * [ADR-0266](../adr/offline/0266-offline-each-device-brings-its-traversal-textures-and-schedule.md):
   each device brings its traversal, its texture access and its schedule.
+* [ADR-0245](../adr/offline/0245-offline-grids-are-held-as-nanovdb-on-every-device.md): a grid is
+  NanoVDB's bytes on every device.
 * [ADR-0275](../adr/offline/0275-offline-gpu-back-ends-share-one-layer.md): the GPU back ends share
   one layer, and a new one writes only memory, launches and traversal.
 * [ADR-0276](../adr/offline/0276-offline-a-scene-asks-for-a-gpu-the-machine-picks-which.md): a
@@ -61,9 +64,9 @@ runs of [step 1](#step-1--the-trial-a-kernel-stage-on-an-apple-gpu).
   edge.
 * **Pointers name an address space**, such as `device`, `constant` or `thread`. The specification
   calls a pointer or reference without one a compile error. Measured: that holds up to 4.0. In 4.1 a
-  plain pointer or reference reaches `thread` and `device` values, and not `constant` ones. The
-  feature tables list this generic address space from the Apple7 family, which is the M1's. The
-  kernel passes nearly everything by reference.
+  plain pointer or reference reaches `thread` and `device` values. It reaches a `constant` value
+  only as a template's parameter. The feature tables list this generic address space from the Apple7
+  family, which is the M1's. The kernel passes nearly everything by reference.
 * **A variable at program scope is `constant`**, and so is a static member. The kernel marks its
   tables with `MOYA_KERNEL_DATA`. Measured: a single `constexpr` value needs the mark too, and the
   kernel marks none of those.
@@ -73,8 +76,8 @@ runs of [step 1](#step-1--the-trial-a-kernel-stage-on-an-apple-gpu).
 * **Contraction can be turned off**, by `-ffp-contract=off`, and fast maths by `-fno-fast-math`.
   The trial turned contraction off by a pragma in the text.
 * **Neither glm nor NanoVDB compiles as it is.** Both include the standard library. glm has no build
-  for Metal that this survey found. Measured: in 4.1, 8 of the 13 glm headers compile once their
-  names and constants are rewritten.
+  for Metal that this survey found. Measured: in 4.1, all 13 glm headers compile once their names
+  and constants are rewritten. NanoVDB's does not, since its tree is made of derived classes.
 
 **The GPUs:**
 
@@ -138,8 +141,8 @@ as a number with no record, as the ADR index requires.
 
 | | What | Where | ADR | State |
 |---|---|---|---|---|
-| [1](#step-1--the-trial-a-kernel-stage-on-an-apple-gpu) | The trial: a kernel stage on an Apple GPU | `scripts/portable` | — | measured on an M1 Pro and on CI's Mac; to run once on macOS 27 |
-| [2](#step-2--the-record-how-kernel-code-reaches-metal) | The record: how kernel code reaches Metal | `docs/adr` | **0345** | option A is chosen; the record waits for the run on macOS 27 |
+| [1](#step-1--the-trial-a-kernel-stage-on-an-apple-gpu) | The trial: a kernel stage on an Apple GPU | `scripts/portable` | — | done |
+| [2](#step-2--the-record-how-kernel-code-reaches-metal) | The record: how kernel code reaches Metal | `docs/adr` | **0345** | done |
 | [3](#step-3--the-record-the-build-and-the-library) | The record: the build and the library | `docs/adr` | **0346** | open |
 | [4](#step-4--the-record-the-scene-and-its-traversal) | The record: the scene and its traversal | `docs/adr` | **0347**, **0348** | open |
 | [5](#step-5--the-record-memory-shared-with-the-cpu) | The record: memory shared with the CPU | `docs/adr` | **0349** | open |
@@ -226,14 +229,10 @@ builds nothing of the tree but its own test sources.
 **Recorded** here, as findings the records cite. If no way compiles the BSDF, this step says so and
 the plan stops for the owner.
 
-**State, 2027-01-01: the run on macOS 27 is left.** The script has run twice on the owner's M1 Pro,
-on macOS 26, and once on CI's Mac. All three runs are recorded below. The owner chose Metal 4.1 from
-macOS 27 after the second, which
-[step 2](#step-2--the-record-how-kernel-code-reaches-metal) records. What is left:
-
-1. **The run on macOS 27**, on the owner's M1 Pro, by the command below. It answers [these
-   questions](#what-the-run-on-macos-27-answers).
-2. **Its findings are written here**, and the step closes. Steps 3 to 6 do not need it. Step 2 does.
+**State, 2027-01-01: done.** The script has run three times on the owner's M1 Pro, twice on macOS 26
+and once on macOS 27, and once on CI's Mac. All four runs are recorded below. [The run on macOS
+27](#what-the-run-on-macos-27-measured) confirms Metal 4.1, which the owner chose on that condition.
+What no run answered is under [what stays unknown](#what-stays-unknown).
 
 *To run it again:* `bash scripts/portable/metal.sh`, with nothing after it. What it prints is also
 in `out/mac/metal/findings.txt`. It moves the run before to `out/mac/metal-previous`, and a third
@@ -450,34 +449,74 @@ compiler will differ. What Clang says of them:
 * **NanoVDB's in 4.1** are almost all in functions a kernel never calls: names written by `strcpy`
   from text in constant memory, and the reading and writing of files.
 
-#### What the run on macOS 27 answers
+#### What the run on macOS 27 measured
 
-* **Do 4.1's values and speed hold beside 4.0's?** "A real stage" runs the BSDF in both, in one run.
-  A confirmed 4.1 gives 4.0's counts, and a speed near its own.
-* **What does a pointer with no address space cost?** The same text runs in 4.1 three ways: as it
-  is, with the pointer in `kernel::Array` marked `device`, and with every pointer marked. Clang
-  refuses the last for the BSDF, so the run may say only that it does not compile. 4.0's run is then
-  the one with every pointer marked.
-* **What does it cost where the compiler cannot see the space?** In "a real stage" the tables are
-  arguments of the kernel, which the compiler can see are in device memory. "Pointers that a buffer
-  holds" reads them through a structure in a buffer, as moya reads its scene. It also walks a chain
-  of 64 places that does nothing but read, through pointers given and through pointers held. That
-  shows the most a plain pointer can cost.
-* **Can the CPU write such a pointer?** A kernel stores the pointers, and the script says whether
-  they have the bits of the addresses that Metal gives the CPU. Step 8 writes a launch's structures
-  on the CPU.
-* **Does the trace compile and run in 4.1?** Each case runs in the oldest language that takes it and
-  in the newest.
-* **What is wrong with the whole kernel in 4.1**, NanoVDB included.
+The same M1 Pro, now on macOS 27.3.1 with the SDK of 27.3, at commit `80b0f44d5`. It had no
+command-line compiler, so the device's own compiled everything and nothing was compiled ahead. That
+compiler takes 4.1, 4.0, 3.2 and 3.1.
+
+*The language.* 4.1 answers as it did on macOS 26, and two questions are new:
+
+* **A template whose parameter is a plain reference takes a `constant` value** in 4.1. A function, a
+  structure and a member function still refuse one.
+* **One template parameter cannot be deduced from a `device` value and a `thread` value.** Every
+  version refuses it.
+
+*The BSDF on the GPU*, from source, with precise maths. "Given" passes the tables as arguments of
+the kernel. "Held" reads them through pointers that a buffer holds, as moya reads its scene.
+
+| Language | Same bits | Furthest, in units of the last place | Given, million a second | Held, million a second |
+|---|---|---|---|---|
+| 4.1, as it is | 99.30% | 4 | 894.8 | 770.2 |
+| 4.1, `kernel::Array`'s pointer marked `device` | 99.30% | 4 | 897.3 | 849.4 |
+| 4.0, every pointer marked | 99.30% | 4 | 895.5 | 848.3 |
+
+* **4.1 gives 4.0's counts at 4.0's speed.** With fast maths the counts are the same too: 29.23% and
+  17.
+* **A plain pointer held in a buffer costs 9% of the BSDF's speed**, and marking the one in
+  `kernel::Array` takes that away. Both languages are 5% slower held than given.
+* **The walk along a chain shows a smaller cost.** It makes 13,744 million reads a second through
+  plain pointers that are held, and 14,442 million once they are marked. Every sum is the CPU's.
+* **With every pointer marked, 4.1 refuses the BSDF**, with 34 errors.
+* **The GPU stores a pointer as the address that the CPU is given**, in 4.1 as in 4.0, marked or
+  not. The CPU can therefore write one. That is inferred: no case had the CPU write it.
+* **The translated route** gives the source route's counts, at 827 million a second in 4.1.
+
+*The trace.* All ten cases compile and run in 4.1. Of 10,382 rays checked in each, none hit on one
+side alone and none met another shape. Distances and weights agree as closely as in 3.1.
+
+*The edge function* gives the counts of the earlier runs in 4.1.
+
+*glm.* All 13 headers compile in 4.1 with names and constants rewritten, and nothing else.
+
+*The whole kernel* has 261 errors in 4.1: 37 in moya's headers, 1 in glm and 223 in NanoVDB.
+
+* **19 of moya's are tables that the script left unmarked.** The language takes a marked one. The
+  rest are the 64-bit addition, `integrate::Paths`, which is derived, two calls of `mix`, and six
+  calls of NanoVDB's functions.
+* **glm's is in `quaternion_common.inl`**, where a `float` multiplies a quaternion. Its cause is not
+  known.
+* **NanoVDB's tree is made of derived classes**, which no version of Metal takes. The compiler
+  refuses 29 of them. In the header, the grid, the tree, the root, the inner nodes and the leaves
+  each derive from a structure that holds their data. Many of the other errors name a member of such
+  a base. 63 more are text that `strcpy` copies, in functions that a kernel never calls.
+
+*What these numbers cannot show:*
+
+* **Each speed is from one run**, and some vary widely for the same work. Boxes by an intersection
+  function in 3.1 made 335 million rays a second in the second run and 795 in this one. The BSDF
+  with fast maths in 4.0 made 1,908 and then 970. A case of the trace that is faster or slower in
+  4.1 than in 3.1 therefore says nothing of the language.
+* **The cost of a plain pointer is that of one small BSDF.** A whole stage has more pointers and
+  more places where the compiler cannot find the space.
+* **The count of the whole kernel is not the work left.** One error can hide others or cause them.
 
 #### What stays unknown
 
-* **What 4.1 gives when it runs**: its values, its speed, and what a plain pointer costs where the
-  compiler cannot find its address space. Apple's article says that such a pointer branches at run
-  time. Only a Mac on macOS 27 can answer.
-* **What is wrong with NanoVDB in 4.1**, by Apple's compiler. The second run counted 230 errors and
-  printed none.
-* **Whether `noexcept` was the last of glm's errors.** Others may follow it.
+* **What a plain pointer costs in a whole stage**, once `kernel::Array`'s is marked. Apple's article
+  says that a pointer whose space the compiler cannot find branches at run time.
+* **Whether 4.1 compiled ahead runs as it does from the device's compiler.** No run has compiled 4.1
+  ahead and then run it.
 * **How long a compile takes**, ahead of time or on the device, and for a stage of full size.
 * **Whether a query takes motion.** Apple's documents say not, and no case tried it.
 * **Motion at uneven keys, and curves.** No case has either.
@@ -525,14 +564,19 @@ It also decides what stands in for glm, NanoVDB and `cmath` on Metal, and which 
 is held to. Whatever it chooses becomes a rule of [Kernel.md](../offline/Kernel.md), with a gate
 where one can check it. It amends ADR-0191, and ADR-0197 if glm cannot be used.
 
-**State, 2027-01-01: the owner chose option A, the source as it is in Metal 4.1, from macOS 27.** On
-macOS 26 moya renders on the CPU, as it does now. ADR-0345 is written once [one run of the script on
-macOS 27](#what-the-run-on-macos-27-answers) confirms the choice, and not before. What is left is
-that run, then the record and its rules in [Kernel.md](../offline/Kernel.md).
+**State, 2027-01-01: done.** The owner chose option A, the source as it is in Metal 4.1, from macOS
+27, and [the run there](#what-the-run-on-macos-27-measured) confirms it. On macOS 26 moya renders on
+the CPU, as it does now.
+[ADR-0345](../adr/offline/0345-offline-kernel-code-compiles-as-metal-4-1-source.md) is written. It
+amends ADR-0191 and
+[ADR-0245](../adr/offline/0245-offline-grids-are-held-as-nanovdb-on-every-device.md).
+[Kernel.md](../offline/Kernel.md#the-rules-for-metal) states the rules. No kernel code is changed
+and no gate checks the rules, which is [step 7](#step-7--the-kernel-compiles-for-metal).
 
 #### What the record is written from
 
-[The second run](#what-the-second-run-measured) measured what is said here of Metal.
+[The second run](#what-the-second-run-measured) and [the run on macOS
+27](#what-the-run-on-macos-27-measured) measured what is said here of Metal.
 
 **How others do it**, read on 2027-01-01:
 
@@ -561,13 +605,13 @@ documents.
 **A. The source as it is, in Metal 4.1.**
 
 * *For:* the kernel keeps plain references, as CUDA and HIP have them. A new function needs no
-  thought of Metal's spaces, and glm and NanoVDB need none added. The BSDF compiled with its names
-  and constants rewritten alone. Metal's own tracing is called directly. It is Apple's documented
-  path for C++ that was written elsewhere.
-* *Against:* it needs macOS 27. Nothing of 4.1 has run here, so its values and speed are unknown. A
-  pointer whose space the compiler cannot find costs a branch, and one held in a buffer is such a
-  case. `kernel::Array` holds one. Marking that one member `device` may remove most of them. A table
-  in `constant` memory cannot be passed by a plain reference.
+  thought of Metal's spaces, and glm needs none added. The BSDF compiled with its names and
+  constants rewritten alone, and gives B's counts at B's speed. Metal's own tracing is called
+  directly. It is Apple's documented path for C++ that was written elsewhere.
+* *Against:* it needs macOS 27. A pointer whose space the compiler cannot find costs a branch, and
+  one held in a buffer is such a case. `kernel::Array` holds one, and marking that one member
+  `device` removed the cost in the BSDF. A table in `constant` memory cannot be passed by a plain
+  reference, but to a template. NanoVDB's header does not compile.
 * *Which Macs:* published lists give macOS 27 to every Mac with Apple Silicon, so no machine is left
   out, only a version of macOS. The rest of the release still runs on macOS 26.
 
@@ -601,27 +645,30 @@ documents.
 
 | | One source | How it reads | glm and NanoVDB | Metal's tracing | Speed | Runs on |
 |---|---|---|---|---|---|---|
-| A | Yes | As now | Kept, patched | Direct | Not measured | macOS 27 |
+| A | Yes | As now | glm patched, NanoVDB's header replaced | Direct | 895 | macOS 27 |
 | B | Yes | A mark on every pointer | Replaced | Direct | 860 | macOS 26 |
 | C | Yes | As now | Kept | By a detour | 833 | macOS 26 |
 | D | No | Two kernels | Replaced | Direct | Not measured | macOS 26 |
 
-Speed is in millions of the BSDF's evaluations a second, with precise maths.
+Speed is in millions of the BSDF's evaluations a second, with precise maths. A's is from the run on
+macOS 27, where B made 896 and C 824 in 4.0. The others are from the second run.
 
 **Why A:** every later feature of moya is written in the kernel. A alone keeps it one source that
 reads as it does now, and reaches all of Metal's tracing. What A gives up is a version of macOS,
 which every Apple Silicon Mac can leave. A Mac can hold macOS 27 on a second volume beside macOS 26.
 
-**If the run does not confirm A, B follows.** Wrong values would do that, or a speed that marking a
-few pointers cannot mend. The rules below serve B as well, but for glm and NanoVDB.
-
 **What goes with A**, decided in the same record:
 
 * **glm stays**, so ADR-0197 stands. An overlay port patches its constants for Metal. `noexcept` and
   the names Metal reserves are defined away.
-* **NanoVDB's header stays** and is patched in the same way. If its 230 errors show that it cannot
-  be, moya reads the same bytes by a short reader of its own, as Cycles does.
+* **NanoVDB's bytes stay and its header leaves the kernel.** The header was to stay if it could be
+  patched as glm is. Its tree is made of derived classes, so a patch would rewrite every node. moya
+  reads the same bytes by a short reader of its own, as Cycles does. The owner
+  chose that every device uses that reader, again as in Cycles, so that the kernel has one lookup
+  and the CPU can check it against NanoVDB's.
 * **`cmath`'s names come from a kernel header on Metal**, which writes `expm1` and `log1p` itself.
+* **The pointer that `kernel::Array` holds is marked `device`** on Metal. Other pointers and
+  references stay plain.
 * **The kernel keeps to what Metal's language takes:** no concept, no derived structure, no `double`
   but behind a switch, and a mark on every value at program scope. C++17's type traits do what the
   concepts did. It is still compiled as C++20 elsewhere, and designated initializers stay.
@@ -670,9 +717,11 @@ CI's part changes, and stays within the free plan. [CI's run](#what-cis-mac-meas
 ### Step 7 — The kernel compiles for Metal
 
 Every kernel header compiles for Metal under ADR-0345's rules, with warnings as errors, without
-contraction or fast maths. `Vendor.h` gains Metal's names. `Triangle.h` gains a form with no
-`double` for Metal. The gate and [Kernel.md](../offline/Kernel.md) state the new rules. A suite of
-kernel values gives the CPU's results on the GPU, within the rounding each function allows.
+contraction or fast maths. `Vendor.h` gains Metal's names. moya's reader of NanoVDB's bytes takes
+the place of NanoVDB's header on every device, and a case checks it against that header on the CPU.
+The volume renders are timed before and after. `Triangle.h` gains a form with no `double` for Metal.
+The gate and [Kernel.md](../offline/Kernel.md) state the new rules. A suite of kernel values gives
+the CPU's results on the GPU, within the rounding each function allows.
 
 ### Step 8 — The Metal device
 
