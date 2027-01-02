@@ -11,7 +11,9 @@
 #include <moya/libmoya/scene/Schema.h>
 #include <moya/libmoya/scene/Value.h>
 
+#include <array>
 #include <cmath>
+#include <cstddef>
 #include <limits>
 #include <string>
 #include <vector>
@@ -146,9 +148,11 @@ BOOST_AUTO_TEST_CASE(moya_scene_a_description_writes_six_digits_and_no_negative_
 // a scene holds a float in a parameter of each type that has floats, and in a sample's time. The
 // next float after any of them leaves the rounded description as it is and changes the exact one
 BOOST_AUTO_TEST_CASE(moya_scene_an_exact_description_tells_neighbouring_floats_apart_test) {
-    constexpr float kFrom = 0.3F;
-    const float next = std::nextafter(kFrom, 1.0F);
-    const auto described = [](float number, float triple, float cell, float time, scene::Floats floats) {
+    // the values of a number, of a triple, of a matrix's diagonal and of a sample's time
+    using Held = std::array<float, 4>;
+    constexpr Held kFrom { 0.3F, 0.3F, 0.3F, 0.3F };
+    const auto described = [](const Held & held, scene::Floats floats) {
+        const auto [number, triple, cell, time] = held;
         scene::Scene scene(schema());
         const scene::Handle look = scene.create("look", "grey");
         scene.set(look, "roughness", scene::Value::number(number));
@@ -162,12 +166,13 @@ BOOST_AUTO_TEST_CASE(moya_scene_an_exact_description_tells_neighbouring_floats_a
     };
     for (const scene::Floats floats : { scene::Floats::Rounded, scene::Floats::Exact }) {
         const bool alike = floats == scene::Floats::Rounded;
-        const std::string from = described(kFrom, kFrom, kFrom, kFrom, floats);
-        BOOST_TEST(from == described(kFrom, kFrom, kFrom, kFrom, floats));
-        BOOST_TEST((from == described(next, kFrom, kFrom, kFrom, floats)) == alike);
-        BOOST_TEST((from == described(kFrom, next, kFrom, kFrom, floats)) == alike);
-        BOOST_TEST((from == described(kFrom, kFrom, next, kFrom, floats)) == alike);
-        BOOST_TEST((from == described(kFrom, kFrom, kFrom, next, floats)) == alike);
+        const std::string from = described(kFrom, floats);
+        BOOST_TEST(from == described(kFrom, floats));
+        for (std::size_t changed = 0; changed < kFrom.size(); ++changed) {
+            Held held = kFrom;
+            held.at(changed) = std::nextafter(held.at(changed), 1.0F);
+            BOOST_TEST((from == described(held, floats)) == alike, "the changed float is " << changed);
+        }
     }
 }
 
